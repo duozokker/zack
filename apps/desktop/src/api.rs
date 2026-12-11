@@ -813,7 +813,7 @@ impl Snapshot {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct ApiError {
     pub code: String,
     pub message: String,

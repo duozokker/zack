@@ -134,14 +134,14 @@ const HANDOFF = {
       why: "The import fails on staging and I can't read the server logs.",
       done: "Log lines around the failing row.",
       result: "Row 4812 has an empty scene id. The import stops there.",
-      evidence: "Staging import log, 14:02 to 14:05",
+      evidence: "Staging import log, rows 4811–4813",
     },
     de: {
       need: "Fehlerlog zum Farnquadrat-Import",
       why: "Der Import scheitert auf Staging und ich kann die Server-Logs nicht lesen.",
       done: "Logzeilen rund um die fehlerhafte Zeile.",
       result: "Zeile 4812 hat keine Szenen-ID. Dort bricht der Import ab.",
-      evidence: "Staging-Importlog, 14:02 bis 14:05",
+      evidence: "Staging-Importlog, Zeilen 4811–4813",
     },
   },
 };
@@ -348,7 +348,17 @@ export const RECORDINGS: Record<string, Recording> = {
     shows:
       "Agents page: click 'Copy prompt' (no token copying); a terminal slides in, pastes the prompt and shows what zack connect prints, down to the zack prime brief.",
     async open(env) {
+      // The disposable seed includes Toni's paired agent. Show the workspace before that pairing.
+      const sql = new SQL(env.databaseUrl);
+      try {
+        await sql`update api_token set name = ${env.lang === "de" ? "Lichtpult" : "Lighting desk"} where name = 'demo' and actor_id in (select id from actor where handle in ('codex-jonas','ops-mara','claude-toni'))`;
+        await sql`update actor set removed_at = now() where handle = 'claude-toni'`;
+        await sql`update agent_connection set issued_at = null where agent_id = (select id from actor where handle = 'claude-toni') and revoked_at is null`;
+      } finally {
+        await sql.close();
+      }
       await ready(env, "/agents");
+      await env.page.locator("#my-agents").waitFor();
       await env.page.waitForTimeout(350);
       await showDemoValues(env.page, env.baseUrl, env.demoOrigin);
       env.state.copy = env.page
@@ -359,15 +369,24 @@ export const RECORDINGS: Record<string, Recording> = {
     },
     async act(env) {
       await env.page.waitForTimeout(env.sec > 7.5 ? 600 : 350);
+      const copyBox = await env.state.copy.boundingBox();
       await glideAndClick(
         env.page,
         env.state.copy,
         env.sec > 7.5 ? 900 : 720,
         180,
         () => env.cue("ui_copy"),
+        0.88,
       );
       await showDemoValues(env.page, env.baseUrl, env.demoOrigin);
-      await env.page.waitForTimeout(420);
+      if (copyBox)
+        await glideTo(
+          env.page,
+          copyBox.x + copyBox.width + 16,
+          copyBox.y + 8,
+          320,
+        );
+      await env.page.waitForTimeout(100);
       const stepsCount = Math.max(1, env.data.terminal?.steps?.length ?? 4);
       const stepIntervalMs = Math.round(
         Math.max(620, ((env.sec - 3.6) * 1000) / stepsCount),
@@ -379,6 +398,13 @@ export const RECORDINGS: Record<string, Recording> = {
         () => env.cue("ui_success"),
         stepIntervalMs,
       );
+      const sql = new SQL(env.databaseUrl);
+      try {
+        await sql`update actor set removed_at = null where handle = 'claude-toni'`;
+        await sql`update agent_connection set issued_at = created_at where agent_id = (select id from actor where handle = 'claude-toni') and issued_at is null and revoked_at is null`;
+      } finally {
+        await sql.close();
+      }
     },
   },
 
@@ -409,65 +435,92 @@ export const RECORDINGS: Record<string, Recording> = {
         )
         .catch(() => undefined);
       env.state.taskRow = taskRow;
+      env.state.taskNum = Number(
+        await taskRow.evaluate((el: Element) =>
+          el.closest("[data-task]")?.getAttribute("data-task"),
+        ),
+      );
       await cursorAt(env, [1180, 520]);
     },
     async act(env) {
       const { page } = env;
-      await page.waitForTimeout(env.sec > 7.5 ? 700 : 450);
-      await glideAndClick(
-        page,
-        env.state.taskRow,
-        env.sec > 7.5 ? 900 : 650,
-        180,
-        () => env.cue("ui_press"),
-      );
-      const panel = page
-        .locator('[role="dialog"], [data-slot="sheet"], aside')
-        .filter({
-          hasText: /Pultsperre|Cue routing is ready|Stand/i,
-        })
-        .first();
-      const opened = await panel
-        .waitFor({ state: "visible", timeout: 1400 })
-        .then(() => true)
-        .catch(() => false);
-      if (!opened) {
-        await env.state.taskRow.click().catch(() => undefined);
-        await panel
-          .waitFor({ state: "visible", timeout: 4000 })
-          .catch(() => undefined);
-      }
-      await page.waitForTimeout(900);
-      const scrollDur = Math.round(Math.max(1800, (env.sec - 4.0) * 1000));
-      await page.evaluate((dur: number) => {
-        return new Promise<void>((resolve) => {
-          const dialog = document.querySelector('[role="dialog"]');
-          const scroller = dialog?.querySelector(".overflow-y-auto") ?? dialog;
-          if (!scroller) {
-            resolve();
-            return;
-          }
-          const startTop = scroller.scrollTop;
-          const endTop = Math.min(
-            Math.max(0, scroller.scrollHeight - scroller.clientHeight),
-            startTop + 260,
+      // Only the recorded task's detail response omits seed bookkeeping.
+      const detailRoute = "**/api/v1/op/task.get";
+      // biome-ignore lint/suspicious/noExplicitAny: dynamically loaded Playwright Route
+      const withoutSeedTags = async (route: any) => {
+        if (route.request().postDataJSON()?.id !== env.state.taskNum)
+          return route.fallback();
+        const response = await route.fetch();
+        const json = await response.json();
+        if (Array.isArray(json.data?.tags)) {
+          json.data.tags = json.data.tags.filter(
+            (tag: string) => tag !== "demo" && tag !== `demo-${env.lang}`,
           );
-          const t0 = performance.now();
-          const ease = (p: number) =>
-            p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2;
-          function step(now: number) {
-            const raw = Math.min(1, (now - t0) / Math.max(16, dur));
-            scroller.scrollTop = startTop + (endTop - startTop) * ease(raw);
-            if (raw < 1) requestAnimationFrame(step);
-            else resolve();
-          }
-          requestAnimationFrame(step);
-        });
-      }, scrollDur);
-      if (env.sec > 7.5) {
-        const stand = panel.getByText(/Nächster Schritt|Next/i).first();
-        const box = await stand.boundingBox().catch(() => null);
-        if (box) await glideTo(page, box.x + box.width * 0.5, box.y + 12, 850);
+        }
+        await route.fulfill({ response, json });
+      };
+      await page.route(detailRoute, withoutSeedTags);
+      try {
+        await page.waitForTimeout(env.sec > 7.5 ? 700 : 450);
+        await glideAndClick(
+          page,
+          env.state.taskRow,
+          env.sec > 7.5 ? 900 : 650,
+          180,
+          () => env.cue("ui_press"),
+        );
+        const panel = page
+          .locator('[role="dialog"], [data-slot="sheet"], aside')
+          .filter({
+            hasText: /Pultsperre|Cue routing is ready|Stand/i,
+          })
+          .first();
+        const opened = await panel
+          .waitFor({ state: "visible", timeout: 1400 })
+          .then(() => true)
+          .catch(() => false);
+        if (!opened) {
+          await env.state.taskRow.click().catch(() => undefined);
+          await panel
+            .waitFor({ state: "visible", timeout: 4000 })
+            .catch(() => undefined);
+        }
+        await page.waitForTimeout(900);
+        const scrollDur = Math.round(Math.max(1800, (env.sec - 4.0) * 1000));
+        await page.evaluate((dur: number) => {
+          return new Promise<void>((resolve) => {
+            const dialog = document.querySelector('[role="dialog"]');
+            const scroller =
+              dialog?.querySelector(".overflow-y-auto") ?? dialog;
+            if (!scroller) {
+              resolve();
+              return;
+            }
+            const startTop = scroller.scrollTop;
+            const endTop = Math.min(
+              Math.max(0, scroller.scrollHeight - scroller.clientHeight),
+              startTop + 260,
+            );
+            const t0 = performance.now();
+            const ease = (p: number) =>
+              p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2;
+            function step(now: number) {
+              const raw = Math.min(1, (now - t0) / Math.max(16, dur));
+              scroller.scrollTop = startTop + (endTop - startTop) * ease(raw);
+              if (raw < 1) requestAnimationFrame(step);
+              else resolve();
+            }
+            requestAnimationFrame(step);
+          });
+        }, scrollDur);
+        if (env.sec > 7.5) {
+          const stand = panel.getByText(/Nächster Schritt|Next/i).first();
+          const box = await stand.boundingBox().catch(() => null);
+          if (box)
+            await glideTo(page, box.x + box.width * 0.5, box.y + 12, 850);
+        }
+      } finally {
+        await page.unroute(detailRoute, withoutSeedTags);
       }
     },
   },
@@ -487,9 +540,19 @@ export const RECORDINGS: Record<string, Recording> = {
         .getByRole("button", { name: /Einmal erlauben|Allow once/i })
         .first();
       await env.state.allow.waitFor({ timeout: 10_000 });
-      await env.state.allow.scrollIntoViewIfNeeded().catch(() => undefined);
+      // The compact card keeps every handover field together above its actions.
+      await env.page
+        .getByRole("button", { name: /Weniger|Less/i })
+        .first()
+        .click();
+      await env.state.allow.scrollIntoViewIfNeeded();
       await env.page.waitForTimeout(300);
-      await cursorAt(env, [1320, 760]);
+      const button = await env.state.allow.boundingBox();
+      await installCursor(
+        env.page,
+        button.x + button.width - 22,
+        button.y - 12,
+      );
     },
     async act(env) {
       const { page } = env;
@@ -514,6 +577,15 @@ export const RECORDINGS: Record<string, Recording> = {
         },
       );
       await page.waitForTimeout(300);
+      env.take.approvalCursor = await page.evaluate(
+        () =>
+          (window as unknown as { __zackCursorPos: { x: number; y: number } })
+            .__zackCursorPos,
+      );
+      if (env.data.approvalOnly) {
+        await decision;
+        return;
+      }
       const answer = page.getByText(/Zeile 4812|Row 4812/i).first();
       await env.cutTo(async () => {
         await decision;
@@ -523,14 +595,30 @@ export const RECORDINGS: Record<string, Recording> = {
         await cursorAt(env, [1320, 760]);
       });
       await env.cue("arrive");
-      const box = await answer.boundingBox();
-      if (box)
-        await glideTo(
-          page,
-          box.x + Math.min(220, box.width * 0.4),
-          box.y + 16,
-          1100,
-        );
+    },
+  },
+
+  "handoff-result": {
+    as: HANDOFF.target.email,
+    shows: "The delivered log and evidence on the handover card.",
+    async open(env) {
+      const { id } = await freshHandoff(env, { decide: true, deliver: true });
+      await ready(env, `/inbox?r=${id}`);
+      await env.page
+        .getByText(/Zeile 4812|Row 4812/i)
+        .first()
+        .waitFor();
+      const pos = env.take.approvalCursor as
+        | { x: number; y: number }
+        | undefined;
+      if (pos) await installCursor(env.page, pos.x, pos.y);
+      else await cursorAt(env, [1520, 660]);
+    },
+    async act(env) {
+      const area = await env.page.locator("[data-inbox]").boundingBox();
+      if (area)
+        await glideTo(env.page, area.x + area.width - 22, area.y + 46, 420);
+      await env.cue("arrive");
     },
   },
 

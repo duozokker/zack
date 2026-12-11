@@ -203,7 +203,13 @@ export function describeTaskEvent(
 }
 
 /** The audit trail of a task, collapsed by default, with revert per entry. */
-export function History({ num }: { num: number }) {
+export function History({
+  num,
+  readOnly = false,
+}: {
+  num: number;
+  readOnly?: boolean;
+}) {
   const t = useT();
   const language = useLanguage();
   const [open, setOpen] = useState(false);
@@ -323,7 +329,7 @@ export function History({ num }: { num: number }) {
                   >
                     {timeAgo(event.at, undefined, language)}
                   </time>
-                  {canRevert && (
+                  {!readOnly && canRevert && (
                     <Button
                       variant="ghost"
                       size="sm"

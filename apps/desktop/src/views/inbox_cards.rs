@@ -4,7 +4,7 @@
 use super::*;
 use rune::TextStyle;
 use crate::{
-    api::{InboxItem, InboxKind, Snapshot, Status},
+    api::{InboxItem, InboxKind, Snapshot, Status, Task},
     i18n::messages as m,
     requests::{self, Field, Form, Sender},
 };
@@ -975,12 +975,12 @@ pub fn opened(state: &State, item: &InboxItem) -> El {
     if let Some(request) = &item.request {
         sections = request_sections(sections, request);
     }
-    let task = state
-        .inbox_ui
-        .detail
-        .as_ref()
-        .map(|(task, _)| task)
-        .or(item.task.as_ref());
+    task_sections(state, sections, state.inbox_ui.detail.as_ref(), item.task.as_ref())
+}
+
+fn task_sections(state: &State, mut sections: El, detail: Option<&(Task, Vec<crate::api::Comment>)>, task: Option<&Task>) -> El {
+    let data = state.model.data.as_ref();
+    let task = detail.map(|(task, _)| task).or(task);
     if let Some(task) = task {
         let body = task.body.as_ref().or(task.preview.as_ref()).filter(|b| !b.trim().is_empty());
         sections = sections.child(section(
@@ -1008,7 +1008,7 @@ pub fn opened(state: &State, item: &InboxItem) -> El {
                 ).wrap()),
         ));
     }
-    if let Some((_, comments)) = &state.inbox_ui.detail
+    if let Some((_, comments)) = detail
         && !comments.is_empty()
     {
         let mut list = col().w_full().gap(6.0);
@@ -1085,9 +1085,14 @@ pub fn linked(state: &State) -> Option<El> {
             if let Some(status) = status {
                 card = card.child(label(status, BODY, strom()).wrap());
             }
-            if request.handoff.is_some() && matches!(request.state, requests::RequestState::Pending | requests::RequestState::Fallback) {
+            if request.has_link_details() {
                 let details = if state.inbox_ui.linked_collapsed { handoff_summary(request) } else {
-                    request_sections(col().w_full().gap(12.0), request)
+                    let mut sections = request_sections(col().w_full().gap(12.0), request);
+                    if let Some(num) = request.task {
+                        sections = task_sections(state, sections, state.inbox_ui.linked_detail.as_ref(), None);
+                        sections = sections.child(super::task_detail::linked_history(state, num));
+                    }
+                    sections
                 };
                 card = card.child(details.key("inbox-linked-fields"));
                 buttons = buttons.child(super::ghost("inbox-linked-details", if state.inbox_ui.linked_collapsed {
@@ -1111,6 +1116,8 @@ pub fn linked(state: &State) -> Option<El> {
     }
     let close = super::ghost("inbox-linked-close", m::inbox_link_close(), None, |state, _| {
         state.inbox_ui.linked = None;
+        state.inbox_ui.linked_detail = None;
+        state.inbox_ui.linked_history = None;
     });
     Some(col().w_full().px(16.0).pb(12.0).child(card.child(buttons.child(close))))
 }

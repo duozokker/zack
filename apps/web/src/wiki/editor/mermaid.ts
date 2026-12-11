@@ -1,7 +1,7 @@
 import type { Look } from "../../settings/look";
 
 type Mermaid = typeof import("mermaid")["default"];
-export type MermaidResult = { svg: string } | { error: string };
+export type MermaidResult = { svg: string; width: number } | { error: string };
 
 let loading: Promise<Mermaid> | undefined;
 let queue: Promise<unknown> = Promise.resolve();
@@ -79,9 +79,16 @@ function load() {
 }
 
 /** Mermaid keeps one global configuration; set it for the look before each render. */
-function configure(mermaid: Mermaid, look: Look) {
+function configure(mermaid: Mermaid, look: Look, flow = false) {
   mermaid.initialize({
     startOnLoad: false,
+    ...(flow && { htmlLabels: false }),
+    flowchart: {
+      useMaxWidth: false,
+      nodeSpacing: 24,
+      rankSpacing: 25,
+      padding: 8,
+    },
     securityLevel: "strict",
     theme: "base",
     look: "classic",
@@ -120,12 +127,21 @@ export function renderMermaid(
     configure(mermaid, look);
     let result: MermaidResult;
     try {
-      await mermaid.parse(source);
+      const parsed = await mermaid.parse(source);
+      if (parsed.diagramType.startsWith("flowchart"))
+        configure(mermaid, look, true);
       const { svg } = await mermaid.render(
         `zack-mermaid-${++sequence}`,
         source,
       );
-      result = { svg };
+      const root = new DOMParser().parseFromString(
+        svg,
+        "image/svg+xml",
+      ).documentElement;
+      const width = Number(
+        root.getAttribute("viewBox")?.trim().split(/\s+/)[2],
+      );
+      result = { svg, width };
     } catch (error) {
       result = { error: message(error) };
     }

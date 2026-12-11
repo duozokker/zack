@@ -387,6 +387,7 @@ pub fn view(state: &State, settings: &Settings, look: Look, height: f32) -> El {
         .scroll(rune::ScrollSpec {
             stick_bottom: false,
         })
+        .scroll_edge_fade(32.0)
         .children(super::update::notice(state))
         .child(
             col()
@@ -570,6 +571,7 @@ pub fn view(state: &State, settings: &Settings, look: Look, height: f32) -> El {
             .gap(10.0)
             .padding(FOCUS_ROOM)
             .scroll(rune::ScrollSpec { stick_bottom: false })
+            .scroll_edge_fade(32.0)
             .child(super::areas::view(state, data, false))
             .child(row().w_full().justify_end().gap(8.0)
                 .child(primary(state, "areas-done", messages::settings_areas_done(), 90.0, State::close_settings))))

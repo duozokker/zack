@@ -152,7 +152,7 @@ it.each(["de", "en"] as const)(
         expected.map(([label, value]) => `${label} · ${value}`),
       );
     }
-    for (const form of ["question", "text", "credential"] as const) {
+    for (const form of ["question", "text"] as const) {
       for (const evidence of [null, "Cue 6"]) {
         const result = {
           ...handoff,
@@ -173,6 +173,15 @@ it.each(["de", "en"] as const)(
         );
       }
     }
+    const credential = {
+      ...handoff,
+      handoff: { ...handoff.handoff, form: "credential" as const },
+      answeredAt: "2026-12-01T10:00:00Z",
+      credentialRef: "secret://cue",
+    };
+    expect(linkedOutcome(credential, t, lang).lines[0]).toBe(
+      t("webInbox.credentialLine", { ref: credential.credentialRef }),
+    );
     const denied = {
       ...handoff,
       state: "answered" as const,
@@ -217,14 +226,21 @@ it.each(["de", "en"] as const)(
       { ...base, closedAt: at, question: generated("requestTaskTrashed") },
       t("inbox.settledClosed"),
     );
-    for (const end of [{ stoppedAt: at }, { closedAt: at }]) {
+    for (const [end, code] of [
+      [{ stoppedAt: at }, "handoffStopped"],
+      [{ closedAt: at }, "requestTaskTrashed"],
+    ] as const) {
+      const answer = t(`serverInbox.${code}`);
       const shown = linkedOutcome(
-        { ...base, ...end, evidence: "Cue sheet" },
+        renderRequestCopy(
+          { ...base, ...end, answer, evidence: "Cue sheet" },
+          lang,
+        ),
         t,
         lang,
       );
       expect(shown.lines.slice(0, 2)).toEqual([
-        t("inbox.handoverResult", { answer: "Held" }),
+        t("inbox.handoverResult", { answer }),
         t("webInbox.evidenceLine", { evidence: "Cue sheet" }),
       ]);
     }

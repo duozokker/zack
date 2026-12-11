@@ -429,6 +429,12 @@ impl State {
     }
 
     pub fn refresh_task_log(&mut self) {
+        if let Some(num) = self.inbox_ui.linked_handoff().filter(|r| r.has_link_details()).and_then(|r| r.task) {
+            self.load_inbox_detail(Task { num, ..Default::default() });
+            if self.inbox_ui.linked_history.is_some() {
+                self.load(Page::TaskHistory(num));
+            }
+        }
         if let Some((num, history)) = self
             .panel
             .as_ref()

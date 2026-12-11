@@ -3659,8 +3659,9 @@ pub fn desktop_lists_voice_note_in(l: Lang) -> &'static str { match l { Lang::En
 pub fn desktop_lists_voice_note() -> &'static str { desktop_lists_voice_note_in(lang()) }
 pub fn desktop_lists_waiting_for_work_in(l: Lang) -> &'static str { match l { Lang::En => "Waiting for work.", Lang::De => "Wartet auf Arbeit." } }
 pub fn desktop_lists_waiting_for_work() -> &'static str { desktop_lists_waiting_for_work_in(lang()) }
-pub fn desktop_lists_working_on_it_in(l: Lang) -> &'static str { match l { Lang::En => "is working on it", Lang::De => "arbeitet daran" } }
-pub fn desktop_lists_working_on_it() -> &'static str { desktop_lists_working_on_it_in(lang()) }
+#[allow(unused_variables)]
+pub fn desktop_lists_working_on_it_in<T0: std::fmt::Display>(l: Lang, v_agent: T0) -> String { match l { Lang::En => [v_agent.to_string(), " is working on it".to_string()].concat(), Lang::De => [v_agent.to_string(), " arbeitet daran".to_string()].concat() } }
+pub fn desktop_lists_working_on_it<T0: std::fmt::Display>(v_agent: T0) -> String { desktop_lists_working_on_it_in(lang(), v_agent) }
 pub fn desktop_markdown_artifact_in(l: Lang) -> &'static str { match l { Lang::En => "HTML artifact", Lang::De => "HTML-Artefakt" } }
 pub fn desktop_markdown_artifact() -> &'static str { desktop_markdown_artifact_in(lang()) }
 #[allow(unused_variables)]
@@ -14536,7 +14537,7 @@ pub fn web_inbox_responsible_person() -> &'static str { web_inbox_responsible_pe
 pub fn web_inbox_rest_stays_in(l: Lang) -> &'static str { match l { Lang::En => "The rest stays here", Lang::De => "Der Rest bleibt hier" } }
 pub fn web_inbox_rest_stays() -> &'static str { web_inbox_rest_stays_in(lang()) }
 #[allow(unused_variables)]
-pub fn web_inbox_result_form_in(l: Lang, v_form: &str) -> String { match l { Lang::En => ["Result · ".to_string(), match v_form { "credential" => ["Credentials".to_string()].concat(), _ => ["Text".to_string()].concat() }].concat(), Lang::De => ["Ergebnis · ".to_string(), match v_form { "credential" => ["Zugangsdaten".to_string()].concat(), _ => ["Text".to_string()].concat() }].concat() } }
+pub fn web_inbox_result_form_in(l: Lang, v_form: &str) -> String { match l { Lang::En => ["Expected result format · ".to_string(), match v_form { "credential" => ["Credentials".to_string()].concat(), _ => ["Text".to_string()].concat() }].concat(), Lang::De => ["Erwartetes Ergebnisformat · ".to_string(), match v_form { "credential" => ["Zugangsdaten".to_string()].concat(), _ => ["Text".to_string()].concat() }].concat() } }
 pub fn web_inbox_result_form(v_form: &str) -> String { web_inbox_result_form_in(lang(), v_form) }
 pub fn web_inbox_review_in(l: Lang) -> &'static str { match l { Lang::En => "Review", Lang::De => "Prüfen" } }
 pub fn web_inbox_review() -> &'static str { web_inbox_review_in(lang()) }

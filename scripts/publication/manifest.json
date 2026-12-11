@@ -145,22 +145,6 @@
         "why": "The macOS app bundle's name, not a host."
       },
       {
-        "path": "docs/video/connect-preview.webp",
-        "checks": ["hosts"],
-        "match": "zack.farnquadrat.oxample",
-        "sha256": "bf941d89482dc3070e7da1dd435087491bb797246d8926c51a284154d3f63c97",
-        "frames": [44, 45, 46, 47, 48, 49, 50],
-        "why": "OCR misreads one letter of the example domain in the terminal output."
-      },
-      {
-        "path": "docs/video/connect-preview.webp",
-        "checks": ["hosts"],
-        "match": "zack",
-        "sha256": "bf941d89482dc3070e7da1dd435087491bb797246d8926c51a284154d3f63c97",
-        "frames": [41],
-        "why": "OCR separates the example domain at its first dot in the setup link."
-      },
-      {
         "path": "apps/web/src/inbox/cards/request.card.tsx",
         "checks": ["hosts"],
         "match": "webinbox.no",

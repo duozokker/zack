@@ -200,7 +200,7 @@
     "de": "Wartet auf Arbeit."
   },
   "desktopLists.workingOnIt": {
-    "en": "is working on it",
-    "de": "arbeitet daran"
+    "en": "{agent} is working on it",
+    "de": "{agent} arbeitet daran"
   }
 }

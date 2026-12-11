@@ -88,12 +88,13 @@ function Mermaid({ source, onEdit }: { source: string; onEdit: () => void }) {
       contentEditable={false}
       onClick={onEdit}
       aria-label={t("webWiki.diagrammBearbeiten")}
-      className="wiki-diagram flex min-h-24 w-full items-center justify-center overflow-x-auto px-4 py-5 outline-none"
+      className="wiki-diagram flex min-h-24 w-full items-center overflow-x-auto px-2 sm:px-4 py-5 outline-none"
     >
       {result && "svg" in result ? (
         // Mermaid renders with securityLevel "strict" (labels sanitized, no click handlers).
         <span
-          className="contents"
+          className="mx-auto block"
+          style={{ width: result.width, minWidth: result.width * 0.85 }}
           // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized Mermaid output
           dangerouslySetInnerHTML={{ __html: result.svg }}
         />

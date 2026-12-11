@@ -215,7 +215,9 @@ impl Drop for Worker {
 }
 
 pub fn detail(api: &mut impl Api, task: &Task) -> api::Result<(Task, Vec<Comment>)> {
-    Ok((api.task(task)?, api.comments(task)?))
+    let task = api.task(task)?;
+    let comments = api.comments(&task)?;
+    Ok((task, comments))
 }
 
 fn stream_loop(config: &Config, active: &AtomicBool, streaming: &AtomicBool, mut refresh: impl FnMut()) {

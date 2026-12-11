@@ -10,10 +10,12 @@ import { useTask } from "../tasks/queries";
  */
 export function TaskDetail({
   num,
+  readOnly = false,
   why,
   body,
 }: {
   num: number;
+  readOnly?: boolean;
   why?: string;
   body?: string;
 }) {
@@ -56,7 +58,7 @@ export function TaskDetail({
           </ul>
         </Section>
       )}
-      <History num={num} />
+      <History num={num} readOnly={readOnly} />
     </div>
   );
 }

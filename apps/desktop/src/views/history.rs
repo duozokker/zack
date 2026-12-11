@@ -472,7 +472,7 @@ fn via(value: Option<&str>) -> Option<&'static str> {
     }
 }
 
-fn change(event: &HistoryEvent, data: &Snapshot) -> Option<(String, String, bool)> {
+pub(super) fn change(event: &HistoryEvent, data: &Snapshot) -> Option<(String, String, bool)> {
     if event.entity != "task" || !event.before.is_object() || !event.after.is_object() {
         return None;
     }
@@ -483,6 +483,7 @@ fn change(event: &HistoryEvent, data: &Snapshot) -> Option<(String, String, bool
             .find(|field| different(field))?,
         "task.status" | "task.claim" | "task.approve" | "task.reject" | "task.restore"
         | "sweep" => "status",
+        "todo.plan" => "plannedOn",
         "task.assign" | "task.decline" => "assigneeId",
         "task.block" | "task.unblock" => "blocker",
         _ => return None,
@@ -524,6 +525,10 @@ fn change(event: &HistoryEvent, data: &Snapshot) -> Option<(String, String, bool
                 .and_then(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
                 .map(long_date)
                 .unwrap_or_else(|| messages::desktop_history_no_date().into()),
+            "plannedOn" => text
+                .and_then(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+                .map(|date| messages::desktop_dates_named_date(date.day(), i18n::month_name(date.month()), date.year()))
+                .unwrap_or_else(|| messages::web_history_field_no_day().into()),
             "body" => text.map(str::trim).unwrap_or(messages::desktop_history_no_description()).into(),
             "blocker" => text.unwrap_or(messages::desktop_history_no_blocker()).into(),
             _ => text.unwrap_or("–").into(),

@@ -36,7 +36,9 @@ export function CardFrame({
   onChoose: (option: CardOption) => void;
   onReply: (reply: CardReply, value: string) => void;
   onToggleDetail: () => void;
-  replyRefs?: (index: number) => (element: HTMLInputElement | null) => void;
+  replyRefs?: (
+    index: number,
+  ) => (element: HTMLInputElement | HTMLButtonElement | null) => void;
 }) {
   const t = useT();
   const actors = useActors();
@@ -288,7 +290,7 @@ export function CardFrame({
             reply={reply}
             disabled={!active}
             first={index === 0}
-            inputRef={replyRefs?.(index)}
+            inputRef={active ? replyRefs?.(index) : undefined}
             onSubmit={(value) => onReply(reply, value)}
           />
         ))}
@@ -428,7 +430,7 @@ function ReplyRow({
   reply: CardReply;
   disabled: boolean;
   first: boolean;
-  inputRef?: (element: HTMLInputElement | null) => void;
+  inputRef?: (element: HTMLInputElement | HTMLButtonElement | null) => void;
   onSubmit: (value: string) => void;
 }) {
   const t = useT();
@@ -438,6 +440,12 @@ function ReplyRow({
   const [filled, setFilled] = useState(false);
   const field = useRef<HTMLInputElement | null>(null);
   const secret = !!reply.secret;
+  const [closed, setClosed] = useState(false);
+  const focusOnOpen = useRef(false);
+  const reopen = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (closed) reopen.current?.focus();
+  }, [closed]);
   // The card went behind another or away: nothing typed stays in the field.
   useEffect(() => {
     if (secret && disabled && field.current) {
@@ -448,15 +456,42 @@ function ReplyRow({
   // The field leaves the page (list view, another route): wipe the node itself,
   // which the keyboard guard may still hold on to.
   useEffect(() => {
+    if (!secret || closed) return;
     const node = field.current;
     return () => {
-      if (secret && node) node.value = "";
+      if (node) node.value = "";
     };
-  }, [secret]);
+  }, [secret, closed]);
+  if (secret && closed)
+    return (
+      <button
+        type="button"
+        ref={(button) => {
+          reopen.current = button;
+          inputRef?.(button);
+        }}
+        disabled={disabled}
+        className="well h-12 w-full rounded-[15px] px-4 text-left text-text"
+        onClick={() => {
+          focusOnOpen.current = true;
+          setClosed(false);
+        }}
+      >
+        {reply.label}
+      </button>
+    );
   return (
     <div>
       <form
         className="flex h-12 items-center gap-2"
+        onKeyDownCapture={(event) => {
+          if (!secret || event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (field.current) field.current.value = "";
+          setFilled(false);
+          setClosed(true);
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           if (disabled) return;
@@ -480,6 +515,10 @@ function ReplyRow({
             ref={(element) => {
               field.current = element;
               inputRef?.(element);
+              if (element && focusOnOpen.current) {
+                focusOnOpen.current = false;
+                element.focus();
+              }
             }}
             type={secret ? "password" : "text"}
             autoComplete="off"

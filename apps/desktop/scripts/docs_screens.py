@@ -70,13 +70,11 @@ SHOTS = {
     "agents": ("agents", None, None, None),
     "settings": ("settings", None, None, None),
     "areas": ("settings", "1180x1200", [
-        {"t": 0.1, "type": "wheel", "key": "settings-content", "dy": -195},
+        {"t": 0.1, "type": "wheel", "key": "settings-content", "dy": -427},
     ], 0.8),
     "update-notice": ("update-ready", None, None, None),
     "update-running": ("update-restarting", None, None, None),
-    "update-settings": ("settings", "1180x1800", [
-        {"t": 0.1, "type": "wheel", "key": "settings-content", "dy": -140},
-    ], 0.8),
+    "update-settings": ("settings", "1180x1800", None, None),
     "wiki": ("wiki-page", None, None, None),
     "wiki-edit": ("wiki-edit", None, None, None),
     "wiki-slash": ("wiki-slash", None, None, None),

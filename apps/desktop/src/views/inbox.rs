@@ -45,7 +45,7 @@ pub fn view(state: &State, look: Look, window: (f32, f32)) -> El {
     // An agent waits on a card behind the pile: one quiet line beside the tabs (it takes no
     // height from the card), F or a click brings it forward.
     let mut switch = cards::switch(state);
-    if let Some(waiting) = state.model.waiting_behind().filter(|_| !state.inbox_ui.notiert) {
+    if let Some(waiting) = state.model.waiting_behind().filter(|_| !state.inbox_ui.notiert && state.inbox_ui.linked_handoff().is_none()) {
         let id = waiting.id.clone();
         let who = waiting.request.as_ref().map_or(crate::i18n::messages::inbox_waiting_an_agent().to_string(), |r| format!("@{}", r.who()));
         switch = switch.child(
@@ -70,17 +70,10 @@ pub fn view(state: &State, look: Look, window: (f32, f32)) -> El {
     if state.inbox_ui.notiert {
         return wrap(column.child(cards::records(state, look)));
     }
-    // A read-only handover can expand above the pile. Scroll the two together so
-    // its fields never squeeze the next card into its own controls.
-    let reading_handoff = matches!(&state.inbox_ui.linked, Some((_, Some(Ok(r)))) if r.handoff.is_some());
-    let finish = |body: Vec<El>| {
-        if reading_handoff {
-            wrap(column.child(col().key("inbox-linked-scroll").w_full().grow(1.0).min_h(0.0)
-                .scroll(ScrollSpec { stick_bottom: false }).child(col().w_full().children(body))))
-        } else {
-            wrap(column.children(body))
-        }
-    };
+    if state.inbox_ui.linked_handoff().is_some() {
+        return wrap(column.child(col().key("inbox-linked-scroll").w_full().grow(1.0).min_h(0.0)
+            .scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(16.0).children(cards::linked(state))));
+    }
     let mut body: Vec<_> = cards::linked(state).into_iter().collect();
     body.extend(cards::receipt(state));
     body.extend(super::time::inbox_time(state));
@@ -96,7 +89,7 @@ pub fn view(state: &State, look: Look, window: (f32, f32)) -> El {
             empty = empty.child(row().w_full().justify_center().child(undo()));
         }
         body.push(empty);
-        return finish(body);
+        return wrap(column.children(body));
     };
     // The card sits in the flow and sizes the stack; the cards behind it peek out underneath.
     let mut stack = col().key("inbox-stack").w_full().min_h(0.0).shrink().px(16.0).pb(26.0);
@@ -138,7 +131,7 @@ pub fn view(state: &State, look: Look, window: (f32, f32)) -> El {
         body.push(option_bar(state, item, &options));
     }
     body.push(hints(state, item, &options, cards.len()));
-    finish(body)
+    wrap(column.children(body))
 }
 
 /// Whether the card shows its options as rows inside it (a question's answers): then the bar

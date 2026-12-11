@@ -27,7 +27,7 @@ export default defineVideo({
     {
       id: "approve",
       app: "handoff-approve",
-      sec: 6.5,
+      sec: 4.0,
       cues: [{ cue: "cut", at: 0, gainDb: -3 }],
       words: {
         de: "Mara gibt die Übergabe einmal frei.",
@@ -37,7 +37,16 @@ export default defineVideo({
         de: "Jonas' Agent braucht Staging-Logs. Mara erlaubt es einmal, ihr Ops-Agent liefert direkt auf die Karte.",
         en: "Jonas's agent needs staging logs. Mara allows it once, and her ops agent delivers right onto the card.",
       },
-      data: { holdBeforeTap: 1000 },
+      data: { holdBeforeTap: 1000, approvalOnly: true },
+    },
+    {
+      id: "result",
+      app: "handoff-result",
+      sec: 2.5,
+      words: {
+        de: "Maras Agent liefert die Logzeilen.",
+        en: "Mara’s agent returns the log.",
+      },
     },
     {
       id: "log",
@@ -68,8 +77,9 @@ export default defineVideo({
     lang: "en",
     loop: [
       { scene: "stand", from: 0.8, sec: 3.2 },
-      { scene: "approve", from: 0.8, sec: 3.8 },
+      { scene: "approve", from: 0.5, sec: 1.95 },
+      { scene: "result", from: 0.1, sec: 2.2 },
     ],
-    poster: { scene: "approve", at: 3.8 },
+    poster: { scene: "approve", at: 0.8 },
   },
 });
