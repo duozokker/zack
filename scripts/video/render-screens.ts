@@ -204,9 +204,31 @@ const SCREENS: Screen[] = [
   {
     id: "settings",
     sizes: both,
-    route: () => "/?settings=true",
-    prepare: (page) =>
-      page.getByRole("dialog", { name: "Einstellungen" }).waitFor(),
+    route: () => "/",
+    prepare: async (page, mobile) => {
+      await key(page, "Control+k");
+      const palette = page.getByRole("dialog");
+      await palette.locator("input").fill("Einstellungen");
+      await key(page, "Enter");
+      const dialog = page.getByRole("dialog", { name: "Einstellungen" });
+      await dialog.waitFor();
+      const lastControl = mobile
+        ? dialog.getByRole("switch", { name: "Hub", exact: true })
+        : dialog.getByRole("textbox", { name: "Name", exact: true });
+      await lastControl.evaluate(
+        (control, inset) => {
+          const row = control.closest("label") ?? control;
+          const scroll = row.closest<HTMLElement>(".overflow-y-auto");
+          if (!scroll) throw new Error("Missing settings scroll area");
+          scroll.scrollTop +=
+            row.getBoundingClientRect().bottom -
+            scroll.getBoundingClientRect().bottom +
+            inset;
+        },
+        mobile ? 8 : 16,
+      );
+      await page.waitForTimeout(350);
+    },
   },
   {
     id: "toast",
@@ -356,7 +378,7 @@ await withCaptureSignals(async () => {
             path,
             type: "jpeg",
             quality: 84,
-            animations: "disabled",
+            animations: screen.id === "settings" ? "allow" : "disabled",
           });
           console.log(`[screens] ${screen.id}-${size}.jpg`);
           await screen.after?.(page);

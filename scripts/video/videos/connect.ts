@@ -92,6 +92,6 @@ export default defineVideo({
     dir: "docs/video",
     lang: "en",
     loop: [{ scene: "plugin", from: 0.4, sec: 6.2 }],
-    poster: { scene: "plugin", at: 4.6 },
+    poster: { scene: "plugin", at: 4.2 },
   },
 });

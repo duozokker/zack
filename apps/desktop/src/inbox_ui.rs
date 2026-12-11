@@ -71,11 +71,18 @@ pub struct InboxUi {
     /// Debug scenes only: three cards side by side.
     pub gallery: bool,
     pub linked_collapsed: bool,
+    pub linked_change: Option<String>,
+    pub linked_detail: Option<(Task, Vec<Comment>)>,
+    pub linked_history: Option<(u32, crate::api::Result<Vec<crate::api::HistoryEvent>>)>,
     /// A request a link opened that no longer waits in the pile: its id, then how it stands.
     pub linked: Option<(String, Option<crate::api::Result<crate::requests::Request>>)>,
 }
 
 impl InboxUi {
+    pub fn linked_handoff(&self) -> Option<&requests::Request> {
+        self.linked.as_ref()?.1.as_ref()?.as_ref().ok().filter(|r| r.handoff.is_some())
+    }
+
     pub fn armed(&self, card: &str, index: usize, now: f64) -> bool {
         self.armed.as_ref().is_some_and(|(id, at, until)| id == card && *at == index && now <= *until)
     }
@@ -134,7 +141,7 @@ impl State {
 
     /// The card and question on top of the pile while the pile is on screen.
     pub fn face(&self) -> Option<(String, usize)> {
-        let shown = self.model.screen == crate::state::Screen::Inbox && !self.inbox_ui.notiert;
+        let shown = self.model.screen == crate::state::Screen::Inbox && !self.inbox_ui.notiert && self.inbox_ui.linked_handoff().is_none();
         self.card().filter(|_| shown).map(|card| (card.id.clone(), self.inbox_ui.step(card)))
     }
 
@@ -409,6 +416,9 @@ impl State {
     pub fn open_request(&mut self, id: &str, tx: &mut Tx) {
         self.inbox_ui.notiert = false;
         self.inbox_ui.linked_collapsed = false;
+        self.inbox_ui.linked_change = None;
+        self.inbox_ui.linked_detail = None;
+        self.inbox_ui.linked_history = None;
         self.inbox_ui.linked = None;
         if let Some(card) = self.request_card(id) {
             self.bring_card(&card);
@@ -464,10 +474,16 @@ impl State {
             self.bring_card(&card);
             self.inbox_ui.open = Some(card);
             self.inbox_ui.detail = None;
+            if let Some(num) = request.task { self.load_inbox_detail(Task { num, ..Default::default() }); }
             return;
         }
         if let Some((_, slot)) = self.inbox_ui.linked.as_mut() {
             *slot = Some(result);
+        }
+        if let Some(num) = self.inbox_ui.linked_handoff().filter(|r| r.has_link_details()).and_then(|r| r.task)
+            && self.inbox_ui.linked_detail.as_ref().is_none_or(|(task, _)| task.num != num)
+        {
+            self.load_inbox_detail(Task { num, ..Default::default() });
         }
     }
 
@@ -673,29 +689,33 @@ impl State {
         }
         let task = item.task.clone().or_else(|| {
             let num = item.request.as_ref()?.task?;
-            self.model.data.as_ref()?.tasks.iter().find(|t| t.num == num).cloned()
+            Some(Task { num, ..Default::default() })
         });
-        if let Some(task) = task {
-            if let Some(mock) = &mut self.mock {
-                if let Ok(detail) = crate::live::detail(mock, &task) {
-                    self.inbox_ui.detail = Some(detail);
-                }
-            } else if let Some(worker) = &self.worker {
-                worker.send(crate::live::Request::Detail(task));
-            }
-        }
+        if let Some(task) = task { self.load_inbox_detail(task); }
         let _ = tx;
         true
     }
 
+    pub(crate) fn load_inbox_detail(&mut self, task: Task) {
+        if let Some(mock) = &mut self.mock {
+            let result = crate::live::detail(mock, &task);
+            self.inbox_detail(&task.id, &result);
+        } else if let Some(worker) = &self.worker {
+            worker.send(crate::live::Request::Detail(task));
+        }
+    }
+
     /// The detail the worker loaded, when it belongs to the opened card.
     pub fn inbox_detail(&mut self, id: &str, result: &crate::api::Result<(Task, Vec<Comment>)>) {
+        if let Ok(detail) = result
+            && self.inbox_ui.linked_handoff().filter(|r| r.has_link_details()).and_then(|r| r.task) == Some(detail.0.num)
+        {
+            self.inbox_ui.linked_detail = Some(detail.clone());
+        }
         let Some(open) = self.inbox_ui.open.clone() else { return };
         let belongs = self.model.inbox().into_iter().find(|item| item.id == open).is_some_and(|item| {
             item.task.as_ref().is_some_and(|t| t.id == id)
-                || item.request.as_ref().and_then(|r| r.task).is_some_and(|num| {
-                    self.model.data.as_ref().is_some_and(|d| d.tasks.iter().any(|t| t.id == id && t.num == num))
-                })
+                || item.request.as_ref().and_then(|r| r.task).is_some_and(|num| result.as_ref().is_ok_and(|(task, _)| task.num == num))
         });
         if belongs && let Ok(detail) = result {
             self.inbox_ui.detail = Some(detail.clone());
@@ -1068,8 +1088,7 @@ mod tests {
         assert!(state.request_field(Some(Field::Credential), &mut tx));
         state.inbox_ui.credential.replace_text("s3cret-value");
         state.page_escape(&mut tx);
-        assert!(!state.inbox_ui.credential.text.is_empty());
-        assert!(state.inbox_ui.close_field());
+        assert!(state.inbox_ui.field.is_none());
         assert!(state.inbox_ui.credential.text.is_empty());
         assert!(state.request_field(Some(Field::Credential), &mut tx));
         state.inbox_ui.credential.replace_text("s3cret-value");
@@ -1080,10 +1099,18 @@ mod tests {
     #[test]
     fn a_slot_delivery_takes_only_the_private_field_and_names_it() {
         let (state, _) = state();
-        let card = state.model.inbox().into_iter().find(|c| c.id == "in-r5").cloned().unwrap();
+        let mut card = state.model.inbox().into_iter().find(|c| c.id == "in-r5").cloned().unwrap();
         let (choices, fields) = state.request_choices(&card);
         assert!(choices.is_empty());
         assert_eq!(fields, vec![Field::Credential]);
+        let me = state.me_id();
+        let request = card.request.as_mut().unwrap();
+        request.to = Some("toni".into());
+        request.target_id = Some(me.clone());
+        request.reviewer_id = Some(me);
+        request.decision = Some("once".into());
+        request.handoff.as_mut().unwrap().recovered_run_id = Some("rehearsal".into());
+        assert_eq!(state.request_choices(&card).1, [Field::Credential, Field::Return]);
         let edit = RequestEdit { item: card, reply: Reply::Credential(Secret::new("x".into())) };
         assert!(edit.caption().contains("„lantern-test“"), "{}", edit.caption());
     }
@@ -1227,12 +1254,10 @@ mod tests {
         state.model.show(crate::state::Screen::Wiki);
         state.inbox_check();
         assert!(wiped(&state));
-        // Esc leaves the credential in its open field. Explicit cancel wipes it.
+        // Escape cancels the credential field without closing the card.
         open(&mut state, &mut tx);
         state.toggle_card(&mut tx);
         state.page_escape(&mut tx);
-        assert!(!wiped(&state));
-        assert!(state.inbox_ui.close_field());
         assert!(wiped(&state));
         assert_eq!(state.inbox_ui.open.as_deref(), Some("in-r4"));
         // A refresh that comes back without the request's payload.

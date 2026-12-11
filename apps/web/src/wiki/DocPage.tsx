@@ -755,7 +755,7 @@ function DocView({
               trigger={
                 <button
                   type="button"
-                  className="press flex h-8 max-w-[45%] min-w-0 shrink items-center gap-1.5 rounded-full px-2.5 text-text-2 outline-none transition-colors duration-150 hover-fine:bg-fill-2 hover-fine:text-text focus-visible:outline-solid"
+                  className="press flex h-8 max-w-full min-w-0 shrink items-center gap-1.5 rounded-full px-2.5 text-text-2 outline-none transition-colors duration-150 hover-fine:bg-fill-2 hover-fine:text-text focus-visible:outline-solid"
                 >
                   <IconFolder size={14} className="shrink-0" />
                   <span className="truncate">

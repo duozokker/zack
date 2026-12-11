@@ -766,6 +766,13 @@ impl State {
                 }
             }
             (Page::TaskHistory(num), result) => {
+                if let Some((_, rows)) = self.inbox_ui.linked_history.as_mut().filter(|(n, _)| *n == num) {
+                    match &result {
+                        Ok(Loaded::TaskHistory(data)) => *rows = Ok(data.clone()),
+                        Err(error) => *rows = Err(error.clone()),
+                        _ => {}
+                    }
+                }
                 if let Some(panel) = self.panel.as_mut().filter(|panel| panel.task.num == num && panel.extra.history.is_some()) {
                     panel.extra.history = match result {
                         Ok(Loaded::TaskHistory(data)) => Some(Ok(data)),
@@ -923,7 +930,7 @@ impl State {
             Screen::Today if self.asse.heute_routines => { self.back_asse(tx); }
             Screen::Inbox => {
                 let draft = self.inbox_ui.field.as_ref().map(|(_, field)| *field)
-                    .is_some_and(|field| !self.inbox_ui.field_text(field).text.is_empty());
+                    .is_some_and(|field| field != requests::Field::Credential && !self.inbox_ui.field_text(field).text.is_empty());
                 if draft || self.inbox_ui.close_field() || self.inbox_ui.open.take().is_some() {
                     tx.blur();
                 }
@@ -2372,6 +2379,12 @@ fn capture(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         if state.inbox_ui.notiert {
             return false;
+        }
+        if let Some(request) = state.inbox_ui.linked_handoff() {
+            if card_key == Some(1) && request.has_link_details() {
+                state.inbox_ui.linked_collapsed = !state.inbox_ui.linked_collapsed;
+            }
+            return card_key.is_some() && card_key != Some(0) || step.is_some() || option.is_some() || decide.is_some();
         }
         // The web's pile keys (`docs/INBOX-CARDS.md`), in the order of its `inbox.card` row:
         // Enter, D, R, O, F.

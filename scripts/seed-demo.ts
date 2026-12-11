@@ -1102,7 +1102,7 @@ await exists(
     title: "Farnquadrat: Architektur & Lichtprobe",
     project: "farnquadrat",
     bodyMd:
-      "Gemeinsames Betriebshandbuch für Team und Agents rund um Farnquadrat.\n\n## Lichtprobe\n\n```mermaid\nflowchart LR\n  A[Neue Szene] --> B[Lichtwechsel setzen]\n  B --> C{Gastspiel?}\n  C -->|ja| D[Reisepult]\n  C -->|nein| E[Hauspult]\n  D --> F[Lichtfolge proben]\n  E --> F\n  F --> G[Regie gibt frei]\n```\n\n## Regeln für Agents\n\n- Lichtwechsel auf Staging immer am Probepult testen. Das Saalpult bleibt während der Probe gesperrt.\n- Zugangsdaten für Staging liegen in der Schlüsselsammlung `farnquadrat-staging` (`key.request`).\n- Vor jeder Übergabe einen vollständigen `Stand` mit Ziel, Erledigt, Nächster Schritt, Wo und Offen pflegen.\n",
+      "Gemeinsames Betriebshandbuch für Team und Agents rund um Farnquadrat.\n\n## Lichtprobe\n\n```mermaid\nflowchart TD\n  A[Neue Szene] --> B[Lichtwechsel setzen]\n  B --> C{Gastspiel?}\n  C -->|ja| D[Reisepult]\n  C -->|nein| E[Hauspult]\n  D --> F[Lichtfolge proben]\n  E --> F\n  F --> G[Regie gibt frei]\n```\n\n## Regeln für Agents\n\n- Lichtwechsel auf Staging immer am Probepult testen. Das Saalpult bleibt während der Probe gesperrt.\n- Zugangsdaten für Staging liegen in der Schlüsselsammlung `farnquadrat-staging` (`key.request`).\n- Vor jeder Übergabe einen vollständigen `Stand` mit Ziel, Erledigt, Nächster Schritt, Wo und Offen pflegen.\n",
   }),
 );
 await exists(

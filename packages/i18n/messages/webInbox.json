@@ -1532,8 +1532,8 @@
     "de": "Fertig, wenn · {evidence}"
   },
   "webInbox.resultForm": {
-    "en": "Result · {form, select, credential {Credentials} other {Text}}",
-    "de": "Ergebnis · {form, select, credential {Zugangsdaten} other {Text}}"
+    "en": "Expected result format · {form, select, credential {Credentials} other {Text}}",
+    "de": "Erwartetes Ergebnisformat · {form, select, credential {Zugangsdaten} other {Text}}"
   },
   "webInbox.session": {
     "en": "Session {session}",

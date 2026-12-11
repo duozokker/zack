@@ -1262,7 +1262,7 @@ def main():
     assert "card-in-r4" in keys(away) and "request-credential" not in keys(away)
     escaped = capture("inbox-zugang-esc", scene="inbox-zugang", events=[
         tap(0.1, "request-credential"), typing(0.2, "geheim-123"), key(0.6, "Escape")])
-    assert "card-in-r4" in keys(escaped) and not keys(escaped)["request-credential"]["focused"]
+    assert "card-in-r4" in keys(escaped) and "request-credential" not in keys(escaped)
     assert "geheim-123" not in json.dumps(escaped)
     # ... nor Einstellungen opened over it and closed again.
     covered = capture("inbox-zugang-modal", scene="inbox-zugang", events=[

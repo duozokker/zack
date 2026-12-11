@@ -107,18 +107,19 @@ export async function glideAndClick(
   durationMs = 750,
   pauseBeforeClickMs = 220,
   onLand?: () => Promise<void>,
+  horizontalFraction = 0.5,
 ) {
   const box = await locator.boundingBox();
   if (!box)
     throw new Error("glideAndClick: target element has no bounding box");
-  let tx = box.x + box.width * 0.5;
+  let tx = box.x + box.width * horizontalFraction;
   let ty = box.y + box.height * 0.5;
   await glideTo(page, tx, ty, durationMs);
   // The layout can shift while the cursor travels (a card settles, a hint row
   // appears). Measure again and follow the target before clicking.
   const settled = await locator.boundingBox();
   if (settled) {
-    const sx = settled.x + settled.width * 0.5;
+    const sx = settled.x + settled.width * horizontalFraction;
     const sy = settled.y + settled.height * 0.5;
     if (Math.hypot(sx - tx, sy - ty) > 3) {
       tx = sx;
@@ -234,12 +235,23 @@ export async function showPluginTerminalOverlay(
       const box = document.createElement("div");
       box.id = "__zack_plugin_term";
       box.style.cssText = isCompact
-        ? "position:fixed;left:14px;right:14px;bottom:78px;z-index:2147483000;border-radius:18px;background:rgba(10,13,24,0.96);border:1px solid rgba(127,231,255,0.34);box-shadow:0 32px 80px rgba(0,0,0,0.85),0 0 0 1px rgba(255,255,255,0.06) inset;font-family:'Geist Mono Variable',monospace;color:#f6f8fc;overflow:hidden;transform:translateY(36px) scale(0.97);opacity:0;transition:transform 420ms cubic-bezier(0.22,1,0.36,1),opacity 320ms ease-out;"
-        : "position:fixed;right:48px;bottom:190px;width:700px;z-index:2147483000;border-radius:20px;background:rgba(10,13,24,0.96);border:1px solid rgba(127,231,255,0.34);box-shadow:0 40px 90px rgba(0,0,0,0.85),0 0 42px rgba(111,157,255,0.16),0 0 0 1px rgba(255,255,255,0.06) inset;font-family:'Geist Mono Variable',monospace;color:#f6f8fc;overflow:hidden;transform:translateY(40px) scale(0.97);opacity:0;transition:transform 460ms cubic-bezier(0.22,1,0.36,1),opacity 340ms ease-out;";
+        ? "position:fixed;left:14px;right:14px;z-index:2147483000;border-radius:18px;background:#0a0d18;border:1px solid rgba(127,231,255,0.34);box-shadow:0 32px 80px rgba(0,0,0,0.85),0 0 0 1px rgba(255,255,255,0.06) inset;font-family:'Geist Mono Variable',monospace;color:#f6f8fc;overflow:hidden;transform:translateY(36px) scale(0.97);transition:transform 420ms cubic-bezier(0.22,1,0.36,1);"
+        : "position:fixed;right:36px;width:min(850px,85vw);z-index:2147483000;border-radius:20px;background:#0a0d18;border:1px solid rgba(127,231,255,0.34);box-shadow:0 40px 90px rgba(0,0,0,0.85),0 0 42px rgba(111,157,255,0.16),0 0 0 1px rgba(255,255,255,0.06) inset;font-family:'Geist Mono Variable',monospace;color:#f6f8fc;overflow:hidden;transform:translateY(40px) scale(0.97);transition:transform 460ms cubic-bezier(0.22,1,0.36,1);";
 
-      const pad = isCompact ? "12px 14px" : "18px 22px";
-      const fs = isCompact ? "11.5px" : "15px";
-      const lh = isCompact ? "18px" : "25px";
+      // Grow below the setup link, leaving the prompt and button above the terminal.
+      const hero = document.querySelector('section[aria-labelledby="connect"]');
+      if (!isCompact && hero) {
+        const rect = hero.getBoundingClientRect();
+        box.style.left = `${rect.left}px`;
+        box.style.width = `${rect.width}px`;
+      }
+      const top =
+        (hero?.getBoundingClientRect().bottom ?? innerHeight / 2) + 10;
+      box.style.top = `${top}px`;
+      box.style.maxHeight = `calc(100dvh - ${top + 8}px)`;
+      const pad = isCompact ? "8px 12px" : "10px 16px";
+      const fs = isCompact ? "12px" : "16px";
+      const lh = isCompact ? "17px" : "22px";
       box.innerHTML = `
         <div style="display:flex;align-items:center;gap:8px;padding:${isCompact ? "9px 14px" : "12px 18px"};background:rgba(255,255,255,0.04);border-bottom:1px solid rgba(255,255,255,0.08);font-family:'Instrument Sans Variable',sans-serif;font-size:${isCompact ? "12px" : "13.5px"};color:rgba(230,236,255,0.74);">
           <span style="width:9px;height:9px;border-radius:999px;background:#62e6b4;box-shadow:0 0 10px #62e6b4;"></span>
@@ -247,7 +259,7 @@ export async function showPluginTerminalOverlay(
           <span style="margin-left:auto;font-family:'Geist Mono Variable',monospace;font-size:11.5px;color:#7fe7ff;">Ctrl+V</span>
         </div>
         <div style="padding:${pad};font-size:${fs};line-height:${lh};">
-          <div id="__zack_term_cmd" style="color:#f6f8fc;opacity:0;transform:translateY(6px);transition:opacity 220ms ease-out,transform 220ms ease-out;">
+          <div id="__zack_term_cmd" style="color:#f6f8fc;visibility:hidden">
             <span style="color:#6f9dff;margin-right:8px;">›</span><span>${data.pastedLine}</span>
           </div>
           <div id="__zack_term_out" style="margin-top:${isCompact ? "8px" : "12px"};display:flex;flex-direction:column;gap:${isCompact ? "4px" : "6px"};"></div>
@@ -256,7 +268,6 @@ export async function showPluginTerminalOverlay(
       document.body.appendChild(box);
       requestAnimationFrame(() => {
         box.style.transform = "translateY(0) scale(1)";
-        box.style.opacity = "1";
       });
     },
     { data: copy, isCompact: compact },
@@ -266,10 +277,7 @@ export async function showPluginTerminalOverlay(
   await page.waitForTimeout(450);
   await page.evaluate(() => {
     const cmd = document.getElementById("__zack_term_cmd");
-    if (cmd) {
-      cmd.style.opacity = "1";
-      cmd.style.transform = "translateY(0)";
-    }
+    if (cmd) cmd.style.visibility = "visible";
   });
   for (let i = 0; i < copy.steps.length; i++) {
     await page.waitForTimeout(
@@ -278,39 +286,18 @@ export async function showPluginTerminalOverlay(
         : stepIntervalMs,
     );
     await page.evaluate(
-      ({
-        line,
-        idx,
-        interval,
-        last,
-      }: {
-        line: string;
-        idx: number;
-        interval: number;
-        last: boolean;
-      }) => {
+      ({ line, idx, last }: { line: string; idx: number; last: boolean }) => {
         const out = document.getElementById("__zack_term_out");
         if (!out) return;
         const row = document.createElement("div");
         // The last line is the finale: brighter, heavier, and it lands whole.
-        row.style.cssText = `color:${last ? "#f6f8fc" : idx === 0 ? "#62e6b4" : "rgba(230,236,255,0.82)"};font-weight:${last ? "550" : "450"};opacity:0;transform:translateY(6px);transition:opacity 240ms ease-out,transform 240ms cubic-bezier(0.22,1,0.36,1);`;
+        row.style.cssText = `color:${last ? "#f6f8fc" : idx === 0 ? "#62e6b4" : "rgba(230,236,255,0.82)"};font-weight:${last ? "550" : "450"};`;
         row.textContent = line;
         out.appendChild(row);
-        if (!last && interval > 1000) {
-          row.animate(
-            [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }],
-            { duration: interval * 0.8, easing: "linear" },
-          );
-        }
-        requestAnimationFrame(() => {
-          row.style.opacity = "1";
-          row.style.transform = "translateY(0)";
-        });
       },
       {
         line: copy.steps[i],
         idx: i,
-        interval: stepIntervalMs,
         last: i === copy.steps.length - 1,
       },
     );

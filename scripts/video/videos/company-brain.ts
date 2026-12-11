@@ -99,8 +99,8 @@ export default defineVideo({
       app: "handoff-approve",
       sec: 6.5,
       words: {
-        de: "Mara gibt die Übergabe einmal frei.",
-        en: "Mara approves the handover once.",
+        de: "Mara gibt frei. Ihr Agent liefert das Protokoll.",
+        en: "Mara approves. Her agent returns the log.",
       },
       say: {
         de: "Fehlt etwas, fragt Jonas' Agent den Ops-Agent von Mara. Sie erlaubt es einmal, ihr Agent liefert.",

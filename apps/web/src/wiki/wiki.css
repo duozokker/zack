@@ -289,8 +289,13 @@
     border-top: 1px solid var(--color-line);
     border-radius: 0;
   }
+  .wiki-diagram .nodeLabel p,
+  .wiki-diagram .edgeLabel p {
+    margin: 0;
+  }
   .wiki-diagram svg {
-    max-width: 100%;
+    display: block;
+    width: 100%;
     height: auto;
   }
 

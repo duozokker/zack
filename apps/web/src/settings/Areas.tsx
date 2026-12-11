@@ -77,7 +77,9 @@ export function Areas({ done }: { done?: () => void }) {
               <Toggle
                 label={name}
                 hint={t(`areas.${area.id}Description`)}
-                detail={done ? undefined : t(`areas.${area.id}Hides`)}
+                detail={
+                  done || area.enabled ? undefined : t(`areas.${area.id}Hides`)
+                }
                 checked={area.enabled}
                 disabled={!owner}
                 busy={update.isPending}

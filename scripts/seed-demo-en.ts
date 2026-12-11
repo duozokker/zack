@@ -302,7 +302,7 @@ export async function seedEnglishWorkspace(h: SeedHelpers) {
       title: "Farnquadrat Architecture & Cue sequence",
       project: "farnquadrat",
       bodyMd:
-        "Shared architecture runbook for people and agents working on Farnquadrat.\n\n## Cue sequence\n\n```mermaid\nflowchart LR\n  A[New scene] --> B[Set light cues]\n  B --> C{On tour?}\n  C -->|yes| D[Tour desk]\n  C -->|no| E[House desk]\n  D --> F[Rehearse cue sequence]\n  E --> F\n  F --> G[Director signs off]\n```\n\n## Guardrails for agents\n\n- Route staging cues to the rehearsal desk and keep the house desk locked during tests.\n- Staging credentials live in the `farnquadrat-staging` key collection — request access via `key.request`.\n- Before handing off a task, write a full `task.stand` with goal, done, next, where, and open.\n",
+        "Shared architecture runbook for people and agents working on Farnquadrat.\n\n## Cue sequence\n\n```mermaid\nflowchart TD\n  A[New scene] --> B[Set light cues]\n  B --> C{On tour?}\n  C -->|yes| D[Tour desk]\n  C -->|no| E[House desk]\n  D --> F[Rehearse cue sequence]\n  E --> F\n  F --> G[Director signs off]\n```\n\n## Guardrails for agents\n\n- Route staging cues to the rehearsal desk and keep the house desk locked during tests.\n- Staging credentials live in the `farnquadrat-staging` key collection — request access via `key.request`.\n- Before handing off a task, write a full `task.stand` with goal, done, next, where, and open.\n",
     }),
   );
   await exists(

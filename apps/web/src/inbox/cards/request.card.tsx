@@ -345,7 +345,7 @@ export function linkedOutcome(row: Request, t: Translate, language: Language) {
     }
     if (row.state === "fallback")
       return statusOnly(
-        row.fallbackAt && row.question.fallback
+        row.fallbackAt && row.question.fallback.trim()
           ? t("inbox.settledExpired", {
               at,
               agent: row.from,
@@ -406,12 +406,14 @@ function settledStatus(row: Request, t: Translate, language: Language) {
 }
 
 function RequestDetail({
+  readOnly = false,
   row,
   why,
   current,
 }: {
   row: Request;
   why: string;
+  readOnly?: boolean;
   current?: string;
 }) {
   const t = useT();
@@ -449,7 +451,7 @@ function RequestDetail({
       {handoff?.meta.map((line) => (
         <p key={line}>{line}</p>
       ))}
-      {row.task != null && <TaskDetail num={row.task} />}
+      {row.task != null && <TaskDetail num={row.task} readOnly={readOnly} />}
     </div>
   );
 }
@@ -637,6 +639,10 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
       !!row.handoff && !!row.to && (row.reviewerId ?? row.ownerId) === me.id;
     const tookOver = takenOver(row) && row.targetId === me.id;
     const expired = row.state === "fallback";
+    const fallbackUsed = !!row.fallbackAt && !!q.fallback.trim();
+    const expiredHandoff = fallbackUsed
+      ? text.expiredHandoff(q.fallback)
+      : t("webInbox.deadlinePassed");
     const handoff = handoffPresentation(row, t);
     const kind = row.approval
       ? "approval"
@@ -867,10 +873,7 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
       add({
         ...base,
         title: q.question,
-        body: lines(
-          ...(handoff?.lines ?? []),
-          expired && text.expiredHandoff(q.fallback),
-        ),
+        body: lines(...(handoff?.lines ?? []), expired && expiredHandoff),
         options:
           expired || row.decision || !handoffMine
             ? [dismiss(item)]
@@ -911,7 +914,7 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
       add({
         ...base,
         title: q.question,
-        body: lines(...(handoff?.lines ?? []), text.expiredHandoff(q.fallback)),
+        body: lines(...(handoff?.lines ?? []), expiredHandoff),
         options: [dismiss(item)],
       });
     } else if (q.multiple) {
@@ -972,7 +975,9 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
         ask: terminalOnly
           ? undefined
           : expired
-            ? text.fallbackApplied(q.fallback)
+            ? !fallbackUsed
+              ? t("webInbox.deadlinePassed")
+              : text.fallbackApplied(q.fallback)
             : text.until(fullDate(row.deadline), q.fallback),
         options: terminalOnly
           ? !row.prompt?.interactive && row.state === "pending"
@@ -1067,7 +1072,7 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
                 : taskId(settled.task),
             ],
       detail: pendingHandoff ? (
-        <RequestDetail row={settled} why="" />
+        <RequestDetail row={settled} why="" readOnly />
       ) : undefined,
       body:
         [...(pendingHandoff ? settledHandoff.lines : []), ...outcome.lines]

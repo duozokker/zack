@@ -39,7 +39,7 @@ pub fn view(state: &State, data: &crate::Snapshot, show_title: bool) -> El {
         let (name, description, hides) = area_copy(area);
         let name = name.to_owned();
         let enabled = !area.enabled;
-        let description = if show_title {
+        let description = if show_title && !area.enabled {
             format!("{description}\n{hides}")
         } else {
             description.to_owned()

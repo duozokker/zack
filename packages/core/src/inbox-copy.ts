@@ -626,6 +626,8 @@ type RequestCopyRow = Pick<
   | "clarify"
   | "decision"
   | "answeredAt"
+  | "evidence"
+  | "secretRef"
   | "stoppedAt"
   | "closedAt"
 >;
@@ -674,9 +676,10 @@ function legacyRequestCopy(row: RequestCopyRow): RequestCopy {
   const answerCandidates: NonNullable<RequestCopy["answer"]>[] = [];
   if (row.decision === "denied")
     answerCandidates.push("handoffDenied", "standingApprovalRemoved");
-  if (row.stoppedAt && row.stoppedAt === row.answeredAt)
+  const delivered = !!(row.evidence || row.secretRef);
+  if (!delivered && row.stoppedAt && row.stoppedAt === row.answeredAt)
     answerCandidates.push("handoffStopped");
-  if (row.closedAt && row.closedAt === row.answeredAt)
+  if (!delivered && row.closedAt && row.closedAt === row.answeredAt)
     answerCandidates.push("requestTaskTrashed");
   if (row.handoff?.returnedAt && row.handoff.form === "credential")
     answerCandidates.push("handoffPrivateChannel");

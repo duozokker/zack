@@ -223,7 +223,7 @@ pub fn today_time(state: &State) -> Option<El> {
 }
 
 /// Tracked duration and active timer indicators in a task row's meta line (`TaskRow.tsx`).
-pub fn task_row_meta(state: &State, task: &Task) -> Vec<El> {
+pub fn task_row_meta(state: &State, task: &Task, board: bool) -> Vec<El> {
     let mut items = Vec::new();
     if !state.time_on() {
         return items;
@@ -236,6 +236,10 @@ pub fn task_row_meta(state: &State, task: &Task) -> Vec<El> {
         for handle in &task.timing {
             let actor = data.and_then(|d| d.actor(None, Some(handle)));
             let tip = messages::desktop_time_running_named_timer(actor.map(|a| a.display()).unwrap_or(handle.as_str()));
+            if board {
+                items.push(label(tip, META, text_2()).w_full().wrap_anywhere());
+                continue;
+            }
             items.push(
                 row()
                     .gap(4.0)
