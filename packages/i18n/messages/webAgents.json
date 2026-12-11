@@ -191,6 +191,14 @@
     "en": "Everything independently",
     "de": "Alles selbst"
   },
+  "webAgents.autonomySafeShort": {
+    "en": "With exceptions",
+    "de": "Mit Ausnahmen"
+  },
+  "webAgents.autonomySafeHint": {
+    "en": "“With exceptions” blocks money transfers and requires approval for permanent deletion. Other actions run independently by default.",
+    "de": "„Mit Ausnahmen“ sperrt Geldtransfers. Endgültiges Löschen braucht eine Freigabe. Alles andere dürfen Agents standardmäßig selbst."
+  },
   "webAgents.autonomySafe": {
     "en": "Independently, except moving money and permanently deleting",
     "de": "Selbst, außer Geld bewegen und endgültig löschen"

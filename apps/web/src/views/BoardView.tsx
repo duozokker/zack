@@ -571,16 +571,16 @@ const BoardCard = memo(function BoardCard({
         {task.title}
       </span>
       {task.blocker && !done && (
-        <span className="line-clamp-1 text-meta text-warn">
+        <span className="line-clamp-3 break-words text-meta text-warn">
           <span className="sr-only">{t("webViews.blockedPrefix")}</span>
           {task.blocker}
         </span>
       )}
-      <span className="flex min-h-[22px] min-w-0 items-center gap-[7px] text-[12.5px] text-text-2">
+      <span className="flex min-h-[22px] min-w-0 flex-wrap items-center gap-[7px] text-[12.5px] text-text-2">
         {project && (
-          <span className="flex min-w-0 shrink items-center gap-[6px]">
+          <span className="inline-flex max-w-full items-center gap-[6px]">
             <Bead hue={projects.hue(project.slug)} />
-            <span className="truncate">{project.name}</span>
+            <span className="min-w-0 break-words">{project.name}</span>
           </span>
         )}
         {dateText && (

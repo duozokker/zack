@@ -214,6 +214,7 @@ export async function seedEnglishWorkspace(h: SeedHelpers) {
   });
   const hosting = await create({
     title: "Review master agreement with new hosting provider",
+    body: "The theatre needs its lighting score on tour. Before signing, find out who can help during an outage.",
     project: "company",
     weight: "hard",
   });
@@ -279,6 +280,20 @@ export async function seedEnglishWorkspace(h: SeedHelpers) {
       status: "backlog",
     }),
   ];
+
+  for (const task of [
+    {
+      title: "Note the lighting change for the encore",
+      project: "farnquadrat",
+    },
+    {
+      title: "Photograph glaze samples for the catalogue",
+      project: "tonregal",
+    },
+    { title: "Compare firing curves for the new bowls", project: "glutbogen" },
+  ]) {
+    await create({ ...task, assignee: null, status: "todo" });
+  }
 
   // Wiki pages (shared memory for people and agents, with Mermaid diagram + checklist).
   await exists(

@@ -49,8 +49,8 @@ export default defineVideo({
       sec: 7.5,
       cues: [{ cue: "cut", at: 0, gainDb: -3 }],
       words: {
-        de: "Ein Prompt. Er verbindet sich selbst.",
-        en: "One prompt. It connects on its own.",
+        de: "Einrichtungsprompt einfügen.",
+        en: "Paste the setup prompt.",
       },
       say: {
         de: "Prompt kopieren, einfügen, fertig. Kein Token abtippen — dein Agent verbindet sich selbst und kennt sofort die Firma.",

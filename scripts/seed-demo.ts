@@ -686,6 +686,7 @@ const kilnprofiles = await create({
 });
 const vertrag = await create({
   title: "Rahmenvertrag mit dem neuen Hosting-Anbieter prüfen",
+  body: "Die Bühne braucht die Lichtpartitur auch bei Gastspielen. Vor der Unterschrift klären wir, wer bei einem Ausfall erreichbar ist.",
   project: "firma",
   weight: "hard",
 });
@@ -767,7 +768,7 @@ const sso = await create({
 await status(jonas, sso, "doing");
 await op(jonas, "task.block", {
   id: sso,
-  text: "Werkstatt-IT muss den Azure-Tenant freischalten.",
+  text: "Die Werkstatt muss den Testzugang freischalten.",
 });
 const rechte = await create({
   by: jonas,
@@ -963,6 +964,15 @@ await op(toni, "task.reject", {
   id: trash2,
   reason: "Gibt es nicht, war ein Importfehler.",
 });
+
+// Open to anyone on the team. An omitted assignee would give the task to its creator.
+for (const task of [
+  { title: "Lichtwechsel für die Zugabe notieren", project: "farnquadrat" },
+  { title: "Glasurproben für den Katalog fotografieren", project: "tonregal" },
+  { title: "Brennkurve der neuen Schalen vergleichen", project: "glutbogen" },
+]) {
+  await create({ ...task, assignee: null, status: "todo" });
+}
 
 // Comments, agent notes and a suggestion.
 await op(jonas, "comment.add", {

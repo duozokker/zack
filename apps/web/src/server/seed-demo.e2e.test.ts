@@ -3,10 +3,12 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { EventBus, schema } from "@zack/core";
+import { callOp, EventBus, schema } from "@zack/core";
 import { createTestDb } from "@zack/core/testing";
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { pinboardFilter } from "../tasks/model";
 
 /**
  * A fresh checkout seeds cleanly: `scripts/seed-demo.ts` runs unchanged
@@ -58,7 +60,8 @@ async function route(request: Request): Promise<Response> {
 }
 
 let requests = 0;
-beforeAll(async () => {
+beforeEach(async () => {
+  vi.resetModules();
   server = createServer(async (incoming, outgoing) => {
     const chunks: Buffer[] = [];
     for await (const chunk of incoming) chunks.push(chunk as Buffer);
@@ -99,7 +102,7 @@ beforeAll(async () => {
   database = await createTestDb();
   state.runtime = { db: shared(database.db), bus: new EventBus() };
 }, 120_000);
-afterAll(async () => {
+afterEach(async () => {
   vi.unstubAllEnvs();
   await new Promise((done) => server?.close(done));
   await database?.close();
@@ -134,50 +137,67 @@ function seed(lang = "de") {
   });
 }
 
-it("seeds an empty workspace from a fresh checkout without errors", async () => {
-  const { code, out } = await seed();
-  // The seed prints agent tokens; they never belong in a test report.
-  const report = out
-    .split("\n")
-    .filter((line) => !/token/i.test(line))
-    .slice(-25)
-    .join("\n");
-  expect(code, report).toBe(0);
-  expect(out).toContain("No DATABASE_URL");
+it.each(["de", "en"])(
+  "seeds a fresh %s workspace with three claimable tasks",
+  async (language) => {
+    const { code, out } = await seed(language);
+    // The seed prints agent tokens; they never belong in a test report.
+    const report = out
+      .split("\n")
+      .filter((line) => !/token/i.test(line))
+      .slice(-25)
+      .join("\n");
+    expect(code, report).toBe(0);
 
-  const db = database.db;
-  const demo = await db.select().from(schema.task);
-  expect(demo.length).toBeGreaterThan(40);
-  expect((await db.select().from(schema.timeEntry)).length).toBeGreaterThan(20);
-  const clients = await db.select().from(schema.client);
-  expect(clients.map((c) => c.name).sort()).toEqual([
-    "Bühne Flimmerhut",
-    "Töpferei Flockentakt",
-  ]);
-  for (const client of clients)
-    expect(client.address).toMatch(/DEMO-0[12] Demodorf$/);
-  expect(
-    (await db.select().from(schema.user)).map((u) => u.email).sort(),
-  ).toEqual(
-    ["jonas", "lea", "mara", "toni"].map((name) => `${name}@example.test`),
-  );
-  // The agent that finishes its routine task leaves a handover first.
-  const [agent] = await db
-    .select()
-    .from(schema.actor)
-    .where(eq(schema.actor.handle, "claude-toni"));
-  const [routine] = await db
-    .select()
-    .from(schema.task)
-    .where(
-      and(
-        eq(schema.task.title, "Pilotnotiz vorbereiten"),
-        eq(schema.task.status, "done"),
-      ),
+    const db = database.db;
+    const demo = await db.select().from(schema.task);
+    const [owner] = await db
+      .select()
+      .from(schema.actor)
+      .where(eq(schema.actor.handle, "toni"));
+    const claimable = await callOp(
+      { db, actor: owner, now: new Date(), via: "ui" },
+      "task.list",
+      pinboardFilter,
     );
-  expect(routine?.stand).toMatchObject({ by: agent.id, current: true });
-  await db.update(schema.task).set({ status: "done" });
-  const switched = await seed("en");
-  expect(switched.code).not.toBe(0);
-  expect(switched.out).toContain("already seeded in de");
-}, 600_000);
+    expect(claimable).toHaveLength(3);
+    if (language === "en") return;
+    expect(out.includes("No DATABASE_URL")).toBe(true);
+    expect(demo.length).toBeGreaterThan(40);
+    expect((await db.select().from(schema.timeEntry)).length).toBeGreaterThan(
+      20,
+    );
+    const clients = await db.select().from(schema.client);
+    expect(clients.map((c) => c.name).sort()).toEqual([
+      "Bühne Flimmerhut",
+      "Töpferei Flockentakt",
+    ]);
+    for (const client of clients)
+      expect(client.address).toMatch(/DEMO-0[12] Demodorf$/);
+    expect(
+      (await db.select().from(schema.user)).map((u) => u.email).sort(),
+    ).toEqual(
+      ["jonas", "lea", "mara", "toni"].map((name) => `${name}@example.test`),
+    );
+    // The agent that finishes its routine task leaves a handover first.
+    const [agent] = await db
+      .select()
+      .from(schema.actor)
+      .where(eq(schema.actor.handle, "claude-toni"));
+    const [routine] = await db
+      .select()
+      .from(schema.task)
+      .where(
+        and(
+          eq(schema.task.title, "Pilotnotiz vorbereiten"),
+          eq(schema.task.status, "done"),
+        ),
+      );
+    expect(routine?.stand).toMatchObject({ by: agent.id, current: true });
+    await db.update(schema.task).set({ status: "done" });
+    const switched = await seed("en");
+    expect(switched.code).not.toBe(0);
+    expect(switched.out).toContain("already seeded in de");
+  },
+  600_000,
+);

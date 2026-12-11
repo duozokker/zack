@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SQL } from "bun";
+import { showDemoValues } from "./lib/demo-values.ts";
 import { withCaptureSignals } from "./lib/lifecycle.ts";
 import { launchDemoBrowser } from "./lib/playwright.ts";
 import { ensureDevServer, REPO_ROOT, signInContext } from "./lib/server.ts";
@@ -36,28 +37,16 @@ type Screen = {
 
 const both = ["1440", "390"] as ("1440" | "390")[];
 const wide = ["1440"] as ("1440" | "390")[];
+const mac =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36";
+const phone =
+  "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36";
 const linux =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
 const { demoOrigin } = JSON.parse(
   readFileSync(resolve(REPO_ROOT, "scripts/video/brand.json"), "utf8"),
 ) as { demoOrigin: string };
-
-/** Shows the demo address instead of the temporary local server's. */
-async function showDemoOrigin(page: Page, origin: string) {
-  await page.evaluate(
-    ({ from, to }: { from: string; to: string }) => {
-      const walker = document.createTreeWalker(
-        document.body,
-        NodeFilter.SHOW_TEXT,
-      );
-      for (let node = walker.nextNode(); node; node = walker.nextNode())
-        if (node.textContent?.includes(from))
-          node.textContent = node.textContent.replaceAll(from, to);
-    },
-    { from: origin, to: demoOrigin },
-  );
-}
 
 async function key(page: Page, combo: string) {
   await page.keyboard.press(combo);
@@ -238,18 +227,25 @@ const SCREENS: Screen[] = [
     id: "transcript",
     sizes: both,
     route: () => "/",
-    prepare: async (page, mobile) => {
-      await search(page, mobile, "Transkript");
+    prepare: async (page) => {
+      await page.keyboard.press("Control+k");
+      await page
+        .getByRole("dialog")
+        .locator("input:visible")
+        .first()
+        .fill("Transkript");
       await page.getByText("Transkript hier ablegen", { exact: true }).click();
       const dialog = page.getByRole("dialog");
       await dialog.locator('input[type="file"]').setInputFiles({
-        name: "weekly.txt",
+        name: "Lichtprobe.txt",
         mimeType: "text/plain",
         buffer: Buffer.from(
           "Toni: Wir verschieben die Migration auf nächste Woche.\nJonas: Ich schreibe das Angebot bis Freitag.",
         ),
       });
-      await dialog.getByText("weekly.txt", { exact: true }).waitFor();
+      await dialog.getByText("Lichtprobe.txt", { exact: true }).waitFor();
+      await dialog.locator('input[type="date"]').fill("2026-12-10");
+      await dialog.locator('input[type="date"]').blur();
     },
   },
   {
@@ -261,12 +257,25 @@ const SCREENS: Screen[] = [
       await page.waitForTimeout(600);
     },
   },
-  { id: "desktop-app", sizes: both, route: () => "/desktop-app" },
+  {
+    id: "desktop-app",
+    sizes: both,
+    route: () => "/desktop-app",
+    userAgent: mac,
+    prepare: async (page, mobile) => {
+      await page.locator("#download-others").waitFor();
+      if (!mobile)
+        await page.evaluate(() => {
+          document.documentElement.style.zoom = "0.9";
+        });
+    },
+  },
   {
     id: "desktop-app-linux",
     sizes: wide,
     route: () => "/desktop-app",
     userAgent: linux,
+    prepare: (page) => page.locator("#download-others").waitFor(),
   },
   { id: "login", sizes: both, route: () => "/login", signedOut: true },
 ];
@@ -274,8 +283,13 @@ const SCREENS: Screen[] = [
 async function taskNumbers(databaseUrl: string): Promise<Numbers> {
   const sql = new SQL(databaseUrl);
   try {
-    const first = async (query: Promise<{ num: number }[]>) =>
-      (await query)[0]?.num ?? 1;
+    // These markers keep the seed idempotent. Only the disposable capture database drops them.
+    await sql`update task set tags = array_remove(array_remove(tags, 'demo'), 'demo-de') where 'demo' = any(tags)`;
+    const first = async (query: Promise<{ num: number }[]>) => {
+      const row = (await query)[0];
+      if (!row) throw new Error("Missing sample task for panel capture");
+      return row.num;
+    };
     return {
       open: await first(sql`
         select t.num from task t
@@ -294,14 +308,14 @@ async function taskNumbers(databaseUrl: string): Promise<Numbers> {
 await withCaptureSignals(async () => {
   const only = new Set(process.argv.slice(2));
   const screens = SCREENS.filter((s) => only.size === 0 || only.has(s.id));
-  const server = await ensureDevServer({ lang: "de" });
+  const server = await ensureDevServer({
+    lang: "de",
+    desktopRelease: screens.some((s) => s.id.startsWith("desktop-app")),
+  });
   try {
-    const numbers = await taskNumbers(server.databaseUrl).catch((error) => {
-      console.warn(`[screens] task lookup failed: ${error.message}`);
-      return { open: 1, blocked: 1 };
-    });
+    const numbers = await taskNumbers(server.databaseUrl);
     console.log(`[screens] tasks ${JSON.stringify(numbers)}`);
-    const browser = await launchDemoBrowser();
+    const browser = await launchDemoBrowser("de-DE");
     try {
       for (const size of ["1440", "390"] as const) {
         const mobile = size === "390";
@@ -316,7 +330,11 @@ await withCaptureSignals(async () => {
             isMobile: mobile,
             locale: "de-DE",
             timezoneId: "Europe/Berlin",
-            ...(screen.userAgent ? { userAgent: screen.userAgent } : {}),
+            ...(mobile
+              ? { userAgent: phone }
+              : screen.userAgent
+                ? { userAgent: screen.userAgent }
+                : {}),
           });
           if (!screen.signedOut)
             await signInContext(
@@ -331,9 +349,9 @@ await withCaptureSignals(async () => {
           });
           await page.evaluate(() => document.fonts.ready);
           await page.waitForLoadState("networkidle");
-          await showDemoOrigin(page, server.baseUrl);
+          await showDemoValues(page, server.baseUrl, demoOrigin);
           await screen.prepare?.(page, mobile);
-          await showDemoOrigin(page, server.baseUrl);
+          await showDemoValues(page, server.baseUrl, demoOrigin);
           const path = resolve(SCREENS_DIR, `${screen.id}-${size}.jpg`);
           await page.screenshot({
             path,

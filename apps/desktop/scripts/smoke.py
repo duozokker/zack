@@ -965,7 +965,7 @@ def main():
             assert {"timeline-new", "timeline-entry-demo-timeline-0", "timeline-zoom-1"} <= keys(tree).keys()
         if scene == "settings":
             assert {"settings-name", "settings-handle", "notification-test", "ui-sounds", "settings-version"} <= keys(tree).keys()
-            assert keys(tree)["settings-version"]["label"].startswith("Zack 0."), keys(tree)["settings-version"]
+            assert keys(tree)["settings-version"]["label"] == "Zack 1.4.0", keys(tree)["settings-version"]
         if scene == "settings":
             assert {"workspace-areas", "area-time", "area-wiki", "area-slack"} <= keys(tree).keys()
         if scene == "agents":
@@ -2205,7 +2205,10 @@ def main():
         assert "connect-hero" in nodes and "Einen Agent verbinden" in texts(panel)
         assert sum(bool(key and key.startswith("connection-connection-")) for key in nodes) == count
         if count:
-            assert "hooks-connection-1-codex" in nodes and "hooks-connection-1-claude-code" not in nodes
+            assert "Wecker aktiv" in texts(panel)
+            assert not {"hooks-connection-1-codex", "hooks-connection-1-claude-code"} & nodes.keys()
+        if count > 1:
+            assert "hooks-connection-2-codex" in nodes
     # Approve a code an agent showed: who, what, how long
     consent = capture("agents-consent", scene="agents", events=[
         tap(0.2, "enter-code"), typing(0.4, "abcd-efgh"), key(0.8, "Enter"),

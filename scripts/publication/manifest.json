@@ -147,10 +147,10 @@
       {
         "path": "docs/video/connect-preview.webp",
         "checks": ["hosts"],
-        "match": "zack",
-        "sha256": "84fa78cadfe31536bc7733708100a1fc7acb1d0ccf985f63e2a6626d4b5b6c2c",
-        "frames": [56],
-        "why": "OCR reads the first label of the demo server address in the agent connection scene."
+        "match": "zack.farnquadrat.oxample",
+        "sha256": "47df3a8ea7430b6dc599e6fab1676a873af376afeb526fa7ee8b8eabb388584f",
+        "frames": [37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51],
+        "why": "OCR misreads one letter of the example domain in the terminal output."
       },
       {
         "path": "apps/web/src/inbox/cards/request.card.tsx",

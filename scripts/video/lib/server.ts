@@ -77,6 +77,7 @@ async function createEphemeralDb(lang: Lang) {
 /** The Vite and Nitro dotenv loaders see only this temporary app root. */
 export async function ensureDevServer(opts?: {
   lang?: Lang;
+  desktopRelease?: boolean;
 }): Promise<ServerHandle> {
   const lang = opts?.lang ?? "de";
   if (lang !== "de" && lang !== "en")
@@ -143,6 +144,28 @@ export async function ensureDevServer(opts?: {
     const port = (socket.address() as AddressInfo).port;
     await new Promise<void>((r) => socket.close(() => r()));
     const baseUrl = `http://127.0.0.1:${port}`;
+    if (opts?.desktopRelease) {
+      const feed = resolve(app, "public/demo-downloads");
+      mkdirSync(feed);
+      const platforms = Object.fromEntries(
+        [
+          ["macos-universal", "zip", 32000000],
+          ["linux-x64", "tar.gz", 18000000],
+          ["windows-x64", "zip", 21000000],
+        ].map(([name, extension, size]) => [
+          name,
+          { file: `zack-${name}.${extension}`, sha256: "0".repeat(64), size },
+        ]),
+      );
+      writeFileSync(
+        resolve(feed, "latest.json"),
+        JSON.stringify({
+          version: "1.4.0",
+          date: "2026-11-18T12:00:00Z",
+          platforms,
+        }),
+      );
+    }
     const env = {
       PATH: process.env.PATH,
       HOME: home,
@@ -155,6 +178,9 @@ export async function ensureDevServer(opts?: {
       ZACK_DEFAULT_AREAS: "time,ideas,asse,wiki,runner,slack,meetings",
       ZACK_URL: baseUrl,
       NO_COLOR: "1",
+      ...(opts?.desktopRelease
+        ? { ZACK_DOWNLOADS_URL: `${baseUrl}/demo-downloads/` }
+        : {}),
     };
     function start(command: string, args: string[], cwd: string) {
       signal?.throwIfAborted();

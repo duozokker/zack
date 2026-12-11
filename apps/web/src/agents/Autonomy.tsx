@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { OpInput } from "@zack/core";
+import { useId } from "react";
 import { type PlainKey, useT } from "../i18n";
 import { op } from "../lib/api";
 import { useMe } from "../shell/data";
@@ -20,6 +21,7 @@ export function Autonomy() {
   const me = useMe();
   const t = useT();
   const client = useQueryClient();
+  const explanation = useId();
   const current = me.autonomyPreset ?? "safe";
   const save = useMutation({
     mutationFn: (preset: Preset) => op("agent.autonomy", { preset }),
@@ -30,7 +32,8 @@ export function Autonomy() {
       <label className="grid gap-2">
         <span className="font-semibold">{t("webAgents.whatCanAgentsDo")}</span>
         <select
-          className="well min-h-10 w-full rounded-xl px-2 text-base"
+          aria-describedby={explanation}
+          className="well min-h-10 min-w-0 w-full rounded-xl px-2 text-base"
           value={current}
           disabled={save.isPending}
           onChange={(event) => {
@@ -40,10 +43,13 @@ export function Autonomy() {
           }}
         >
           <option value="self">{t(autonomyLabels.self)}</option>
-          <option value="safe">{t(autonomyLabels.safe)}</option>
+          <option value="safe">{t("webAgents.autonomySafeShort")}</option>
           <option value="approval">{t(autonomyLabels.approval)}</option>
         </select>
       </label>
+      <p id={explanation} className="text-meta text-text-2">
+        {t("webAgents.autonomySafeHint")}
+      </p>
       {current === "approval" && (
         <p className="text-meta text-text-2">
           {t("memoryUpkeep.approvalNote")}

@@ -9,6 +9,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SQL } from "bun";
+import { showDemoValues } from "./lib/demo-values.ts";
 import { withCaptureSignals } from "./lib/lifecycle.ts";
 import { launchDemoBrowser } from "./lib/playwright.ts";
 import {
@@ -36,22 +37,6 @@ type ScreenSpec = {
   // biome-ignore lint/suspicious/noExplicitAny: playwright Page
   prepare?: (page: any, mobile: boolean) => Promise<void>;
 };
-
-// Rewrites local dev origin inside the onboarding prompt preview so screenshots
-// never show http://localhost:<port>.
-// biome-ignore lint/suspicious/noExplicitAny: playwright Page
-async function sanitizeDemoOrigin(page: any, baseUrl: string) {
-  await page.evaluate(
-    ({ from, to }: { from: string; to: string }) => {
-      for (const el of document.querySelectorAll("pre, code")) {
-        if (el.textContent?.includes(from)) {
-          el.textContent = el.textContent.replaceAll(from, to);
-        }
-      }
-    },
-    { from: baseUrl, to: BRAND.demoOrigin },
-  );
-}
 
 // Finds the active scrollable element inside the app shell and sets scrollTop.
 // biome-ignore lint/suspicious/noExplicitAny: playwright Page
@@ -247,7 +232,7 @@ export async function runScreenshots() {
     } finally {
       await sql.close();
     }
-    browser = await launchDemoBrowser();
+    browser = await launchDemoBrowser("de-DE");
     const viewports = [
       { key: "1440", width: 1440, height: 900, scale: 1, mobile: false },
       { key: "390", width: 390, height: 844, scale: 2, mobile: true },
@@ -274,9 +259,9 @@ export async function runScreenshots() {
         });
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(450);
-        await sanitizeDemoOrigin(page, server.baseUrl);
+        await showDemoValues(page, server.baseUrl, BRAND.demoOrigin);
         if (spec.prepare) await spec.prepare(page, vp.mobile);
-        await sanitizeDemoOrigin(page, server.baseUrl);
+        await showDemoValues(page, server.baseUrl, BRAND.demoOrigin);
 
         const filename = `${spec.id}-${vp.key}.jpg`;
         const outPath = resolve(SCREENS_DIR, filename);

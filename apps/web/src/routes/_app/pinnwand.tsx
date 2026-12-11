@@ -12,8 +12,8 @@ import { useTaskActions } from "../../tasks/actions";
 import { weightKey } from "../../tasks/labels";
 import {
   dueLabel,
+  pinboardFilter,
   type TaskCard,
-  type TaskFilter,
   taskId,
 } from "../../tasks/model";
 import { usePanelStep } from "../../tasks/panel-step";
@@ -32,15 +32,9 @@ import { Button } from "../../ui/Button";
 import { EmptyState } from "../../ui/EmptyState";
 import { useTaskKeys } from "../../views/useTaskKeys";
 
-const filter: TaskFilter = {
-  assignee: null,
-  statuses: ["todo", "backlog", "doing"],
-  limit: 500,
-};
-
 export const Route = createFileRoute("/_app/pinnwand")({
   loader: ({ context }) =>
-    context.queryClient.query(opQuery("task.list", filter)),
+    context.queryClient.query(opQuery("task.list", pinboardFilter)),
   head: ({ match }) => ({
     meta: [
       {
@@ -54,7 +48,7 @@ export const Route = createFileRoute("/_app/pinnwand")({
 function Pinnwand() {
   const t = useT();
 
-  const { tasks } = useTasks(filter);
+  const { tasks } = useTasks(pinboardFilter);
   const [num, select] = useState<number | null>(null);
   const selected = tasks.find((task) => task.num === num) ?? null;
   useTaskKeys(selected);

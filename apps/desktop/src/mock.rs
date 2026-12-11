@@ -23,6 +23,8 @@ pub mod meetings;
 #[path = "mock_handoffs.rs"]
 pub mod handoffs;
 
+pub const MOCK_VERSION: &str = "1.4.0";
+
 use crate::i18n::messages;
 use crate::{api::*, state::inbox_status};
 use chrono::{TimeDelta, Utc};

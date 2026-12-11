@@ -20,6 +20,12 @@ export type Actor = OpOutput<"actor.list">[number];
 export type Project = OpOutput<"project.list">[number];
 export type Tier = Project["tier"];
 
+export const pinboardFilter = {
+  assignee: null,
+  statuses: ["todo", "backlog", "doing"],
+  limit: 500,
+} satisfies TaskFilter;
+
 export const openStatuses: Status[] = [
   "draft",
   "backlog",
