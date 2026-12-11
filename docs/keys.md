@@ -38,7 +38,7 @@ The grant card shows one of three targets.
 
 - **Bestätigte Installation** (Verified installation). Requests and retrievals in the same connected CLI profile use the same authenticated connection. For MCP and REST requests with a machine name, Zack selects the CLI installation of the same agent if exactly one write-enabled CLI connection matches that machine. Zack derives the machine name from the registered label and compares short and full names without regard to case. A profile or reconnection suffix stays in the displayed label. The card shows the label registered at connection time. Verified retrieval through REST uses the same connection. Disconnecting or replacing the installation ends the grant and its extensions.
 - **Gemeldeter Rechner, ungeprüft** (Reported machine, unverified). If there are zero or multiple matches, or the request uses a classic token or an older grant, Zack checks the machine name reported by the agent at retrieval.
-- **Jede Installation dieses Agenten** (Every installation of this agent). If no machine name was supplied, the grant applies across the agent's installations.
+- **Jede Installation dieses Agents** (Every installation of this agent). If no machine name was supplied, the grant applies across the agent's installations.
 
 Each extension has its own ID and a history entry with the original grant, agent, machine, person and access method. Add more targets through the same original grant. Its extensions end if the original grant ends or the collection version changes. Grants from preapproval rules, grants for an active run and grants with a second decision maker require a fresh request. A task binding carries over.
 

@@ -516,8 +516,8 @@
     "de": "{status} · {platform} · Zack {version}"
   },
   "webAgents.onlineSince": {
-    "en": "Online since {time}",
-    "de": "Online seit {time}"
+    "en": "Connected {time}",
+    "de": "Verbindungsbeginn · {time}"
   },
   "webAgents.lastOnline": {
     "en": "Last online {time}",

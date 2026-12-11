@@ -67,6 +67,10 @@
     "en": "{verdict, select, yes {Approved} change {Change requested} other {Declined}}",
     "de": "{verdict, select, yes {Freigegeben} change {Änderung erbeten} other {Abgelehnt}}"
   },
+  "inbox.handoverResult": {
+    "en": "Result · {answer}",
+    "de": "Ergebnis · {answer}"
+  },
   "inbox.settledReply": {
     "en": "Answer · {answer}",
     "de": "Antwort · {answer}"

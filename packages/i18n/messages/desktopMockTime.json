@@ -5,7 +5,7 @@
   },
   "desktopMockTime.agentGone": {
     "en": "This agent is no longer available.",
-    "de": "Diesen Agenten gibt es nicht."
+    "de": "Dieser Agent existiert nicht."
   },
   "desktopMockTime.and": {
     "en": " and ",
@@ -73,7 +73,7 @@
   },
   "desktopMockTime.invoiceOwnerAgent": {
     "en": "You can only hand invoices to owners’ agents.",
-    "de": "Rechnungen gehen nur an Agenten von Ownern."
+    "de": "Rechnungen gehen nur an Agents von Ownern."
   },
   "desktopMockTime.missingAddress": {
     "en": "the billing address",

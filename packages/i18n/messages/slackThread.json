@@ -41,7 +41,7 @@
   },
   "slackThread.clarify": {
     "en": "Choose the answers in Zack, or reply here to send the agent a follow-up.",
-    "de": "Wähle die Antworten in Zack oder antworte hier, um dem Agenten eine Rückfrage zu senden."
+    "de": "Wähle die Antworten in Zack oder antworte hier mit einer Rückfrage."
   },
   "slackThread.invalid": {
     "en": "Send a short answer on one line. Use your Zack Inbox for private delivery.",
@@ -49,7 +49,7 @@
   },
   "slackThread.hint": {
     "en": "Pick an option or reply in this thread. You can also ask the agent a question here.",
-    "de": "Wähle eine Option oder antworte im Thread. Hier kannst du auch beim Agenten nachfragen."
+    "de": "Wähle eine Option oder antworte im Thread. Auch Rückfragen sind hier möglich."
   },
   "slackThread.recommended": {
     "en": "Recommended: {option}",

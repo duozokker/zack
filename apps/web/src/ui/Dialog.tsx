@@ -82,7 +82,7 @@ export function Dialog({
           className={cx(
             // Never taller than the visible area (short windows, the phone
             // keyboard); the body below the title scrolls.
-            "glass-sheet rim fixed left-1/2 z-50 flex max-h-[calc(100dvh-32px-var(--keyboard,0px)-var(--safe-top,0px))] w-[min(640px,calc(100vw-32px))] -translate-x-1/2 flex-col rounded-window text-text outline-none",
+            "phone-sheet glass-sheet rim fixed left-1/2 z-50 flex max-h-[calc(100dvh-32px-var(--keyboard,0px)-var(--safe-top,0px))] w-[min(640px,calc(100vw-32px))] -translate-x-1/2 flex-col rounded-window text-text outline-none",
             placements[placement],
             animated &&
               cx(
@@ -170,7 +170,7 @@ export function Sheet({
         <Drawer.Viewport className="fixed inset-0 z-30 flex justify-end p-2.5 max-sm:items-end max-sm:p-0 max-sm:pt-[calc(var(--safe-top)+10px)]">
           <Drawer.Popup
             className={cx(
-              "glass-sheet rim relative flex h-full w-full max-w-[480px] flex-col overflow-hidden rounded-panel bg-sheet outline-none",
+              "phone-sheet glass-sheet rim relative flex h-full w-full max-w-[480px] flex-col overflow-hidden rounded-panel bg-sheet outline-none",
               "transition-transform duration-[460ms] ease-[var(--ease-out)] data-[ending-style]:duration-[240ms] data-[swiping]:duration-0 data-[swiping]:select-none",
               "sm:[transform:translateX(var(--drawer-swipe-movement-x,0px))] sm:data-[ending-style]:[transform:translateX(calc(100%+24px))] sm:data-[starting-style]:[transform:translateX(calc(100%+24px))]",
               "max-sm:max-w-none max-sm:rounded-t-[30px] max-sm:rounded-b-none max-sm:[transform:translateY(var(--drawer-swipe-movement-y,0px))] max-sm:data-[ending-style]:[transform:translateY(100%)] max-sm:data-[starting-style]:[transform:translateY(100%)]",
@@ -215,7 +215,7 @@ export function BottomSheet({
         <Drawer.Viewport className="fixed inset-0 z-40 flex items-end justify-center px-2 pt-[calc(var(--safe-top)+10px)] pb-2">
           <Drawer.Popup
             className={cx(
-              "glass-sheet rim relative flex max-h-full w-full max-w-[520px] flex-col overflow-hidden rounded-[30px] bg-sheet outline-none [transform:translateY(var(--drawer-swipe-movement-y,0px))] transition-transform duration-[460ms] ease-[var(--ease-out)] data-[ending-style]:[transform:translateY(calc(100%+16px))] data-[ending-style]:duration-[240ms] data-[starting-style]:[transform:translateY(calc(100%+16px))] data-[swiping]:duration-0 data-[swiping]:select-none motion-reduce:transition-opacity motion-reduce:data-[ending-style]:opacity-0 motion-reduce:data-[starting-style]:opacity-0",
+              "phone-sheet glass-sheet rim relative flex max-h-full w-full max-w-[520px] flex-col overflow-hidden rounded-[30px] bg-sheet outline-none [transform:translateY(var(--drawer-swipe-movement-y,0px))] transition-transform duration-[460ms] ease-[var(--ease-out)] data-[ending-style]:[transform:translateY(calc(100%+16px))] data-[ending-style]:duration-[240ms] data-[starting-style]:[transform:translateY(calc(100%+16px))] data-[swiping]:duration-0 data-[swiping]:select-none motion-reduce:transition-opacity motion-reduce:data-[ending-style]:opacity-0 motion-reduce:data-[starting-style]:opacity-0",
               className,
             )}
           >

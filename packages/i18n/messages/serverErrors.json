@@ -480,16 +480,16 @@
     "de": "Meeting wartet auf das neuere Dokument."
   },
   "serverErrors.auditMeetingHandedOff": {
-    "en": "Meeting handed off to an agent.",
-    "de": "Meeting an einen Agenten übergeben."
+    "en": "Meeting is awaiting analysis.",
+    "de": "Das Meeting wartet auf die Auswertung."
   },
   "serverErrors.auditMeetingProcessed": {
     "en": "Meeting processed.",
     "de": "Meeting ausgewertet."
   },
   "serverErrors.auditAiHandedOff": {
-    "en": "Analysis handed off to an agent.",
-    "de": "Auswertung an einen Agenten übergeben."
+    "en": "An unassigned task was created for the analysis.",
+    "de": "Für die Auswertung wurde eine Aufgabe ohne Zuständigkeit angelegt."
   },
   "serverErrors.sourceAiFailed": {
     "en": "AI analysis failed. Please try again.",

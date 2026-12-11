@@ -283,6 +283,28 @@ describe("Workspace language and client contracts", () => {
       blocker: "handoffWaitingAgent",
       fallback: "handoffFallback",
     });
+    // A row written before generatedCopy keeps the then-current German template.
+    await database.db
+      .update(schema.request)
+      .set({
+        question: {
+          ...row.question,
+          generatedCopy: undefined,
+          blocker:
+            "Kein Agent hat review übernommen. Antworte selbst oder starte einen Agenten.",
+        },
+      })
+      .where(eq(schema.request.id, asked.id));
+    const legacy = await database.db.query.request.findFirst({
+      where: eq(schema.request.id, asked.id),
+    });
+    expect(legacy).toBeDefined();
+    if (!legacy) throw new Error("Missing stored handover");
+    for (const lang of ["en", "de"] as const) {
+      expect(renderRequestCopy(legacy, lang).question.blocker).toBe(
+        t(lang, "serverInbox.handoffNoAgent", { capability: "review" }),
+      );
+    }
     const display = renderRequestCopy(row, "de");
     expect.soft(display.answer).toBe("Dauerhafte Freigabe wurde entfernt.");
     expect

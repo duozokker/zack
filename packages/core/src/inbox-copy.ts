@@ -681,6 +681,9 @@ function legacyRequestCopy(row: RequestCopyRow): RequestCopy {
   if (row.handoff?.returnedAt && row.handoff.form === "credential")
     answerCandidates.push("handoffPrivateChannel");
   const answer = answerCandidates.find((code) => matches(row.answer, code));
+  // Exact German template saved before generatedCopy and the glossary update.
+  const legacyNoAgent = (tag: string) =>
+    `Kein Agent hat ${tag} übernommen. Antworte selbst oder starte einen Agenten.`;
   const blockers = [
     "handoffDeadlineExpired",
     "handoffNoAgent",
@@ -700,9 +703,13 @@ function legacyRequestCopy(row: RequestCopyRow): RequestCopy {
             : (row.answer ?? "");
         return (
           (code === "handoffNoAgent" &&
-            row.handoff?.capability === null &&
-            row.question.blocker ===
-              requestBlockerText(code, "de", "null", "")) ||
+            (row.question.blocker ===
+              legacyNoAgent(row.handoff?.capability ?? "") ||
+              (row.handoff?.capability === null &&
+                [
+                  legacyNoAgent("null"),
+                  requestBlockerText(code, "de", "null", ""),
+                ].includes(row.question.blocker)))) ||
           row.question.blocker ===
             requestBlockerText(
               code,

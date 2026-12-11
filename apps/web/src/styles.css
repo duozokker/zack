@@ -311,6 +311,12 @@
     var(--grain)
   );
 }
+/* Phone dialogs sit directly over the tab bar. Keep text underneath out of the sheet. */
+@media (width < 40rem) {
+  .phone-sheet.glass-sheet {
+    background-color: var(--color-raised);
+  }
+}
 @utility glass-sheet {
   background-color: var(
     --look-glass-sheet-background-color,

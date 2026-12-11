@@ -8,7 +8,7 @@ import { extractWikiLinks, textArrayOverlap } from "./ops/memory-core.ts";
 import { discoverableDoc, memoryVisibility } from "./ops/memory-visibility.ts";
 
 /**
- * "Für Agenten": the one wiki page in which a team tells every agent how it
+ * "Für Agents": the one wiki page in which a team tells every agent how it
  * works. Each agent's manual (prime) carries its Stand as the team's rules
  * and lists the pages it links to. It belongs to the workspace owner, is
  * pinned for them, and is created with the workspace or, for a workspace
@@ -24,13 +24,13 @@ export const agentPageChars = 1800;
 
 const seeds = {
   de: {
-    title: "Für Agenten",
-    standMd: `Wie wir in diesem Team mit Agenten arbeiten. Jeder Agent bekommt diesen Stand zu Beginn jeder Sitzung; ändern darf ihn jeder Mensch im Team.
+    title: "Für Agents",
+    standMd: `Wie wir in diesem Team mit Agents arbeiten. Jeder Agent bekommt diesen Stand zu Beginn jeder Sitzung; ändern darf ihn jeder Mensch im Team.
 
 - Kunden und Projekte heißen so wie in Zack; vor einem neuen Namen erst suchen.
 - Zusagen an Kunden sind Entscheidungen: auf der Seite des Kunden mit Quelle festhalten.
 - Was nur im Chat gesagt wurde, kommt in Zack, bevor die Sitzung endet.`,
-    bodyMd: `Der Stand oben ist, was jeder Agent liest (bis 1.800 Zeichen). Seiten, die Agenten bei Bedarf lesen sollen, dort verlinken; Hintergrund und Beispiele gehören hierher.
+    bodyMd: `Der Stand oben ist, was jeder Agent liest (bis 1.800 Zeichen). Seiten, die Agents bei Bedarf lesen sollen, dort verlinken; Hintergrund und Beispiele gehören hierher.
 `,
   },
   en: {

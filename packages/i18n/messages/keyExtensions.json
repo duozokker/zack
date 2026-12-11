@@ -9,7 +9,7 @@
   },
   "keyExtensions.anyMachine": {
     "en": "Any installation of this agent",
-    "de": "Jede Installation dieses Agenten"
+    "de": "Jede Installation dieses Agents"
   },
   "keyExtensions.verifiedInstallation": {
     "en": "{machine} (verified installation)",
@@ -21,7 +21,7 @@
   },
   "keyExtensions.unknownMachine": {
     "en": "Missing an installation? Connect the agent on the new machine and ask from there.",
-    "de": "Fehlt eine Installation? Verbinde den Agenten auf dem neuen Rechner und lass ihn dort anfragen."
+    "de": "Fehlt eine Installation? Richte auf dem neuen Rechner die Agent-Verbindung ein. Danach kann der Agent dort anfragen."
   },
   "keyExtensions.extended": {
     "en": "Release extended.",
@@ -73,6 +73,6 @@
   },
   "keyExtensions.reportedMachine": {
     "en": "{machine} (agent-reported, unverified)",
-    "de": "{machine} (vom Agenten angegeben, ungeprüft)"
+    "de": "{machine} (Angabe des Agents, ungeprüft)"
   }
 }

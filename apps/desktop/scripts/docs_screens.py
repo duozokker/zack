@@ -55,7 +55,7 @@ SHOTS = {
     "inbox-shared-handoff": ("inbox-shared-handoff", None, None, None),
     "pinnwand": ("pinnwand", None, None, None),
     "board": ("board", None, None, None),
-    "table": ("table", None, [{"t": 0.3, "type": "wheel", "key": "table-body", "dy": -120}], 0.8),
+    "table": ("table", "1180x860", None, None),
     "detail": ("detail", None, None, None),
     "composer": ("composer", None, None, None),
     "palette": ("palette", None, None, None),
@@ -127,12 +127,13 @@ SHOTS = {
     ], 3.0),
     "agent-policy": ("agents", "1280x2000", [
         tap(0.2, "agent-policy-claude-toni"),
-        typing(0.45, "Schreibt Testnotizen"),
-        tap(0.85, "agent-capability-tags"), typing(1.05, "testnotiz"),
-        tap(1.3, "agent-capability-allowed"), typing(1.5, "testnotiz"),
-        tap(1.75, "agent-capability-save"),
-        tap(2.1, "action-policy-send-external-never"),
-    ], 2.7),
+        typing(0.45, "Dokumentiert die Lichtwechsel für Gastspiele"),
+        tap(1.20, "agent-capability-tags"), typing(1.4, "lichtplan probennotiz"),
+        tap(1.7, "agent-capability-allowed"), typing(1.9, "lichtplan"),
+        tap(2.2, "agent-capability-save"),
+        tap(2.6, "action-policy-send-external-never"),
+        tap(3.0, "agent-policy-claude-toni"), tap(3.3, "agent-policy-claude-toni"),
+    ], 3.7),
 }
 
 

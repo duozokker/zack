@@ -1,7 +1,7 @@
 {
   "desktopWikiCore.agentNotesSaved": {
     "en": "Agent notes saved.",
-    "de": "Agenten-Notizen gespeichert."
+    "de": "Agent-Notizen gespeichert."
   },
   "desktopWikiCore.allApplied": {
     "en": "Applied all entries for “{title}”.",
@@ -269,11 +269,11 @@
   },
   "desktopWikiCore.pageLocked": {
     "en": "Page locked. Agents can only suggest changes.",
-    "de": "Seite festgehalten: Agenten schlagen nur noch vor."
+    "de": "Seite festgehalten: Agents schlagen nur noch vor."
   },
   "desktopWikiCore.pageUnlocked": {
     "en": "Agents can edit the page again when they cite a source.",
-    "de": "Agenten ändern die Seite wieder mit Quelle."
+    "de": "Agents ändern die Seite wieder mit Quelle."
   },
   "desktopWikiCore.partlyArchived": {
     "en": "Partially archived",

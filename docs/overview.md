@@ -34,7 +34,7 @@ needs more than a title.
 
 ## Shared memory, playbooks and upkeep
 
-Wiki pages carry a short human-facing **Stand**, collapsed technical **Agenten-Notizen**, and an append-only sourced **Verlauf** (`doc.remember`). Pages cross-link with `[[slug]]` and show backlinks; repeatable processes live as playbook pages unified with routines (`doc.playbook`). Agents write into published pages only as drafts and suggestions a human approves. Nightly upkeep flags dormant projects and stale pages without deleting anything, sends at most one daily German digest per person to Inbox, and proposes Stand refreshes and merges as suggestions (or as small agent tasks when no server model is configured). Batch knowledge and meeting transcripts enter through `doc.import` for page-by-page review and a rollback that keeps later edits. [Memory guide](memory.md)
+Wiki pages carry a short human-facing **Stand**, collapsed technical **Agent-Notizen**, and an append-only sourced **Verlauf** (`doc.remember`). Pages cross-link with `[[slug]]` and show backlinks; repeatable processes live as playbook pages unified with routines (`doc.playbook`). Agents write into published pages only as drafts and suggestions a human approves. Nightly upkeep flags dormant projects and stale pages without deleting anything, sends at most one daily German digest per person to Inbox, and proposes Stand refreshes and merges as suggestions (or as small agent tasks when no server model is configured). Batch knowledge and meeting transcripts enter through `doc.import` for page-by-page review and a rollback that keeps later edits. [Memory guide](memory.md)
 
 
 ## Asse

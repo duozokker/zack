@@ -40,7 +40,7 @@
     "en": "Summary saved."
   },
   "webWiki.agentenNotizenGespeichert": {
-    "de": "Agenten-Notizen gespeichert.",
+    "de": "Agent-Notizen gespeichert.",
     "en": "Agent notes saved."
   },
   "webWiki.ausgeblendet": {
@@ -60,15 +60,15 @@
     "en": "Alias:"
   },
   "webWiki.festAgentenSchlagenNur": {
-    "de": "Fest: Agenten schlagen nur vor",
+    "de": "Fest: Agents schlagen nur vor",
     "en": "Locked: agents can only suggest changes"
   },
   "webWiki.agentenAendernDieSeite": {
-    "de": "Agenten ändern die Seite wieder selbst, mit Quelle.",
+    "de": "Agents ändern die Seite wieder selbst, mit Quelle.",
     "en": "Agents can edit the page again and will cite a source."
   },
   "webWiki.agentenSchlagenAenderungenNur": {
-    "de": "Agenten schlagen Änderungen nur noch vor.",
+    "de": "Agents schlagen Änderungen nur noch vor.",
     "en": "Agents can now only suggest changes."
   },
   "webWiki.loesen": {
@@ -124,7 +124,7 @@
     "en": "Suggested summary"
   },
   "webWiki.vorgeschlageneAgentenNotizen": {
-    "de": "Vorgeschlagene Agenten-Notizen",
+    "de": "Vorgeschlagene Agent-Notizen",
     "en": "Suggested agent notes"
   },
   "webWiki.playbookVorschlag": {
@@ -176,7 +176,7 @@
     "en": "No summary yet."
   },
   "webWiki.agentenNotizen": {
-    "de": "Agenten-Notizen",
+    "de": "Agent-Notizen",
     "en": "Agent notes"
   },
   "webWiki.technischerKontext": {
@@ -1140,11 +1140,11 @@
     "en": "Knowledge page"
   },
   "webWiki.pageUnlocked": {
-    "de": "Agenten ändern die Seite wieder mit Quelle.",
+    "de": "Agents ändern die Seite wieder mit Quelle.",
     "en": "Agents can edit the page again and will cite a source."
   },
   "webWiki.pageLocked": {
-    "de": "Seite festgehalten: Agenten schlagen nur noch vor.",
+    "de": "Seite festgehalten: Agents schlagen nur noch vor.",
     "en": "Page locked. Agents can only suggest changes."
   },
   "webWiki.pageApproved": {

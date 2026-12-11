@@ -52,7 +52,7 @@
     "en": "Agent runs"
   },
   "areas.runnerDescription": {
-    "de": "Lässt verbundene Agenten Aufgaben automatisch übernehmen.",
+    "de": "Lässt verbundene Agents Aufgaben automatisch übernehmen.",
     "en": "Let connected agents take on tasks automatically."
   },
   "areas.runnerHides": {
@@ -64,7 +64,7 @@
     "en": "Slack"
   },
   "areas.slackDescription": {
-    "de": "Verbindet Slack mit Aufgaben, Inbox und dem Zack-Agenten.",
+    "de": "Der Zack-Agent verbindet Slack mit Aufgaben und Inbox.",
     "en": "Connect Slack to tasks, Inbox and the Zack agent."
   },
   "areas.slackHides": {

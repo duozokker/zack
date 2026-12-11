@@ -137,7 +137,7 @@ const HANDOFF = {
       evidence: "Staging import log, 14:02 to 14:05",
     },
     de: {
-      need: "Staging-Fehlerlog für den Farnquadrat-Import",
+      need: "Fehlerlog zum Farnquadrat-Import",
       why: "Der Import scheitert auf Staging und ich kann die Server-Logs nicht lesen.",
       done: "Logzeilen rund um die fehlerhafte Zeile.",
       result: "Zeile 4812 hat keine Szenen-ID. Dort bricht der Import ab.",

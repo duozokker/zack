@@ -53,11 +53,6 @@ async function key(page: Page, combo: string) {
   await page.waitForTimeout(500);
 }
 
-async function scrollTo(page: Page, text: string) {
-  await page.getByText(text, { exact: false }).first().scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400);
-}
-
 async function search(page: Page, mobile: boolean, query: string) {
   if (mobile) {
     await page.getByRole("button", { name: /Mehr/ }).last().click();
@@ -181,8 +176,11 @@ const SCREENS: Screen[] = [
     sizes: wide,
     route: () => "/wiki/onboarding",
     prepare: async (page) => {
-      await page.locator(".wiki-diagram svg").first().waitFor();
-      await scrollTo(page, "Ablauf");
+      const diagram = page.locator(".wiki-diagram").first();
+      await diagram.locator("svg").waitFor();
+      await diagram.evaluate((node) =>
+        node.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
     },
   },
   { id: "agents", sizes: both, route: () => "/agents" },
@@ -196,10 +194,11 @@ const SCREENS: Screen[] = [
         .filter({ hasText: "Zustellung · Runner" })
         .first();
       await summary.click();
-      await page
-        .getByRole("combobox", { name: "Zustellart" })
-        .first()
-        .scrollIntoViewIfNeeded();
+      await summary.evaluate((node) =>
+        node
+          .closest("details")
+          ?.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
     },
   },
   {

@@ -697,7 +697,7 @@
   },
   "webInbox.fieldAgentNotes": {
     "en": "Notes for agents",
-    "de": "Notizen für Agenten"
+    "de": "Notizen für Agents"
   },
   "webInbox.fieldBody": {
     "en": "Text",
@@ -1566,5 +1566,29 @@
   "webInbox.handBackReason": {
     "en": "Reason for handing back",
     "de": "Grund für die Rückgabe"
+  },
+  "webInbox.handoffReason": {
+    "en": "Why the work is needed",
+    "de": "Warum der Auftrag nötig ist"
+  },
+  "webInbox.handoffRouting": {
+    "en": "Routing status",
+    "de": "Vermittlungsstatus"
+  },
+  "webInbox.handoffEvidence": {
+    "en": "Expected evidence",
+    "de": "Erwarteter Beleg"
+  },
+  "webInbox.handoffLabel": {
+    "en": "Handover",
+    "de": "Übergabe"
+  },
+  "webInbox.handoffRecipient": {
+    "en": "Recipient",
+    "de": "Empfänger"
+  },
+  "webInbox.handoffRequested": {
+    "en": "{who} requested this handover.",
+    "de": "{who} hat diese Übergabe angefragt."
   }
 }

@@ -326,7 +326,7 @@ describe("the manual", () => {
   });
 });
 
-describe("the page Für Agenten", () => {
+describe("the page Für Agents", () => {
   it("comes with the workspace: owned by the owner, pinned, in the workspace's language", async () => {
     const [page] = await database.db
       .select()
@@ -337,7 +337,7 @@ describe("the page Für Agenten", () => {
     expect(page.standMd).toMatch(/agent/i);
     expect(page.title).toBe(
       (await recipientLanguage(database.db)) === "de"
-        ? "Für Agenten"
+        ? "Für Agents"
         : "For agents",
     );
     const pins = await database.db

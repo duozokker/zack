@@ -16,7 +16,7 @@ pub fn trash_scene(state: &mut State) {
     state.toggle_trash(&mut Tx::default());
 }
 
-pub fn table(state: &State, tasks: &[&Task]) -> El {
+pub fn table(state: &State, tasks: &[&Task], available_width: f32) -> El {
     let Some(data) = &state.model.data else {
         return el();
     };
@@ -29,7 +29,7 @@ pub fn table(state: &State, tasks: &[&Task]) -> El {
         (Column::Weight, 61.0),
         (Column::Priority, 53.0),
         (Column::Due, 53.0),
-        (Column::Updated, 78.0),
+        (Column::Updated, 101.0),
     ];
     let cell_sizing = |cell: El, width: f32| {
         if width == 0.0 {
@@ -146,8 +146,7 @@ pub fn table(state: &State, tasks: &[&Task]) -> El {
             col()
                 .key("alle-table")
                 .role("table")
-                .w_full()
-                .min_w(720.0)
+                .w(available_width.clamp(720.0, 1180.0))
                 .h_full()
                 .gap(3.0)
                 .child(headings)

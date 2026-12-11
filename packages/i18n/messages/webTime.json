@@ -384,7 +384,7 @@
     "en": "Invoice assigned to {value}"
   },
   "webTime.verbindeZuerstEinenAgenten": {
-    "de": "Verbinde zuerst einen Agenten unter Einstellungen",
+    "de": "Richte zuerst unter Einstellungen die Agent-Verbindung ein",
     "en": "Connect an agent in Settings first"
   },
   "webTime.erstAdresseUndStundensatz": {
@@ -1472,7 +1472,7 @@
     "en": "Entry changed after invoice {invoiceRef}"
   },
   "webTime.zeitVonEinemAgenten": {
-    "de": "Zeit von einem Agenten erfasst",
+    "de": "Ein Agent hat die Zeit erfasst",
     "en": "Time logged by an agent"
   },
   "webTime.weiter": {

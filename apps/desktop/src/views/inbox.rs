@@ -59,7 +59,7 @@ pub fn view(state: &State, look: Look, window: (f32, f32)) -> El {
                 .on_press_tx(move |state: &mut State, _| { state.bring_card(&id); }),
         );
     }
-    let mut column = col()
+    let column = col()
         .key("inbox")
         .w_full()
         .max_w(WIDTH + 32.0)
@@ -70,15 +70,20 @@ pub fn view(state: &State, look: Look, window: (f32, f32)) -> El {
     if state.inbox_ui.notiert {
         return wrap(column.child(cards::records(state, look)));
     }
-    // A link to a request that no longer waits: how it ended, above the pile.
-    if let Some(linked) = cards::linked(state) {
-        column = column.child(linked);
-    }
-    // Where the last answer went, right above the next card.
-    if let Some(receipt) = cards::receipt(state) {
-        column = column.child(receipt);
-    }
-    column = column.children(super::time::inbox_time(state));
+    // A read-only handover can expand above the pile. Scroll the two together so
+    // its fields never squeeze the next card into its own controls.
+    let reading_handoff = matches!(&state.inbox_ui.linked, Some((_, Some(Ok(r)))) if r.handoff.is_some());
+    let finish = |body: Vec<El>| {
+        if reading_handoff {
+            wrap(column.child(col().key("inbox-linked-scroll").w_full().grow(1.0).min_h(0.0)
+                .scroll(ScrollSpec { stick_bottom: false }).child(col().w_full().children(body))))
+        } else {
+            wrap(column.children(body))
+        }
+    };
+    let mut body: Vec<_> = cards::linked(state).into_iter().collect();
+    body.extend(cards::receipt(state));
+    body.extend(super::time::inbox_time(state));
     let Some(item) = cards.first().copied() else {
         let mut empty = super::empty(m::web_inbox_all_done(), "inbox-empty");
         if let Some(flight) = &state.flight {
@@ -90,7 +95,8 @@ pub fn view(state: &State, look: Look, window: (f32, f32)) -> El {
         if state.undo.is_some() {
             empty = empty.child(row().w_full().justify_center().child(undo()));
         }
-        return wrap(column.child(empty));
+        body.push(empty);
+        return finish(body);
     };
     // The card sits in the flow and sizes the stack; the cards behind it peek out underneath.
     let mut stack = col().key("inbox-stack").w_full().min_h(0.0).shrink().px(16.0).pb(26.0);
@@ -127,12 +133,12 @@ pub fn view(state: &State, look: Look, window: (f32, f32)) -> El {
     // Keyed by the card and its question: a press that began on one card's option, or on one
     // step of a clarification, never lands on the next.
     let options = state.card_options(item);
-    let mut column = column.child(stack);
+    body.push(stack);
     if !options_inside(state, item) {
-        column = column.child(option_bar(state, item, &options));
+        body.push(option_bar(state, item, &options));
     }
-    column = column.child(hints(state, item, &options, cards.len()));
-    wrap(column)
+    body.push(hints(state, item, &options, cards.len()));
+    finish(body)
 }
 
 /// Whether the card shows its options as rows inside it (a question's answers): then the bar

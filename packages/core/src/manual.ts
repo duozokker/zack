@@ -12,7 +12,7 @@ import { textLimits } from "./text-limits.ts";
  *    has: a line whose operation is not registered, or whose area is off, is
  *    left out (manual.test.ts checks every command it names against the
  *    registry and the CLI).
- * 2. The team's rules: the Stand of the wiki page "Für Agenten", quoted, with
+ * 2. The team's rules: the Stand of the wiki page "Für Agents", quoted, with
  *    who changed it last, and the pages it links to.
  * 3. Now: the agent's own work and what waits for it, as headlines.
  *

@@ -60,6 +60,7 @@ use rune::{Color, Cx, El, Icon, TextEdit, Transition, Tx, col, el, row, text_inp
 /// The height of the band the window controls sit in.
 pub const TITLEBAR: f32 = 52.0;
 pub const RAIL: f32 = 240.0;
+const COMPACT_RAIL: f32 = 64.0;
 pub const COLUMN: f32 = 760.0;
 
 pub fn icon(glyph: &'static Icon, size: f32, color: Color) -> El {
@@ -628,7 +629,7 @@ pub fn root(state: &State, cx: &mut Cx<State>) -> El {
             Screen::Ideen => ideas::view(state, look, cx.window_size().0),
             Screen::Asse => asse::view(state, look, cx),
             Screen::Zeit => time::view(state, look),
-            _ => lists::view(state, look),
+            _ => lists::view(state, look, cx.window_size().0),
         }
     };
     let top = insets.height.max(18.0);

@@ -33,7 +33,7 @@
   },
   "connect.signInFailed": {
     "en": "Zack couldn't sign in the agent right now. Try again in a moment.",
-    "de": "Zack konnte den Agenten gerade nicht anmelden. Versuch es gleich noch einmal."
+    "de": "Die Agent-Anmeldung ist fehlgeschlagen. Versuch es gleich noch einmal."
   },
   "connect.browserTitle": {
     "en": "Connect to Zack",

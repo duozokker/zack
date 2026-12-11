@@ -881,7 +881,7 @@ mod tests {
         type_into(state.wiki.page.as_mut().unwrap().mem.notes.as_mut(), "Glasurregal: Fach B");
         state.memory_save_notes(&mut tx());
         settle(&mut state);
-        assert_eq!(notice(&state).as_deref(), Some("Agenten-Notizen gespeichert."));
+        assert_eq!(notice(&state).as_deref(), Some("Agent-Notizen gespeichert."));
         assert_eq!(
             calls(&mut state, "doc.update"),
             vec![
