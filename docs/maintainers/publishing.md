@@ -149,6 +149,7 @@ Which settings a private repository can have depends on the plan. On GitHub Free
   reviewer=$(gh api "users/$owner" | jq -e --arg owner "$owner" '
     select(.login == $owner) | .id | numbers | select(. > 0 and . == floor)')
   jq -n --argjson id "$reviewer" '{
+    can_admins_bypass: false,
     prevent_self_review: false,
     reviewers: [{type:"User", id:$id}],
     deployment_branch_policy: {protected_branches:false, custom_branch_policies:true}
@@ -157,7 +158,8 @@ Which settings a private repository can have depends on the plan. On GitHub Free
     -f name='desktop-v*' -f type=tag >/dev/null
   gh secret set ZACK_UPDATE_PRIVATE_KEY --repo "$public" --env desktop-release < zack-update-private.pem
   gh api "repos/$public/environments/desktop-release" | jq -e --argjson id "$reviewer" '
-    .deployment_branch_policy == {protected_branches:false, custom_branch_policies:true}
+    .can_admins_bypass == false
+    and .deployment_branch_policy == {protected_branches:false, custom_branch_policies:true}
     and [.protection_rules[] | select(.type == "required_reviewers") |
       {prevent_self_review, reviewers: [.reviewers[] | {type, id: .reviewer.id}]}]
     == [{prevent_self_review:false, reviewers:[{type:"User", id:$id}]}]' >/dev/null
@@ -235,7 +237,7 @@ JSON
 
 Allowing `duozokker` to approve their own release is weaker than using two independent reviewers, and is accepted because Zack has a single maintainer.
 
-In **Settings → Environments → desktop-release**, turn off **Allow administrators to bypass configured protection rules** and save. GitHub’s [environment REST endpoint](https://docs.github.com/en/rest/deployments/environments#create-or-update-an-environment) omits this setting from its request and response schemas. The release job always signs, so without the environment secret no release is published.
+The environment is created with `can_admins_bypass: false`, so an administrator cannot skip the reviewer either, and the block reads that back. **Settings → Environments → desktop-release** shows it as **Allow administrators to bypass configured protection rules**, switched off. The release job always signs, so without the environment secret no release is published.
 
 ### 6. Check what the repository can reach
 
@@ -271,8 +273,7 @@ If a check fails, inspect the repository's **Settings → Actions → Runners** 
 
 ```bash
 ( set -euo pipefail
-  read -r -p "Verify admin bypass is disabled in $public → desktop-release. Type 'bypass disabled' to enable Actions: " confirmation
-  test "$confirmation" = 'bypass disabled'
+  gh api "repos/$public/environments/desktop-release" | jq -e '.can_admins_bypass == false' >/dev/null
   gh api --method PUT "repos/$public/actions/permissions" -F enabled=true -f allowed_actions=all
   gh api "repos/$public/actions/permissions" | jq -e '.enabled == true and .allowed_actions == "all"' >/dev/null
   gh workflow run ci.yml --repo "$public" --ref main

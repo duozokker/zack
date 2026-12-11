@@ -136,6 +136,9 @@ jobs:
           rustup toolchain install "$RUST_VERSION" --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
           keychain="$RUNNER_TEMP/zack-test.keychain"
           security create-keychain -p local-test "$keychain"
+          # A new keychain locks itself after five minutes, long before the
+          # build reaches the tests; a locked one asks on screen and waits.
+          security set-keychain-settings "$keychain"
           security unlock-keychain -p local-test "$keychain"
           security default-keychain -s "$keychain"
           ZACK_TEST_KEYRING=1 cargo +"$RUST_VERSION" test --locked --release --target aarch64-apple-darwin
