@@ -1,0 +1,210 @@
+{
+  "desktopActivity.accepted": {
+    "en": "Accepted",
+    "de": "Angenommen"
+  },
+  "desktopActivity.adopted": {
+    "en": "Accepted",
+    "de": "Übernommen"
+  },
+  "desktopActivity.answered": {
+    "en": "Answered",
+    "de": "Beantwortet"
+  },
+  "desktopActivity.answersChanged": {
+    "en": "Answer options updated",
+    "de": "Antwortoptionen geändert"
+  },
+  "desktopActivity.approved": {
+    "en": "Approved",
+    "de": "Freigegeben"
+  },
+  "desktopActivity.assigned": {
+    "en": "Assigned to @{handle}",
+    "de": "Zugewiesen an @{handle}"
+  },
+  "desktopActivity.blockerCleared": {
+    "en": "Blocker cleared",
+    "de": "Blocker aufgehoben"
+  },
+  "desktopActivity.blockerSet": {
+    "en": "Blocker set",
+    "de": "Blocker gesetzt"
+  },
+  "desktopActivity.claimed": {
+    "en": "Task claimed",
+    "de": "Aufgabe genommen"
+  },
+  "desktopActivity.commented": {
+    "en": "Comment added",
+    "de": "Kommentiert"
+  },
+  "desktopActivity.discarded": {
+    "en": "Discarded",
+    "de": "Verworfen"
+  },
+  "desktopActivity.draftAccepted": {
+    "en": "Draft accepted",
+    "de": "Entwurf übernommen"
+  },
+  "desktopActivity.draftDiscarded": {
+    "en": "Draft discarded",
+    "de": "Entwurf verworfen"
+  },
+  "desktopActivity.draftsAccepted": {
+    "en": "Accepted {count, plural, one {# draft} other {# drafts}}",
+    "de": "{count, plural, one {#} other {#}} Entwürfe übernommen"
+  },
+  "desktopActivity.draftsDiscarded": {
+    "en": "Discarded {count, plural, one {# draft} other {# drafts}}",
+    "de": "{count, plural, one {#} other {#}} Entwürfe verworfen"
+  },
+  "desktopActivity.dueChanged": {
+    "en": "Due date updated",
+    "de": "Fälligkeit geändert"
+  },
+  "desktopActivity.experimentOpened": {
+    "en": "Experiment opened",
+    "de": "Experiment geöffnet"
+  },
+  "desktopActivity.extended": {
+    "en": "Extended",
+    "de": "Verlängert"
+  },
+  "desktopActivity.handedBack": {
+    "en": "Handed back",
+    "de": "Zurückgegeben"
+  },
+  "desktopActivity.handedOver": {
+    "en": "Handed over",
+    "de": "Weitergegeben"
+  },
+  "desktopActivity.ideaAccepted": {
+    "en": "Idea accepted (Spark)",
+    "de": "Idee übernommen (Funke)"
+  },
+  "desktopActivity.ideaReopened": {
+    "en": "Idea reopened",
+    "de": "Idee wieder geöffnet"
+  },
+  "desktopActivity.ideaSuggestionAccepted": {
+    "en": "Idea suggestion accepted",
+    "de": "Ideen-Vorschlag übernommen"
+  },
+  "desktopActivity.ideaSuggestionDiscarded": {
+    "en": "Idea suggestion discarded",
+    "de": "Ideen-Vorschlag verworfen"
+  },
+  "desktopActivity.later": {
+    "en": "Later",
+    "de": "Später"
+  },
+  "desktopActivity.linkRemoved": {
+    "en": "Link removed",
+    "de": "Verknüpfung entfernt"
+  },
+  "desktopActivity.linked": {
+    "en": "Linked",
+    "de": "Verknüpft"
+  },
+  "desktopActivity.movedToBacklog": {
+    "en": "Moved to Backlog",
+    "de": "In den Backlog"
+  },
+  "desktopActivity.movedToToday": {
+    "en": "Moved to Today",
+    "de": "In Heute geholt"
+  },
+  "desktopActivity.movedToTrash": {
+    "en": "Moved to Trash",
+    "de": "In den Papierkorb"
+  },
+  "desktopActivity.nothingToUndo": {
+    "en": "Nothing to undo.",
+    "de": "Nichts zum Rückgängigmachen."
+  },
+  "desktopActivity.paused": {
+    "en": "Paused",
+    "de": "Pausiert"
+  },
+  "desktopActivity.planned": {
+    "en": "Planned for {day}",
+    "de": "Eingeplant für {day}"
+  },
+  "desktopActivity.priorityChanged": {
+    "en": "Priority updated",
+    "de": "Priorität geändert"
+  },
+  "desktopActivity.projectChanged": {
+    "en": "Project updated",
+    "de": "Projekt geändert"
+  },
+  "desktopActivity.recordKept": {
+    "en": "Kept 1 entry",
+    "de": "1 Eintrag festgeschrieben"
+  },
+  "desktopActivity.recordsKept": {
+    "en": "Kept {count, plural, one {# entry} other {# entries}}",
+    "de": "{count, plural, one {#} other {#}} Einträge festgeschrieben"
+  },
+  "desktopActivity.reopened": {
+    "en": "Reopened",
+    "de": "Wieder geöffnet"
+  },
+  "desktopActivity.restored": {
+    "en": "Restored",
+    "de": "Zurückgeholt"
+  },
+  "desktopActivity.returnedToPinboard": {
+    "en": "Back to Pinboard",
+    "de": "Zurück an die Pinnwand"
+  },
+  "desktopActivity.seen": {
+    "en": "Seen",
+    "de": "Gesehen"
+  },
+  "desktopActivity.sentForApproval": {
+    "en": "Sent for approval",
+    "de": "Zur Freigabe geschickt"
+  },
+  "desktopActivity.sideChanged": {
+    "en": "Side updated",
+    "de": "Seite geändert"
+  },
+  "desktopActivity.started": {
+    "en": "Started",
+    "de": "Gestartet"
+  },
+  "desktopActivity.statusChanged": {
+    "en": "Status updated",
+    "de": "Status geändert"
+  },
+  "desktopActivity.stillParked": {
+    "en": "Still parked",
+    "de": "Weiter geparkt"
+  },
+  "desktopActivity.taskChanged": {
+    "en": "Task updated",
+    "de": "Aufgabe geändert"
+  },
+  "desktopActivity.unassigned": {
+    "en": "Unassigned",
+    "de": "Zuweisung entfernt"
+  },
+  "desktopActivity.undoInProgress": {
+    "en": "Undo in progress.",
+    "de": "Rückgängig läuft noch."
+  },
+  "desktopActivity.undone": {
+    "en": "Undone.",
+    "de": "Rückgängig gemacht."
+  },
+  "desktopActivity.unplanned": {
+    "en": "Removed from the day plan",
+    "de": "Tagesplanung entfernt"
+  },
+  "desktopActivity.weightChanged": {
+    "en": "Weight updated",
+    "de": "Gewicht geändert"
+  }
+}

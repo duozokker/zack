@@ -1,0 +1,134 @@
+[
+  {
+    "name": "press_1",
+    "role": "press",
+    "intent": "a light tap on thick glass",
+    "z": -0.2,
+    "verdict": "no match",
+    "heard_as": [
+      ["a snare hit", 2.92],
+      ["a wooden block hit", 2.88],
+      ["an error buzz", 2.81]
+    ]
+  },
+  {
+    "name": "press_2",
+    "role": "press",
+    "intent": "a light tap on thick glass",
+    "z": 0.06,
+    "verdict": "no match",
+    "heard_as": [
+      ["a wooden block hit", 3.05],
+      ["a triangle hit", 2.53],
+      ["ice cubes in a glass", 2.51]
+    ]
+  },
+  {
+    "name": "toggle",
+    "role": "toggle",
+    "intent": "a quiet switch click",
+    "z": 0.17,
+    "verdict": "no match",
+    "heard_as": [
+      ["a snare hit", 4.94],
+      ["a wooden block hit", 3.29],
+      ["a box lid closing", 2.92]
+    ]
+  },
+  {
+    "name": "complete_1",
+    "role": "complete",
+    "intent": "a warm tap on glass and wood",
+    "z": -0.52,
+    "verdict": "no match",
+    "heard_as": [
+      ["a wooden block hit", 3.43],
+      ["a snare hit", 3.0],
+      ["a punchy impact hit", 2.61]
+    ]
+  },
+  {
+    "name": "complete_2",
+    "role": "complete",
+    "intent": "a warm tap on glass and wood",
+    "z": -0.39,
+    "verdict": "no match",
+    "heard_as": [
+      ["a wooden block hit", 3.34],
+      ["a kalimba note", 2.84],
+      ["a snare hit", 2.59]
+    ]
+  },
+  {
+    "name": "clear_1",
+    "role": "clear",
+    "intent": "a light dry glass and wood tap",
+    "z": 0.95,
+    "verdict": "no match",
+    "heard_as": [
+      ["a wooden block hit", 3.88],
+      ["a snare hit", 3.07],
+      ["a kalimba note", 2.57]
+    ]
+  },
+  {
+    "name": "clear_2",
+    "role": "clear",
+    "intent": "a light dry glass and wood tap",
+    "z": 0.57,
+    "verdict": "no match",
+    "heard_as": [
+      ["a wooden block hit", 3.94],
+      ["a snare hit", 3.93],
+      ["a box lid closing", 2.35]
+    ]
+  },
+  {
+    "name": "drop",
+    "role": "drop",
+    "intent": "a glass set down on a wooden table",
+    "z": 1.91,
+    "verdict": "no match",
+    "heard_as": [
+      ["a wooden block hit", 3.32],
+      ["a punchy impact hit", 3.02],
+      ["an error buzz", 2.73]
+    ]
+  },
+  {
+    "name": "copy",
+    "role": "copy",
+    "intent": "two soft taps on glass",
+    "z": -0.15,
+    "verdict": "no match",
+    "heard_as": [
+      ["a wooden block hit", 4.16],
+      ["a snare hit", 2.95],
+      ["ice cubes in a glass", 2.44]
+    ]
+  },
+  {
+    "name": "success",
+    "role": "success",
+    "intent": "two warm taps on thick glass",
+    "z": -0.06,
+    "verdict": "no match",
+    "heard_as": [
+      ["a wooden block hit", 3.43],
+      ["a triangle hit", 2.57],
+      ["a snare hit", 2.47]
+    ]
+  },
+  {
+    "name": "error",
+    "role": "error",
+    "intent": "two muted low wooden knocks",
+    "z": 0.93,
+    "verdict": "no match",
+    "heard_as": [
+      ["a snare hit", 3.99],
+      ["a punchy impact hit", 3.02],
+      ["an error buzz", 2.68]
+    ]
+  }
+]

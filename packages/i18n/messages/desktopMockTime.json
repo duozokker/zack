@@ -1,0 +1,182 @@
+{
+  "desktopMockTime.addMissingDetails": {
+    "en": "Add {details} first.",
+    "de": "Erst {details} ergänzen."
+  },
+  "desktopMockTime.agentGone": {
+    "en": "This agent is no longer available.",
+    "de": "Diesen Agenten gibt es nicht."
+  },
+  "desktopMockTime.and": {
+    "en": " and ",
+    "de": " und "
+  },
+  "desktopMockTime.architectureWorkshop": {
+    "en": "Architecture workshop with Flockentakt Pottery",
+    "de": "Architektur-Workshop mit der Töpferei Flockentakt"
+  },
+  "desktopMockTime.clientMissing": {
+    "en": "Couldn’t find the client.",
+    "de": "Kunde nicht gefunden."
+  },
+  "desktopMockTime.clientPilot": {
+    "en": "Lighting rehearsals at Flimmerhut Theatre",
+    "de": "Lichtproben an der Bühne Flimmerhut"
+  },
+  "desktopMockTime.clientServices": {
+    "en": "Kiln schedule and firing logs",
+    "de": "Brennplan und Ofenprotokolle"
+  },
+  "desktopMockTime.csvParser": {
+    "en": "Investigated the semicolon-delimited CSV parser",
+    "de": "CSV-Semikolon-Parser untersucht"
+  },
+  "desktopMockTime.csvSample": {
+    "en": "Group,Hours,Billable\r\nTöpferei Flockentakt,4.00,4.00\r\n",
+    "de": "Gruppe,Stunden,Abrechenbar\r\nTöpferei Flockentakt,4.00,4.00\r\n"
+  },
+  "desktopMockTime.dateDurationRequired": {
+    "en": "Enter a date and duration or a start and end time.",
+    "de": "Gib Datum und Dauer oder Start und Ende ein."
+  },
+  "desktopMockTime.draftTitle": {
+    "en": "Invoice for {client} · {from} – {to}",
+    "de": "Rechnung für {client} · {from} – {to}"
+  },
+  "desktopMockTime.entryGone": {
+    "en": "This entry is no longer available.",
+    "de": "Diesen Eintrag gibt es nicht mehr."
+  },
+  "desktopMockTime.entryMissing": {
+    "en": "Couldn’t find the time entry.",
+    "de": "Zeiteintrag nicht gefunden."
+  },
+  "desktopMockTime.handoverGone": {
+    "en": "This handover is no longer available.",
+    "de": "Diese Übergabe gibt es nicht mehr."
+  },
+  "desktopMockTime.handoverNotes": {
+    "en": "Prepared handover documentation and open questions",
+    "de": "Übergabe-Dokumentation und offene Fragen vorbereitet"
+  },
+  "desktopMockTime.invalidClock": {
+    "en": "Enter a valid time.",
+    "de": "Ungültige Uhrzeit."
+  },
+  "desktopMockTime.invalidEndDate": {
+    "en": "The end date must be after the start date.",
+    "de": "Enddatum muss nach dem Startdatum liegen."
+  },
+  "desktopMockTime.invalidStart": {
+    "en": "Enter a valid start time.",
+    "de": "Ungültiger Start."
+  },
+  "desktopMockTime.invoiceOwnerAgent": {
+    "en": "You can only hand invoices to owners’ agents.",
+    "de": "Rechnungen gehen nur an Agenten von Ownern."
+  },
+  "desktopMockTime.missingAddress": {
+    "en": "the billing address",
+    "de": "die Rechnungsadresse"
+  },
+  "desktopMockTime.missingRate": {
+    "en": "the hourly rate for {name}",
+    "de": "den Stundensatz für {name}"
+  },
+  "desktopMockTime.noDescription": {
+    "en": "No description",
+    "de": "Ohne Beschreibung"
+  },
+  "desktopMockTime.noTag": {
+    "en": "No tag",
+    "de": "Ohne Schlagwort"
+  },
+  "desktopMockTime.noTask": {
+    "en": "No task",
+    "de": "Ohne Aufgabe"
+  },
+  "desktopMockTime.ownerOnly": {
+    "en": "Only the owner can do this.",
+    "de": "Nur der Inhaber kann diese Aktion ausführen."
+  },
+  "desktopMockTime.pilotInvite": {
+    "en": "Invite the lighting crews",
+    "de": "Lichtteams einladen"
+  },
+  "desktopMockTime.pilotInviteTask": {
+    "en": "Z-48 · Invite the lighting crews",
+    "de": "Z-48 · Lichtteams einladen"
+  },
+  "desktopMockTime.pilotLaunch": {
+    "en": "Scheduled the first lighting rehearsal with the stage crew",
+    "de": "Erste Lichtprobe mit dem Bühnenteam geplant"
+  },
+  "desktopMockTime.portalProposal": {
+    "en": "Calculated and reviewed the kiln schedule proposal",
+    "de": "Angebot für Brennplan kalkuliert und geprüft"
+  },
+  "desktopMockTime.portalProposalShort": {
+    "en": "Kiln schedule proposal",
+    "de": "Brennplan Angebot"
+  },
+  "desktopMockTime.preparePilot": {
+    "en": "Set up the rehearsal desk with Flimmerhut Theatre",
+    "de": "Probepult mit der Bühne Flimmerhut eingerichtet"
+  },
+  "desktopMockTime.privacyReview": {
+    "en": "Reviewed the privacy policy and consent text",
+    "de": "Datenschutzerklärung und Einwilligungstexte geprüft"
+  },
+  "desktopMockTime.proposalFavourite": {
+    "en": "Flockentakt proposal",
+    "de": "Angebot Flockentakt"
+  },
+  "desktopMockTime.refreshChangedTimer": {
+    "en": "The running timer changed. Refresh the view.",
+    "de": "Der laufende Timer hat sich geändert. Aktualisiere die Ansicht."
+  },
+  "desktopMockTime.refreshChangedWeek": {
+    "en": "The week changed. Review it again.",
+    "de": "Die Woche wurde inzwischen geändert. Sieh sie dir noch mal an."
+  },
+  "desktopMockTime.revisionConflict": {
+    "en": "These entries changed after you looked at them. Review the invoice draft again before invoicing.",
+    "de": "These entries changed after you looked at them. Read time.invoice_draft for them again before invoicing."
+  },
+  "desktopMockTime.scopeAndPricing": {
+    "en": "Finalised the scope of work and pricing tiers",
+    "de": "Leistungsbeschreibung und Preisstaffel finalisiert"
+  },
+  "desktopMockTime.splitOutsideEntry": {
+    "en": "Choose a time within the entry.",
+    "de": "Wähle einen Zeitpunkt innerhalb des Eintrags."
+  },
+  "desktopMockTime.splitRunning": {
+    "en": "Stop the timer before splitting the entry.",
+    "de": "Stoppe den Timer vor dem Teilen."
+  },
+  "desktopMockTime.taskStarted": {
+    "en": "Task moved to In progress today",
+    "de": "Aufgabe heute in Arbeit bewegt"
+  },
+  "desktopMockTime.timerChanged": {
+    "en": "The running timer changed.",
+    "de": "Der laufende Timer hat sich geändert."
+  },
+  "desktopMockTime.timerMissing": {
+    "en": "No timer is running.",
+    "de": "Es läuft kein Timer."
+  },
+  "desktopMockTime.validDurationRequired": {
+    "en": "Enter a valid duration.",
+    "de": "Gib eine gültige Dauer ein."
+  },
+  "desktopMockTime.weekPlanning": {
+    "en": "Planned the week and checked in with clients",
+    "de": "Wochenplanung und Kundenabgleich"
+  },
+  "desktopMockTime.workMissing": {
+    "en": "Enter what you’re working on.",
+    "de": "Es fehlt noch, woran du arbeitest."
+  }
+}

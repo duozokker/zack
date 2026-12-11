@@ -1,0 +1,138 @@
+{
+  "desktopTimeline.addEntry": {
+    "en": "Add entry",
+    "de": "Eintragen"
+  },
+  "desktopTimeline.atomic": {
+    "en": "All activity",
+    "de": "Atomar"
+  },
+  "desktopTimeline.authorSuffix": {
+    "en": " · by {author}",
+    "de": " · von {author}"
+  },
+  "desktopTimeline.call": {
+    "en": "Call",
+    "de": "Anruf"
+  },
+  "desktopTimeline.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopTimeline.commit": {
+    "en": "Commit",
+    "de": "Commit"
+  },
+  "desktopTimeline.date": {
+    "en": "Date",
+    "de": "Datum"
+  },
+  "desktopTimeline.dateNotFuture": {
+    "en": "Choose a valid date that is today or earlier.",
+    "de": "Wähle ein gültiges Datum, das nicht in der Zukunft liegt."
+  },
+  "desktopTimeline.daysWithoutEntries": {
+    "en": "{count, plural, one {# day with no visible entry} other {# days with no visible entry}}",
+    "de": "{count, plural, one {#} other {#}} Tage ohne sichtbaren Eintrag"
+  },
+  "desktopTimeline.decision": {
+    "en": "Decision",
+    "de": "Entscheidung"
+  },
+  "desktopTimeline.email": {
+    "en": "Email",
+    "de": "Mail"
+  },
+  "desktopTimeline.empty": {
+    "en": "Nothing on the timeline yet.",
+    "de": "Noch nichts in der Timeline."
+  },
+  "desktopTimeline.entry": {
+    "en": "Entry",
+    "de": "Eintrag"
+  },
+  "desktopTimeline.entryPrompt": {
+    "en": "What happened?",
+    "de": "Was ist passiert?"
+  },
+  "desktopTimeline.entryTitle": {
+    "en": "Entry title",
+    "de": "Titel des Eintrags"
+  },
+  "desktopTimeline.hiddenEntries": {
+    "en": "{count} hidden",
+    "de": "{count} ausgeblendet"
+  },
+  "desktopTimeline.hideDetails": {
+    "en": "Close details",
+    "de": "Details schließen"
+  },
+  "desktopTimeline.important": {
+    "en": "Important",
+    "de": "Wichtig"
+  },
+  "desktopTimeline.importantEvents": {
+    "en": "Everything important",
+    "de": "Alles Wichtige"
+  },
+  "desktopTimeline.isoDatePlaceholder": {
+    "en": "YYYY-MM-DD",
+    "de": "JJJJ-MM-TT"
+  },
+  "desktopTimeline.level": {
+    "en": "Level",
+    "de": "Ebene"
+  },
+  "desktopTimeline.loading": {
+    "en": "Loading timeline …",
+    "de": "Timeline wird geladen …"
+  },
+  "desktopTimeline.meeting": {
+    "en": "Meeting",
+    "de": "Meeting"
+  },
+  "desktopTimeline.milestone": {
+    "en": "Milestone",
+    "de": "Meilenstein"
+  },
+  "desktopTimeline.milestones": {
+    "en": "Milestones",
+    "de": "Meilensteine"
+  },
+  "desktopTimeline.note": {
+    "en": "Note",
+    "de": "Notiz"
+  },
+  "desktopTimeline.openTask": {
+    "en": "Open Z-{task}",
+    "de": "Z-{task} öffnen"
+  },
+  "desktopTimeline.remove": {
+    "en": "Remove",
+    "de": "Entfernen"
+  },
+  "desktopTimeline.showDetails": {
+    "en": "Open details",
+    "de": "Details öffnen"
+  },
+  "desktopTimeline.slack": {
+    "en": "Slack",
+    "de": "Slack"
+  },
+  "desktopTimeline.sourceLoading": {
+    "en": "Loading source …",
+    "de": "Quelle wird geladen …"
+  },
+  "desktopTimeline.sourceTitle": {
+    "en": "Source {title}",
+    "de": "Quelle {title}"
+  },
+  "desktopTimeline.zoomIn": {
+    "en": "Zoom in on timeline",
+    "de": "Timeline genauer"
+  },
+  "desktopTimeline.zoomOut": {
+    "en": "Zoom out on timeline",
+    "de": "Timeline gröber"
+  }
+}

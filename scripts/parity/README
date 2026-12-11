@@ -1,0 +1,19 @@
+Web and desktop parity
+
+Run `bun run parity` from the repository root. The report compares operation
+calls, routes, shortcuts, palette entries and area controls. It reports items
+missing on either side, stale exceptions and patterns the scanner cannot read.
+
+Use the operation clients in `apps/web/src/lib/api.ts` or the checked write
+hooks on the web. Keep operation names visible as literals or as a union of
+literal types. For desktop HTTP, write the operation URL directly in the
+`post` call. Declare web route components in the route factory options and
+give each command palette entry a stable value.
+
+Register web shortcuts in `keyboard/shortcuts.ts` and desktop shortcuts in
+`apps/desktop/src/keys.rs`. Dispatch the declared action ID. Local editors
+and widgets can handle navigation and text input directly.
+
+For an exception that applies to a single screen, use `where` with the web
+and desktop path prefixes. The report flags it when the missing item appears
+on that screen.

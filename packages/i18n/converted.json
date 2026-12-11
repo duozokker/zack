@@ -1,0 +1,412 @@
+{
+  "areas": {
+    "handoffThread": {
+      "web": ["apps/web/src/inbox/HandoffThread.tsx"],
+      "desktop": ["apps/desktop/src/views/handoffs.rs#thread"]
+    },
+    "login": {
+      "web": ["apps/web/src/routes/login.tsx"],
+      "desktop": [
+        "apps/desktop/src/auth.rs",
+        "apps/desktop/src/views/sheets.rs#sign_in"
+      ]
+    },
+    "root": {
+      "web": ["apps/web/src/routes/__root.tsx"]
+    },
+    "nav": {
+      "web": ["apps/web/src/shell/nav.ts"]
+    },
+    "shell": {
+      "web": [
+        "apps/web/src/shell/AppShell.tsx",
+        "apps/web/src/shell/Rail.tsx",
+        "apps/web/src/shell/NotFound.tsx",
+        "apps/web/src/shell/PageHeader.tsx",
+        "apps/web/src/shell/NewTaskButton.tsx"
+      ],
+      "desktop": [
+        "apps/desktop/src/views/shell.rs#compact_rail",
+        "apps/desktop/src/views/mod.rs#rail"
+      ]
+    },
+    "settings": {
+      "web": ["apps/web/src/settings"]
+    },
+    "capture": {
+      "web": [
+        "apps/web/src/tasks/Composer.tsx",
+        "apps/web/src/tasks/VoiceRecorder.tsx",
+        "apps/web/src/tasks/pickers.tsx"
+      ]
+    },
+    "labels": {
+      "web": ["apps/web/src/tasks/labels.ts"]
+    },
+    "errors": {
+      "web": ["apps/web/src/lib/errors.ts"]
+    },
+    "push": {
+      "web": ["packages/core/src/push.ts"]
+    },
+    "mail": {},
+    "dates": {},
+    "common": {},
+    "agentsConnect": {
+      "web": ["apps/web/src/agents/PromptHero.tsx"],
+      "desktop": ["apps/desktop/src/views/agents_connect.rs"]
+    },
+    "webUi": {
+      "web": ["apps/web/src/ui", "apps/web/src/lib"]
+    },
+    "webViews": {
+      "web": ["apps/web/src/views"]
+    },
+    "webTasks": {
+      "web": ["apps/web/src/tasks"]
+    },
+    "webShell": {
+      "web": ["apps/web/src/shell"]
+    },
+    "webKeyboard": {
+      "web": ["apps/web/src/keyboard"]
+    },
+    "webProjects": {
+      "web": [
+        "apps/web/src/projects/Archive.tsx",
+        "apps/web/src/projects/CreateProject.tsx",
+        "apps/web/src/projects/data.ts",
+        "apps/web/src/projects/ProjectGlance.tsx",
+        "apps/web/src/projects/ProjectHeader.tsx",
+        "apps/web/src/projects/ProjectRow.tsx",
+        "apps/web/src/projects/ProjectSettings.tsx",
+        "apps/web/src/projects/Stand.tsx",
+        "apps/web/src/projects/time.ts"
+      ]
+    },
+    "webHistory": {
+      "web": ["apps/web/src/history"]
+    },
+    "webAccess": {
+      "web": [
+        "apps/web/src/access",
+        "apps/web/src/routes/login_.link.tsx",
+        "apps/web/src/routes/willkommen.tsx",
+        "apps/web/src/routes/verbinden.tsx",
+        "apps/web/src/routes/desktop-app.tsx",
+        "apps/web/src/server/desktop-downloads.server.ts"
+      ]
+    },
+    "webRoutes": {
+      "web": [
+        "apps/web/src/routes/_app.tsx",
+        "apps/web/src/routes/_app/$.tsx",
+        "apps/web/src/routes/_app/index.tsx",
+        "apps/web/src/routes/_app/alle.tsx",
+        "apps/web/src/routes/_app/backlog.tsx",
+        "apps/web/src/routes/_app/pinnwand.tsx",
+        "apps/web/src/routes/_app/projekte.index.tsx",
+        "apps/web/src/routes/_app/projekte.$slug.tsx",
+        "apps/web/src/routes/_app/team.tsx",
+        "apps/web/src/routes/_app/verlauf.tsx"
+      ]
+    },
+    "webTime": {
+      "web": ["apps/web/src/time", "apps/web/src/routes/_app/zeit.tsx"]
+    },
+    "webWiki": {
+      "web": [
+        "apps/web/src/wiki",
+        "apps/web/src/routes/_app/wiki.$slug.tsx",
+        "apps/web/src/routes/_app/wiki.index.tsx"
+      ]
+    },
+    "webIdeas": {
+      "web": [
+        "apps/web/src/ideas",
+        "apps/web/src/routes/_app/ideen.$ref.tsx",
+        "apps/web/src/routes/_app/ideen.index.tsx"
+      ]
+    },
+    "webAsse": {
+      "web": ["apps/web/src/asse", "apps/web/src/routes/_app/asse.tsx"]
+    },
+    "webMeetings": {
+      "web": [
+        "apps/web/src/meetings",
+        "apps/web/src/routes/_app/meetings.$id.tsx",
+        "apps/web/src/routes/_app/meetings.index.tsx"
+      ]
+    },
+    "webKeys": {
+      "web": ["apps/web/src/keys", "apps/web/src/routes/_app/schluessel.tsx"]
+    },
+    "webSources": {
+      "web": ["apps/web/src/sources"]
+    },
+    "webGraph": {
+      "web": ["apps/web/src/graph"]
+    },
+    "webTimeline": {
+      "web": ["apps/web/src/timeline"]
+    },
+    "desktopTime": {
+      "desktop": [
+        "apps/desktop/src/views/time_grid.rs",
+        "apps/desktop/src/views/time.rs",
+        "apps/desktop/src/time.rs",
+        "apps/desktop/src/views/time_admin.rs",
+        "apps/desktop/src/api/time.rs"
+      ]
+    },
+    "desktopNative": {
+      "desktop": ["apps/desktop/src/desktop.rs"]
+    },
+    "desktopApi": {
+      "desktop": ["apps/desktop/src/api.rs"]
+    },
+    "desktopSettings": {
+      "desktop": [
+        "apps/desktop/src/views/settings.rs",
+        "apps/desktop/src/views/areas.rs",
+        "apps/desktop/src/preferences.rs"
+      ]
+    },
+    "desktopUpdate": {
+      "desktop": [
+        "apps/desktop/src/views/update.rs",
+        "apps/desktop/src/update.rs",
+        "apps/desktop/src/update/feed.rs",
+        "apps/desktop/src/update/install.rs"
+      ]
+    },
+    "desktopMockTime": {
+      "desktop": ["apps/desktop/src/mock_time.rs"]
+    },
+    "desktopWiki": {
+      "desktop": ["apps/desktop/src/views/wiki.rs"]
+    },
+    "desktopWikiEditor": {
+      "desktop": ["apps/desktop/src/views/wiki_editor.rs"]
+    },
+    "desktopWikiMemory": {
+      "desktop": ["apps/desktop/src/views/wiki_memory.rs"]
+    },
+    "desktopDates": {
+      "desktop": [
+        "apps/desktop/src/views/mod.rs#long_date",
+        "apps/desktop/src/views/mod.rs#due_label",
+        "apps/desktop/src/views/mod.rs#formatted_due_date",
+        "apps/desktop/src/views/mod.rs#ago",
+        "apps/desktop/src/wiki/model.rs#edited_at"
+      ]
+    },
+    "desktopShortcuts": {
+      "desktop": ["apps/desktop/src/keys.rs", "apps/desktop/src/views/shell.rs"]
+    },
+    "desktopShell": {
+      "desktop": ["apps/desktop/src/shell.rs"]
+    },
+    "desktopPalette": {
+      "desktop": ["apps/desktop/src/views/sheets.rs"]
+    },
+    "desktopCapture": {
+      "desktop": [
+        "apps/desktop/src/views/capture.rs",
+        "apps/desktop/src/views/compose_fields.rs",
+        "apps/desktop/src/plan.rs",
+        "apps/desktop/src/composer.rs",
+        "apps/desktop/src/transcripts.rs"
+      ]
+    },
+    "desktopTaskDetail": {
+      "desktop": [
+        "apps/desktop/src/views/panel.rs",
+        "apps/desktop/src/views/task_detail.rs",
+        "apps/desktop/src/task_detail.rs",
+        "apps/desktop/src/views/context.rs"
+      ]
+    },
+    "desktopProjects": {
+      "desktop": ["apps/desktop/src/views/projects.rs"]
+    },
+    "desktopTimeline": {
+      "desktop": ["apps/desktop/src/views/timeline.rs"]
+    },
+    "desktopGraph": {
+      "desktop": ["apps/desktop/src/views/graph.rs"]
+    },
+    "desktopLists": {
+      "desktop": [
+        "apps/desktop/src/views/pages.rs",
+        "apps/desktop/src/views/lists.rs",
+        "apps/desktop/src/views/list_tools.rs",
+        "apps/desktop/src/list_tools.rs"
+      ]
+    },
+    "desktopHistory": {
+      "desktop": [
+        "apps/desktop/src/views/history.rs",
+        "apps/desktop/src/api/history.rs"
+      ]
+    },
+    "desktopApp": {
+      "desktop": [
+        "apps/desktop/src/main.rs",
+        "apps/desktop/src/config.rs",
+        "apps/desktop/src/views/mod.rs",
+        "apps/desktop/src/views/task_drag.rs",
+        "apps/desktop/src/state.rs#group_title",
+        "apps/desktop/src/live.rs",
+        "apps/desktop/src/theme.rs"
+      ]
+    },
+    "desktopActivity": {
+      "desktop": ["apps/desktop/src/activity.rs"]
+    },
+    "desktopVoice": {
+      "desktop": [
+        "apps/desktop/src/voice.rs",
+        "apps/desktop/src/views/memo.rs",
+        "apps/desktop/src/dictate.rs",
+        "apps/desktop/src/memo_audio.rs"
+      ]
+    },
+    "desktopInvites": {
+      "desktop": ["apps/desktop/src/views/invites.rs"]
+    },
+    "desktopIdeas": {
+      "desktop": [
+        "apps/desktop/src/api/ideas.rs",
+        "apps/desktop/src/api/ideas/playbook_copy.rs",
+        "apps/desktop/src/ideas.rs",
+        "apps/desktop/src/views/ideas.rs"
+      ]
+    },
+    "desktopIdeaDetail": {
+      "desktop": ["apps/desktop/src/views/idea_detail.rs"]
+    },
+    "desktopIdeaDialogs": {
+      "desktop": ["apps/desktop/src/views/idea_dialogs.rs"]
+    },
+    "desktopAsse": {
+      "desktop": [
+        "apps/desktop/src/api/asse.rs",
+        "apps/desktop/src/views/asse.rs",
+        "apps/desktop/src/views/asse_routines.rs",
+        "apps/desktop/src/views/asse_detail.rs",
+        "apps/desktop/src/views/asse_connections.rs",
+        "apps/desktop/src/views/asse_wins.rs"
+      ]
+    },
+    "desktopMeetings": {
+      "desktop": [
+        "apps/desktop/src/views/meetings.rs",
+        "apps/desktop/src/api/meetings.rs"
+      ]
+    },
+    "desktopHandoffs": {
+      "desktop": ["apps/desktop/src/views/handoffs.rs"]
+    },
+    "desktopKeys": {
+      "desktop": [
+        "apps/desktop/src/views/keys.rs",
+        "apps/desktop/src/api/keys.rs"
+      ]
+    },
+    "desktopWikiCore": {
+      "desktop": [
+        "apps/desktop/src/wiki/mod.rs",
+        "apps/desktop/src/wiki/memory.rs",
+        "apps/desktop/src/wiki/api.rs",
+        "apps/desktop/src/wiki/model.rs",
+        "apps/desktop/src/wiki/edit.rs",
+        "apps/desktop/src/wiki/doc.rs"
+      ]
+    },
+    "desktopMarkdown": {
+      "desktop": ["apps/desktop/src/views/markdown.rs"]
+    },
+    "desktopRequests": {
+      "desktop": [
+        "apps/desktop/src/requests.rs",
+        "apps/desktop/src/api/requests.rs",
+        "apps/desktop/src/inbox_ui.rs"
+      ]
+    },
+    "desktopRunner": {
+      "desktop": ["apps/desktop/src/views/agents_runner.rs"]
+    },
+    "desktopMockAsse": {
+      "desktop": ["apps/desktop/src/mock_asse.rs"]
+    },
+    "desktopMockBase": {
+      "desktop": ["apps/desktop/src/mock.rs"]
+    },
+    "desktopMockHandoffs": {
+      "desktop": ["apps/desktop/src/mock_handoffs.rs"]
+    },
+    "desktopMockIdeas": {
+      "desktop": ["apps/desktop/src/mock_ideas.rs"]
+    },
+    "desktopMockKeys": {
+      "desktop": ["apps/desktop/src/mock_keys.rs"]
+    },
+    "desktopMockMeetings": {
+      "desktop": ["apps/desktop/src/mock_meetings.rs"]
+    },
+    "desktopMockProjects": {
+      "desktop": [
+        "apps/desktop/src/mock_graph.rs",
+        "apps/desktop/src/mock_history.rs",
+        "apps/desktop/src/mock_projects.rs"
+      ]
+    },
+    "desktopMockWiki": {
+      "desktop": [
+        "apps/desktop/src/wiki/mock.rs",
+        "apps/desktop/src/wiki/mock_memory.rs"
+      ]
+    },
+    "desktopAgents": {
+      "desktop": [
+        "apps/desktop/src/views/agents.rs",
+        "apps/desktop/src/api/agents.rs",
+        "apps/desktop/src/mock_agents.rs"
+      ]
+    },
+    "webInbox": {
+      "web": ["apps/web/src/inbox", "apps/web/src/routes/_app/inbox.tsx"]
+    },
+    "desktopInbox": {
+      "desktop": [
+        "apps/desktop/src/card.rs",
+        "apps/desktop/src/views/inbox.rs",
+        "apps/desktop/src/views/inbox_cards.rs",
+        "apps/desktop/src/state.rs#eyebrow"
+      ]
+    },
+    "desktopMockInbox": {
+      "desktop": [
+        "apps/desktop/src/mock_inbox.rs",
+        "apps/desktop/src/mock_cards.rs"
+      ]
+    },
+    "webAgents": {
+      "web": ["apps/web/src/agents", "apps/web/src/routes/_app/agents.tsx"]
+    },
+    "webLeftovers": {
+      "web": ["apps/web/src/projects/ProjectTasks.tsx", "apps/web/src/mail"]
+    },
+    "styleguide": { "web": ["apps/web/src/routes/_app/styleguide.tsx"] },
+    "serverSlack": {
+      "web": [
+        "apps/web/src/server/slack",
+        "apps/web/src/server/runner-delivery.server.ts"
+      ]
+    },
+    "serverAgentLabels": {
+      "web": ["packages/core/src/agent/labels.ts"]
+    }
+  }
+}

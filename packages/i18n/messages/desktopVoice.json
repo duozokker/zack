@@ -1,0 +1,134 @@
+{
+  "desktopVoice.cannotLoadTranscript": {
+    "en": "Couldn’t load the transcript.",
+    "de": "Transkript konnte nicht geladen werden."
+  },
+  "desktopVoice.chooseFile": {
+    "en": "Choose a file",
+    "de": "Datei wählen"
+  },
+  "desktopVoice.discard": {
+    "en": "Discard",
+    "de": "Verwerfen"
+  },
+  "desktopVoice.editSuggestionHint": {
+    "en": "You can edit the title and description directly.",
+    "de": "Titel und Beschreibung kannst du direkt bearbeiten."
+  },
+  "desktopVoice.emptyOrUnreadable": {
+    "en": "The file is empty or couldn’t be opened.",
+    "de": "Die Datei ist leer oder konnte nicht geöffnet werden."
+  },
+  "desktopVoice.emptyRecording": {
+    "en": "The recording is empty.",
+    "de": "Die Aufnahme ist leer."
+  },
+  "desktopVoice.fieldClosed": {
+    "en": "The field closed and the dictation was discarded.",
+    "de": "Das Feld ist inzwischen zu. Das Diktat ist verworfen."
+  },
+  "desktopVoice.fileTooLarge": {
+    "en": "Choose a file up to 10 MB.",
+    "de": "Dateien dürfen höchstens 10 MB groß sein."
+  },
+  "desktopVoice.loading": {
+    "en": "Loading …",
+    "de": "Wird geladen …"
+  },
+  "desktopVoice.micLevel": {
+    "en": "Microphone level",
+    "de": "Mikrofonpegel"
+  },
+  "desktopVoice.micOpenFailed": {
+    "en": "Couldn’t open the microphone.",
+    "de": "Das Mikrofon konnte nicht geöffnet werden."
+  },
+  "desktopVoice.micPermissionRequired": {
+    "en": "Allow microphone access to record.",
+    "de": "Erlaube den Mikrofonzugriff, um aufzunehmen."
+  },
+  "desktopVoice.micUnavailable": {
+    "en": "Couldn't open the microphone.",
+    "de": "Das Mikrofon konnte nicht geöffnet werden."
+  },
+  "desktopVoice.mockDictation": {
+    "en": "Review the workshop quote by Friday",
+    "de": "Angebot für die Werkstatt bis Freitag prüfen"
+  },
+  "desktopVoice.nothingHeard": {
+    "en": "Nothing was understood. Try speaking again.",
+    "de": "Nichts verstanden. Sprich es noch mal ein."
+  },
+  "desktopVoice.open": {
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  "desktopVoice.pause": {
+    "en": "Pause",
+    "de": "Pausieren"
+  },
+  "desktopVoice.playMemo": {
+    "en": "Play voice note",
+    "de": "Sprachnotiz abspielen"
+  },
+  "desktopVoice.position": {
+    "en": "Position",
+    "de": "Position"
+  },
+  "desktopVoice.preview": {
+    "en": "Voice note preview",
+    "de": "Vorschau der Sprachnotiz"
+  },
+  "desktopVoice.recordMemo": {
+    "en": "Record voice note",
+    "de": "Sprachnotiz aufnehmen"
+  },
+  "desktopVoice.recordingFailed": {
+    "en": "Audio recording failed.",
+    "de": "Die Audioaufnahme ist fehlgeschlagen."
+  },
+  "desktopVoice.retry": {
+    "en": "Try again",
+    "de": "Erneut versuchen"
+  },
+  "desktopVoice.stopRecording": {
+    "en": "Stop recording",
+    "de": "Aufnahme stoppen"
+  },
+  "desktopVoice.taskCreated": {
+    "en": "Created · Z-{number}",
+    "de": "Angelegt · Z-{number}"
+  },
+  "desktopVoice.transcribing": {
+    "en": "Transcribing voice note …",
+    "de": "Sprachnotiz wird transkribiert …"
+  },
+  "desktopVoice.transcript": {
+    "en": "Transcript",
+    "de": "Transkript"
+  },
+  "desktopVoice.transcriptionNotSetUp": {
+    "en": "Transcription isn’t set up.",
+    "de": "Transkription nicht eingerichtet."
+  },
+  "desktopVoice.unplayable": {
+    "en": "Cannot play",
+    "de": "Nicht abspielbar"
+  },
+  "desktopVoice.uploadFailed": {
+    "en": "Upload failed.",
+    "de": "Hochladen fehlgeschlagen."
+  },
+  "desktopVoice.voiceMemo": {
+    "en": "Voice note",
+    "de": "Sprachnotiz"
+  },
+  "desktopVoice.waitingForMicrophone": {
+    "en": "Waiting for the microphone …",
+    "de": "Warte auf Mikrofon …"
+  },
+  "desktopVoice.writingTask": {
+    "en": "Writing the task …",
+    "de": "Aufgabentext wird erstellt …"
+  }
+}

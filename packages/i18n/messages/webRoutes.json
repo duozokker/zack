@@ -1,0 +1,290 @@
+{
+  "webRoutes.todayPageTitle": {
+    "en": "Today · Zack",
+    "de": "Heute · Zack"
+  },
+  "webRoutes.todayCarryOver": {
+    "en": "From yesterday",
+    "de": "Von gestern"
+  },
+  "webRoutes.todayDrafts": {
+    "en": "Drafts waiting for you",
+    "de": "Entwürfe, warten auf dich"
+  },
+  "webRoutes.todayRoutines": {
+    "en": "Routines",
+    "de": "Routinen"
+  },
+  "webRoutes.todayEmpty": {
+    "en": "Nothing open for today.",
+    "de": "Nichts offen für heute."
+  },
+  "webRoutes.todayEmptyHint": {
+    "en": "New tasks for you land here. Whatever is left over moves to Backlog after a day.",
+    "de": "Neue Aufgaben für dich landen hier. Was liegen bleibt, wandert nach einem Tag in den Backlog."
+  },
+  "webRoutes.allPageTitle": {
+    "en": "All · Zack",
+    "de": "Alle · Zack"
+  },
+  "webRoutes.taskCount": {
+    "en": "{count, plural, one {# task} other {# tasks}}",
+    "de": "{count, plural, one {# Aufgabe} other {# Aufgaben}}"
+  },
+  "webRoutes.allOpenSuffix": {
+    "en": " open",
+    "de": " offen"
+  },
+  "webRoutes.allGraphSuffix": {
+    "en": " in graph",
+    "de": " im Graph"
+  },
+  "webRoutes.allEmptyFiltered": {
+    "en": "Nothing matches these filters.",
+    "de": "Nichts passt zu diesen Filtern."
+  },
+  "webRoutes.allEmpty": {
+    "en": "No open tasks.",
+    "de": "Keine offenen Aufgaben."
+  },
+  "webRoutes.allEmptyHint": {
+    "en": "Every open task in the team appears here.",
+    "de": "Hier steht jede offene Aufgabe des Teams."
+  },
+  "webRoutes.backlogPageTitle": {
+    "en": "Backlog · Zack",
+    "de": "Backlog · Zack"
+  },
+  "webRoutes.backlogDated": {
+    "en": "With due date",
+    "de": "Mit Termin"
+  },
+  "webRoutes.backlogTrashCount": {
+    "en": "{count, plural, one {# task in trash} other {# tasks in trash}}",
+    "de": "{count, plural, one {# Aufgabe im Papierkorb} other {# Aufgaben im Papierkorb}}"
+  },
+  "webRoutes.backlogTrashMany": {
+    "en": "{count} tasks in trash",
+    "de": "{count} Aufgaben im Papierkorb"
+  },
+  "webRoutes.backlogTrashEmpty": {
+    "en": "Trash is empty.",
+    "de": "Der Papierkorb ist leer."
+  },
+  "webRoutes.backlogExpiringSoon": {
+    "en": "{count, plural, one {# expiring soon} other {# expiring soon}}",
+    "de": "{count, plural, one {# läuft bald ab} other {# laufen bald ab}}"
+  },
+  "webRoutes.backlogMineMeta": {
+    "en": "Your tasks for later",
+    "de": "Deine Aufgaben für später"
+  },
+  "webRoutes.backlogAllMeta": {
+    "en": "No tasks in Backlog",
+    "de": "Keine Aufgaben im Backlog"
+  },
+  "webRoutes.backlogTabMine": {
+    "en": "Mine",
+    "de": "Meine"
+  },
+  "webRoutes.backlogEmptyMine": {
+    "en": "Your Backlog is empty.",
+    "de": "Dein Backlog ist leer."
+  },
+  "webRoutes.backlogEmptyAll": {
+    "en": "Backlog is empty.",
+    "de": "Der Backlog ist leer."
+  },
+  "webRoutes.backlogEmptyMineTeamHint": {
+    "en": "{count, plural, one {# task is still waiting in the team Backlog under “All”.} other {# tasks are still waiting in the team Backlog under “All”.}}",
+    "de": "{count, plural, other {Im Team-Backlog warten noch # Aufgaben unter „Alle“.}}"
+  },
+  "webRoutes.backlogEmptyHint": {
+    "en": "Tasks saved for later wait here for 7 days. With a due date they stay until it approaches.",
+    "de": "Was für später aufgehoben wird, wartet hier 7 Tage. Mit Termin bleibt es, bis er näher rückt."
+  },
+  "webRoutes.pinboardPageTitle": {
+    "en": "Pinboard · Zack",
+    "de": "Pinnwand · Zack"
+  },
+  "webRoutes.pinboardEmptyMeta": {
+    "en": "Tasks nobody has yet",
+    "de": "Aufgaben, die noch niemandem gehören"
+  },
+  "webRoutes.pinboardCountMeta": {
+    "en": "{count, plural, one {# task looking for someone} other {# tasks looking for someone}}",
+    "de": "{count, plural, one {# Aufgabe sucht jemanden} other {# Aufgaben suchen jemanden}}"
+  },
+  "webRoutes.pinboardEmpty": {
+    "en": "The Pinboard is empty.",
+    "de": "Die Pinnwand ist leer."
+  },
+  "webRoutes.pinboardEmptyHint": {
+    "en": "Anyone can pick up what you add here. Agents only take easy tasks.",
+    "de": "Was du hier anlegst, kann sich jede und jeder nehmen. Agents nehmen nur leichte Aufgaben."
+  },
+  "webRoutes.pinboardAddAction": {
+    "en": "Add task to Pinboard",
+    "de": "Aufgabe an die Pinnwand"
+  },
+  "webRoutes.pinboardBlocked": {
+    "en": "Blocked: {blocker}",
+    "de": "Blockiert: {blocker}"
+  },
+  "webRoutes.pinboardBy": {
+    "en": "by {name} · ",
+    "de": "von {name} · "
+  },
+  "webRoutes.pinboardDue": {
+    "en": " · Due {date}",
+    "de": " · Fällig {date}"
+  },
+  "webRoutes.pinboardClaim": {
+    "en": "I’ll take it",
+    "de": "Nehme ich"
+  },
+  "webRoutes.projectsPageTitle": {
+    "en": "Projects · Zack",
+    "de": "Projekte · Zack"
+  },
+  "webRoutes.projectsCount": {
+    "en": "{count, plural, one {# project} other {# projects}}",
+    "de": "{count, plural, one {# Projekt} other {# Projekte}}"
+  },
+  "webRoutes.projectsInArchive": {
+    "en": "{count} in archive",
+    "de": "{count} im Archiv"
+  },
+  "webRoutes.projectsEmpty": {
+    "en": "No projects yet.",
+    "de": "Noch kein Projekt."
+  },
+  "webRoutes.projectsEmptyHint": {
+    "en": "A project gathers tasks, time and a status that every person and agent can read.",
+    "de": "Ein Projekt sammelt Aufgaben, Zeit und einen Stand, den jeder und jeder Agent lesen kann."
+  },
+  "webRoutes.projectsCreateFirst": {
+    "en": "Create first project",
+    "de": "Erstes Projekt anlegen"
+  },
+  "webRoutes.projectPageTitle": {
+    "en": "{name} · Zack",
+    "de": "{name} · Zack"
+  },
+  "webRoutes.projectViewTasks": {
+    "en": "Tasks",
+    "de": "Aufgaben"
+  },
+  "webRoutes.projectViewTimeline": {
+    "en": "Timeline",
+    "de": "Timeline"
+  },
+  "webRoutes.projectViewGraph": {
+    "en": "Graph",
+    "de": "Graph"
+  },
+  "webRoutes.projectMissing": {
+    "en": "This project doesn’t exist or is archived.",
+    "de": "Dieses Projekt gibt es nicht oder es ist archiviert."
+  },
+  "webRoutes.allProjects": {
+    "en": "All projects",
+    "de": "Alle Projekte"
+  },
+  "webRoutes.teamPageTitle": {
+    "en": "Team · Zack",
+    "de": "Team · Zack"
+  },
+  "webRoutes.teamDoingCount": {
+    "en": "{count} in progress",
+    "de": "{count} in Arbeit"
+  },
+  "webRoutes.teamReviewCount": {
+    "en": "{count, plural, one {# awaiting approval} other {# awaiting approval}}",
+    "de": "{count, plural, one {# wartet auf Freigabe} other {# warten auf Freigabe}}"
+  },
+  "webRoutes.teamUnassignedCount": {
+    "en": "{count} unassigned",
+    "de": "{count} ohne Zuständige"
+  },
+  "webRoutes.teamBacklogCount": {
+    "en": "{count} in Backlog",
+    "de": "{count} im Backlog"
+  },
+  "webRoutes.teamNotSignedIn": {
+    "en": "Not signed in yet",
+    "de": "Noch nicht angemeldet"
+  },
+  "webRoutes.teamAgent": {
+    "en": "Agent",
+    "de": "Agent"
+  },
+  "webRoutes.teamNothingInProgress": {
+    "en": "Nothing in progress right now",
+    "de": "Gerade nichts in Arbeit"
+  },
+  "webRoutes.teamNow": {
+    "en": "Now",
+    "de": "Jetzt"
+  },
+  "webRoutes.teamNext": {
+    "en": "Up next",
+    "de": "Als Nächstes"
+  },
+  "webRoutes.teamMoreOpen": {
+    "en": "{count} more open",
+    "de": "{count} weitere offen"
+  },
+  "webRoutes.teamMore": {
+    "en": "{count} more",
+    "de": "{count} weitere"
+  },
+  "webRoutes.teamWaitingForWork": {
+    "en": "Waiting for work.",
+    "de": "Wartet auf Arbeit."
+  },
+  "webRoutes.historyPageTitle": {
+    "en": "History · Zack",
+    "de": "Verlauf · Zack"
+  },
+  "webRoutes.historyMeta": {
+    "en": "Who changed what. The arrow on the right undoes it.",
+    "de": "Wer hat was geändert. Der Pfeil rechts nimmt es zurück."
+  },
+  "webRoutes.historySearchAria": {
+    "en": "Search history",
+    "de": "Verlauf durchsuchen"
+  },
+  "webRoutes.historySearchPlaceholder": {
+    "en": "Search …",
+    "de": "Suchen …"
+  },
+  "webRoutes.historyRangeAria": {
+    "en": "Time range",
+    "de": "Zeitraum"
+  },
+  "webRoutes.historyRangeAll": {
+    "en": "All time",
+    "de": "Alle Zeit"
+  },
+  "webRoutes.historyRangeLastWeek": {
+    "en": "Last week",
+    "de": "Letzte Woche"
+  },
+  "webRoutes.historyProjectFilterAria": {
+    "en": "Filter by project",
+    "de": "Nach Projekt filtern"
+  },
+  "webRoutes.historyRangeFrom": {
+    "en": "from {date}",
+    "de": "ab {date}"
+  },
+  "webRoutes.historyRangeUntil": {
+    "en": "until {date}",
+    "de": "bis {date}"
+  },
+  "webRoutes.notFoundPageTitle": {
+    "en": "Not found · Zack",
+    "de": "Nicht gefunden · Zack"
+  }
+}

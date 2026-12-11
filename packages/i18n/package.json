@@ -1,0 +1,13 @@
+{
+  "name": "@zack/i18n",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./format": "./src/format.ts"
+  },
+  "scripts": {
+    "generate": "bun scripts/i18n.ts generate",
+    "check": "bun scripts/i18n.ts check"
+  }
+}

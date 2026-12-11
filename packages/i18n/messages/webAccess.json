@@ -1,0 +1,454 @@
+{
+  "webAccess.linkTitle": {
+    "en": "The link doesn’t work here",
+    "de": "Hier klappt der Link nicht"
+  },
+  "webAccess.linkBody": {
+    "en": "It is valid for five minutes and only in the browser where you requested it. Enter the code from the email there or request a new link here.",
+    "de": "Er gilt fünf Minuten und nur in dem Browser, in dem du ihn angefordert hast. Gib dort den Code aus der Mail ein oder fordere hier einen neuen Link an."
+  },
+  "webAccess.linkAction": {
+    "en": "Sign in here",
+    "de": "Hier anmelden"
+  },
+  "webAccess.linkConfirmBody": {
+    "en": "One more click. This prevents preview tools from using the link for you.",
+    "de": "Noch ein Klick. So kann kein Vorschau-Programm den Link für dich verbrauchen."
+  },
+  "webAccess.welcomeTitle": {
+    "en": "Welcome to Zack",
+    "de": "Willkommen bei Zack"
+  },
+  "webAccess.welcomeBody": {
+    "en": "{inviter} invited you. One click and you’re in.",
+    "de": "{inviter} hat dich eingeladen. Ein Klick und du bist drin."
+  },
+  "webAccess.welcomeAction": {
+    "en": "Get started",
+    "de": "Loslegen"
+  },
+  "webAccess.welcomeExpiredTitle": {
+    "en": "This invitation has expired",
+    "de": "Die Einladung ist abgelaufen"
+  },
+  "webAccess.welcomeExpiredBody": {
+    "en": "No problem: sign in with your address instead.",
+    "de": "Kein Problem: Melde dich einfach mit deiner Adresse an."
+  },
+  "webAccess.welcomeUsedTitle": {
+    "en": "This link no longer works",
+    "de": "Dieser Link gilt nicht mehr"
+  },
+  "webAccess.welcomeUsedBody": {
+    "en": "It was already used or sent again. Sign in with your address instead.",
+    "de": "Er wurde schon benutzt oder neu verschickt. Melde dich mit deiner Adresse an."
+  },
+  "webAccess.welcomeSignIn": {
+    "en": "Sign in",
+    "de": "Zur Anmeldung"
+  },
+  "webAccess.invitationsHeading": {
+    "en": "Invitations",
+    "de": "Einladungen"
+  },
+  "webAccess.inviteButton": {
+    "en": "Invite",
+    "de": "Einladen"
+  },
+  "webAccess.inviteDialogTitle": {
+    "en": "Invite someone",
+    "de": "Jemanden einladen"
+  },
+  "webAccess.inviteDialogHint": {
+    "en": "This address can then sign in. The link in the email is valid for seven days.",
+    "de": "Die Adresse darf sich danach anmelden. Der Link in der Mail gilt sieben Tage."
+  },
+  "webAccess.inviteNameLabel": {
+    "en": "Name (optional)",
+    "de": "Name (optional)"
+  },
+  "webAccess.inviteLanguageLabel": {
+    "en": "Email language",
+    "de": "Sprache der Mail"
+  },
+  "webAccess.langGerman": {
+    "en": "German",
+    "de": "Deutsch"
+  },
+  "webAccess.langEnglish": {
+    "en": "English",
+    "de": "Englisch"
+  },
+  "webAccess.inviteSend": {
+    "en": "Send invitation",
+    "de": "Einladung senden"
+  },
+  "webAccess.inviteSent": {
+    "en": "Invitation to {email} is on its way.",
+    "de": "Einladung an {email} ist unterwegs."
+  },
+  "webAccess.inviteResend": {
+    "en": "Send again",
+    "de": "Erneut senden"
+  },
+  "webAccess.inviteResent": {
+    "en": "New invitation to {email} is on its way.",
+    "de": "Neue Einladung an {email} ist unterwegs."
+  },
+  "webAccess.inviteSending": {
+    "en": "sending …",
+    "de": "wird gesendet …"
+  },
+  "webAccess.inviteFailed": {
+    "en": "not delivered, try sending again",
+    "de": "nicht zugestellt, bitte erneut senden"
+  },
+  "webAccess.inviteWithdraw": {
+    "en": "Withdraw",
+    "de": "Zurückziehen"
+  },
+  "webAccess.inviteWithdrawn": {
+    "en": "Invitation to {email} withdrawn.",
+    "de": "Einladung an {email} zurückgezogen."
+  },
+  "webAccess.inviteExpired": {
+    "en": "link expired",
+    "de": "Link abgelaufen"
+  },
+  "webAccess.inviteMetaBy": {
+    "en": "By @{inviter} · {date}",
+    "de": "Von @{inviter} · {date}"
+  },
+  "webAccess.connectPageTitle": {
+    "en": "Connect agent · Zack",
+    "de": "Agent verbinden · Zack"
+  },
+  "webAccess.connectHeading": {
+    "en": "Connect agent",
+    "de": "Agent verbinden"
+  },
+  "webAccess.connectEnterCode": {
+    "en": "Enter the code your agent sent you.",
+    "de": "Gib den Code ein, den dein Agent dir geschickt hat."
+  },
+  "webAccess.connectCodeLabel": {
+    "en": "Code",
+    "de": "Code"
+  },
+  "webAccess.connectContinue": {
+    "en": "Continue",
+    "de": "Weiter"
+  },
+  "webAccess.connectErrorTitle": {
+    "en": "That didn’t work",
+    "de": "Das klappt so nicht"
+  },
+  "webAccess.connectToAgents": {
+    "en": "Go to Agents",
+    "de": "Zu den Agents"
+  },
+  "webAccess.connectLoading": {
+    "en": "Loading request …",
+    "de": "Anfrage wird geladen …"
+  },
+  "webAccess.connectApprovedTitle": {
+    "en": "Connected",
+    "de": "Verbunden"
+  },
+  "webAccess.connectDeclinedTitle": {
+    "en": "Declined",
+    "de": "Abgelehnt"
+  },
+  "webAccess.connectApprovedBody": {
+    "en": "The agent is now working as @{handle}. You can close this window; it will continue on its own.",
+    "de": "Der Agent arbeitet jetzt als @{handle}. Du kannst dieses Fenster schließen, er macht von selbst weiter."
+  },
+  "webAccess.connectDeclinedBody": {
+    "en": "The agent won’t get access. You can close this window.",
+    "de": "Der Agent bekommt keinen Zugang. Du kannst dieses Fenster schließen."
+  },
+  "webAccess.connectViewConnections": {
+    "en": "View connections",
+    "de": "Verbindungen ansehen"
+  },
+  "webAccess.connectAlreadyDecidedTitle": {
+    "en": "Already decided",
+    "de": "Schon entschieden"
+  },
+  "webAccess.connectAlreadyApproved": {
+    "en": "This request was already approved.",
+    "de": "Diese Anfrage wurde bereits bestätigt."
+  },
+  "webAccess.connectAlreadyDeclined": {
+    "en": "This request was already declined.",
+    "de": "Diese Anfrage wurde bereits abgelehnt."
+  },
+  "webAccess.connectVerifiedHost": {
+    "en": "verified: {host}",
+    "de": "geprüft: {host}"
+  },
+  "webAccess.connectUnverifiedHost": {
+    "en": "Claimed by agent, not verified",
+    "de": "Angabe des Agents, nicht geprüft"
+  },
+  "webAccess.connectQuestion": {
+    "en": "Connect agent?",
+    "de": "Agent verbinden?"
+  },
+  "webAccess.connectUnnamedAgent": {
+    "en": "An unnamed agent",
+    "de": "Ein unbenannter Agent"
+  },
+  "webAccess.connectWantsAccess": {
+    "en": "wants to work with your Zack.",
+    "de": "möchte mit deinem Zack arbeiten."
+  },
+  "webAccess.connectSender": {
+    "en": "Sender",
+    "de": "Absender"
+  },
+  "webAccess.connectRequested": {
+    "en": "Requested",
+    "de": "Angefragt"
+  },
+  "webAccess.connectFromIp": {
+    "en": " · from {ip}",
+    "de": " · von {ip}"
+  },
+  "webAccess.connectFor": {
+    "en": "For",
+    "de": "Für"
+  },
+  "webAccess.connectNotYou": {
+    "en": "Not you?",
+    "de": "Nicht du?"
+  },
+  "webAccess.connectWarningPrefix": {
+    "en": "Didn’t start this yourself? Then",
+    "de": "Nicht von dir gestartet? Dann"
+  },
+  "webAccess.connectWarningSuffix": {
+    "en": ". Zack never asks for a password or code in chat.",
+    "de": ". Zack fragt nie nach Passwort oder Code im Chat."
+  },
+  "webAccess.connectWhoIsIt": {
+    "en": "Who is this?",
+    "de": "Wer ist das?"
+  },
+  "webAccess.connectNewAgent": {
+    "en": "New agent",
+    "de": "Neuer Agent"
+  },
+  "webAccess.connectAgentNameLabel": {
+    "en": "Agent name",
+    "de": "Name des Agents"
+  },
+  "webAccess.connectWhatAllowed": {
+    "en": "What can it do?",
+    "de": "Was darf er?"
+  },
+  "webAccess.levelReadTitle": {
+    "en": "Read only",
+    "de": "Nur lesen"
+  },
+  "webAccess.levelReadDetail": {
+    "en": "Sees tasks, wiki and time. Changes nothing.",
+    "de": "Sieht Aufgaben, Wiki und Zeiten. Ändert nichts."
+  },
+  "webAccess.levelWorkTitle": {
+    "en": "Collaborate",
+    "de": "Mitarbeiten"
+  },
+  "webAccess.levelWorkDetail": {
+    "en": "Writes drafts, comments, status, wiki and time. Deletes nothing.",
+    "de": "Schreibt Entwürfe, Kommentare, Status, Wiki und Zeiten. Löscht nichts."
+  },
+  "webAccess.levelAdminTitle": {
+    "en": "Everything, including delete",
+    "de": "Alles, auch Löschen"
+  },
+  "webAccess.levelAdminDetail": {
+    "en": "Also trash, archive, remove and undo changes.",
+    "de": "Zusätzlich Papierkorb, archivieren, entfernen und Änderungen zurücknehmen."
+  },
+  "webAccess.connectHowLong": {
+    "en": "How long?",
+    "de": "Wie lange?"
+  },
+  "webAccess.span1Day": {
+    "en": "1 day",
+    "de": "1 Tag"
+  },
+  "webAccess.span30Days": {
+    "en": "30 days",
+    "de": "30 Tage"
+  },
+  "webAccess.span90Days": {
+    "en": "90 days",
+    "de": "90 Tage"
+  },
+  "webAccess.spanForever": {
+    "en": "No limit",
+    "de": "Ohne Ende"
+  },
+  "webAccess.connectDecline": {
+    "en": "Decline",
+    "de": "Ablehnen"
+  },
+  "webAccess.connectApprove": {
+    "en": "Connect",
+    "de": "Verbinden"
+  },
+  "webAccess.connectChangeAnytime": {
+    "en": "Can be changed or disconnected anytime under Agents.",
+    "de": "Jederzeit änderbar oder trennbar unter Agents."
+  },
+  "webAccess.desktopPageTitle": {
+    "en": "Desktop app · Zack",
+    "de": "Desktop-App · Zack"
+  },
+  "webAccess.desktopMacDetail": {
+    "en": "Apple silicon and Intel",
+    "de": "Apple-Chip und Intel"
+  },
+  "webAccess.desktop64Bit": {
+    "en": "64-bit",
+    "de": "64 Bit"
+  },
+  "webAccess.desktopInstallMacTitle": {
+    "en": "Install on Mac",
+    "de": "Auf dem Mac installieren"
+  },
+  "webAccess.desktopInstallMacShell": {
+    "en": "in Terminal",
+    "de": "im Terminal"
+  },
+  "webAccess.desktopInstallWinTitle": {
+    "en": "Install on Windows",
+    "de": "Unter Windows installieren"
+  },
+  "webAccess.desktopInstallWinShell": {
+    "en": "in PowerShell",
+    "de": "in PowerShell"
+  },
+  "webAccess.desktopInstallSteps": {
+    "en": "Copy the command, paste it {shell} and press Enter. Zack will be verified, installed and opened.",
+    "de": "Kopiere den Befehl, füge ihn {shell} ein und drücke die Eingabetaste. Zack wird geprüft, installiert und geöffnet."
+  },
+  "webAccess.desktopCopied": {
+    "en": "Command copied",
+    "de": "Befehl kopiert"
+  },
+  "webAccess.desktopCopy": {
+    "en": "Copy command",
+    "de": "Befehl kopieren"
+  },
+  "webAccess.desktopCopyFallback": {
+    "en": "Select the command and copy it.",
+    "de": "Markiere den Befehl und kopiere ihn."
+  },
+  "webAccess.desktopCopiedStatus": {
+    "en": "Command copied.",
+    "de": "Befehl kopiert."
+  },
+  "webAccess.desktopMacHelpSummary": {
+    "en": "Allow the Mac download once",
+    "de": "Mac-Download einmalig freigeben"
+  },
+  "webAccess.desktopMacHelpBody": {
+    "en": "Unzip the file, drag Zack into Applications and try to open it. Open System Settings → Privacy & Security, scroll down and click “Open Anyway”. Confirm with “Open”.",
+    "de": "Entpacke die ZIP-Datei, ziehe Zack in „Programme“ und versuche, die App zu öffnen. Gehe zu „Systemeinstellungen“ → „Datenschutz und Sicherheit“, scrolle nach unten und klicke auf „Dennoch öffnen“ („Open Anyway“). Bestätige im Dialog mit „Öffnen“."
+  },
+  "webAccess.desktopArchiveHelpPrefix": {
+    "en": "Unpack the archive and run",
+    "de": "Entpacke das Archiv und starte"
+  },
+  "webAccess.desktopBackToZack": {
+    "en": "← Back to Zack",
+    "de": "← Zurück zu Zack"
+  },
+  "webAccess.desktopMobileHint": {
+    "en": "For Mac, Windows and Linux. Open this page on your computer.",
+    "de": "Für Mac, Windows und Linux. Öffne diese Seite an deinem Rechner."
+  },
+  "webAccess.desktopUpgradeNote": {
+    "en": "If Zack can’t update itself, download the latest desktop app here.",
+    "de": "Wenn Zack sich nicht selbst aktualisieren kann, lade hier die neueste Desktop-App herunter."
+  },
+  "webAccess.desktopYourSystem": {
+    "en": "Your system · ",
+    "de": "Dein System · "
+  },
+  "webAccess.desktopForPlatform": {
+    "en": "Zack for {name}",
+    "de": "Zack für {name}"
+  },
+  "webAccess.desktopVersionDate": {
+    "en": "Version {version} · {date}",
+    "de": "Version {version} · {date}"
+  },
+  "webAccess.desktopOrArchive": {
+    "en": "or as archive",
+    "de": "oder als Archiv"
+  },
+  "webAccess.desktopDownloadArchive": {
+    "en": "Download {archive}",
+    "de": "{archive} herunterladen"
+  },
+  "webAccess.desktopDownloadFor": {
+    "en": "Download for {name}",
+    "de": "Für {name} herunterladen"
+  },
+  "webAccess.desktopOtherSystems": {
+    "en": "Other systems",
+    "de": "Andere Systeme"
+  },
+  "webAccess.desktopDownloads": {
+    "en": "Downloads",
+    "de": "Downloads"
+  },
+  "webAccess.desktopNoRelease": {
+    "en": "No desktop version has been released yet.",
+    "de": "Es wurde noch keine Desktop-Version veröffentlicht."
+  },
+  "webAccess.installerNoMac": {
+    "en": "No Mac version is available yet.",
+    "de": "Noch keine Mac-Version verfügbar."
+  },
+  "webAccess.installerMacOnly": {
+    "en": "This installer is for macOS.",
+    "de": "Dieser Installer ist für macOS."
+  },
+  "webAccess.installerUnsupportedArch": {
+    "en": "This Mac architecture is not supported.",
+    "de": "Diese Mac-Architektur wird nicht unterstützt."
+  },
+  "webAccess.installerPreviousApp": {
+    "en": "The previous app is at {path}.",
+    "de": "Die bisherige App liegt in {path}."
+  },
+  "webAccess.installerOtherApp": {
+    "en": "Another app is already at {path}.",
+    "de": "Unter {path} liegt bereits eine andere App."
+  },
+  "webAccess.installerNoWindows": {
+    "en": "No Windows version is available yet.",
+    "de": "Noch keine Windows-Version verfügbar."
+  },
+  "webAccess.installerWinOnly": {
+    "en": "This installer is for 64-bit Windows.",
+    "de": "Dieser Installer ist fuer 64-Bit-Windows."
+  },
+  "webAccess.installerChecksumMismatch": {
+    "en": "The SHA-256 checksum does not match.",
+    "de": "Die SHA-256-Pruefsumme stimmt nicht."
+  },
+  "webAccess.installerMissingExe": {
+    "en": "The archive does not contain Zack.exe.",
+    "de": "Das Archiv enthaelt keine Zack.exe."
+  },
+  "webAccess.pageTitle": {
+    "en": "{title} · Zack",
+    "de": "{title} · Zack"
+  }
+}

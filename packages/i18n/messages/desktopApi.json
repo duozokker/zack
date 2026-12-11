@@ -1,0 +1,66 @@
+{
+  "desktopApi.answerUnavailable": {
+    "en": "This answer is no longer available.",
+    "de": "Diese Antwort ist nicht mehr verfügbar."
+  },
+  "desktopApi.changeStillInHistory": {
+    "en": "This change can no longer be undone here. It’s still in History.",
+    "de": "Diese Änderung kann hier nicht mehr rückgängig gemacht werden. Sie steht weiterhin im Verlauf."
+  },
+  "desktopApi.httpFailure": {
+    "en": "Zack responded with HTTP {status}.",
+    "de": "Zack meldet HTTP {status}."
+  },
+  "desktopApi.httpStartup": {
+    "en": "Couldn’t start the HTTP client.",
+    "de": "HTTP-Client konnte nicht gestartet werden."
+  },
+  "desktopApi.inboxActionUndone": {
+    "en": "Inbox action undone.",
+    "de": "Inbox-Aktion rückgängig gemacht."
+  },
+  "desktopApi.invalidTimestamp": {
+    "en": "invalid timestamp",
+    "de": "invalid timestamp"
+  },
+  "desktopApi.noResponseData": {
+    "en": "Zack returned no data for {op}.",
+    "de": "Zack lieferte keine Daten für {op}."
+  },
+  "desktopApi.repeatInboxAction": {
+    "en": "The task was updated. Repeat your last action to dismiss the card.",
+    "de": "Die Aufgabe wurde aktualisiert. Wiederhole die letzte Aktion, um die Karte zu schließen."
+  },
+  "desktopApi.statusReview": {
+    "en": "Awaiting approval",
+    "de": "Freigabe"
+  },
+  "desktopApi.suggestionMissing": {
+    "en": "Couldn’t find the suggestion.",
+    "de": "Vorschlag nicht gefunden."
+  },
+  "desktopApi.taskChanged": {
+    "en": "The task has changed since then.",
+    "de": "Die Aufgabe wurde inzwischen geändert."
+  },
+  "desktopApi.taskRestoredInboxRead": {
+    "en": "Task restored. The Inbox item stays marked as read.",
+    "de": "Aufgabe wiederhergestellt. Der Inbox-Eintrag bleibt gelesen."
+  },
+  "desktopApi.undoUnavailable": {
+    "en": "Undo is unavailable.",
+    "de": "Rückgängig nicht verfügbar."
+  },
+  "desktopApi.unknown": {
+    "en": "Unknown",
+    "de": "Unbekannt"
+  },
+  "desktopApi.unreachable": {
+    "en": "Zack is currently unreachable.",
+    "de": "Zack ist gerade nicht erreichbar."
+  },
+  "desktopApi.unreadableResponse": {
+    "en": "Unreadable response from Zack ({op}, HTTP {status}).",
+    "de": "Ungültige Zack-Antwort ({op}, HTTP {status})."
+  }
+}

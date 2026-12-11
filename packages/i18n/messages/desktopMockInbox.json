@@ -1,0 +1,574 @@
+{
+  "desktopMockInbox.homeRebuild": {
+    "en": "Rebuild the Lichtpunkt home page",
+    "de": "Startseite für Lichtpunkt neu aufbauen"
+  },
+  "desktopMockInbox.homeRebuildBody": {
+    "en": "The home page gets a new grid. The navigation is done; the grid depends on a decision.",
+    "de": "Die Startseite bekommt ein neues Raster. Die Navigation ist fertig, das Raster hängt an einer Entscheidung."
+  },
+  "desktopMockInbox.offerTask": {
+    "en": "Lichtpunkt 2027 offer to Hafenblick",
+    "de": "Angebot Lichtpunkt 2027 an Hafenblick"
+  },
+  "desktopMockInbox.offerTaskBody": {
+    "en": "The offer is fully written and only waits to be sent.",
+    "de": "Das Angebot ist fertig formuliert und wartet nur noch auf den Versand."
+  },
+  "desktopMockInbox.proofreadWorkshop": {
+    "en": "Proofread the texts for the Hafenblick workshop",
+    "de": "Texte für den Hafenblick-Workshop gegenlesen"
+  },
+  "desktopMockInbox.proofreadWorkshopBody": {
+    "en": "Three pages of invitation and schedule. I mostly care about the tone of the second paragraph.",
+    "de": "Drei Seiten Einladung und Ablauf. Mir geht es vor allem um den Ton im zweiten Absatz."
+  },
+  "desktopMockInbox.pilotData": {
+    "en": "Analyse the measurements from the pilot",
+    "de": "Messdaten aus dem Pilot auswerten"
+  },
+  "desktopMockInbox.pilotDataBody": {
+    "en": "The raw data is in the project folder. A one-page summary is enough.",
+    "de": "Die Rohdaten liegen im Projektordner. Eine Seite Zusammenfassung reicht."
+  },
+  "desktopMockInbox.fix": {
+    "en": "Fix",
+    "de": "Fix"
+  },
+  "desktopMockInbox.seeAbove": {
+    "en": "see above",
+    "de": "siehe oben"
+  },
+  "desktopMockInbox.homeNavigation": {
+    "en": "Rework the home page navigation",
+    "de": "Navigation der Startseite umbauen"
+  },
+  "desktopMockInbox.homeNavigationBody": {
+    "en": "For Z-71: merge menu items.",
+    "de": "Für Z-71: Menüpunkte zusammenlegen."
+  },
+  "desktopMockInbox.imageSizes": {
+    "en": "Check image sizes for Lichtpunkt",
+    "de": "Bildgrößen für Lichtpunkt prüfen"
+  },
+  "desktopMockInbox.imageSizesBody": {
+    "en": "For Z-71: all images under 200 KB.",
+    "de": "Für Z-71: alle Bilder unter 200 KB."
+  },
+  "desktopMockInbox.sortNotes": {
+    "en": "Sort the notes from the Hafenblick conversation",
+    "de": "Notizen aus dem Hafenblick-Gespräch ordnen"
+  },
+  "desktopMockInbox.sortNotesBody": {
+    "en": "For the offer: what was promised.",
+    "de": "Für das Angebot: was zugesagt wurde."
+  },
+  "desktopMockInbox.testAccount": {
+    "en": "Create a test account for Lantern Chat",
+    "de": "Testkonto für Lantern Chat anlegen"
+  },
+  "desktopMockInbox.testAccountBody": {
+    "en": "For syncing the messages.",
+    "de": "Für den Abgleich der Nachrichten."
+  },
+  "desktopMockInbox.roomPlan": {
+    "en": "Settle the room plan for the workshop",
+    "de": "Raumplan für den Workshop festlegen"
+  },
+  "desktopMockInbox.sendAttendees": {
+    "en": "Send the attendee list to Hafenblick",
+    "de": "Teilnehmerliste an Hafenblick schicken"
+  },
+  "desktopMockInbox.fromMonday": {
+    "en": "From Monday’s conversation.",
+    "de": "Aus dem Gespräch vom Montag."
+  },
+  "desktopMockInbox.variantQuestion": {
+    "en": "Which version of the home page should I build?",
+    "de": "Welche Variante der Startseite soll ich bauen?"
+  },
+  "desktopMockInbox.variantActivity": {
+    "en": "I’m continuing with the navigation; it’s the same in both versions.",
+    "de": "Ich baue die Navigation weiter, die bleibt in beiden Varianten gleich."
+  },
+  "desktopMockInbox.variantBlocker": {
+    "en": "The home page grid depends on this decision.",
+    "de": "Das Raster der Startseite hängt an dieser Entscheidung."
+  },
+  "desktopMockInbox.variantNarrow": {
+    "en": "Narrow, one column",
+    "de": "Schmal, eine Spalte"
+  },
+  "desktopMockInbox.variantWide": {
+    "en": "Wide with a sidebar",
+    "de": "Breit mit Seitenleiste"
+  },
+  "desktopMockInbox.variantBoth": {
+    "en": "Both as drafts",
+    "de": "Beide als Entwurf"
+  },
+  "desktopMockInbox.variantReason": {
+    "en": "The sidebar shows the next appointments without a click.",
+    "de": "Die Seitenleiste zeigt die nächsten Termine ohne Klick."
+  },
+  "desktopMockInbox.variantFallback": {
+    "en": "I’ll build the wide version.",
+    "de": "Ich baue die breite Variante."
+  },
+  "desktopMockInbox.sendOffer": {
+    "en": "Send the offer to Hafenblick",
+    "de": "Angebot an Hafenblick senden"
+  },
+  "desktopMockInbox.awaitApproval": {
+    "en": "Waiting for your approval.",
+    "de": "Warte auf deine Freigabe."
+  },
+  "desktopMockInbox.skipStep": {
+    "en": "I won’t take the step.",
+    "de": "Ich führe den Schritt nicht aus."
+  },
+  "desktopMockInbox.sendOfferTarget": {
+    "en": "Send the Lichtpunkt 2027 offer to Hafenblick",
+    "de": "Angebot Lichtpunkt 2027 an Hafenblick senden"
+  },
+  "desktopMockInbox.recipient": {
+    "en": "Recipient",
+    "de": "Empfänger"
+  },
+  "desktopMockInbox.subject": {
+    "en": "Subject",
+    "de": "Betreff"
+  },
+  "desktopMockInbox.offerSubject": {
+    "en": "Lichtpunkt 2027 offer",
+    "de": "Angebot Lichtpunkt 2027"
+  },
+  "desktopMockInbox.amount": {
+    "en": "Amount (cents)",
+    "de": "Betrag (Cent)"
+  },
+  "desktopMockInbox.attachment": {
+    "en": "Attachment (SHA-256)",
+    "de": "Anhang (SHA-256)"
+  },
+  "desktopMockInbox.signIn": {
+    "en": "Please sign in to the Lantern Chat test account.",
+    "de": "Bitte melde dich im Testkonto von Lantern Chat an."
+  },
+  "desktopMockInbox.stepIn": {
+    "en": "Please step in for a moment.",
+    "de": "Bitte übernimm kurz."
+  },
+  "desktopMockInbox.browserWindow": {
+    "en": "Browser window “Lantern Admin”, step 2 of 3",
+    "de": "Browserfenster »Lantern Admin«, Schritt 2 von 3"
+  },
+  "desktopMockInbox.waitStep": {
+    "en": "I’ll hold this step.",
+    "de": "Ich warte mit diesem Schritt."
+  },
+  "desktopMockInbox.apiKeyQuestion": {
+    "en": "I need the API key of the Lantern test environment.",
+    "de": "Ich brauche den API-Schlüssel der Lantern-Testumgebung."
+  },
+  "desktopMockInbox.apiKeyActivity": {
+    "en": "Meanwhile I’m setting up the sync without sending.",
+    "de": "Ich richte solange den Abgleich ohne Versand ein."
+  },
+  "desktopMockInbox.apiKeyBlocker": {
+    "en": "Without the key I can’t send a test message.",
+    "de": "Ohne Schlüssel kann ich keine Testnachricht schicken."
+  },
+  "desktopMockInbox.apiKeyReason": {
+    "en": "The key is only available in the admin interface.",
+    "de": "Den Schlüssel gibt es nur in der Admin-Oberfläche."
+  },
+  "desktopMockInbox.apiKeyFallback": {
+    "en": "I’ll test with sample data only.",
+    "de": "Ich teste nur mit Beispieldaten."
+  },
+  "desktopMockInbox.testSendAccess": {
+    "en": "Access for the Lantern test send",
+    "de": "Zugang für den Lantern-Testversand"
+  },
+  "desktopMockInbox.prepareSend": {
+    "en": "I’m preparing the send.",
+    "de": "Ich bereite den Versand vor."
+  },
+  "desktopMockInbox.waitingAgent": {
+    "en": "Waiting for a matching agent.",
+    "de": "Wartet auf einen passenden Agent."
+  },
+  "desktopMockInbox.testSendWorks": {
+    "en": "The test send goes through.",
+    "de": "Der Testversand läuft durch."
+  },
+  "desktopMockInbox.mentionParagraph": {
+    "en": "@toni the second paragraph is mine, feel free to ask.",
+    "de": "@toni der zweite Absatz ist von mir, frag gern nach."
+  },
+  "desktopMockInbox.navigationDone": {
+    "en": "Navigation is done. For the grid I still need the decision.",
+    "de": "Navigation steht. Für das Raster brauche ich noch die Entscheidung."
+  },
+  "desktopMockInbox.fromHafenblick": {
+    "en": "From the conversation with Hafenblick.",
+    "de": "Aus dem Gespräch mit Hafenblick."
+  },
+  "desktopMockInbox.topicRoomPlan": {
+    "en": "room plan",
+    "de": "Raumplan"
+  },
+  "desktopMockInbox.topicAttendees": {
+    "en": "attendee list",
+    "de": "Teilnehmerliste"
+  },
+  "desktopMockInbox.topicInvitation": {
+    "en": "invitation",
+    "de": "Einladung"
+  },
+  "desktopMockInbox.topicCatering": {
+    "en": "catering",
+    "de": "Catering"
+  },
+  "desktopMockInbox.topicTech": {
+    "en": "tech",
+    "de": "Technik"
+  },
+  "desktopMockInbox.topicFacilitation": {
+    "en": "facilitation",
+    "de": "Moderation"
+  },
+  "desktopMockInbox.topicMinutes": {
+    "en": "minutes",
+    "de": "Protokoll"
+  },
+  "desktopMockInbox.topicFollowUp": {
+    "en": "follow-up",
+    "de": "Nachfassen"
+  },
+  "desktopMockInbox.measurementPlan": {
+    "en": "Measurement plan for the pilot",
+    "de": "Messplan für den Pilot"
+  },
+  "desktopMockInbox.orderSensors": {
+    "en": "Order sensors",
+    "de": "Sensoren bestellen"
+  },
+  "desktopMockInbox.werkstattAppointment": {
+    "en": "Appointment with Werkstatt",
+    "de": "Termin mit der Werkstatt"
+  },
+  "desktopMockInbox.sortPhotos": {
+    "en": "Sort the workshop photos",
+    "de": "Fotos vom Workshop sortieren"
+  },
+  "desktopMockInbox.teamQuestion": {
+    "en": "Should I send the test messages to the whole team?",
+    "de": "Soll ich die Testnachrichten an das ganze Team schicken?"
+  },
+  "desktopMockInbox.teamBlocker": {
+    "en": "Sending waits for your answer.",
+    "de": "Der Versand wartet auf deine Antwort."
+  },
+  "desktopMockInbox.onlyMe": {
+    "en": "Only to me",
+    "de": "Nur an mich"
+  },
+  "desktopMockInbox.wholeTeam": {
+    "en": "To the whole team",
+    "de": "An das ganze Team"
+  },
+  "desktopMockInbox.teamReason": {
+    "en": "That way the test bothers no one.",
+    "de": "So stört der Test niemanden."
+  },
+  "desktopMockInbox.teamFallback": {
+    "en": "I’ll send them only to you.",
+    "de": "Ich schicke sie nur an dich."
+  },
+  "desktopMockInbox.keysQuestion": {
+    "en": "Keys for the Lantern test send",
+    "de": "Schlüssel für den Lantern-Testversand"
+  },
+  "desktopMockInbox.keysReason": {
+    "en": "Send test messages to the Lantern test account",
+    "de": "Testnachrichten an das Lantern-Testkonto schicken"
+  },
+  "desktopMockInbox.keysPurposeTest": {
+    "en": "Lantern Chat test environment",
+    "de": "Testumgebung von Lantern Chat"
+  },
+  "desktopMockInbox.keysPurposeWebhooks": {
+    "en": "Werkstatt webhooks",
+    "de": "Webhooks der Werkstatt"
+  },
+  "desktopMockInbox.digestPriceFix": {
+    "en": "Correct “Price list 2026” according to Offer Q1?",
+    "de": "„Preisliste 2026“ laut Angebot Q1 korrigieren?"
+  },
+  "desktopMockInbox.pricePassage": {
+    "en": "A workshop day costs 1,200 euros, materials included.",
+    "de": "Der Workshop-Tag kostet 1.200 Euro, Material inklusive."
+  },
+  "desktopMockInbox.priceReplacement": {
+    "en": "A workshop day costs 1,350 euros; materials are billed separately.",
+    "de": "Der Workshop-Tag kostet 1.350 Euro; Material wird getrennt berechnet."
+  },
+  "desktopMockInbox.priceSource": {
+    "en": "Offer Q1",
+    "de": "Angebot Q1"
+  },
+  "desktopMockInbox.priceQuote": {
+    "en": "Workshop day rate: EUR 1,350 net. Materials are billed at cost.",
+    "de": "Tagessatz Workshop: 1.350 EUR netto. Materialkosten werden nach Aufwand abgerechnet."
+  },
+  "desktopMockInbox.digestLoanFix": {
+    "en": "Correct “Loan terms” according to the Werkstattverbund framework agreement?",
+    "de": "„Verleih-Bedingungen“ laut Rahmenvertrag Werkstattverbund korrigieren?"
+  },
+  "desktopMockInbox.loanPassage": {
+    "en": "Devices are lent for at most three days; the deposit is 50 euros per device and is refunded in cash on return.",
+    "de": "Geräte werden für höchstens drei Tage verliehen; die Kaution beträgt 50 Euro je Gerät und wird bei Rückgabe bar erstattet."
+  },
+  "desktopMockInbox.loanReplacement": {
+    "en": "Devices are lent for at most five working days; the deposit is 80 euros per device and is transferred to the member’s account after inspection.",
+    "de": "Geräte werden für höchstens fünf Werktage verliehen; die Kaution beträgt 80 Euro je Gerät und wird nach der Prüfung auf das Konto des Mitglieds überwiesen."
+  },
+  "desktopMockInbox.loanSource": {
+    "en": "Werkstattverbund framework agreement",
+    "de": "Rahmenvertrag Werkstattverbund"
+  },
+  "desktopMockInbox.loanQuote": {
+    "en": "§ 4 Loan period and deposit. Members may borrow the association’s devices for at most five working days. A deposit of 80 euros is charged for each device. Within ten days after the device is returned and inspected, the deposit is transferred to the account the member has on file. From 1 January, deposits are no longer paid out in cash. In case of damage, the deposit is set off against the repair costs; if these exceed the deposit, the association invoices the rest.",
+    "de": "§ 4 Leihfrist und Kaution. Mitglieder dürfen Geräte des Verbunds für höchstens fünf Werktage ausleihen. Für jedes Gerät wird eine Kaution von 80 Euro erhoben. Die Kaution wird nach Rückgabe und Prüfung des Geräts innerhalb von zehn Tagen auf das hinterlegte Konto des Mitglieds überwiesen. Barauszahlungen sind ab dem 1. Januar nicht mehr vorgesehen. Bei Schäden wird die Kaution mit den Reparaturkosten verrechnet; übersteigen diese die Kaution, stellt der Verbund den Rest in Rechnung."
+  },
+  "desktopMockInbox.digestUnbacked": {
+    "en": "Unsourced in “Room plan”: The large room holds 40 people.",
+    "de": "Nicht belegt in „Raumplan“: Der große Raum fasst 40 Personen."
+  },
+  "desktopMockInbox.digestTwins": {
+    "en": "Look alike: Z-380 and Z-381 (“File the workshop receipts”).",
+    "de": "Sehen gleich aus: Z-380 und Z-381 („Belege vom Workshop ablegen“)."
+  },
+  "desktopMockInbox.digestMore": {
+    "en": "And 3 more items – they’ll come in the next few days.",
+    "de": "Und 3 weitere Punkte – sie kommen in den nächsten Tagen."
+  },
+  "desktopMockInbox.digestHandbook": {
+    "en": "Accept the new summary for “Farnquadrat handbook” from @claude-toni?",
+    "de": "Neuer Stand für „Farnquadrat-Handbuch“ von @claude-toni übernehmen?"
+  },
+  "desktopMockInbox.digestTemplate": {
+    "en": "Approve the draft “Offer template” from @claude-toni?",
+    "de": "Entwurf „Angebotsvorlage“ von @claude-toni freigeben?"
+  },
+  "desktopMockInbox.digestStale": {
+    "en": "Is “Price list 2026” still correct?",
+    "de": "Stimmt „Preisliste 2026“ noch?"
+  },
+  "desktopMockInbox.digestDormant": {
+    "en": "Lichtpunkt has been dormant for three weeks. Wake it up?",
+    "de": "Lichtpunkt ruht seit drei Wochen. Aufwecken?"
+  },
+  "desktopMockInbox.digestApplied": {
+    "en": "Accepted the new summary for “Room plan”",
+    "de": "Neuer Stand für „Raumplan“ übernommen"
+  },
+  "desktopMockInbox.fileReceipts": {
+    "en": "File the workshop receipts",
+    "de": "Belege vom Workshop ablegen"
+  },
+  "desktopMockInbox.changedSchedule": {
+    "en": "@claude-toni changed “Workshop schedule”",
+    "de": "@claude-toni hat „Workshop-Ablauf“ geändert"
+  },
+  "desktopMockInbox.workshopSchedule": {
+    "en": "Workshop schedule",
+    "de": "Workshop-Ablauf"
+  },
+  "desktopMockInbox.ownPage": {
+    "en": "own page",
+    "de": "eigene Seite"
+  },
+  "desktopMockInbox.scheduleBefore": {
+    "en": "Start at 9:00, lunch at 12:00.",
+    "de": "Start um 9 Uhr, Mittag um 12 Uhr."
+  },
+  "desktopMockInbox.scheduleAfter": {
+    "en": "Start at 9:30, lunch at 12:30, wrap-up at 16:00.",
+    "de": "Start um 9:30 Uhr, Mittag um 12:30 Uhr, Abschluss um 16 Uhr."
+  },
+  "desktopMockInbox.keyEnded": {
+    "en": "@scout-toni’s access to LANTERN_TEST_TOKEN from “lantern-test” has ended",
+    "de": "Zugriff von @scout-toni auf LANTERN_TEST_TOKEN aus „lantern-test“ beendet"
+  },
+  "desktopMockInbox.keyFetched": {
+    "en": "Fetched: LANTERN_TEST_TOKEN",
+    "de": "Abgerufen: LANTERN_TEST_TOKEN"
+  },
+  "desktopMockInbox.deleteAccount": {
+    "en": "Should I delete the old test account?",
+    "de": "Soll ich das alte Testkonto löschen?"
+  },
+  "desktopMockInbox.accountGone": {
+    "en": "No longer needed, the account is already gone.",
+    "de": "Hat sich erledigt, das Konto ist schon weg."
+  },
+  "desktopMockInbox.zackAi": {
+    "en": "Zack AI",
+    "de": "Zack KI"
+  },
+  "desktopMockInbox.pilotMeeting": {
+    "en": "Agree on the agenda for the pilot meeting",
+    "de": "Ablauf für das Pilot-Treffen abstimmen"
+  },
+  "desktopMockInbox.mentionThursday": {
+    "en": "@toni does Thursday at 10:00 work for the run-through?",
+    "de": "@toni passt dir Donnerstag 10 Uhr für den Durchlauf?"
+  },
+  "desktopMockInbox.followUpOffer": {
+    "en": "Follow up on the offer to Hafenblick",
+    "de": "Angebot an Hafenblick nachfassen"
+  },
+  "desktopMockInbox.fileTestData": {
+    "en": "File the test data from the conversation",
+    "de": "Testdaten aus dem Gespräch ablegen"
+  },
+  "desktopMockInbox.confirmWerkstatt": {
+    "en": "Confirm the appointment with Werkstatt",
+    "de": "Termin mit Werkstatt bestätigen"
+  },
+  "desktopMockInbox.deliveryPlan": {
+    "en": "Nordlicht delivery plan",
+    "de": "Lieferplan Nordlicht"
+  },
+  "desktopMockInbox.deliveryPlanDup": {
+    "en": "Nordlicht’s delivery plan",
+    "de": "Lieferplan Nordlichts"
+  },
+  "desktopMockInbox.deliveryBefore": {
+    "en": "Delivery every other Wednesday.",
+    "de": "Lieferung jeden zweiten Mittwoch."
+  },
+  "desktopMockInbox.deliveryAfter": {
+    "en": "Delivery every other Wednesday. Contact is Mara Lindqvist.",
+    "de": "Lieferung jeden zweiten Mittwoch. Kontakt ist Mara Lindqvist."
+  },
+  "desktopMockInbox.workshopScheduleDup": {
+    "en": "The workshop’s schedule",
+    "de": "Workshop-Ablaufs"
+  },
+  "desktopMockInbox.scheduleShort": {
+    "en": "Start at 9:30, lunch at 12:30.",
+    "de": "Start um 9:30 Uhr, Mittag um 12:30 Uhr."
+  },
+  "desktopMockInbox.scheduleLong": {
+    "en": "Start at 9:30, lunch at 12:30. Closing round at 16:00.",
+    "de": "Start um 9:30 Uhr, Mittag um 12:30 Uhr. Abschlussrunde um 16:00 Uhr."
+  },
+  "desktopMockInbox.atelierShipping": {
+    "en": "Atelier shipping",
+    "de": "Versand Atelier"
+  },
+  "desktopMockInbox.atelierShippingDup": {
+    "en": "The atelier’s shipping",
+    "de": "Versand Ateliers"
+  },
+  "desktopMockInbox.courier": {
+    "en": "Courier: Kieselpost.",
+    "de": "Paketdienst Kieselpost."
+  },
+  "desktopMockInbox.courierPickup": {
+    "en": "Courier: Kieselpost. Pickup daily at 15:00.",
+    "de": "Paketdienst Kieselpost. Abholung täglich um 15 Uhr."
+  },
+  "desktopMockInbox.proofreadOffer": {
+    "en": "Proofread the offer for the Hafenblick workshop",
+    "de": "Angebot für den Hafenblick-Workshop gegenlesen"
+  },
+  "desktopMockInbox.liveKey": {
+    "en": "Create the live key at the payment provider and enter it",
+    "de": "Live-Schlüssel beim Zahlungsanbieter anlegen und eintragen"
+  },
+  "desktopMockInbox.confirmLink": {
+    "en": "Open the confirmation link in the payment provider’s email, then confirm in the dashboard",
+    "de": "Bestätigungslink in der Mail des Zahlungsanbieters öffnen, dann im Dashboard bestätigen"
+  },
+  "desktopMockInbox.mailbox": {
+    "en": "Mailbox toni@example.test, email “Confirm your account”",
+    "de": "Postfach toni@example.test, Mail „Bestätige dein Konto“"
+  },
+  "desktopMockInbox.livePayments": {
+    "en": "Set up live payments in the shop",
+    "de": "Live-Zahlungen im Shop einrichten"
+  },
+  "desktopMockInbox.paymentWebhook": {
+    "en": "Check the payments webhook",
+    "de": "Webhook der Zahlungen prüfen"
+  },
+  "desktopMockInbox.paymentProvider": {
+    "en": "Payment provider",
+    "de": "Zahlungsanbieter"
+  },
+  "desktopMockInbox.listParam": {
+    "en": "list",
+    "de": "liste"
+  },
+  "desktopMockInbox.dnsEntry": {
+    "en": "Set the DNS record at the domain provider",
+    "de": "DNS-Eintrag beim Domainanbieter setzen"
+  },
+  "desktopMockInbox.dnsWhere": {
+    "en": "Domain provider, DNS section",
+    "de": "Domainanbieter, Bereich DNS"
+  },
+  "desktopMockInbox.dnsFallback": {
+    "en": "I’ll keep the old domain active.",
+    "de": "Ich lasse die alte Domain aktiv."
+  },
+  "desktopMockInbox.checkTranslation": {
+    "en": "Check the home page translation",
+    "de": "Übersetzung der Startseite prüfen"
+  },
+  "desktopMockInbox.notNeeded": {
+    "en": "No longer needed",
+    "de": "Nicht mehr nötig"
+  },
+  "desktopMockInbox.clarifyTopic": {
+    "en": "Clarify the {topic} for the workshop ({n})",
+    "de": "{topic} für den Workshop klären ({n})"
+  },
+  "desktopMockInbox.offerDetail": {
+    "en": "Check offer detail {n}",
+    "de": "Angebotsdetail {n} prüfen"
+  },
+  "desktopMockInbox.zackChanged": {
+    "en": "@zack-ki changed “{title}”",
+    "de": "@zack-ki hat „{title}“ geändert"
+  },
+  "desktopMockInbox.mergedWith": {
+    "en": "Merged with “{dup}”",
+    "de": "Zusammenführung mit „{dup}“"
+  },
+  "desktopMockInbox.keyFor": {
+    "en": "Key zahlung/{key} for @cursor-toni",
+    "de": "Schlüssel zahlung/{key} für @cursor-toni"
+  },
+  "desktopMockInbox.newsletter": {
+    "en": "Send the newsletter to list {list}",
+    "de": "Newsletter an die Liste {list} senden"
+  },
+  "desktopMockInbox.meetingNotes": {
+    "en": "From the meeting notes {n}",
+    "de": "Aus den Meeting-Notizen {n}"
+  },
+  "desktopMockInbox.oldQuestion": {
+    "en": "Old question {n}",
+    "de": "Alte Frage {n}"
+  },
+  "desktopMockInbox.agentConnected": {
+    "en": "@agent-{n} is connected",
+    "de": "@agent-{n} ist verbunden"
+  }
+}

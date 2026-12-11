@@ -1,0 +1,454 @@
+{
+  "desktopWikiCore.agentNotesSaved": {
+    "en": "Agent notes saved.",
+    "de": "Agenten-Notizen gespeichert."
+  },
+  "desktopWikiCore.allApplied": {
+    "en": "Applied all entries for “{title}”.",
+    "de": "Alle Einträge für „{title}“ übernommen."
+  },
+  "desktopWikiCore.allDiscarded": {
+    "en": "Discarded all entries for “{title}”.",
+    "de": "Alle Einträge für „{title}“ verworfen."
+  },
+  "desktopWikiCore.applied": {
+    "en": "Applied.",
+    "de": "Übernommen."
+  },
+  "desktopWikiCore.archiveRefused": {
+    "en": "“{title}” has unsaved changes and couldn't be archived.",
+    "de": "Nicht archiviert: „{title}“ hat Änderungen, die noch nicht gespeichert sind."
+  },
+  "desktopWikiCore.archived": {
+    "en": "{count, plural, =0 {Archived “{title}”} one {Archived “{title}” and 1 subpage} other {Archived “{title}” and # subpages}}",
+    "de": "{count, plural, =0 {„{title}“ archiviert} one {„{title}“ und 1 Unterseite archiviert} other {„{title}“ und # Unterseiten archiviert}}"
+  },
+  "desktopWikiCore.artifactTemplate": {
+    "en": "<div style=\"padding:12px;border-radius:12px;background:\\#161a22\">\n  Hello from the artifact\n</div>",
+    "de": "<div style=\"padding:12px;border-radius:12px;background:\\#161a22\">\n  Hallo aus dem Artefakt\n</div>"
+  },
+  "desktopWikiCore.bulletList": {
+    "en": "List",
+    "de": "Liste"
+  },
+  "desktopWikiCore.cannotShowVersion": {
+    "en": "Couldn't display this version.",
+    "de": "Diese Fassung lässt sich nicht anzeigen."
+  },
+  "desktopWikiCore.cautionCallout": {
+    "en": "Caution",
+    "de": "Achtung"
+  },
+  "desktopWikiCore.checklist": {
+    "en": "Checklist",
+    "de": "Checkliste"
+  },
+  "desktopWikiCore.code": {
+    "en": "Code",
+    "de": "Code"
+  },
+  "desktopWikiCore.collapsible": {
+    "en": "Collapsible",
+    "de": "Aufklappbar"
+  },
+  "desktopWikiCore.columnOne": {
+    "en": "Column 1",
+    "de": "Spalte 1"
+  },
+  "desktopWikiCore.columnThree": {
+    "en": "Column 3",
+    "de": "Spalte 3"
+  },
+  "desktopWikiCore.columnTwo": {
+    "en": "Column 2",
+    "de": "Spalte 2"
+  },
+  "desktopWikiCore.correction": {
+    "en": "Correction",
+    "de": "Korrektur"
+  },
+  "desktopWikiCore.createFailed": {
+    "en": "Couldn't create the page.",
+    "de": "Die Seite konnte nicht angelegt werden."
+  },
+  "desktopWikiCore.decision": {
+    "en": "Decision",
+    "de": "Entscheidung"
+  },
+  "desktopWikiCore.deleted": {
+    "en": "Deleted “{title}”",
+    "de": "„{title}“ gelöscht"
+  },
+  "desktopWikiCore.diagram": {
+    "en": "Diagram",
+    "de": "Diagramm"
+  },
+  "desktopWikiCore.dialogFailed": {
+    "en": "Couldn't open the file dialog.",
+    "de": "Der Dateidialog konnte nicht geöffnet werden."
+  },
+  "desktopWikiCore.discarded": {
+    "de": "Verworfen.",
+    "en": "Discarded."
+  },
+  "desktopWikiCore.divider": {
+    "en": "Divider",
+    "de": "Trennlinie"
+  },
+  "desktopWikiCore.downloadFailed": {
+    "en": "Couldn't load the file.",
+    "de": "Die Datei konnte nicht geladen werden."
+  },
+  "desktopWikiCore.downloadMarkdown": {
+    "en": "Download as Markdown",
+    "de": "Als Markdown herunterladen"
+  },
+  "desktopWikiCore.draftDiscarded": {
+    "en": "Draft discarded.",
+    "de": "Entwurf verworfen."
+  },
+  "desktopWikiCore.editedAndApplied": {
+    "en": "Edited and applied.",
+    "de": "Bearbeitet und übernommen."
+  },
+  "desktopWikiCore.file": {
+    "en": "File",
+    "de": "Datei"
+  },
+  "desktopWikiCore.fileGone": {
+    "en": "This file no longer exists.",
+    "de": "Diese Datei gibt es nicht mehr."
+  },
+  "desktopWikiCore.fileLinksOnExit": {
+    "en": "Quit or restart again to continue without the pending file links.",
+    "de": "Erneut beenden oder neu starten, um ohne ausstehende Dateilinks fortzufahren."
+  },
+  "desktopWikiCore.fileTooLarge": {
+    "en": "Files must be 10 MB or smaller.",
+    "de": "Dateien dürfen höchstens 10 MB groß sein."
+  },
+  "desktopWikiCore.general": {
+    "en": "General",
+    "de": "Allgemein"
+  },
+  "desktopWikiCore.headingOne": {
+    "en": "Heading 1",
+    "de": "Überschrift 1"
+  },
+  "desktopWikiCore.headingThree": {
+    "en": "Heading 3",
+    "de": "Überschrift 3"
+  },
+  "desktopWikiCore.headingTwo": {
+    "en": "Heading 2",
+    "de": "Überschrift 2"
+  },
+  "desktopWikiCore.htmlArtifact": {
+    "en": "HTML artifact",
+    "de": "HTML-Artefakt"
+  },
+  "desktopWikiCore.httpClient": {
+    "en": "Couldn't start the HTTP client.",
+    "de": "HTTP-Client konnte nicht gestartet werden."
+  },
+  "desktopWikiCore.httpStatus": {
+    "en": "Zack returned HTTP {status}.",
+    "de": "Zack meldet HTTP {status}."
+  },
+  "desktopWikiCore.imageOrFile": {
+    "en": "Image or file",
+    "de": "Bild oder Datei"
+  },
+  "desktopWikiCore.importReverted": {
+    "en": "Entire import undone.",
+    "de": "Ganzen Import rückgängig gemacht."
+  },
+  "desktopWikiCore.importantCallout": {
+    "en": "Important",
+    "de": "Wichtig"
+  },
+  "desktopWikiCore.insertFile": {
+    "en": "Insert image or file",
+    "de": "Bild oder Datei einfügen"
+  },
+  "desktopWikiCore.insight": {
+    "en": "Insight",
+    "de": "Erkenntnis"
+  },
+  "desktopWikiCore.invalidFileUrl": {
+    "en": "This file URL is invalid.",
+    "de": "Diese Datei-Adresse ist ungültig."
+  },
+  "desktopWikiCore.invalidHttpResponse": {
+    "en": "Invalid response from Zack ({operation}, HTTP {status}).",
+    "de": "Ungültige Zack-Antwort ({operation}, HTTP {status})."
+  },
+  "desktopWikiCore.invalidResponse": {
+    "en": "Invalid response from Zack ({operation}).",
+    "de": "Ungültige Zack-Antwort ({operation})."
+  },
+  "desktopWikiCore.knowledgePage": {
+    "en": "Knowledge page",
+    "de": "Wissensseite"
+  },
+  "desktopWikiCore.legacyUntitled": {
+    "en": "New document",
+    "de": "Neues Dokument"
+  },
+  "desktopWikiCore.linkCopied": {
+    "en": "Link copied",
+    "de": "Link kopiert"
+  },
+  "desktopWikiCore.linkPage": {
+    "en": "Link to page",
+    "de": "Seite verlinken"
+  },
+  "desktopWikiCore.markdownCopied": {
+    "en": "Markdown copied",
+    "de": "Markdown kopiert"
+  },
+  "desktopWikiCore.markdownSaved": {
+    "en": "Markdown saved",
+    "de": "Markdown gespeichert"
+  },
+  "desktopWikiCore.memorySettingsSaved": {
+    "en": "Memory settings saved.",
+    "de": "Gedächtnis-Einstellungen gespeichert."
+  },
+  "desktopWikiCore.mermaidTemplate": {
+    "en": "graph TD\n  A[Idea] --> B[Draft]\n  B --> C[Done]",
+    "de": "graph TD\n  A[Idee] --> B[Entwurf]\n  B --> C[Fertig]"
+  },
+  "desktopWikiCore.mockMyEdit": {
+    "en": "\nMy addition: set up the laptop on the first day.",
+    "de": "\nMeine Ergänzung: Laptop am ersten Tag einrichten."
+  },
+  "desktopWikiCore.mockOtherEdit": {
+    "en": "\\# Onboarding\n\nJonas has written something else here in the meantime.",
+    "de": "\\# Onboarding\n\nJonas hat hier inzwischen etwas anderes geschrieben."
+  },
+  "desktopWikiCore.moveChildrenFirst": {
+    "en": "Move the subpages before changing projects.",
+    "de": "Erst die Unterseiten verschieben, dann das Projekt wechseln."
+  },
+  "desktopWikiCore.moveUnderSelf": {
+    "en": "A page can't be moved under itself.",
+    "de": "Eine Seite kann nicht unter sich selbst liegen."
+  },
+  "desktopWikiCore.moved": {
+    "en": "Moved",
+    "de": "Verschoben"
+  },
+  "desktopWikiCore.newSubpage": {
+    "en": "New subpage",
+    "de": "Neue Unterseite"
+  },
+  "desktopWikiCore.note": {
+    "en": "Note",
+    "de": "Notiz"
+  },
+  "desktopWikiCore.noteCallout": {
+    "en": "Note",
+    "de": "Hinweis"
+  },
+  "desktopWikiCore.numberedList": {
+    "en": "Numbered list",
+    "de": "Nummerierte Liste"
+  },
+  "desktopWikiCore.offline": {
+    "en": "Zack is unavailable right now.",
+    "de": "Zack ist gerade nicht erreichbar."
+  },
+  "desktopWikiCore.openFailed": {
+    "en": "Couldn't open the file.",
+    "de": "Die Datei konnte nicht geöffnet werden."
+  },
+  "desktopWikiCore.pageApproved": {
+    "en": "Page approved.",
+    "de": "Seite freigegeben."
+  },
+  "desktopWikiCore.pageLocked": {
+    "en": "Page locked. Agents can only suggest changes.",
+    "de": "Seite festgehalten: Agenten schlagen nur noch vor."
+  },
+  "desktopWikiCore.pageUnlocked": {
+    "en": "Agents can edit the page again when they cite a source.",
+    "de": "Agenten ändern die Seite wieder mit Quelle."
+  },
+  "desktopWikiCore.partlyArchived": {
+    "en": "Partially archived",
+    "de": "Nur zum Teil archiviert"
+  },
+  "desktopWikiCore.partlyMoved": {
+    "en": "Partially moved",
+    "de": "Nur zum Teil verschoben"
+  },
+  "desktopWikiCore.playbook": {
+    "en": "Playbook",
+    "de": "Playbook"
+  },
+  "desktopWikiCore.playbookStarted": {
+    "en": "Started the playbook for {project}.",
+    "de": "Playbook für {project} gestartet."
+  },
+  "desktopWikiCore.projectTopLevel": {
+    "en": "Project · Top level",
+    "de": "Projekt · Oberste Ebene"
+  },
+  "desktopWikiCore.proposalApplied": {
+    "en": "Suggestion applied.",
+    "de": "Vorschlag übernommen."
+  },
+  "desktopWikiCore.proposalDiscarded": {
+    "en": "Suggestion discarded.",
+    "de": "Vorschlag verworfen."
+  },
+  "desktopWikiCore.quote": {
+    "en": "Quote",
+    "de": "Zitat"
+  },
+  "desktopWikiCore.readFileFailed": {
+    "en": "Couldn't read {name}.",
+    "de": "{name} konnte nicht gelesen werden."
+  },
+  "desktopWikiCore.recorded": {
+    "en": "Recorded in History.",
+    "de": "Im Verlauf festgehalten."
+  },
+  "desktopWikiCore.refusedLossy": {
+    "en": "This edit can't be saved as Markdown without losing changes. Your changes remain a draft on this device.",
+    "de": "Nicht gespeichert: Diese Änderung lässt sich nicht verlustfrei als Markdown speichern. Deine Änderung bleibt als Entwurf auf diesem Gerät."
+  },
+  "desktopWikiCore.refusedUntouched": {
+    "en": "Couldn't save without changing text that nobody edited. Your changes remain a draft on this device.",
+    "de": "Nicht gespeichert: Das würde Text verändern, den niemand bearbeitet hat. Deine Änderung bleibt als Entwurf auf diesem Gerät."
+  },
+  "desktopWikiCore.resolveBeforeRestore": {
+    "en": "Resolve the conflict before restoring a version.",
+    "de": "Erst den Konflikt lösen, dann eine Fassung wiederherstellen."
+  },
+  "desktopWikiCore.restored": {
+    "en": "Restored",
+    "de": "Wiederhergestellt"
+  },
+  "desktopWikiCore.saveFailed": {
+    "en": "Couldn't save the file.",
+    "de": "Die Datei konnte nicht gespeichert werden."
+  },
+  "desktopWikiCore.saveFile": {
+    "en": "Save file",
+    "de": "Datei speichern"
+  },
+  "desktopWikiCore.shownAgain": {
+    "en": "Shown again.",
+    "de": "Wieder eingeblendet."
+  },
+  "desktopWikiCore.signOutDraft": {
+    "en": "Sign-out cancelled. Unsaved text could neither be sent nor saved to disk.",
+    "de": "Abmelden abgebrochen: Ungespeicherter Text konnte weder gesendet noch auf der Festplatte gesichert werden."
+  },
+  "desktopWikiCore.signedOutDraft": {
+    "en": "This device is signed out and couldn't send or save your unsaved wiki text. Copy it now. Signing out discards it.",
+    "de": "Dieses Gerät ist abgemeldet, und ungespeicherter Wiki-Text konnte weder gesendet noch auf der Festplatte gesichert werden. Kopiere ihn jetzt: Abmelden verwirft ihn danach."
+  },
+  "desktopWikiCore.slashBasic": {
+    "en": "Basics",
+    "de": "Grundlagen"
+  },
+  "desktopWikiCore.slashEmphasis": {
+    "en": "Highlight",
+    "de": "Hervorheben"
+  },
+  "desktopWikiCore.slashInsert": {
+    "en": "Insert",
+    "de": "Einfügen"
+  },
+  "desktopWikiCore.slashLinks": {
+    "en": "Links",
+    "de": "Verlinken"
+  },
+  "desktopWikiCore.slashText": {
+    "en": "Text",
+    "de": "Text"
+  },
+  "desktopWikiCore.statusConfirmed": {
+    "en": "Status confirmed.",
+    "de": "Stand bestätigt."
+  },
+  "desktopWikiCore.statusProposalApplied": {
+    "en": "Suggested status applied.",
+    "de": "Stand-Vorschlag übernommen."
+  },
+  "desktopWikiCore.statusProposalDiscarded": {
+    "en": "Suggested status discarded.",
+    "de": "Stand-Vorschlag verworfen."
+  },
+  "desktopWikiCore.statusSaved": {
+    "en": "Status saved.",
+    "de": "Stand gespeichert."
+  },
+  "desktopWikiCore.subpageIn": {
+    "en": "Subpage in {section}",
+    "de": "Unterseite in {section}"
+  },
+  "desktopWikiCore.table": {
+    "en": "Table",
+    "de": "Tabelle"
+  },
+  "desktopWikiCore.task": {
+    "en": "Task",
+    "de": "Aufgabe"
+  },
+  "desktopWikiCore.timeout": {
+    "en": "Zack did not respond in time.",
+    "de": "Zack hat nicht rechtzeitig geantwortet."
+  },
+  "desktopWikiCore.tipCallout": {
+    "en": "Tip",
+    "de": "Tipp"
+  },
+  "desktopWikiCore.toggle": {
+    "en": "Collapsible section",
+    "de": "Aufklappbarer Abschnitt"
+  },
+  "desktopWikiCore.topLevel": {
+    "en": "Top level",
+    "de": "Oberste Ebene"
+  },
+  "desktopWikiCore.unpinned": {
+    "en": "Unpinned",
+    "de": "Aus Angeheftet gelöst"
+  },
+  "desktopWikiCore.unsavedDraft": {
+    "en": "“{title}” has an unsaved draft. Open the page to save or discard it.",
+    "de": "„{title}“ hat einen Entwurf, der nicht gespeichert wurde. Öffne die Seite, um ihn zu speichern oder zu verwerfen."
+  },
+  "desktopWikiCore.unsavedWithReason": {
+    "en": "“{title}” hasn't been saved yet: {reason}",
+    "de": "„{title}“ ist noch nicht gespeichert: {reason}"
+  },
+  "desktopWikiCore.untitled": {
+    "en": "New page",
+    "de": "Neue Seite"
+  },
+  "desktopWikiCore.uploadFailed": {
+    "en": "Upload failed.",
+    "de": "Hochladen fehlgeschlagen."
+  },
+  "desktopWikiCore.versionRestored": {
+    "en": "Version restored",
+    "de": "Version wiederhergestellt"
+  },
+  "desktopWikiCore.warningCallout": {
+    "en": "Warning",
+    "de": "Warnung"
+  },
+  "desktopWikiCore.wikiOff": {
+    "en": "The Wiki is disabled.",
+    "de": "Das Wiki ist ausgeschaltet."
+  },
+  "desktopWikiCore.wokenAgain": {
+    "en": "Woke up {name}.",
+    "de": "{name} wieder aufgeweckt."
+  }
+}

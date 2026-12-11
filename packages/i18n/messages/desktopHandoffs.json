@@ -1,0 +1,106 @@
+{
+  "desktopHandoffs.blockDelivery": {
+    "en": "Block delivery",
+    "de": "Lieferung sperren"
+  },
+  "desktopHandoffs.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopHandoffs.completed": {
+    "en": "Completed",
+    "de": "Abgeschlossen"
+  },
+  "desktopHandoffs.confirmWithdraw": {
+    "en": "Confirm withdrawal",
+    "de": "Rückzug bestätigen"
+  },
+  "desktopHandoffs.destination": {
+    "en": "Destination · {target}",
+    "de": "Ziel · {target}"
+  },
+  "desktopHandoffs.expired": {
+    "en": "Deadline passed",
+    "de": "Frist abgelaufen"
+  },
+  "desktopHandoffs.handoffs": {
+    "en": "Handovers",
+    "de": "Übergaben"
+  },
+  "desktopHandoffs.loading": {
+    "en": "Loading requests …",
+    "de": "Anfragen werden geladen …"
+  },
+  "desktopHandoffs.needsDecision": {
+    "en": "Needs a decision",
+    "de": "Braucht eine Entscheidung"
+  },
+  "desktopHandoffs.newer": {
+    "en": "Newer",
+    "de": "Neuere"
+  },
+  "desktopHandoffs.noHandoffs": {
+    "en": "No handovers.",
+    "de": "Keine Übergaben."
+  },
+  "desktopHandoffs.noOutgoing": {
+    "en": "You have no open requests.",
+    "de": "Keine offenen eigenen Anfragen."
+  },
+  "desktopHandoffs.older": {
+    "en": "Older",
+    "de": "Ältere"
+  },
+  "desktopHandoffs.outgoing": {
+    "en": "Your open requests",
+    "de": "Offene eigene Anfragen"
+  },
+  "desktopHandoffs.privateDestination": {
+    "en": "Destination · private retrieval by @{agent}",
+    "de": "Ziel · privater Abruf durch @{agent}"
+  },
+  "desktopHandoffs.reason": {
+    "en": "Reason for withdrawing",
+    "de": "Grund für den Rückzug"
+  },
+  "desktopHandoffs.rejected": {
+    "en": "Declined",
+    "de": "Abgelehnt"
+  },
+  "desktopHandoffs.stop": {
+    "en": "Stop",
+    "de": "Stoppen"
+  },
+  "desktopHandoffs.stopped": {
+    "en": "Stopped",
+    "de": "Gestoppt"
+  },
+  "desktopHandoffs.timestamp": {
+    "de": "%d.%m.%y, %H:%M",
+    "en": "%-d %b %y, %H:%M"
+  },
+  "desktopHandoffs.unexpected": {
+    "en": "Unexpected response.",
+    "de": "Unerwartete Antwort."
+  },
+  "desktopHandoffs.waitingForAgent": {
+    "en": "Waiting for a matching agent",
+    "de": "Wartet auf passenden Agent"
+  },
+  "desktopHandoffs.withdraw": {
+    "en": "Withdraw",
+    "de": "Zurückziehen"
+  },
+  "desktopHandoffs.withdrawn": {
+    "en": "Withdrawn",
+    "de": "Zurückgezogen"
+  },
+  "desktopHandoffs.withdrawnBy": {
+    "en": "Withdrawn by @{actor} · {reason}",
+    "de": "Zurückgezogen von @{actor} · {reason}"
+  },
+  "desktopHandoffs.working": {
+    "en": "Being handed over",
+    "de": "In Übergabe"
+  }
+}

@@ -1,0 +1,46 @@
+[package]
+name = "zack-desktop"
+version = "0.5.0"
+edition = "2024"
+rust-version = "1.99"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "cookies", "multipart"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ring = "=0.17.14"
+tempfile = "3"
+unicode-normalization = "0.1"
+rune = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202", features = ["native-file-dialog"] }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202" }
+rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus-secret-service = { version = "=4.2.0", default-features = false }
+keyring = { version = "=3.6.3", features = ["sync-secret-service", "crypto-rust", "vendored"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "=0.6.2"
+libc = "=0.2.191"
+objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["NSApplication"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["NSNotification", "NSOperation", "block2"] }
+keyring = { version = "=3.6.3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "=3.6.3", features = ["windows-native"] }
+
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "e095cfae5b73811791231010e15ba8837a1e2202" }
+
+[profile.release]
+strip = "symbols"

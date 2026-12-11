@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Zack
+Exec=zack-desktop %u
+Icon=io.github.duozokker.zack
+Categories=Office;
+Terminal=false
+MimeType=x-scheme-handler/zack;

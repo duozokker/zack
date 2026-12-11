@@ -1,0 +1,610 @@
+{
+  "webKeys.schluesselHinzufuegen": {
+    "de": "Schlüssel hinzufügen",
+    "en": "Add keys"
+  },
+  "webKeys.nameUndWertEine": {
+    "de": "Name und Wert. Eine ganze .env-Datei kannst du auch einfügen.",
+    "en": "Enter a name and a value, or paste a whole .env file."
+  },
+  "webKeys.sammlungAngelegt": {
+    "de": "Sammlung „{bundle}“ angelegt",
+    "en": "Collection “{bundle}” created"
+  },
+  "webKeys.keineWerteGefunden": {
+    "de": "Keine Werte gefunden.",
+    "en": "No values found."
+  },
+  "webKeys.text1NameGefundenDie": {
+    "de": "1 Name gefunden. Die Werte bleiben verdeckt.",
+    "en": "Found 1 name. Values stay hidden."
+  },
+  "webKeys.namenGefundenDieWerte": {
+    "de": "{length, plural, other {#}} Namen gefunden. Die Werte bleiben verdeckt.",
+    "en": "Found {length, plural, one {# name} other {# names}}. Values stay hidden."
+  },
+  "webKeys.gibtEsSchonIn": {
+    "de": "gibt es schon in {bundleLabel} · Wert ersetzen",
+    "en": "already exists in {bundleLabel} · replace value"
+  },
+  "webKeys.neu": {
+    "de": "neu",
+    "en": "new"
+  },
+  "webKeys.ohneWertUebersprungen": {
+    "de": "Ohne Wert übersprungen: {join}.",
+    "en": "Skipped because the value is missing: {join}."
+  },
+  "webKeys.uebersprungenNamenBestehenAus": {
+    "de": "Übersprungen: {join}. Namen bestehen aus Großbuchstaben, Ziffern und _.",
+    "en": "Skipped: {join}. Use uppercase letters, digits and _ in names."
+  },
+  "webKeys.dochNurEinenSchluessel": {
+    "de": "Doch nur einen Schlüssel",
+    "en": "Add one key instead"
+  },
+  "webKeys.gibtEsSchonIn2": {
+    "de": "{normalizeName} gibt es schon in {bundleLabel}.",
+    "en": "{normalizeName} already exists in {bundleLabel}."
+  },
+  "webKeys.wert": {
+    "de": "Wert",
+    "en": "Value"
+  },
+  "webKeys.wertEinfuegen": {
+    "de": "Wert einfügen",
+    "en": "Paste value"
+  },
+  "webKeys.wo": {
+    "de": "Wo",
+    "en": "Where"
+  },
+  "webKeys.nurFuerDich": {
+    "de": "Nur für dich",
+    "en": "Only you"
+  },
+  "webKeys.sammlung": {
+    "de": "Sammlung",
+    "en": "Collection"
+  },
+  "webKeys.neueSammlungFuerDas": {
+    "de": "Neue Sammlung für das Team …",
+    "en": "New team collection …"
+  },
+  "webKeys.nurDuSiehstIhn": {
+    "de": "Nur du siehst ihn. Teilen kannst du ihn später.",
+    "en": "Only you can see this key. You can share it later."
+  },
+  "webKeys.eineSammlungTeilstDu": {
+    "de": "Eine Sammlung teilst du mit Personen, Rollen oder Gruppen.",
+    "en": "Share collections with people, roles or groups."
+  },
+  "webKeys.nutzenDuerfenWerZugriff": {
+    "de": "Nutzen dürfen, wer Zugriff auf {target} hat.",
+    "en": "Anyone with access to {target} can use this key."
+  },
+  "webKeys.nameZBStaging": {
+    "de": "Name, z. B. Staging",
+    "en": "Name, e.g. Staging"
+  },
+  "webKeys.nameDerNeuenSammlung": {
+    "de": "Name der neuen Sammlung",
+    "en": "New collection name"
+  },
+  "webKeys.wofuerZBSprach": {
+    "de": "Wofür, z. B. Sprach- und Suchtests",
+    "en": "Purpose, e.g. speech and search testing"
+  },
+  "webKeys.wofuerDieSammlungIst": {
+    "de": "Wofür die Sammlung ist",
+    "en": "Collection purpose"
+  },
+  "webKeys.schluessel": {
+    "de": "Schlüssel {name}",
+    "en": "Key {name}"
+  },
+  "webKeys.schluessel2": {
+    "de": "Schlüssel",
+    "en": "Key"
+  },
+  "webKeys.sammlung2": {
+    "de": "Sammlung {name}",
+    "en": "Collection {name}"
+  },
+  "webKeys.auch": {
+    "de": "· auch {join}",
+    "en": "· also {join}"
+  },
+  "webKeys.fuerDieseSammlungFragt": {
+    "de": "Für diese Sammlung fragt man jedes Mal {name}. Lass deinen Agent danach fragen.",
+    "en": "Ask {name} for this collection each time. Have your agent request it."
+  },
+  "webKeys.duHastKeinenDauerzugriff": {
+    "de": "Du hast keinen Dauerzugriff. {name} kann ihn dir geben, oder dein Agent fragt danach.",
+    "en": "You need ongoing access from {name}, or your agent can request access each time."
+  },
+  "webKeys.werIhnNutzenDarf": {
+    "de": "Wer ihn nutzen darf",
+    "en": "Who can use it"
+  },
+  "webKeys.nurDuDeineAgents": {
+    "de": "Nur du. Deine Agents fragen dich jedes Mal. Zum Teilen verschiebst du ihn in eine Sammlung.",
+    "en": "Only you. Your agents ask you each time. Move the key to a collection to share it."
+  },
+  "webKeys.giltFuerInAgents": {
+    "de": "Gilt für {value} in {name}. Agents fragen trotzdem jedes Mal, ihre Person gibt frei.",
+    "en": "Applies to {value} in {name}. Agents always ask and their person approves."
+  },
+  "webKeys.neuerWertFuerGespeichert": {
+    "de": "Neuer Wert für {name} gespeichert. Programme bekommen ihn beim nächsten Start.",
+    "en": "New value for {name} saved. Apps use it when they next start."
+  },
+  "webKeys.neuerWert": {
+    "de": "Neuer Wert",
+    "en": "New value"
+  },
+  "webKeys.zumWechselnNachdemDu": {
+    "de": "Zum Wechseln, nachdem du ihn beim Anbieter geändert hast. Der alte bleibt als frühere Version.",
+    "en": "Update this after changing the value at the provider. The old value remains in version history."
+  },
+  "webKeys.neuerWertFuer": {
+    "de": "Neuer Wert für {name}",
+    "en": "New value for {name}"
+  },
+  "webKeys.freigaben": {
+    "de": "Freigaben",
+    "en": "Approvals"
+  },
+  "webKeys.werDenSchluesselGerade": {
+    "de": "Wer den Schlüssel gerade benutzen darf, weil jemand die Anfrage in der Inbox freigegeben hat.",
+    "en": "Who can use this key now after someone approved a request in the Inbox."
+  },
+  "webKeys.bis": {
+    "de": "{listNames} · bis",
+    "en": "{listNames} · until"
+  },
+  "webKeys.abgerufen": {
+    "de": " · abgerufen: {listNames}",
+    "en": " · retrieved: {listNames}"
+  },
+  "webKeys.nochNichtAbgerufen": {
+    "de": " · noch nicht abgerufen",
+    "en": " · not yet retrieved"
+  },
+  "webKeys.nachRegelOhneNachfrage": {
+    "de": " · nach Regel, ohne Nachfrage",
+    "en": " · allowed by rule"
+  },
+  "webKeys.freigabeFuerBeendet": {
+    "de": "Freigabe für {grantee} beendet.{rotateHint}",
+    "en": "Ended approval for {grantee}.{rotateHint}"
+  },
+  "webKeys.beenden": {
+    "de": "Beenden",
+    "en": "End"
+  },
+  "webKeys.geradeHatNiemandEine": {
+    "de": "Gerade hat niemand eine Freigabe.",
+    "en": "No one has an active approval."
+  },
+  "webKeys.gruppe": {
+    "de": "Gruppe {group}",
+    "en": "Group {group}"
+  },
+  "webKeys.gruppe2": {
+    "de": "Gruppe {name}",
+    "en": "Group {name}"
+  },
+  "webKeys.denZugriffEntziehen": {
+    "de": "{label} den Zugriff entziehen",
+    "en": "Remove access for {label}"
+  },
+  "webKeys.entziehen": {
+    "de": "Entziehen",
+    "en": "Remove"
+  },
+  "webKeys.zugriffGeben": {
+    "de": "Zugriff geben",
+    "en": "Grant access"
+  },
+  "webKeys.aendernKannDas": {
+    "de": "Ändern kann das {name}.",
+    "en": "{name} can change this."
+  },
+  "webKeys.fruehereWerte": {
+    "de": "Frühere Werte",
+    "en": "Previous values"
+  },
+  "webKeys.fallsEinNeuerWert": {
+    "de": "Falls ein neuer Wert nicht funktioniert: hol einen früheren zurück.",
+    "en": "Restore a previous value if the new one fails."
+  },
+  "webKeys.version": {
+    "de": "Version {version} ·",
+    "en": "Version {version} ·"
+  },
+  "webKeys.versionVonGiltWieder": {
+    "de": "Version {version} von {name} gilt wieder. Programme bekommen sie beim nächsten Start.",
+    "en": "Restored version {version} of {name}. Apps use it when they next start."
+  },
+  "webKeys.zurueckholen": {
+    "de": "Zurückholen",
+    "en": "Restore"
+  },
+  "webKeys.verschiebenNach": {
+    "de": "Verschieben nach",
+    "en": "Move to"
+  },
+  "webKeys.liegtJetztIn": {
+    "de": "{name} liegt jetzt in {bundleLabel}.",
+    "en": "Moved {name} to {bundleLabel}."
+  },
+  "webKeys.sammlungWaehlen": {
+    "de": "Sammlung wählen",
+    "en": "Choose collection"
+  },
+  "webKeys.loeschen": {
+    "de": "Löschen …",
+    "en": "Delete …"
+  },
+  "webKeys.loeschen2": {
+    "de": "{name} löschen?",
+    "en": "Delete {name}?"
+  },
+  "webKeys.derWertUnd": {
+    "de": "Der Wert und",
+    "en": "The value and"
+  },
+  "webKeys.seineGespeicherteVersion": {
+    "de": "seine gespeicherte Version",
+    "en": "its saved version"
+  },
+  "webKeys.alleGespeichertenVersionen": {
+    "de": "alle {versions} gespeicherten Versionen",
+    "en": "all {versions} saved versions"
+  },
+  "webKeys.werdenEndgueltigGeloeschtZurueckholen": {
+    "de": "werden endgültig gelöscht. Zurückholen geht nicht.",
+    "en": "will be deleted permanently."
+  },
+  "webKeys.agentsKoennenDanachNicht": {
+    "de": "Agents können {name} danach nicht mehr abrufen {value} .",
+    "en": "Agents will lose access to {name}{value}."
+  },
+  "webKeys.auchNichtMitLaufender": {
+    "de": ", auch nicht mit laufender Freigabe ({join})",
+    "en": ", including any active approvals ({join})"
+  },
+  "webKeys.werDenWertSchon": {
+    "de": "Wer den Wert schon gelesen hat, kann ihn weiter benutzen, bis du ihn beim Anbieter änderst.",
+    "en": "Anyone who already read the value can use it until you change it at the provider."
+  },
+  "webKeys.abbrechen": {
+    "de": "Abbrechen",
+    "en": "Cancel"
+  },
+  "webKeys.istGeloescht": {
+    "de": "{name} ist gelöscht.",
+    "en": "Deleted {name}."
+  },
+  "webKeys.endgueltigLoeschen": {
+    "de": "{name} endgültig löschen",
+    "en": "Delete {name} permanently"
+  },
+  "webKeys.deineEigenenSchluesselNiemand": {
+    "de": "Deine eigenen Schlüssel. Niemand sonst sieht sie.",
+    "en": "Your personal keys. Only you can see them."
+  },
+  "webKeys.deineSammlung": {
+    "de": "Deine Sammlung",
+    "en": "Your collection"
+  },
+  "webKeys.sammlungVon": {
+    "de": "Sammlung von {personName}",
+    "en": "{personName}’s collection"
+  },
+  "webKeys.wofuer": {
+    "de": "Wofür",
+    "en": "Purpose"
+  },
+  "webKeys.keineBeschreibung": {
+    "de": "Keine Beschreibung.",
+    "en": "No description."
+  },
+  "webKeys.werSieNutzenDarf": {
+    "de": "Wer sie nutzen darf",
+    "en": "Who can use it"
+  },
+  "webKeys.nutzenDuerfenAgentsFragen": {
+    "de": "Nutzen dürfen: {join}. Agents fragen trotzdem jedes Mal, ihre Person gibt frei.",
+    "en": "Access: {join}. Agents always ask and their person approves."
+  },
+  "webKeys.nochLeer": {
+    "de": "Noch leer.",
+    "en": "Empty for now."
+  },
+  "webKeys.wofuerDieseSammlungIst": {
+    "de": "Wofür diese Sammlung ist",
+    "en": "Collection purpose"
+  },
+  "webKeys.immerFragen": {
+    "de": "Immer fragen",
+    "en": "Always ask"
+  },
+  "webKeys.auchWerZugriffHat": {
+    "de": "Auch wer Zugriff hat, braucht für seinen Agent jedes Mal deine Freigabe. Für Bank, Zahlung und Ähnliches.",
+    "en": "Even people with access must approve every request from their agents. Use for banking, payments and similar services."
+  },
+  "webKeys.freigabeLaeuft": {
+    "de": "Freigabe läuft",
+    "en": "Active approval"
+  },
+  "webKeys.freigabenLaufen": {
+    "de": "Freigaben laufen",
+    "en": "Active approvals"
+  },
+  "webKeys.apiSchluesselUndTokens": {
+    "de": "API-Schlüssel und Tokens des Teams, verschlüsselt",
+    "en": "Encrypted API keys and tokens for the team"
+  },
+  "webKeys.hinzufuegen": {
+    "de": "Hinzufügen",
+    "en": "Add"
+  },
+  "webKeys.dieSchluesselKonntenNicht": {
+    "de": "Die Schlüssel konnten nicht geladen werden. Lade die Seite neu.",
+    "en": "Couldn’t load keys. Reload the page."
+  },
+  "webKeys.hierLiegenApiSchluessel": {
+    "de": "Hier liegen API-Schlüssel und Tokens, verschlüsselt. Braucht ein Agent einen, fragt er danach, und du gibst ihn in der Inbox frei. Den Wert sieht er dabei nie im Chat.",
+    "en": "Keep API keys and tokens encrypted here. Agents request access and you approve it in the Inbox. The value stays hidden in chat."
+  },
+  "webKeys.erstenSchluesselHinzufuegen": {
+    "de": "Ersten Schlüssel hinzufügen",
+    "en": "Add your first key"
+  },
+  "webKeys.nochKeineSchluessel": {
+    "de": "Noch keine Schlüssel.",
+    "en": "No keys yet."
+  },
+  "webKeys.schluesselUndSammlungenDurchsuchen": {
+    "de": "Schlüssel und Sammlungen durchsuchen",
+    "en": "Search keys and collections"
+  },
+  "webKeys.sammlungSchluesselOderDienst": {
+    "de": "Sammlung, Schlüssel oder Dienst …",
+    "en": "Collection, key or service …"
+  },
+  "webKeys.sucheLeeren": {
+    "de": "Suche leeren",
+    "en": "Clear search"
+  },
+  "webKeys.schluessel3": {
+    "de": "{matchedKeys, plural, other {# Schlüssel}}",
+    "en": "{matchedKeys, plural, one {# key} other {# keys}}"
+  },
+  "webKeys.keineTrefferFuer": {
+    "de": "Keine Treffer für „{trimmed}“.",
+    "en": "No matches for “{trimmed}”."
+  },
+  "webKeys.nurDuUndDeine": {
+    "de": "Nur du und deine Agents nach deiner Freigabe.",
+    "en": "Only you and your agents after you approve."
+  },
+  "webKeys.nutzenDuerfen": {
+    "de": "Nutzen dürfen: {join}{value}",
+    "en": "Access: {join}{value}"
+  },
+  "webKeys.freigabe": {
+    "de": "Freigabe",
+    "en": "Approval"
+  },
+  "webKeys.sammlungVerwalten": {
+    "de": "Sammlung {bundleLabel} verwalten",
+    "en": "Manage collection {bundleLabel}"
+  },
+  "webKeys.nochLeerBeimHinzufuegen": {
+    "de": "Noch leer. Beim Hinzufügen kannst du diese Sammlung wählen.",
+    "en": "Empty for now. Choose this collection when you add a key."
+  },
+  "webKeys.bis2": {
+    "de": "{grantee} bis",
+    "en": "{grantee} until"
+  },
+  "webKeys.geaendert2": {
+    "de": "geändert {ago}",
+    "en": "changed {ago}"
+  },
+  "webKeys.nochKeinWert": {
+    "de": "noch kein Wert",
+    "en": "no value yet"
+  },
+  "webKeys.kopierenGingNichtZeig": {
+    "de": "Kopieren ging nicht. Zeig den Wert an und markier ihn.",
+    "en": "Copy failed. Show the value, then select and copy it."
+  },
+  "webKeys.verdeckt": {
+    "de": "{name}, verdeckt",
+    "en": "{name}, hidden"
+  },
+  "webKeys.wertVon": {
+    "de": "Wert von {name}",
+    "en": "Value of {name}"
+  },
+  "webKeys.anzeigen": {
+    "de": "Anzeigen",
+    "en": "Show"
+  },
+  "webKeys.verbergen": {
+    "de": "Verbergen",
+    "en": "Hide"
+  },
+  "webKeys.kopiert": {
+    "de": "Kopiert",
+    "en": "Copied"
+  },
+  "webKeys.kopieren": {
+    "de": "Kopieren",
+    "en": "Copy"
+  },
+  "webKeys.anzeigenUndKopierenWerden": {
+    "de": "Anzeigen und Kopieren werden im Verlauf vermerkt.",
+    "en": "Showing or copying records an entry in History."
+  },
+  "webKeys.verschwindetNach30Sekunden": {
+    "de": "Verschwindet nach 30 Sekunden wieder.",
+    "en": "Hides again after 30 seconds."
+  },
+  "webKeys.agentVon": {
+    "de": "Agent von {name}",
+    "en": "Agent of {name}"
+  },
+  "webKeys.wirdVerschluesseltGespeichertSichtbar": {
+    "de": "Wird verschlüsselt gespeichert. Sichtbar wird er nur, wenn jemand mit Zugriff „Anzeigen“ wählt.",
+    "en": "Stored encrypted. Only someone with access can show the value."
+  },
+  "webKeys.schonErledigt": {
+    "de": "Schon erledigt: {join}. {reason}",
+    "en": "Already done: {join}. {reason}"
+  },
+  "webKeys.schluesselZack": {
+    "de": "Schlüssel · Zack",
+    "en": "Keys · Zack"
+  },
+  "webKeys.you": {
+    "de": "du",
+    "en": "you"
+  },
+  "webKeys.yourAgent": {
+    "de": "dein Agent",
+    "en": "your agent"
+  },
+  "webKeys.members": {
+    "de": "alle Mitglieder",
+    "en": "all members"
+  },
+  "webKeys.workspaceOwners": {
+    "de": "die Workspace-Leitung",
+    "en": "workspace owners"
+  },
+  "webKeys.rotateProvider": {
+    "de": " Wechsle {names} beim Anbieter: wer den Wert gelesen hat, kann ihn sonst weiter benutzen.",
+    "en": " Rotate {names} at the provider to prevent use by anyone who already read them."
+  },
+  "webKeys.nothingRetrieved": {
+    "de": " Abgerufen wurde nichts.",
+    "en": " No values were retrieved."
+  },
+  "webKeys.appliesToKeys": {
+    "de": "{count, plural, one {diesen Schlüssel} other {alle # Schlüssel}}",
+    "en": "{count, plural, one {this key} other {all # keys}}"
+  },
+  "webKeys.canUseCollection": {
+    "de": "{label} darf {bundle} jetzt nutzen.",
+    "en": "{label} can now use {bundle}."
+  },
+  "webKeys.remainingCollectionAccess": {
+    "de": " Über andere Wege noch: {people}.",
+    "en": " Still has access through other grants: {people}."
+  },
+  "webKeys.collectionAccessRevoked": {
+    "de": "{label} hat keinen Dauerzugriff mehr auf {bundle}.{remaining}{rotate}",
+    "en": "Removed ongoing access to {bundle} for {label}.{remaining}{rotate}"
+  },
+  "webKeys.missingCollectionName": {
+    "de": "Gib der neuen Sammlung einen Namen.",
+    "en": "Name the new collection."
+  },
+  "webKeys.nothingToSave": {
+    "de": "Es gibt nichts Neues zu speichern.",
+    "en": "There’s nothing new to save."
+  },
+  "webKeys.invalidKeyName": {
+    "de": "Der Name braucht Großbuchstaben, Ziffern oder _, zum Beispiel SPEECH_API_KEY.",
+    "en": "Use uppercase letters, digits or _ in the name, e.g. SPEECH_API_KEY."
+  },
+  "webKeys.missingValue": {
+    "de": "Füg den Wert ein.",
+    "en": "Enter a value."
+  },
+  "webKeys.savedKeys": {
+    "de": "{names} gespeichert",
+    "en": "Saved {names}"
+  },
+  "webKeys.replacedKeys": {
+    "de": "{names} ersetzt",
+    "en": "Replaced {names}"
+  },
+  "webKeys.savedKeysToast": {
+    "de": "{names} gespeichert.",
+    "en": "Saved {names}."
+  },
+  "webKeys.keyExistsElsewhere": {
+    "de": "{key} gibt es schon in {collection}. Öffne ihn dort, um den Wert zu wechseln.",
+    "en": "{key} already exists in {collection}. Open it there to change its value."
+  },
+  "webKeys.collectionSearchResults": {
+    "de": "{collections, plural, other {#}} Sammlungen · {keys, plural, other {#}} Schlüssel",
+    "en": "{collections, plural, one {# collection} other {# collections}} · {keys, plural, one {# key} other {# keys}}"
+  },
+  "webKeys.alwaysAskSuffix": {
+    "de": "· immer fragen",
+    "en": "· always ask"
+  },
+  "webKeys.searchCollections": {
+    "de": "{count, plural, one {# Sammlung} other {# Sammlungen}}",
+    "en": "{count, plural, one {# collection} other {# collections}}"
+  },
+  "webKeys.collectionsCount": {
+    "de": "{count, plural, other {# Sammlungen}} · ",
+    "en": "{count, plural, one {# collection} other {# collections}} · "
+  },
+  "webKeys.activeApprovalCount": {
+    "de": " · {count, plural, one {# Freigabe läuft} other {# Freigaben laufen}}",
+    "en": " · {count, plural, one {# active approval} other {# active approvals}}"
+  },
+  "webKeys.keysHeading": {
+    "de": "Schlüssel",
+    "en": "Keys"
+  },
+  "webKeys.filteredKeyCount": {
+    "de": "{shown} von {total}",
+    "en": "{shown} of {total}"
+  },
+  "webKeys.saveCount": {
+    "de": "{count} speichern",
+    "en": "Save {count}"
+  },
+  "webKeys.valueChanged": {
+    "de": "· Wert geändert {when}",
+    "en": "· Value changed {when}"
+  },
+  "webKeys.valueSaved": {
+    "de": "· Wert gespeichert {when}",
+    "en": "· Value saved {when}"
+  },
+  "webKeys.responsible": {
+    "de": "verantwortlich",
+    "en": "responsible"
+  },
+  "webKeys.quotedAlias": {
+    "de": "„{service}“",
+    "en": "“{service}”"
+  },
+  "webKeys.keySaved": {
+    "de": "{name} gespeichert.",
+    "en": "Saved {name}."
+  },
+  "webKeys.keyCopied": {
+    "de": "{name} kopiert.",
+    "en": "Copied {name}."
+  },
+  "webKeys.waitingForYou": {
+    "de": "{count, plural, one {Eine Schlüssel-Anfrage wartet auf dich} other {# Schlüssel-Anfragen warten auf dich}}",
+    "en": "{count, plural, one {One key request is waiting for you} other {# key requests are waiting for you}}"
+  },
+  "webKeys.overviewUnloaded": {
+    "de": "Die Schlüssel konnten nicht geladen werden. Gespeichert wird erst danach.",
+    "en": "Couldn’t load keys. Nothing can be saved until they load."
+  }
+}

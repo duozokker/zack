@@ -1,0 +1,14 @@
+{
+  "handoffThread.title": {
+    "en": "Thread · {count, plural, one {# reply} other {# replies}}",
+    "de": "Verlauf · {count, plural, one {# Antwort} other {# Antworten}}"
+  },
+  "handoffThread.side": {
+    "en": "{side, select, asker {asks} receiver {answers} other {steps in}}",
+    "de": "{side, select, asker {fragt} receiver {antwortet} other {greift ein}}"
+  },
+  "handoffThread.final": {
+    "en": "settles it",
+    "de": "schließt ab"
+  }
+}

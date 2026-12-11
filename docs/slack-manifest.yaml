@@ -1,0 +1,78 @@
+# Paste this at https://api.slack.com/apps → Create New App → From a manifest.
+# Replace every zack.example.com with the public HTTPS host of Zack first.
+display_information:
+  name: Zack
+  description: Aufgaben und Wiki deines Teams. Frag Zack wie eine Kollegin, die das Board kennt.
+  background_color: "#111111"
+features:
+  app_home:
+    home_tab_enabled: true
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
+  bot_user:
+    display_name: Zack
+    always_online: true
+  agent_view:
+    agent_description: Kennt das Zack-Board. Beantwortet Fragen zu Aufgaben, Blockern, Änderungen und Wiki, legt an, weist zu, schließt ab und macht aus Threads Entwürfe.
+    suggested_prompts:
+      - title: Was steht an?
+        message: Was steht heute für mich an?
+      - title: Seit gestern
+        message: Was hat sich seit gestern geändert?
+      - title: Blocker
+        message: Was ist gerade blockiert und von wem?
+      - title: Wiki
+        message: Such im Wiki nach unserer Urlaubsregelung.
+  shortcuts:
+    - name: Aufgabe daraus machen
+      type: message
+      callback_id: zack_task
+      description: Legt aus dieser Nachricht eine Zack-Aufgabe an.
+  slash_commands:
+    - command: /zack
+      url: https://zack.example.com/api/slack/commands
+      description: Eine Aufgabe in Zack anlegen
+      usage_hint: "Angebot prüfen · hilfe · übersicht an"
+      should_escape: false
+  unfurl_domains:
+    - zack.example.com
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read
+      - assistant:write
+      - canvases:read
+      - channels:history
+      - channels:read
+      - groups:history
+      - groups:read
+      - im:history
+      - im:read
+      - im:write
+      - mpim:history
+      - chat:write
+      - commands
+      - files:read
+      - links:read
+      - links:write
+      - reactions:write
+      - users:read
+      - users:read.email
+settings:
+  event_subscriptions:
+    request_url: https://zack.example.com/api/slack/events
+    bot_events:
+      - app_mention
+      - message.channels
+      - message.groups
+      - message.im
+      - message.mpim
+      - app_home_opened
+      - link_shared
+      - agent_session_stopped
+  interactivity:
+    is_enabled: true
+    request_url: https://zack.example.com/api/slack/interactions
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

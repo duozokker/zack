@@ -1,0 +1,50 @@
+{
+  "desktopMarkdown.artifact": {
+    "en": "HTML artifact",
+    "de": "HTML-Artefakt"
+  },
+  "desktopMarkdown.diagramError": {
+    "en": "Couldn't render the diagram: {error}",
+    "de": "Das Diagramm lässt sich nicht zeichnen: {error}"
+  },
+  "desktopMarkdown.file": {
+    "en": "File",
+    "de": "Datei"
+  },
+  "desktopMarkdown.interactive": {
+    "en": "Interactive pages open in the browser.",
+    "de": "Interaktive Seiten laufen im Browser."
+  },
+  "desktopMarkdown.loadingImage": {
+    "en": "Loading image …",
+    "de": "Bild wird geladen …"
+  },
+  "desktopMarkdown.open": {
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  "desktopMarkdown.openBrowser": {
+    "en": "Open in browser",
+    "de": "Im Browser öffnen"
+  },
+  "desktopMarkdown.openImage": {
+    "en": "Open image",
+    "de": "Bild öffnen"
+  },
+  "desktopMarkdown.saveMore": {
+    "en": "Save …",
+    "de": "Speichern …"
+  },
+  "desktopMarkdown.unresolved": {
+    "en": "Open",
+    "de": "Offen"
+  },
+  "desktopMarkdown.unsupportedDiagram": {
+    "en": "Zack can't render “{kind}” diagrams here. The source stays intact.",
+    "de": "Diagramme vom Typ „{kind}“ zeichnet Zack hier nicht. Der Quelltext bleibt erhalten."
+  },
+  "desktopMarkdown.unsupportedImage": {
+    "en": "Zack can't display this image format here.",
+    "de": "Dieses Bildformat zeigt Zack hier nicht an."
+  }
+}

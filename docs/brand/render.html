@@ -1,0 +1,72 @@
+<!doctype html>
+<!--
+  The sheet every raster brand asset is captured from (see README.md here).
+  The chrome is a generated raster texture (THIRD_PARTY_NOTICES.md says how
+  it was made), so these cannot be SVG; the vector
+  marks live next to this file as wordmark.svg and app-icon.svg.
+-->
+<html lang="de">
+<meta charset="utf-8">
+<title>Zack brand render sheet</title>
+<link rel="stylesheet" href="../design/mockup/zack.css">
+<style>
+  @font-face {
+    font-family: "Instrument Sans";
+    src: url("../../apps/web/node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2") format("woff2");
+    font-weight: 400 700;
+  }
+  html, body { margin: 0; background: transparent; }
+  body { font-family: "Instrument Sans", system-ui, sans-serif; display: grid; gap: 40px; justify-items: start; padding: 40px; }
+  .zk i { background-image: url(../design/mockup/assets/chrome.jpg), url(../design/mockup/assets/chrome-hi.jpg); }
+
+  #wordmark { padding: 12px; }
+  #wordmark-small { padding: 8px; }
+
+  .icon { position: relative; display: grid; place-items: center; overflow: hidden; flex: none;
+    background: radial-gradient(90% 80% at 96% 104%, #ffb45e 0%, #ff6238 22%, rgba(216,64,138,.85) 40%, rgba(31,92,255,.9) 62%, #0a1a6a 82%, #050a26 100%), #050a26; }
+  .icon::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: linear-gradient(160deg, rgba(255,255,255,.2), transparent 28%), radial-gradient(120% 80% at 0% 0%, rgba(3,5,18,.7), transparent 62%); }
+  .icon.round { border-radius: 22.5%; }
+  .icon.round::after { box-shadow: inset 0 calc(var(--w) * .006) 0 rgba(255,255,255,.45), inset 0 0 0 calc(var(--w) * .004) rgba(255,255,255,.1), inset 0 calc(var(--w) * -.008) calc(var(--w) * .025) rgba(0,0,10,.4); }
+  .icon .zk { z-index: 1; filter: drop-shadow(0 calc(var(--w) * .04) calc(var(--w) * .06) rgba(0,0,20,.55)); }
+
+  .poster { position: relative; overflow: hidden; display: grid; place-items: center; background: #04050b; color: #f6f8fc; }
+  .poster::before { content: ""; position: absolute; inset: 0; background: url(../design/mockup/assets/wallpaper.jpg) 50% 62% / cover; opacity: .9; }
+  .poster::after { content: ""; position: absolute; inset: 0;
+    background: radial-gradient(70% 90% at 50% 42%, rgba(4,5,11,.86), rgba(4,5,11,.5) 60%, rgba(4,5,11,.1)); }
+  .poster > * { position: relative; z-index: 1; }
+  .poster .zk { filter: drop-shadow(0 18px 30px rgba(0,0,14,.7)); }
+  .poster p { position: absolute; left: 0; right: 0; margin: 0; text-align: center; color: rgba(236,241,255,.86); font-weight: 500; letter-spacing: -.01em; }
+  .poster p b { color: #fff; font-weight: 650; }
+  #og { width: 1200px; height: 630px; }
+  #og .zk { margin-top: -60px; }
+  #og p { bottom: 112px; font-size: 30px; }
+  #banner { width: 1600px; height: 480px; border-radius: 28px; }
+  #banner .zk { margin-top: -44px; }
+  #banner p { bottom: 70px; font-size: 25px; }
+</style>
+
+<div id="wordmark"><span class="zk" data-word="ZACK" data-size="40" data-gap="4" data-kern="1.15" data-seed="5"></span></div>
+<!-- Optical size for 40 to 70 px height: only the wide reflection, so small blocks stay clean. -->
+<div id="wordmark-small"><span class="zk calm" data-word="ZACK" data-size="24" data-gap="3" data-kern="1.15" data-seed="5"></span></div>
+
+<div id="icon-1024" class="icon round" style="--w:1024px;width:1024px;height:1024px"><span class="zk" data-word="Z" data-size="90" data-gap="12" data-seed="3"></span></div>
+<div id="icon-512" class="icon round" style="--w:512px;width:512px;height:512px"><span class="zk" data-word="Z" data-size="45" data-gap="6" data-seed="3"></span></div>
+<div id="icon-192" class="icon round" style="--w:192px;width:192px;height:192px"><span class="zk" data-word="Z" data-size="17" data-gap="2" data-seed="3"></span></div>
+<!-- Full bleed: the platform cuts the shape. The Z stays inside the safe zone. -->
+<div id="maskable-512" class="icon" style="--w:512px;width:512px;height:512px"><span class="zk" data-word="Z" data-size="36" data-gap="5" data-seed="3"></span></div>
+<div id="apple-180" class="icon" style="--w:180px;width:180px;height:180px"><span class="zk" data-word="Z" data-size="15" data-gap="2" data-seed="3"></span></div>
+
+<div id="og" class="poster"><span class="zk" data-word="ZACK" data-size="27" data-gap="3" data-kern="1.15" data-seed="5"></span><p><b>Zack.</b> Aufgaben und Wissen für Menschen und ihre Agents.</p></div>
+<div id="banner" class="poster"><span class="zk" data-word="ZACK" data-size="24" data-gap="3" data-kern="1.15" data-seed="5"></span><p><b>Zack.</b> Aufgaben und Wissen für Menschen und ihre Agents.</p></div>
+
+<script src="../design/mockup/zack.js"></script>
+<script>
+  for (const block of document.querySelectorAll(".zk.calm i")) {
+    const second = (value) => value.split(",").pop().trim();
+    block.style.backgroundImage = "url(../design/mockup/assets/chrome-hi.jpg)";
+    block.style.backgroundSize = second(block.style.backgroundSize);
+    block.style.backgroundPosition = second(block.style.backgroundPosition);
+  }
+</script>
+</html>

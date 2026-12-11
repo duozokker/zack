@@ -1,0 +1,68 @@
+[
+  {
+    "name": "comment-only value after spaces is empty",
+    "input": "STRIPE_KEY=   # add before launch",
+    "entries": [],
+    "empty": ["STRIPE_KEY"],
+    "invalid": []
+  },
+  {
+    "name": "comment-only value immediately after equals is empty",
+    "input": "STRIPE_KEY=# add before launch",
+    "entries": [],
+    "empty": ["STRIPE_KEY"],
+    "invalid": []
+  },
+  {
+    "name": "trailing comment after whitespace is stripped",
+    "input": "PLAIN=abc # trailing\nTABBED=xyz\t# tab comment",
+    "entries": [["PLAIN", "abc"], ["TABBED", "xyz"]],
+    "empty": [],
+    "invalid": []
+  },
+  {
+    "name": "hash inside unquoted token stays part of the value",
+    "input": "TOKEN=abc#def\nTOKEN_WITH_NOTE=abc#def # keep hash in value",
+    "entries": [["TOKEN", "abc#def"], ["TOKEN_WITH_NOTE", "abc#def"]],
+    "empty": [],
+    "invalid": []
+  },
+  {
+    "name": "hash inside quotes stays part of the value",
+    "input": "DOUBLE=\"# not a comment\"\nSINGLE='# also kept'\nBACKTICK=`abc # kept`\nQUOTED_NOTE=\"val # kept\" # trailing note",
+    "entries": [
+      ["DOUBLE", "# not a comment"],
+      ["SINGLE", "# also kept"],
+      ["BACKTICK", "abc # kept"],
+      ["QUOTED_NOTE", "val # kept"]
+    ],
+    "empty": [],
+    "invalid": []
+  },
+  {
+    "name": "blank and empty quoted values are skipped as empty",
+    "input": "BLANK=\nSPACES=   \nEMPTY_DQ=\"\"\nEMPTY_SQ=''",
+    "entries": [],
+    "empty": ["BLANK", "SPACES", "EMPTY_DQ", "EMPTY_SQ"],
+    "invalid": []
+  },
+  {
+    "name": "later line wins between value and empty",
+    "input": "A=first\nA=   # cleared later\nB=\nB=filled\nC=one\nC=two",
+    "entries": [["B", "filled"], ["C", "two"]],
+    "empty": ["A"],
+    "invalid": []
+  },
+  {
+    "name": "export, multiline quotes, full-line comments and invalid names",
+    "input": "# header comment\nexport SPEECH_KEY=canary-one # note\nSEARCH_KEY=\"canary two\"\nlower_case=x\nMULTI='line1\nline2'\nESCAPED=\"one\\ntwo\"",
+    "entries": [
+      ["SPEECH_KEY", "canary-one"],
+      ["SEARCH_KEY", "canary two"],
+      ["MULTI", "line1\nline2"],
+      ["ESCAPED", "one\ntwo"]
+    ],
+    "empty": [],
+    "invalid": ["lower_case"]
+  }
+]

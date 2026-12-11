@@ -1,0 +1,114 @@
+{
+  "shell.navigation": {
+    "en": "Navigation",
+    "de": "Navigation"
+  },
+  "shell.more": {
+    "en": "More",
+    "de": "Mehr"
+  },
+  "shell.newTask": {
+    "en": "New task",
+    "de": "Neue Aufgabe"
+  },
+  "shell.account": {
+    "en": "Account",
+    "de": "Konto"
+  },
+  "shell.settings": {
+    "en": "Settings",
+    "de": "Einstellungen"
+  },
+  "shell.shortcuts": {
+    "en": "Keyboard shortcuts",
+    "de": "Tastenkürzel"
+  },
+  "shell.desktopApp": {
+    "en": "Desktop app",
+    "de": "Desktop-App"
+  },
+  "shell.signOut": {
+    "en": "Sign out",
+    "de": "Abmelden"
+  },
+  "shell.mainNavigation": {
+    "en": "Main navigation",
+    "de": "Hauptnavigation"
+  },
+  "shell.homeLabel": {
+    "en": "Zack, Today",
+    "de": "Zack, Heute"
+  },
+  "shell.sidebar": {
+    "en": "Sidebar",
+    "de": "Seitenleiste"
+  },
+  "shell.sidebarToggle": {
+    "en": "Collapse or expand the sidebar",
+    "de": "Seitenleiste ein- oder ausklappen"
+  },
+  "shell.searchAndCommands": {
+    "en": "Search and commands",
+    "de": "Suchen und Befehle"
+  },
+  "shell.search": {
+    "en": "Search",
+    "de": "Suchen"
+  },
+  "shell.goToday": {
+    "en": "Go to Today",
+    "de": "Zu Heute"
+  },
+  "shell.notFound": {
+    "en": "This page does not exist.",
+    "de": "Diese Seite gibt es nicht."
+  },
+  "shell.backToZack": {
+    "en": "Back to Zack",
+    "de": "Zu Zack"
+  },
+  "shell.sessionExpired": {
+    "en": "Your session has expired.",
+    "de": "Deine Sitzung ist abgelaufen."
+  },
+  "shell.connectionDropped": {
+    "en": "The connection may have dropped for a moment.",
+    "de": "Vielleicht ist die Verbindung kurz weg gewesen."
+  },
+  "shell.signInAgain": {
+    "en": "Sign in again",
+    "de": "Neu anmelden"
+  },
+  "shell.reload": {
+    "en": "Reload",
+    "de": "Noch mal laden"
+  },
+  "shell.pleaseSignIn": {
+    "en": "Please sign in again.",
+    "de": "Bitte neu anmelden."
+  },
+  "shell.comingSoon": {
+    "en": "This view is coming soon.",
+    "de": "Diese Ansicht folgt in Kürze."
+  },
+  "shell.unread": {
+    "en": "unread",
+    "de": "ungelesen"
+  },
+  "shell.open": {
+    "en": "open",
+    "de": "offen"
+  },
+  "shell.revokeFailed": {
+    "en": "Zack could not revoke this device's token. Revoke it under Agents.",
+    "de": "Zack konnte den Geräte-Token nicht widerrufen. Widerrufe ihn unter Agents."
+  },
+  "shell.signOutLocally": {
+    "en": "Sign out on this device only",
+    "de": "Nur lokal abmelden"
+  },
+  "shell.newProject": {
+    "de": "Neues Projekt",
+    "en": "New project"
+  }
+}

@@ -1,0 +1,258 @@
+{
+  "desktopMockWiki.accessStatus": {
+    "en": "New team members get access on their first day, now including the ticket system.",
+    "de": "Neue Leute bekommen ihre Zugänge am ersten Tag; das Ticketsystem ist neu dabei."
+  },
+  "desktopMockWiki.addHotline": {
+    "en": "Add the hotline number to the handbook",
+    "de": "Hotline-Nummer im Handbuch ergänzen"
+  },
+  "desktopMockWiki.alreadyReverted": {
+    "en": "This event has already been reverted.",
+    "de": "This event has already been reverted."
+  },
+  "desktopMockWiki.architecture": {
+    "en": "Architecture",
+    "de": "Architektur"
+  },
+  "desktopMockWiki.architectureBody": {
+    "en": "\\# Architecture\n\nHow Flimmerhut Theatre rehearses new lighting cues with Farnquadrat.\n\n```mermaid\ngraph TD\n  A[Scene] --> B\\{Desk\\}\n  B --> C[Rehearsal]\n  B --> D[House]\n```\n\n![System diagram](/api/v1/files/mock-skizze)\n\n\\#\\# Cue sequence\n\n| Station | Signal | Owner | Note |\n| --- | --- | --- | --- |\n| Stage | Entry | Lea | light<br>dark |\n| Rehearsal | Change | Mara | blue \\\\| green |\n| House | Finale | Jonas | Lock desk after rehearsal |\n\n1. Open the scene list\n2. Check the cue card\n   1. Read the signal\n   2. Find the desk number\n3. Test the cue on the rehearsal desk\n\n- Director\n  - Set out the cue cards\n  - Mark the signal on the desk\n    - Leave a spare in the case\n\n> Record cue changes in the [Release process](/wiki/release-prozess).\n\n> [!NOTE]\n> Keep the house desk locked during rehearsals.\n\nThe requirements are attached:\n\n[Requirements.pdf](/api/v1/files/mock-lastenheft)\n\n```html artifact\n<div style=\"padding:12px\">Rehearsal desk</div>\n```\n",
+    "de": "\\# Architektur\n\nSo probt die Bühne Flimmerhut mit Farnquadrat neue Lichtwechsel.\n\n```mermaid\ngraph TD\n  A[Szene] --> B\\{Pult\\}\n  B --> C[Probe]\n  B --> D[Saal]\n```\n\n![Systemskizze](/api/v1/files/mock-skizze)\n\n\\#\\# Lichtfolge\n\n| Platz | Signal | Zuständig | Notiz |\n| --- | --- | --- | --- |\n| Bühne | Einsatz | Lea | hell<br>dunkel |\n| Probe | Wechsel | Mara | blau \\\\| grün |\n| Saal | Schluss | Jonas | Pult nach der Probe sperren |\n\n1. Szenenliste öffnen\n2. Lichtkarte prüfen\n   1. Einsatz lesen\n   2. Pultnummer suchen\n3. Wechsel am Probepult testen\n\n- Regie\n  - Lichtkarten aufstellen\n  - Zeichen am Pult markieren\n    - Reserve im Koffer lassen\n\n> Änderungen an der Lichtfolge im [Release-Prozess](/wiki/release-prozess) vermerken.\n\n> [!NOTE]\n> Während der Probe bleibt das Saalpult gesperrt.\n\nDas Lastenheft liegt als Anhang bei:\n\n[Lastenheft.pdf](/api/v1/files/mock-lastenheft)\n\n```html artifact\n<div style=\"padding:12px\">Probepult</div>\n```\n"
+  },
+  "desktopMockWiki.archiveBeforeDelete": {
+    "en": "Archive the document before deleting it.",
+    "de": "Archiviere das Dokument, bevor du es löschst."
+  },
+  "desktopMockWiki.awaitingConfirmation": {
+    "en": "Waiting for confirmation for 2027",
+    "de": "Wartet auf die Zusage für 2027"
+  },
+  "desktopMockWiki.brokenTile": {
+    "en": "Leave a note at the desk if a cue is skipped.",
+    "de": "Wenn ein Lichtwechsel ausfällt, eine Notiz am Pult hinterlegen."
+  },
+  "desktopMockWiki.buddyProgramme": {
+    "en": "There might be a buddy programme in future.",
+    "de": "Vielleicht gibt es künftig ein Patenprogramm."
+  },
+  "desktopMockWiki.changedSinceRead": {
+    "en": "The document changed since it was read.",
+    "de": "The document changed since it was read."
+  },
+  "desktopMockWiki.changelog": {
+    "en": "Changelog",
+    "de": "Changelog"
+  },
+  "desktopMockWiki.changelogDetails": {
+    "en": "Collect all changes since the last tag.",
+    "de": "Alle Änderungen seit dem letzten Tag sammeln."
+  },
+  "desktopMockWiki.coolingTip": {
+    "en": "Test the blackout with the rehearsal desk before the dress rehearsal.",
+    "de": "Die Verdunkelung vor der Generalprobe am Probepult testen."
+  },
+  "desktopMockWiki.createTag": {
+    "en": "Create a tag",
+    "de": "Tag setzen"
+  },
+  "desktopMockWiki.diagramFile": {
+    "en": "System diagram.png",
+    "de": "Systemskizze.png"
+  },
+  "desktopMockWiki.docRequired": {
+    "en": "doc is required.",
+    "de": "doc is required."
+  },
+  "desktopMockWiki.documentEntity": {
+    "en": "Document",
+    "de": "Document"
+  },
+  "desktopMockWiki.documentVersion": {
+    "en": "Document version",
+    "de": "Document version"
+  },
+  "desktopMockWiki.entryEntity": {
+    "en": "Entry",
+    "de": "Entry"
+  },
+  "desktopMockWiki.entryIdRequired": {
+    "en": "entryId is required.",
+    "de": "entryId is required."
+  },
+  "desktopMockWiki.eventEntity": {
+    "en": "Event",
+    "de": "Event"
+  },
+  "desktopMockWiki.existingSlug": {
+    "en": "A document with this slug already exists.",
+    "de": "A document with this slug already exists."
+  },
+  "desktopMockWiki.fileGone": {
+    "en": "This file no longer exists.",
+    "de": "Diese Datei gibt es nicht mehr."
+  },
+  "desktopMockWiki.fileTooLarge": {
+    "en": "Files must be 10 MB or smaller.",
+    "de": "Dateien dürfen höchstens 10 MB groß sein."
+  },
+  "desktopMockWiki.handbook": {
+    "en": "Farnquadrat handbook",
+    "de": "Farnquadrat-Handbuch"
+  },
+  "desktopMockWiki.handbookBody": {
+    "en": "\\# Farnquadrat handbook\n\nHow the stage crew rehearses a new lighting cue.",
+    "de": "\\# Farnquadrat-Handbuch\n\nSo probt das Bühnenteam einen neuen Lichtwechsel."
+  },
+  "desktopMockWiki.importEntity": {
+    "en": "Import batch",
+    "de": "Import batch"
+  },
+  "desktopMockWiki.importMeeting": {
+    "en": "Team meeting, 8 Dec",
+    "de": "Teamrunde 08.12."
+  },
+  "desktopMockWiki.importReverted": {
+    "en": "This import batch has already been reverted.",
+    "de": "This import batch has already been reverted."
+  },
+  "desktopMockWiki.labelNotes": {
+    "en": "Print cue cards on matte paper. Put a spare set in the box marked `lights`.",
+    "de": "Lichtkarten auf mattem Papier drucken. Einen Satz als Reserve in die Kiste mit der Aufschrift `Licht` legen."
+  },
+  "desktopMockWiki.labelUpdate": {
+    "en": "Dress rehearsal · cue cards printed",
+    "de": "Generalprobe · Lichtkarten gedruckt"
+  },
+  "desktopMockWiki.labelsPrinted": {
+    "en": "The cue list is ready. Both desks have a set of printed lighting cards.",
+    "de": "Die Lichtfolge steht. An beiden Pulten liegen die gedruckten Lichtkarten bereit."
+  },
+  "desktopMockWiki.mailSource": {
+    "en": "Email from 7 Dec",
+    "de": "Mail vom 07.12."
+  },
+  "desktopMockWiki.moveChildrenBeforeProject": {
+    "en": "Move child documents before changing the project.",
+    "de": "Move child documents before changing the project."
+  },
+  "desktopMockWiki.moveUnderItself": {
+    "en": "A document cannot be moved under itself.",
+    "de": "A document cannot be moved under itself."
+  },
+  "desktopMockWiki.notAdjacentToItself": {
+    "en": "A page cannot be placed next to itself.",
+    "de": "A page cannot be placed next to itself."
+  },
+  "desktopMockWiki.notFound": {
+    "de": "{what} not found.",
+    "en": "{what} not found."
+  },
+  "desktopMockWiki.notifyTeam": {
+    "en": "Tell the team",
+    "de": "Im Team ankündigen"
+  },
+  "desktopMockWiki.onCall": {
+    "en": "On call",
+    "de": "Bereitschaft"
+  },
+  "desktopMockWiki.onCallBody": {
+    "en": "\\# On call\n\n- [ ] Update the phone list\n- [x] Confirm the escalation path",
+    "de": "\\# Bereitschaft\n\n- [ ] Telefonliste aktualisieren\n- [x] Eskalationsweg klären"
+  },
+  "desktopMockWiki.oneDestination": {
+    "en": "Use before or after, not both.",
+    "de": "Use before or after, not both."
+  },
+  "desktopMockWiki.parentProject": {
+    "en": "A document and its parent must belong to the same project.",
+    "de": "A document and its parent must belong to the same project."
+  },
+  "desktopMockWiki.phoneList": {
+    "en": "The phone list is now in the Wiki instead of the inbox.",
+    "de": "Die Telefonliste liegt jetzt im Wiki statt im Postfach."
+  },
+  "desktopMockWiki.playbookInput": {
+    "en": "Pass playbook to set it, project to run it, or both.",
+    "de": "Pass playbook to set it, project to run it, or both."
+  },
+  "desktopMockWiki.playbookPurpose": {
+    "en": "Ship a new version without missing a step.",
+    "de": "Eine neue Version ausliefern, ohne dass jemand etwas vergisst."
+  },
+  "desktopMockWiki.playbookWhen": {
+    "en": "Before every release.",
+    "de": "Vor jedem Release."
+  },
+  "desktopMockWiki.projectEntity": {
+    "en": "Project",
+    "de": "Project"
+  },
+  "desktopMockWiki.repositoryAccess": {
+    "en": "Repository access",
+    "de": "Zugang zum Repository"
+  },
+  "desktopMockWiki.resolved": {
+    "en": "This suggestion has already been resolved.",
+    "de": "This suggestion has already been resolved."
+  },
+  "desktopMockWiki.shelfReminder": {
+    "en": "The crew wants a heads-up before the cues change order.",
+    "de": "Das Bühnenteam möchte vor dem Umsortieren der Lichtwechsel Bescheid wissen."
+  },
+  "desktopMockWiki.shelfStatus": {
+    "en": "The latest cue is on the rehearsal desk. The house desk still needs its cue cards.",
+    "de": "Der letzte Lichtwechsel steht am Probepult. Am Saalpult fehlen noch die Lichtkarten."
+  },
+  "desktopMockWiki.sortingDecision": {
+    "en": "Run the cue sequence on Wednesday evenings.",
+    "de": "Die Lichtfolge am Mittwochabend proben."
+  },
+  "desktopMockWiki.sortingSession": {
+    "en": "The stage crew rehearses new lighting cues on Wednesday evenings.",
+    "de": "Das Bühnenteam probt neue Lichtwechsel am Mittwochabend."
+  },
+  "desktopMockWiki.specFile": {
+    "en": "Requirements.pdf",
+    "de": "Lastenheft.pdf"
+  },
+  "desktopMockWiki.suggestionEntity": {
+    "en": "Suggestion",
+    "de": "Suggestion"
+  },
+  "desktopMockWiki.tagAfterChecks": {
+    "en": "Create the tag once the checks pass.",
+    "de": "Den Tag erst setzen, wenn die Prüfungen grün sind."
+  },
+  "desktopMockWiki.teamMeeting": {
+    "en": "Team meeting, 29 Nov",
+    "de": "Teamrunde 29.11."
+  },
+  "desktopMockWiki.textRequired": {
+    "en": "text is required to edit.",
+    "de": "text is required to edit."
+  },
+  "desktopMockWiki.textSourceRequired": {
+    "en": "text and source are required.",
+    "de": "text and source are required."
+  },
+  "desktopMockWiki.ticketAccess": {
+    "en": "New team members get ticket system access on their first day.",
+    "de": "Neue Leute bekommen am ersten Tag einen Zugang zum Ticketsystem."
+  },
+  "desktopMockWiki.tradeShow": {
+    "en": "Trade show stand",
+    "de": "Messestand"
+  },
+  "desktopMockWiki.unknownDecision": {
+    "en": "Unknown decision.",
+    "de": "Unknown decision."
+  },
+  "desktopMockWiki.unknownOperation": {
+    "de": "{operation} gibt es im Demo-Modus nicht.",
+    "en": "{operation} is unavailable in demo mode."
+  },
+  "desktopMockWiki.writeChangelog": {
+    "en": "Write a changelog",
+    "de": "Changelog schreiben"
+  }
+}

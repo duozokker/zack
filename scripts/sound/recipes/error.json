@@ -1,0 +1,31 @@
+{
+  "name": "zack_error",
+  "says": "two muted low wooden knocks",
+  "dur": 0.114,
+  "layers": [
+    {
+      "sound": "knock/soft",
+      "seed": 0,
+      "pitch": -3.0,
+      "cut": [0, 0.052],
+      "fade_in": 0.0018,
+      "decay": 0.042,
+      "highpass": 70,
+      "lowpass": 1900,
+      "gain": 0.0,
+      "at": 0.0
+    },
+    {
+      "sound": "knock/soft",
+      "seed": 1,
+      "pitch": -4.0,
+      "cut": [0, 0.056],
+      "fade_in": 0.002,
+      "decay": 0.044,
+      "highpass": 70,
+      "lowpass": 1500,
+      "gain": -3.0,
+      "at": 0.056
+    }
+  ]
+}

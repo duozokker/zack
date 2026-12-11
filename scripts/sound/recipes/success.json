@@ -1,0 +1,55 @@
+{
+  "name": "zack_success",
+  "says": "a warm tap on thick glass followed by its soft damped settle",
+  "dur": 0.132,
+  "layers": [
+    {
+      "sound": "tick/glass",
+      "seed": 0,
+      "pitch": -5.5,
+      "cut": [0, 0.06],
+      "fade_in": 0.0008,
+      "decay": 0.051,
+      "highpass": 200,
+      "lowpass": 4400,
+      "gain": 0.0,
+      "at": 0.0
+    },
+    {
+      "sound": "tap/glass",
+      "seed": 0,
+      "pitch": 0.0,
+      "cut": [0, 0.05],
+      "fade_in": 0.0008,
+      "decay": 0.0425,
+      "highpass": 60,
+      "lowpass": 3200,
+      "gain": -9.5,
+      "at": 0.0
+    },
+    {
+      "sound": "tick/glass",
+      "seed": 2,
+      "pitch": -5.5,
+      "cut": [0, 0.064],
+      "fade_in": 0.001,
+      "decay": 0.0544,
+      "highpass": 200,
+      "lowpass": 3000,
+      "gain": -6.0,
+      "at": 0.064
+    },
+    {
+      "sound": "tick/wood",
+      "seed": 1,
+      "pitch": -4.0,
+      "cut": [0, 0.05],
+      "fade_in": 0.001,
+      "decay": 0.0425,
+      "highpass": 180,
+      "lowpass": 2800,
+      "gain": -8.0,
+      "at": 0.064
+    }
+  ]
+}

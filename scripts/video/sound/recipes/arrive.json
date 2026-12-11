@@ -1,0 +1,17 @@
+{
+  "name": "zack_arrive",
+  "says": "two soft rising notes signaling a handover arriving",
+  "dur": 0.34,
+  "layers": [
+    {
+      "sound": "open/lift",
+      "seed": 0,
+      "pitch": -2.0,
+      "cut": [0, 0.34],
+      "decay": 0.3,
+      "highpass": 120,
+      "lowpass": 3800,
+      "gain": 0.0
+    }
+  ]
+}

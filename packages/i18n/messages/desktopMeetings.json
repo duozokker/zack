@@ -1,0 +1,582 @@
+{
+  "desktopMeetings.accept": {
+    "en": "Accept",
+    "de": "Annehmen"
+  },
+  "desktopMeetings.acceptAll": {
+    "en": "Accept all",
+    "de": "Alle annehmen"
+  },
+  "desktopMeetings.acceptedNotes": {
+    "en": "Accepted notes on existing tasks.",
+    "de": "Angenommene Notizen zu Aufgaben, die es schon gab."
+  },
+  "desktopMeetings.addTranscript": {
+    "en": "Add transcript",
+    "de": "Transkript hinzufügen"
+  },
+  "desktopMeetings.added": {
+    "en": "Added",
+    "de": "Hinzugefügt"
+  },
+  "desktopMeetings.addedToast": {
+    "en": "Meeting created. Only you can see it until you share it.",
+    "de": "Als Meeting angelegt. Nur du siehst es, bis du es teilst."
+  },
+  "desktopMeetings.adminAccount": {
+    "en": "Admin: {account}",
+    "de": "Admin: {account}"
+  },
+  "desktopMeetings.adminEmail": {
+    "en": "Workspace administrator email",
+    "de": "E-Mail eines Workspace-Admins"
+  },
+  "desktopMeetings.agentGuide": {
+    "en": "An agent with browser access can set this up. Give it the guide.",
+    "de": "Ein Agent mit Browser kann das übernehmen: gib ihm den Leitfaden"
+  },
+  "desktopMeetings.ai": {
+    "en": "AI",
+    "de": "KI"
+  },
+  "desktopMeetings.aiHint": {
+    "en": "Zack manages the budget and model for all background tasks. When AI is unavailable, a connected agent analyses the meetings.",
+    "de": "Budget und Modell verwaltet Zack zentral für alle Hintergrund-Aufgaben. Ohne KI wertet ein verbundener Agent aus."
+  },
+  "desktopMeetings.aiUnavailable": {
+    "en": "AI is currently unavailable.",
+    "de": "Die KI ist gerade nicht verfügbar."
+  },
+  "desktopMeetings.allMeetings": {
+    "en": "All meetings",
+    "de": "Alle Meetings"
+  },
+  "desktopMeetings.allTasks": {
+    "en": "All tasks from the meeting",
+    "de": "Alle Aufgaben aus dem Meeting"
+  },
+  "desktopMeetings.alreadyExists": {
+    "en": "Already exists",
+    "de": "Schon vorhanden"
+  },
+  "desktopMeetings.analyse": {
+    "en": "Analyse",
+    "de": "Auswerten"
+  },
+  "desktopMeetings.analyseJob": {
+    "en": "Summarise the meeting, find tasks and match them",
+    "de": "Meeting zusammenfassen, Aufgaben finden und abgleichen"
+  },
+  "desktopMeetings.analysing": {
+    "en": "Zack is analysing the meeting.",
+    "de": "Zack liest das Meeting gerade."
+  },
+  "desktopMeetings.analysingToast": {
+    "en": "Analysing.",
+    "de": "Wird ausgewertet."
+  },
+  "desktopMeetings.analysisReady": {
+    "en": "Ready: meetings are analysed automatically.",
+    "de": "Bereit: Meetings werden automatisch ausgewertet."
+  },
+  "desktopMeetings.askAnalyse": {
+    "en": "Should Zack analyse this meeting?",
+    "de": "Soll Zack dieses Meeting auswerten?"
+  },
+  "desktopMeetings.askExternal": {
+    "en": "External guests attended. Should Zack analyse this meeting?",
+    "de": "Externe waren dabei. Soll Zack dieses Meeting auswerten?"
+  },
+  "desktopMeetings.askFirst": {
+    "en": "Ask first",
+    "de": "Erst fragen"
+  },
+  "desktopMeetings.assignedManually": {
+    "en": "assigned manually",
+    "de": "von Hand zugeordnet"
+  },
+  "desktopMeetings.automaticImports": {
+    "en": "Google Meet and Slack huddles arrive automatically.",
+    "de": "Google Meet und Slack-Huddles kommen von selbst an."
+  },
+  "desktopMeetings.awaitingReason": {
+    "en": "Awaiting analysis: {reason}",
+    "de": "Wartet auf Auswertung: {reason}"
+  },
+  "desktopMeetings.blocked": {
+    "en": "Blocked",
+    "de": "Blockiert"
+  },
+  "desktopMeetings.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopMeetings.change": {
+    "en": "Change",
+    "de": "Ändern"
+  },
+  "desktopMeetings.confirmDelete": {
+    "en": "Confirm deletion",
+    "de": "Wirklich löschen"
+  },
+  "desktopMeetings.confirmShare": {
+    "en": "Share permanently",
+    "de": "Endgültig teilen"
+  },
+  "desktopMeetings.connect": {
+    "en": "Connect",
+    "de": "Verbinden"
+  },
+  "desktopMeetings.connected": {
+    "en": "Connected",
+    "de": "Verbunden"
+  },
+  "desktopMeetings.connectedLastMeeting": {
+    "en": "Connected. Last meeting received: {last} · {count, plural, one {# meeting.} other {# meetings.}}",
+    "de": "Verbunden. Zuletzt angekommen: {last} · {count, plural, one {#} other {#}} Meetings."
+  },
+  "desktopMeetings.connectedNoMeetings": {
+    "en": "Connected. No meetings received yet.",
+    "de": "Verbunden. Noch kein Meeting angekommen."
+  },
+  "desktopMeetings.dateTime": {
+    "en": "{weekday}, {day} {month}, {clock}",
+    "de": "{weekday}., {day}. {month}, {clock}"
+  },
+  "desktopMeetings.decided": {
+    "en": "Decided",
+    "de": "Entschieden"
+  },
+  "desktopMeetings.decidedOn": {
+    "en": "decided on {date}",
+    "de": "entschieden am {date}"
+  },
+  "desktopMeetings.decision": {
+    "en": "Decision",
+    "de": "Entscheidung"
+  },
+  "desktopMeetings.decisionForTeam": {
+    "en": "Decision as the team will read it",
+    "de": "Entscheidung, wie das Team sie liest"
+  },
+  "desktopMeetings.delete": {
+    "en": "Delete",
+    "de": "Löschen"
+  },
+  "desktopMeetings.deletedToast": {
+    "en": "The text, suggestions and cards were deleted everywhere. Accepted content remains.",
+    "de": "Überall gelöscht: Text, Vorschläge und Karten. Angenommenes bleibt."
+  },
+  "desktopMeetings.discard": {
+    "en": "Discard",
+    "de": "Verwerfen"
+  },
+  "desktopMeetings.discardAll": {
+    "en": "Discard all",
+    "de": "Alle verwerfen"
+  },
+  "desktopMeetings.discarded": {
+    "en": "Discarded",
+    "de": "Verworfen"
+  },
+  "desktopMeetings.disconnect": {
+    "en": "Disconnect",
+    "de": "Trennen"
+  },
+  "desktopMeetings.disconnected": {
+    "en": "Disconnected.",
+    "de": "Nicht verbunden."
+  },
+  "desktopMeetings.discussed": {
+    "en": "Discussed",
+    "de": "Besprochen"
+  },
+  "desktopMeetings.doNotAnalyse": {
+    "en": "Don’t analyse",
+    "de": "Nicht auswerten"
+  },
+  "desktopMeetings.due": {
+    "en": "due {date}",
+    "de": "bis {date}"
+  },
+  "desktopMeetings.dueOn": {
+    "en": "due {date}",
+    "de": "bis {date}"
+  },
+  "desktopMeetings.enable": {
+    "en": "Turn on",
+    "de": "Einschalten"
+  },
+  "desktopMeetings.externalGuests": {
+    "en": "Clients or guests attended.",
+    "de": "Kunden oder Gäste waren dabei."
+  },
+  "desktopMeetings.externalPerson": {
+    "en": "{name} (external)",
+    "de": "{name} (extern)"
+  },
+  "desktopMeetings.formerMemberPrivate": {
+    "en": "Private meeting of a former member",
+    "de": "Privates Meeting einer Person, die nicht mehr dabei ist"
+  },
+  "desktopMeetings.fromLastTime": {
+    "en": "From last time",
+    "de": "Vom letzten Mal"
+  },
+  "desktopMeetings.googleConnected": {
+    "en": "Google Workspace connected.",
+    "de": "Google Workspace verbunden."
+  },
+  "desktopMeetings.googleDisconnected": {
+    "en": "Disconnected. The key was deleted.",
+    "de": "Getrennt. Der Schlüssel ist gelöscht."
+  },
+  "desktopMeetings.googleMeet": {
+    "en": "Google Meet",
+    "de": "Google Meet"
+  },
+  "desktopMeetings.googleSetupAccount": {
+    "en": "Create a service account called “zack-meetings” and download a JSON key.",
+    "de": "Lege ein Dienstkonto „zack-meetings“ an und lade einen JSON-Schlüssel herunter."
+  },
+  "desktopMeetings.googleSetupApis": {
+    "en": "Enable the Meet, Admin SDK, Drive and Calendar APIs for the project.",
+    "de": "Schalte Meet, Admin SDK, Drive und Kalender für das Projekt ein."
+  },
+  "desktopMeetings.googleSetupCapture": {
+    "en": "In the Admin console, turn on automatic transcription and notes for everyone.",
+    "de": "Schalte in der Admin-Konsole automatische Transkription und automatische Notizen für alle ein."
+  },
+  "desktopMeetings.googleSetupProject": {
+    "en": "Create a project called “zack-meetings” in Google Cloud Console.",
+    "de": "Lege in der Google Cloud Console ein Projekt „zack-meetings“ an."
+  },
+  "desktopMeetings.googleSetupScopes": {
+    "en": "Authorise the five scopes for the client ID in the Admin console.",
+    "de": "Gib der Client-ID in der Admin-Konsole fünf Bereiche frei."
+  },
+  "desktopMeetings.googleSetupZack": {
+    "en": "Enter the admin email address and key in Zack under Meetings.",
+    "de": "Trag die Admin-E-Mail und den Schlüssel in Zack unter Meetings ein."
+  },
+  "desktopMeetings.inferredByZack": {
+    "en": "inferred by Zack",
+    "de": "von Zack vermutet"
+  },
+  "desktopMeetings.jobs": {
+    "en": "Task: {tasks}{waiting}",
+    "de": "Aufgabe: {tasks}{waiting}"
+  },
+  "desktopMeetings.jsonPlaceholder": {
+    "en": "Paste the contents of the JSON file",
+    "de": "Inhalt der JSON-Datei einfügen"
+  },
+  "desktopMeetings.keyFile": {
+    "en": "Key file (JSON)",
+    "de": "Schlüsseldatei (JSON)"
+  },
+  "desktopMeetings.keyPrivacy": {
+    "en": "The key is stored encrypted and never shown again.",
+    "de": "Wird verschlüsselt gespeichert und nie wieder angezeigt."
+  },
+  "desktopMeetings.listFailed": {
+    "en": "Couldn’t load the list.",
+    "de": "Die Liste konnte nicht geladen werden."
+  },
+  "desktopMeetings.markedPrivate": {
+    "en": "Marked private",
+    "de": "Privat markiert"
+  },
+  "desktopMeetings.meeting": {
+    "en": "Meeting",
+    "de": "Meeting"
+  },
+  "desktopMeetings.meetingLoading": {
+    "en": "Loading meeting …",
+    "de": "Meeting wird geladen …"
+  },
+  "desktopMeetings.meetingMissing": {
+    "en": "This meeting is no longer available.",
+    "de": "Dieses Meeting gibt es nicht (mehr)."
+  },
+  "desktopMeetings.meetingsFailed": {
+    "en": "Couldn’t load meetings. Try again in a moment.",
+    "de": "Meetings konnten nicht geladen werden. Versuch es gleich noch einmal."
+  },
+  "desktopMeetings.meetingsLoading": {
+    "en": "Loading meetings …",
+    "de": "Meetings werden geladen …"
+  },
+  "desktopMeetings.meetingsPending": {
+    "en": " · {count} awaiting analysis",
+    "de": " · {count} warten auf Auswertung"
+  },
+  "desktopMeetings.mockMeeting": {
+    "en": "Lichtpunkt planning meeting",
+    "de": "Abstimmung Lichtpunkt"
+  },
+  "desktopMeetings.mockTranscript": {
+    "en": "Mara: I’ll write the measurement plan by Friday.\nJonas, can you check the grid?\nWe’re still starting on 4 January.",
+    "de": "Mara: Ich schreibe den Messplan bis Freitag.\nJonas, kannst du das Raster prüfen?\nWir bleiben beim Start am 4. Januar."
+  },
+  "desktopMeetings.noMeetings": {
+    "en": "No meetings yet.",
+    "de": "Noch keine Meetings."
+  },
+  "desktopMeetings.noProject": {
+    "en": "No project",
+    "de": "Kein Projekt"
+  },
+  "desktopMeetings.noServer": {
+    "en": "No Zack server configured.",
+    "de": "Kein Zack-Server eingestellt."
+  },
+  "desktopMeetings.noText": {
+    "en": "no text",
+    "de": "ohne Text"
+  },
+  "desktopMeetings.nothingRecorded": {
+    "en": "Nothing recorded.",
+    "de": "Nichts festgehalten."
+  },
+  "desktopMeetings.oneToOneVisibility": {
+    "en": "Only you and the other participant can see one-to-one meetings.",
+    "de": "Eins-zu-eins-Meetings siehst nur du und die andere Person."
+  },
+  "desktopMeetings.open": {
+    "en": "Open",
+    "de": "Offen"
+  },
+  "desktopMeetings.openDecisions": {
+    "en": "Open ({count})",
+    "de": "Offen ({count})"
+  },
+  "desktopMeetings.ownerDecides": {
+    "en": "The meeting owner decides.",
+    "de": "Darüber entscheidet, wem das Meeting gehört."
+  },
+  "desktopMeetings.ownerRulesOnly": {
+    "en": "Applies to everyone. Only owners can change these rules.",
+    "de": "Gilt für alle. Nur Owner können sie ändern."
+  },
+  "desktopMeetings.ownerSettingsOnly": {
+    "en": "Applies to everyone. Owners can change these settings.",
+    "de": "Gilt für alle. Owner können sie ändern."
+  },
+  "desktopMeetings.pendingAnalysis": {
+    "en": "awaiting analysis",
+    "de": "wartet auf Auswertung"
+  },
+  "desktopMeetings.pendingTranscript": {
+    "en": "awaiting text",
+    "de": "wartet auf Text"
+  },
+  "desktopMeetings.privacyExplanation": {
+    "en": "A meeting belongs to one person, usually its organiser. The transcript, title, participants, project and suggestions stay private until they share it. Zack publishes only what they accept.",
+    "de": "Ein Meeting gehört einer Person, meist der, die es angesetzt hat. Bis sie es teilt, bekommt niemand sonst seinen Inhalt: Text, Titel, Personen, Projekt, Vorschläge. Nur was sie annimmt, veröffentlicht Zack daraus."
+  },
+  "desktopMeetings.privateOnCalendar": {
+    "en": "Marked private in the calendar.",
+    "de": "Im Kalender als privat markiert."
+  },
+  "desktopMeetings.privateVisibility": {
+    "en": "Only you can see the meeting itself. The team can see what you accept.",
+    "de": "Nur du. Was du annimmst, sieht das Team; das Meeting selbst bleibt bei dir."
+  },
+  "desktopMeetings.proposalAccepted": {
+    "en": "Suggestion accepted.",
+    "de": "Vorschlag angenommen."
+  },
+  "desktopMeetings.proposalDiscarded": {
+    "en": "Suggestion discarded.",
+    "de": "Vorschlag verworfen."
+  },
+  "desktopMeetings.proposalsAccepted": {
+    "en": "Suggestions accepted.",
+    "de": "Vorschläge angenommen."
+  },
+  "desktopMeetings.proposalsDiscarded": {
+    "en": "Suggestions discarded.",
+    "de": "Vorschläge verworfen."
+  },
+  "desktopMeetings.question": {
+    "en": "Question",
+    "de": "Rückfrage"
+  },
+  "desktopMeetings.reading": {
+    "en": "being analysed",
+    "de": "wird gelesen"
+  },
+  "desktopMeetings.ready": {
+    "en": "done",
+    "de": "fertig"
+  },
+  "desktopMeetings.recentMeetings": {
+    "en": "Recent meetings",
+    "de": "Letzte Meetings"
+  },
+  "desktopMeetings.replaceKey": {
+    "en": "Replace key",
+    "de": "Schlüssel ersetzen"
+  },
+  "desktopMeetings.retention": {
+    "en": "Keep transcripts",
+    "de": "Transkripte behalten"
+  },
+  "desktopMeetings.retentionDays": {
+    "en": "{days, plural, one {# day} other {# days}}",
+    "de": "{days, plural, one {#} other {#}} Tage"
+  },
+  "desktopMeetings.retentionHint": {
+    "en": "Zack then deletes the raw transcript. Tasks and decisions remain.",
+    "de": "Danach löscht Zack den Rohtext; Aufgaben und Entscheidungen bleiben."
+  },
+  "desktopMeetings.review": {
+    "en": "Review",
+    "de": "Prüfen"
+  },
+  "desktopMeetings.reviewing": {
+    "en": "Reviewing …",
+    "de": "Prüft …"
+  },
+  "desktopMeetings.rulesTitle": {
+    "en": "Rules",
+    "de": "Regeln"
+  },
+  "desktopMeetings.sameAsSeries": {
+    "en": "same as the series",
+    "de": "wie die Serie"
+  },
+  "desktopMeetings.seriesSaved": {
+    "en": "Saved for this meeting and the rest of the series.",
+    "de": "Gemerkt, auch für die nächsten Meetings der Serie."
+  },
+  "desktopMeetings.setup": {
+    "en": "Set up Meetings",
+    "de": "Meetings einrichten"
+  },
+  "desktopMeetings.share": {
+    "en": "Share with the team",
+    "de": "Mit dem Team teilen"
+  },
+  "desktopMeetings.shareConfirmation": {
+    "en": "The whole team will see this meeting, its transcript and suggestions, including anything added later. This can’t be undone. Only you can decide on suggestions.",
+    "de": "Ab jetzt sieht das ganze Team dieses Meeting, seinen Text und die Vorschläge, auch was später dazukommt. Das lässt sich nicht zurücknehmen. Entscheiden kannst weiter nur du."
+  },
+  "desktopMeetings.sharedSuffix": {
+    "en": " · shared",
+    "de": " · geteilt"
+  },
+  "desktopMeetings.sharedToast": {
+    "en": "Shared with the team.",
+    "de": "Mit dem Team geteilt."
+  },
+  "desktopMeetings.skip": {
+    "en": "Skip",
+    "de": "Überspringen"
+  },
+  "desktopMeetings.skipToast": {
+    "en": "Analysis skipped. Text deleted.",
+    "de": "Nicht ausgewertet, Text gelöscht."
+  },
+  "desktopMeetings.skipped": {
+    "en": "skipped",
+    "de": "übersprungen"
+  },
+  "desktopMeetings.slackDisabled": {
+    "en": "Slack huddles turned off.",
+    "de": "Slack-Huddles ausgeschaltet."
+  },
+  "desktopMeetings.slackEnabled": {
+    "en": "Slack huddles turned on.",
+    "de": "Slack-Huddles eingeschaltet."
+  },
+  "desktopMeetings.slackHuddle": {
+    "en": "Slack huddle",
+    "de": "Slack-Huddle"
+  },
+  "desktopMeetings.slackImportHint": {
+    "en": "Zack reads AI notes from huddles in channels it has joined. Share notes from a DM huddle with Zack by direct message.",
+    "de": "Liest die KI-Notizen von Huddles in Kanälen, in denen Zack ist. Notizen aus einem DM-Huddle teilst du mit Zack per DM."
+  },
+  "desktopMeetings.slackSetupEnable": {
+    "en": "Enable Slack huddles in Zack under Meetings.",
+    "de": "Schalte Slack-Huddles in Zack unter Meetings ein."
+  },
+  "desktopMeetings.slackSetupInvite": {
+    "en": "Invite Zack to channels with huddles and enable automatic AI notes there.",
+    "de": "Lade Zack in die Kanäle mit Huddles ein und schalte dort KI-Notizen automatisch an."
+  },
+  "desktopMeetings.slackSetupManifest": {
+    "en": "Replace the Zack app manifest with the new version.",
+    "de": "Ersetze das Manifest der Zack-App durch die neue Fassung."
+  },
+  "desktopMeetings.slackSetupReinstall": {
+    "en": "Reinstall the app to apply the new permissions.",
+    "de": "Installiere die App neu, damit die neuen Rechte gelten."
+  },
+  "desktopMeetings.suggestion": {
+    "en": "Suggestion",
+    "de": "Vorschlag"
+  },
+  "desktopMeetings.suggestionHint": {
+    "en": "Zack extracted these suggestions. The team sees anything you accept exactly as written here. Edit the text before accepting.",
+    "de": "Von Zack aus dem Gesagten gelesen. Was du annimmst, sieht das Team so, wie es hier steht; passe den Text vorher an."
+  },
+  "desktopMeetings.syncNow": {
+    "en": "Fetch now",
+    "de": "Jetzt abrufen"
+  },
+  "desktopMeetings.syncing": {
+    "en": "Fetching meetings.",
+    "de": "Wird abgerufen."
+  },
+  "desktopMeetings.task": {
+    "en": "Task",
+    "de": "Aufgabe"
+  },
+  "desktopMeetings.taskNote": {
+    "en": "Note on a task",
+    "de": "Notiz zu einer Aufgabe"
+  },
+  "desktopMeetings.teamNote": {
+    "en": "Note for the team",
+    "de": "Notiz für das Team"
+  },
+  "desktopMeetings.teamText": {
+    "en": "Text for the team",
+    "de": "Text für das Team"
+  },
+  "desktopMeetings.teamTitle": {
+    "en": "Title for the team",
+    "de": "Titel für das Team"
+  },
+  "desktopMeetings.teamVisibility": {
+    "en": "The whole team can see the meeting, transcript and suggestions.",
+    "de": "Das ganze Team: das Meeting, sein Text und die Vorschläge."
+  },
+  "desktopMeetings.unassigned": {
+    "en": "unassigned",
+    "de": "noch niemand"
+  },
+  "desktopMeetings.unexpectedResponse": {
+    "en": "Unexpected response.",
+    "de": "Unerwartete Antwort."
+  },
+  "desktopMeetings.visibility": {
+    "en": "Who can see it",
+    "de": "Wer es sieht"
+  },
+  "desktopMeetings.waitingForTranscript": {
+    "en": "Zack is waiting for a transcript or notes.",
+    "de": "Zack wartet noch auf Transkript oder Notizen."
+  },
+  "desktopMeetings.withGuests": {
+    "en": "With external guests",
+    "de": "Mit Externen"
+  },
+  "desktopMeetings.yourPendingDecisions": {
+    "en": "For you to decide ({count})",
+    "de": "Für dich zu entscheiden ({count})"
+  }
+}

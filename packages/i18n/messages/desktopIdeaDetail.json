@@ -1,0 +1,570 @@
+{
+  "desktopIdeaDetail.accept": {
+    "en": "Accept",
+    "de": "Übernehmen"
+  },
+  "desktopIdeaDetail.acceptedIdea": {
+    "en": "Idea accepted (Spark)",
+    "de": "Idee übernommen (Funke)"
+  },
+  "desktopIdeaDetail.add": {
+    "en": "Add",
+    "de": "Hinzufügen"
+  },
+  "desktopIdeaDetail.addEvidence": {
+    "en": "Add evidence",
+    "de": "Beleg hinzufügen"
+  },
+  "desktopIdeaDetail.amount": {
+    "en": "Number",
+    "de": "Zahl"
+  },
+  "desktopIdeaDetail.approve": {
+    "en": "Approve",
+    "de": "Freigeben"
+  },
+  "desktopIdeaDetail.archive": {
+    "en": "Archive",
+    "de": "Archivieren"
+  },
+  "desktopIdeaDetail.assumption": {
+    "en": "Assumption",
+    "de": "Annahme"
+  },
+  "desktopIdeaDetail.assumptionPrompt": {
+    "en": "What must be true?",
+    "de": "Was muss wahr sein?"
+  },
+  "desktopIdeaDetail.assumptionRemoved": {
+    "en": "Assumption removed",
+    "de": "Annahme entfernt"
+  },
+  "desktopIdeaDetail.assumptionReranked": {
+    "en": "Assumption reclassified",
+    "de": "Annahme neu eingeordnet"
+  },
+  "desktopIdeaDetail.assumptionSummary": {
+    "en": "Assumption: {name}",
+    "de": "Annahme: {name}"
+  },
+  "desktopIdeaDetail.assumptions": {
+    "en": "Assumptions",
+    "de": "Annahmen"
+  },
+  "desktopIdeaDetail.audience": {
+    "en": "Who is it for?",
+    "de": "Für wen?"
+  },
+  "desktopIdeaDetail.audiencePlaceholder": {
+    "en": "Specific audience or role",
+    "de": "Konkrete Zielgruppe / Rolle"
+  },
+  "desktopIdeaDetail.awaitingApproval": {
+    "en": "The draft idea is awaiting approval before it appears on the wall.",
+    "de": "Ideen-Entwurf wartet auf Freigabe für die Wand."
+  },
+  "desktopIdeaDetail.backToIdeas": {
+    "en": "Back to Ideas",
+    "de": "Zurück zu Ideen"
+  },
+  "desktopIdeaDetail.backToIdeasArrow": {
+    "en": "← Ideas",
+    "de": "← Ideen"
+  },
+  "desktopIdeaDetail.brief": {
+    "en": "Brief",
+    "de": "Steckbrief"
+  },
+  "desktopIdeaDetail.briefHint": {
+    "en": "Optional: audience, problem, current workaround, solution and why now.",
+    "de": "Optional: Für wen, welches Problem, heutiger Workaround, Lösung und Warum jetzt."
+  },
+  "desktopIdeaDetail.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopIdeaDetail.changeDecision": {
+    "en": "Change decision",
+    "de": "Anders entscheiden"
+  },
+  "desktopIdeaDetail.collapse": {
+    "en": "Collapse",
+    "de": "Einklappen"
+  },
+  "desktopIdeaDetail.commentPlaceholder": {
+    "en": "Write a comment …",
+    "de": "Kommentar schreiben …"
+  },
+  "desktopIdeaDetail.commitmentPlaceholder": {
+    "en": "What did they commit? (Money, meeting time, an introduction, actual data)",
+    "de": "Was genau wurde eingesetzt? (Geld, Terminzeit, Intro, echte Daten)"
+  },
+  "desktopIdeaDetail.confidence": {
+    "en": "Confidence",
+    "de": "Sicherheit"
+  },
+  "desktopIdeaDetail.copied": {
+    "en": "Copied",
+    "de": "Kopiert"
+  },
+  "desktopIdeaDetail.copyLink": {
+    "en": "Copy link",
+    "de": "Link kopieren"
+  },
+  "desktopIdeaDetail.createProject": {
+    "en": "Create project",
+    "de": "Projekt anlegen"
+  },
+  "desktopIdeaDetail.createTask": {
+    "en": "Create a task from this",
+    "de": "Aufgabe daraus machen"
+  },
+  "desktopIdeaDetail.deadlineSuffix": {
+    "en": "· due {date}",
+    "de": "· bis {date}"
+  },
+  "desktopIdeaDetail.decidedStage": {
+    "en": "Decided: {stage}",
+    "de": "Entschieden: {stage}"
+  },
+  "desktopIdeaDetail.decisionDate": {
+    "en": "on {date}{by}",
+    "de": "am {date}{by}"
+  },
+  "desktopIdeaDetail.discard": {
+    "en": "Discard",
+    "de": "Verwerfen"
+  },
+  "desktopIdeaDetail.discardAction": {
+    "en": "Discard …",
+    "de": "Verwerfen …"
+  },
+  "desktopIdeaDetail.discussion": {
+    "en": "Notes and discussion",
+    "de": "Notizen & Diskussion"
+  },
+  "desktopIdeaDetail.displayProject": {
+    "en": "Project: {project}",
+    "de": "Projekt: {project}"
+  },
+  "desktopIdeaDetail.displayStage": {
+    "en": "Stage: {stage}",
+    "de": "Phase: {stage}"
+  },
+  "desktopIdeaDetail.edit": {
+    "en": "Edit",
+    "de": "Bearbeiten"
+  },
+  "desktopIdeaDetail.effort": {
+    "en": "Effort",
+    "de": "Aufwand"
+  },
+  "desktopIdeaDetail.emptyAssumptionMatrix": {
+    "en": "No open assumptions to show on the matrix.",
+    "de": "Keine offenen Annahmen für die Matrix."
+  },
+  "desktopIdeaDetail.evidence": {
+    "en": "Evidence",
+    "de": "Belege"
+  },
+  "desktopIdeaDetail.evidenceRemoved": {
+    "en": "Evidence removed",
+    "de": "Beleg entfernt"
+  },
+  "desktopIdeaDetail.evidenceSource": {
+    "en": "Source: {source}",
+    "de": "Quelle: {source}"
+  },
+  "desktopIdeaDetail.experimentSummary": {
+    "en": "Exp.: {name}",
+    "de": "Exp.: {name}"
+  },
+  "desktopIdeaDetail.experimentTaskCount": {
+    "en": "Tasks ({done}/{total})",
+    "de": "Aufgaben ({done}/{total})"
+  },
+  "desktopIdeaDetail.experiments": {
+    "en": "Experiments",
+    "de": "Experimente"
+  },
+  "desktopIdeaDetail.failedAssumption": {
+    "en": "Failed assumption / figures: {description}",
+    "de": "Gescheiterte Annahme / Zahlen: {description}"
+  },
+  "desktopIdeaDetail.fillIn": {
+    "en": "Fill in",
+    "de": "Ausfüllen"
+  },
+  "desktopIdeaDetail.fromTranscript": {
+    "en": "FROM A TRANSCRIPT",
+    "de": "AUS EINEM TRANSKRIPT"
+  },
+  "desktopIdeaDetail.ideaReopenedShort": {
+    "en": "Reopened I-{number}",
+    "de": "I-{number} wieder geöffnet"
+  },
+  "desktopIdeaDetail.ideaSuggestionRejected": {
+    "en": "Idea suggestion discarded",
+    "de": "Ideen-Vorschlag verworfen"
+  },
+  "desktopIdeaDetail.ideaTaskCount": {
+    "en": "Tasks ({count})",
+    "de": "Aufgaben ({count})"
+  },
+  "desktopIdeaDetail.ideaTaskCreated": {
+    "en": "Created task from I-{number}",
+    "de": "Aufgabe aus I-{number} angelegt"
+  },
+  "desktopIdeaDetail.importanceScore": {
+    "en": "Importance {score}",
+    "de": "Wichtigkeit {score}"
+  },
+  "desktopIdeaDetail.importanceSuffix": {
+    "en": "· Importance {score}",
+    "de": "· Wichtigkeit {score}"
+  },
+  "desktopIdeaDetail.importantConfident": {
+    "en": "Important · confident",
+    "de": "Wichtig · sicher"
+  },
+  "desktopIdeaDetail.importantHeading": {
+    "en": "IMPORTANT",
+    "de": "WICHTIG"
+  },
+  "desktopIdeaDetail.later": {
+    "en": "Later",
+    "de": "Später"
+  },
+  "desktopIdeaDetail.learned": {
+    "en": "Insight: {insight}",
+    "de": "Erkenntnis: {insight}"
+  },
+  "desktopIdeaDetail.link": {
+    "en": "Link",
+    "de": "Link"
+  },
+  "desktopIdeaDetail.list": {
+    "en": "List",
+    "de": "Liste"
+  },
+  "desktopIdeaDetail.loadFailed": {
+    "en": "Couldn’t load this idea.",
+    "de": "Diese Idee konnte nicht geladen werden."
+  },
+  "desktopIdeaDetail.loading": {
+    "en": "Loading idea …",
+    "de": "Lade Idee …"
+  },
+  "desktopIdeaDetail.matrix": {
+    "en": "Matrix",
+    "de": "Matrix"
+  },
+  "desktopIdeaDetail.namedAssumptionSummary": {
+    "en": "Assumption: {name}",
+    "de": "Annahme: {name}"
+  },
+  "desktopIdeaDetail.newAssumption": {
+    "en": "New assumption",
+    "de": "Neue Annahme"
+  },
+  "desktopIdeaDetail.newAssumptionPrompt": {
+    "en": "New assumption: what must be true?",
+    "de": "Neue Annahme: Was muss wahr sein?"
+  },
+  "desktopIdeaDetail.nextStep": {
+    "en": "NEXT STEP",
+    "de": "NÄCHSTER SCHRITT"
+  },
+  "desktopIdeaDetail.nextStepRecommendation": {
+    "en": "Recommended next step: {step} — {reason}",
+    "de": "Empfohlener Schritt: {step} — {reason}"
+  },
+  "desktopIdeaDetail.noAssumption": {
+    "en": "No assumption",
+    "de": "Ohne Annahme"
+  },
+  "desktopIdeaDetail.noAssumptions": {
+    "en": "No assumptions recorded yet. What must be true for this idea to work?",
+    "de": "Noch keine Annahmen festgehalten. Was muss wahr sein, damit diese Idee funktioniert?"
+  },
+  "desktopIdeaDetail.noEvidence": {
+    "en": "No evidence yet. Real commitments such as money, appointments, introductions and data count as strong evidence. Praise is an opinion.",
+    "de": "Noch keine Belege. Nur echter Einsatz (Geld, Termin, Intro, Daten) zählt stark – höfliches Lob bleibt Meinung."
+  },
+  "desktopIdeaDetail.noExperiment": {
+    "en": "No experiment",
+    "de": "Ohne Experiment"
+  },
+  "desktopIdeaDetail.noExperiments": {
+    "en": "No experiments yet. Start one from a template in two clicks.",
+    "de": "Noch kein Experiment gelaufen. Starte in zwei Klicks einen Test aus einer Vorlage."
+  },
+  "desktopIdeaDetail.noOwner": {
+    "en": "No owner",
+    "de": "Ohne Owner"
+  },
+  "desktopIdeaDetail.noTasks": {
+    "en": "No linked tasks yet. Experiments create tasks for their steps here.",
+    "de": "Noch keine Aufgaben verknüpft. Experimente legen ihre Schritte automatisch hier an."
+  },
+  "desktopIdeaDetail.notesPlaceholder": {
+    "en": "Markdown notes, links and open questions …",
+    "de": "Markdown-Notizen, Links, offene Fragen …"
+  },
+  "desktopIdeaDetail.observation": {
+    "en": "Observation",
+    "de": "Beobachtung"
+  },
+  "desktopIdeaDetail.observationPlaceholder": {
+    "en": "What was said or observed?",
+    "de": "Was wurde gesagt oder beobachtet?"
+  },
+  "desktopIdeaDetail.observe": {
+    "en": "Observe",
+    "de": "Beobachten"
+  },
+  "desktopIdeaDetail.oneVote": {
+    "en": "Vote",
+    "de": "Stimme"
+  },
+  "desktopIdeaDetail.openLink": {
+    "en": "Open link",
+    "de": "Link öffnen"
+  },
+  "desktopIdeaDetail.openLinkArrow": {
+    "en": "Open link ↗",
+    "de": "Link öffnen ↗"
+  },
+  "desktopIdeaDetail.optionalAmount": {
+    "en": "Number / amount (optional)",
+    "de": "Zahl / Betrag (optional)"
+  },
+  "desktopIdeaDetail.optionalLink": {
+    "en": "Link (optional)",
+    "de": "Link (optional)"
+  },
+  "desktopIdeaDetail.optionalSource": {
+    "en": "From whom? (optional)",
+    "de": "Von wem? (optional)"
+  },
+  "desktopIdeaDetail.overdue": {
+    "en": "Overdue",
+    "de": "Überfällig"
+  },
+  "desktopIdeaDetail.ownerChanged": {
+    "en": "Owner updated",
+    "de": "Verantwortliche Person geändert"
+  },
+  "desktopIdeaDetail.painPoint": {
+    "en": "A recurring problem in their work",
+    "de": "Wiederkehrender Schmerz im Alltag"
+  },
+  "desktopIdeaDetail.park": {
+    "en": "Park …",
+    "de": "Parken …"
+  },
+  "desktopIdeaDetail.problem": {
+    "en": "What’s the problem?",
+    "de": "Welches Problem?"
+  },
+  "desktopIdeaDetail.rate": {
+    "en": "Rate",
+    "de": "Bewerten"
+  },
+  "desktopIdeaDetail.removeAssumption": {
+    "en": "Remove assumption",
+    "de": "Annahme entfernen"
+  },
+  "desktopIdeaDetail.removeEvidence": {
+    "en": "Remove evidence",
+    "de": "Beleg entfernen"
+  },
+  "desktopIdeaDetail.reopen": {
+    "en": "Reopen",
+    "de": "Wieder öffnen"
+  },
+  "desktopIdeaDetail.resultSummary": {
+    "en": "Result: {result}",
+    "de": "Ergebnis: {result}"
+  },
+  "desktopIdeaDetail.review": {
+    "en": "Review",
+    "de": "Auswerten"
+  },
+  "desktopIdeaDetail.reviewExperiment": {
+    "en": "Review experiment",
+    "de": "Experiment auswerten"
+  },
+  "desktopIdeaDetail.revisitDate": {
+    "en": " (follow up {date})",
+    "de": " (Wiedervorlage {date})"
+  },
+  "desktopIdeaDetail.revisitTrigger": {
+    "en": "Revisit when: {trigger}{date}",
+    "de": "Wieder ansehen, wenn: {trigger}{date}"
+  },
+  "desktopIdeaDetail.riskiest": {
+    "en": "Riskiest",
+    "de": "Riskanteste"
+  },
+  "desktopIdeaDetail.riskiestHeading": {
+    "en": "RISKIEST ASSUMPTION",
+    "de": "RISKANTESTE ANNAHME"
+  },
+  "desktopIdeaDetail.running": {
+    "en": "Running",
+    "de": "Läuft"
+  },
+  "desktopIdeaDetail.saveBrief": {
+    "en": "Save brief",
+    "de": "Steckbrief speichern"
+  },
+  "desktopIdeaDetail.saveEvidence": {
+    "en": "Save evidence",
+    "de": "Beleg speichern"
+  },
+  "desktopIdeaDetail.saveNotes": {
+    "en": "Save notes",
+    "de": "Notizen speichern"
+  },
+  "desktopIdeaDetail.send": {
+    "en": "Send",
+    "de": "Senden"
+  },
+  "desktopIdeaDetail.solution": {
+    "en": "Solution",
+    "de": "Lösung"
+  },
+  "desktopIdeaDetail.solutionPlaceholder": {
+    "en": "Our solution in one sentence",
+    "de": "Unsere Lösung in einem Satz"
+  },
+  "desktopIdeaDetail.source": {
+    "en": "Source",
+    "de": "Quelle"
+  },
+  "desktopIdeaDetail.start": {
+    "en": "Start",
+    "de": "Starten"
+  },
+  "desktopIdeaDetail.startAsProject": {
+    "en": "Start as project",
+    "de": "Als Projekt starten"
+  },
+  "desktopIdeaDetail.startExperiment": {
+    "en": "Start experiment",
+    "de": "Experiment starten"
+  },
+  "desktopIdeaDetail.startFromTemplate": {
+    "en": "Start from template",
+    "de": "Aus Vorlage starten"
+  },
+  "desktopIdeaDetail.startLabel": {
+    "en": "Start {name}",
+    "de": "{name} starten"
+  },
+  "desktopIdeaDetail.strongCommitment": {
+    "en": "Commitment (strong)",
+    "de": "Einsatz (stark)"
+  },
+  "desktopIdeaDetail.suggestion": {
+    "en": "Suggestion",
+    "de": "Vorschlag"
+  },
+  "desktopIdeaDetail.suggestionAccepted": {
+    "en": "Suggestion accepted",
+    "de": "Vorschlag übernommen"
+  },
+  "desktopIdeaDetail.suggestionDiscarded": {
+    "en": "Suggestion discarded",
+    "de": "Vorschlag verworfen"
+  },
+  "desktopIdeaDetail.summaryPlaceholder": {
+    "en": "Summary: who has what problem? (1–2 sentences)",
+    "de": "Kurzbeschreibung: Wer hat welches Problem? (1–2 Sätze)"
+  },
+  "desktopIdeaDetail.testFirst": {
+    "en": "Riskiest · test first",
+    "de": "Riskanteste · zuerst testen"
+  },
+  "desktopIdeaDetail.thresholdChangedDetail": {
+    "en": "(changed after launch · initially {threshold})",
+    "de": "(nach Start geändert · Start: {threshold})"
+  },
+  "desktopIdeaDetail.thresholdLabel": {
+    "en": "Threshold: {threshold}",
+    "de": "Schwelle: {threshold}"
+  },
+  "desktopIdeaDetail.uncertaintyHeading": {
+    "en": "UNCERTAINTY",
+    "de": "UNSICHERHEIT"
+  },
+  "desktopIdeaDetail.uncertaintyScore": {
+    "en": "Uncertainty {score}",
+    "de": "Unsicherheit {score}"
+  },
+  "desktopIdeaDetail.uncertaintySuffix": {
+    "en": "· Uncertainty {score}",
+    "de": "· Unsicherheit {score}"
+  },
+  "desktopIdeaDetail.unknown": {
+    "en": "Unknown",
+    "de": "Unbekannt"
+  },
+  "desktopIdeaDetail.unsupportedConfidence": {
+    "en": "High confidence, but no evidence of commitment yet.",
+    "de": "Hohe gefühlte Sicherheit, aber noch kein Einsatz-Beleg."
+  },
+  "desktopIdeaDetail.updateEvidence": {
+    "en": "Update evidence",
+    "de": "Beleg aktualisieren"
+  },
+  "desktopIdeaDetail.value": {
+    "en": "Value",
+    "de": "Wert"
+  },
+  "desktopIdeaDetail.verdict": {
+    "en": "Verdict",
+    "de": "Urteil"
+  },
+  "desktopIdeaDetail.vote": {
+    "en": "Support idea",
+    "de": "Idee unterstützen"
+  },
+  "desktopIdeaDetail.votes": {
+    "en": "Votes",
+    "de": "Stimmen"
+  },
+  "desktopIdeaDetail.weakOpinion": {
+    "en": "Opinion (weak)",
+    "de": "Meinung (schwach)"
+  },
+  "desktopIdeaDetail.whatWeDeliver": {
+    "en": "What exactly will we deliver?",
+    "de": "Was genau liefern wir?"
+  },
+  "desktopIdeaDetail.whyNow": {
+    "en": "Why now",
+    "de": "Warum jetzt"
+  },
+  "desktopIdeaDetail.whyNowPlaceholder": {
+    "en": "Our advantage or the current trigger",
+    "de": "Unser Vorteil oder aktueller Auslöser"
+  },
+  "desktopIdeaDetail.whyUsNow": {
+    "en": "Why us, why now?",
+    "de": "Warum wir, warum jetzt?"
+  },
+  "desktopIdeaDetail.withdrawVote": {
+    "en": "Withdraw vote",
+    "de": "Stimme zurücknehmen"
+  },
+  "desktopIdeaDetail.workaround": {
+    "en": "How do they solve it today?",
+    "de": "Wie lösen sie es heute?"
+  },
+  "desktopIdeaDetail.workaroundPlaceholder": {
+    "en": "Workaround, Excel, agency or competitor",
+    "de": "Workaround, Excel, Agentur, Wettbewerber"
+  }
+}

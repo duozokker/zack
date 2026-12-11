@@ -1,0 +1,322 @@
+{
+  "webKeyboard.groupGeneral": {
+    "en": "General",
+    "de": "Allgemein"
+  },
+  "webKeyboard.groupNavigation": {
+    "en": "Navigation",
+    "de": "Navigation"
+  },
+  "webKeyboard.groupList": {
+    "en": "List",
+    "de": "Liste"
+  },
+  "webKeyboard.groupTask": {
+    "en": "Task",
+    "de": "Aufgabe"
+  },
+  "webKeyboard.groupInbox": {
+    "en": "Inbox",
+    "de": "Inbox"
+  },
+  "webKeyboard.groupWiki": {
+    "en": "Wiki",
+    "de": "Wiki"
+  },
+  "webKeyboard.groupProjectsAgents": {
+    "en": "Projects and agents",
+    "de": "Projekte und Agents"
+  },
+  "webKeyboard.commandsAndSearch": {
+    "en": "Commands and search",
+    "de": "Befehle und Suche"
+  },
+  "webKeyboard.captureIdea": {
+    "en": "Capture idea",
+    "de": "Idee festhalten"
+  },
+  "webKeyboard.railShort": {
+    "en": "Toggle sidebar",
+    "de": "Seitenleiste ein/aus"
+  },
+  "webKeyboard.timerToggle": {
+    "en": "Start or stop timer",
+    "de": "Timer starten oder stoppen"
+  },
+  "webKeyboard.nextTask": {
+    "en": "Next task",
+    "de": "Nächste Aufgabe"
+  },
+  "webKeyboard.prevTask": {
+    "en": "Previous task",
+    "de": "Vorige Aufgabe"
+  },
+  "webKeyboard.open": {
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  "webKeyboard.prevColumn": {
+    "en": "Previous column",
+    "de": "Vorige Spalte"
+  },
+  "webKeyboard.nextColumn": {
+    "en": "Next column",
+    "de": "Nächste Spalte"
+  },
+  "webKeyboard.assign": {
+    "en": "Assign",
+    "de": "Zuweisen"
+  },
+  "webKeyboard.scheduleForDay": {
+    "en": "Schedule for a day",
+    "de": "Für Tag einplanen"
+  },
+  "webKeyboard.extend": {
+    "en": "Extend",
+    "de": "Verlängern"
+  },
+  "webKeyboard.movePrevColumn": {
+    "en": "Move to previous column",
+    "de": "In vorige Spalte"
+  },
+  "webKeyboard.moveNextColumn": {
+    "en": "Move to next column",
+    "de": "In nächste Spalte"
+  },
+  "webKeyboard.pickAnswerOption": {
+    "en": "Choose answer option",
+    "de": "Antwortoption wählen"
+  },
+  "webKeyboard.pickCardOption": {
+    "en": "Choose card option",
+    "de": "Option der Karte wählen"
+  },
+  "webKeyboard.inboxDecide": {
+    "en": "Yes (→) or No / not now (←)",
+    "de": "Ja (→) oder Nein / nicht jetzt (←)"
+  },
+  "webKeyboard.inboxMove": {
+    "en": "Next / previous card",
+    "de": "Nächste / vorige Karte"
+  },
+  "webKeyboard.inboxCard": {
+    "en": "Card: details (Enter, D), own answer (R), open (O), bring who waits forward (F)",
+    "de": "Karte: Details (Enter, D), eigene Antwort (R), öffnen (O), wer wartet nach vorn (F)"
+  },
+  "webKeyboard.alleList": {
+    "en": "All: List",
+    "de": "Alle: Liste"
+  },
+  "webKeyboard.alleBoard": {
+    "en": "All: Board",
+    "de": "Alle: Board"
+  },
+  "webKeyboard.alleTable": {
+    "en": "All: Table",
+    "de": "Alle: Tabelle"
+  },
+  "webKeyboard.alleGraph": {
+    "en": "All: Graph",
+    "de": "Alle: Graph"
+  },
+  "webKeyboard.newAgentHint": {
+    "en": "New agent (on Agents)",
+    "de": "Neuer Agent (auf Agents)"
+  },
+  "webKeyboard.newProjectHint": {
+    "en": "New project (on Projects)",
+    "de": "Neues Projekt (auf Projekte)"
+  },
+  "webKeyboard.projectTabs": {
+    "en": "Tasks, Timeline, Graph",
+    "de": "Aufgaben, Timeline, Graph"
+  },
+  "webKeyboard.timelineZoomIn": {
+    "en": "Zoom timeline in",
+    "de": "Timeline genauer"
+  },
+  "webKeyboard.timelineZoomOut": {
+    "en": "Zoom timeline out",
+    "de": "Timeline gröber"
+  },
+  "webKeyboard.dropTranscript": {
+    "en": "Drop transcript",
+    "de": "Transkript ablegen"
+  },
+  "webKeyboard.newWikiPage": {
+    "en": "New page (in Wiki)",
+    "de": "Neue Seite (im Wiki)"
+  },
+  "webKeyboard.saveNow": {
+    "en": "Save now",
+    "de": "Jetzt speichern"
+  },
+  "webKeyboard.wikiMove": {
+    "en": "Move, indent or outdent page in tree",
+    "de": "Seite im Baum verschieben, ein- oder ausrücken"
+  },
+  "webKeyboard.helpFooter": {
+    "en": "On drafts: {approve} approve, {discard} discard. Shortcuts never trigger while you’re typing.",
+    "de": "Bei Entwürfen: {approve} freigeben, {discard} verwerfen. Kürzel greifen nie, während du tippst."
+  },
+  "webKeyboard.pinnedProject": {
+    "en": "Pinned · {name}",
+    "de": "Angeheftet · {name}"
+  },
+  "webKeyboard.newTaskInProject": {
+    "en": "New task in {name}",
+    "de": "Neue Aufgabe in {name}"
+  },
+  "webKeyboard.projectTimeline": {
+    "en": "{name}: Timeline",
+    "de": "{name}: Timeline"
+  },
+  "webKeyboard.projectAllTasks": {
+    "en": "{name}: All tasks",
+    "de": "{name}: Alle Aufgaben"
+  },
+  "webKeyboard.approveDraft": {
+    "en": "Approve draft",
+    "de": "Entwurf freigeben"
+  },
+  "webKeyboard.rejectDraft": {
+    "en": "Discard draft",
+    "de": "Entwurf verwerfen"
+  },
+  "webKeyboard.setTomorrow": {
+    "en": "Set due tomorrow",
+    "de": "Auf morgen setzen"
+  },
+  "webKeyboard.setTomorrowDone": {
+    "en": "Set due tomorrow",
+    "de": "Auf morgen gesetzt"
+  },
+  "webKeyboard.setDueEllipsis": {
+    "en": "Set due date …",
+    "de": "Fällig setzen …"
+  },
+  "webKeyboard.moveToProject": {
+    "en": "Move to another project …",
+    "de": "In anderes Projekt …"
+  },
+  "webKeyboard.changePriority": {
+    "en": "Change priority …",
+    "de": "Priorität ändern …"
+  },
+  "webKeyboard.setDueParsed": {
+    "en": "Set due: {date}",
+    "de": "Fällig setzen: {date}"
+  },
+  "webKeyboard.dueParsedUndo": {
+    "en": "Due: {date}",
+    "de": "Fällig: {date}"
+  },
+  "webKeyboard.assignToPerson": {
+    "en": "Assign to {name}",
+    "de": "Zuweisen an {name}"
+  },
+  "webKeyboard.openDetails": {
+    "en": "Open details",
+    "de": "Details öffnen"
+  },
+  "webKeyboard.historyRange": {
+    "en": "History: {range}",
+    "de": "Verlauf: {range}"
+  },
+  "webKeyboard.peopleGroup": {
+    "en": "People",
+    "de": "Personen"
+  },
+  "webKeyboard.openTaskCount": {
+    "en": "{count, plural, one {# open task} other {# open tasks}}",
+    "de": "{count, plural, one {# offene Aufgabe} other {# offene Aufgaben}}"
+  },
+  "webKeyboard.openTasksHint": {
+    "en": "Open tasks",
+    "de": "Offene Aufgaben"
+  },
+  "webKeyboard.goToGroup": {
+    "en": "Go to",
+    "de": "Gehe zu"
+  },
+  "webKeyboard.areaOffHint": {
+    "en": "Area is off · Settings",
+    "de": "Bereich ist aus · Einstellungen"
+  },
+  "webKeyboard.switchTimer": {
+    "en": "Switch timer",
+    "de": "Timer wechseln"
+  },
+  "webKeyboard.captureWin": {
+    "en": "Record win",
+    "de": "Erfolg festhalten"
+  },
+  "webKeyboard.newWikiPageCmd": {
+    "en": "New page in Wiki",
+    "de": "Neue Seite im Wiki"
+  },
+  "webKeyboard.newAgentCmd": {
+    "en": "New agent",
+    "de": "Neuer Agent"
+  },
+  "webKeyboard.dropTranscriptCmd": {
+    "en": "Drop transcript here",
+    "de": "Transkript hier ablegen"
+  },
+  "webKeyboard.showShortcuts": {
+    "en": "Show keyboard shortcuts",
+    "de": "Tastenkürzel anzeigen"
+  },
+  "webKeyboard.tasksGroup": {
+    "en": "Tasks",
+    "de": "Aufgaben"
+  },
+  "webKeyboard.placeholder": {
+    "en": "Command, page, person or time range …",
+    "de": "Befehl, Seite, Person oder Zeitraum …"
+  },
+  "webKeyboard.includeArchive": {
+    "en": "+ Archive",
+    "de": "+ Archiv"
+  },
+  "webKeyboard.footerSelect": {
+    "en": "select",
+    "de": "wählen"
+  },
+  "webKeyboard.footerOpen": {
+    "en": "open",
+    "de": "öffnen"
+  },
+  "webKeyboard.recentGroup": {
+    "en": "Recent",
+    "de": "Zuletzt"
+  },
+  "webKeyboard.ideaHint": {
+    "en": "Idea",
+    "de": "Idee"
+  },
+  "webKeyboard.ideaStageSpark": {
+    "en": "Spark",
+    "de": "Funke"
+  },
+  "webKeyboard.ideaStageShortlist": {
+    "en": "Shortlist",
+    "de": "Auswahl"
+  },
+  "webKeyboard.ideaStageValidation": {
+    "en": "Validation",
+    "de": "Validierung"
+  },
+  "webKeyboard.ideaStageBuild": {
+    "en": "Build",
+    "de": "Bauen"
+  },
+  "webKeyboard.ideaStageParked": {
+    "en": "Parked",
+    "de": "Geparkt"
+  },
+  "webKeyboard.ideaStageDropped": {
+    "en": "Dropped",
+    "de": "Verworfen"
+  }
+}

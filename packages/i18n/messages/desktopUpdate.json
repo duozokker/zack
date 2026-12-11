@@ -1,0 +1,62 @@
+{
+  "desktopUpdate.available": {
+    "en": "Update available",
+    "de": "Update verfügbar"
+  },
+  "desktopUpdate.desktopVersionSuffix": {
+    "en": " (Desktop {release})",
+    "de": " (Desktop {release})"
+  },
+  "desktopUpdate.downloadPage": {
+    "en": "Open download page",
+    "de": "Download-Seite öffnen"
+  },
+  "desktopUpdate.downloading": {
+    "en": "Downloading in the background …",
+    "de": "Wird im Hintergrund geladen …"
+  },
+  "desktopUpdate.installAndRestart": {
+    "en": "Install update and restart Zack",
+    "de": "Update installieren und Zack neu starten"
+  },
+  "desktopUpdate.installationFailed": {
+    "en": "Couldn't install the update.",
+    "de": "Das Update konnte nicht installiert werden."
+  },
+  "desktopUpdate.invalidDownload": {
+    "en": "The download is incomplete or its checksum doesn't match.",
+    "de": "Der Download ist unvollständig oder die Prüfsumme stimmt nicht."
+  },
+  "desktopUpdate.invalidFeed": {
+    "en": "The update information is invalid.",
+    "de": "Die Update-Informationen sind ungültig."
+  },
+  "desktopUpdate.invalidSignature": {
+    "en": "Couldn't verify the update signature.",
+    "de": "Die Signatur des Updates konnte nicht geprüft werden."
+  },
+  "desktopUpdate.offline": {
+    "en": "The connection was interrupted.",
+    "de": "Die Verbindung wurde unterbrochen."
+  },
+  "desktopUpdate.openInstaller": {
+    "en": "Open installer",
+    "de": "Installer öffnen"
+  },
+  "desktopUpdate.rollback": {
+    "en": "The new version couldn’t start. Zack is running the previous version again.",
+    "de": "Die neue Version konnte nicht starten. Zack läuft wieder mit der bisherigen Version."
+  },
+  "desktopUpdate.saveBeforeRestart": {
+    "en": "Save your changes before restarting Zack.",
+    "de": "Speichere zuerst deine Änderungen, dann kannst du Zack neu starten."
+  },
+  "desktopUpdate.updateWaitingSuffix": {
+    "en": " · Update {version} ready",
+    "de": " · Update {version} wartet"
+  },
+  "desktopUpdate.updating": {
+    "en": "Updating Zack …",
+    "de": "Zack wird aktualisiert …"
+  }
+}

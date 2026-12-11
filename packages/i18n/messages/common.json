@@ -1,0 +1,10 @@
+{
+  "common.close": {
+    "en": "Close",
+    "de": "Schließen"
+  },
+  "common.quoted": {
+    "de": "„{text}“",
+    "en": "“{text}”"
+  }
+}

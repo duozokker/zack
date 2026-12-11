@@ -1,0 +1,298 @@
+{
+  "serverAgentLabels.readPrime": {
+    "de": "Lese deinen Stand",
+    "en": "Reading your status"
+  },
+  "serverAgentLabels.readSearch": {
+    "de": "Suche",
+    "en": "Searching"
+  },
+  "serverAgentLabels.readMe": {
+    "de": "Lese dein Profil",
+    "en": "Reading your profile"
+  },
+  "serverAgentLabels.readTeam": {
+    "de": "Lese das Team",
+    "en": "Reading the team"
+  },
+  "serverAgentLabels.readTask": {
+    "de": "Lese Aufgabe",
+    "en": "Reading task"
+  },
+  "serverAgentLabels.readTasks": {
+    "de": "Lese Aufgaben",
+    "en": "Reading tasks"
+  },
+  "serverAgentLabels.readLinks": {
+    "de": "Lese Abhängigkeiten",
+    "en": "Reading dependencies"
+  },
+  "serverAgentLabels.readTags": {
+    "de": "Lese Tags",
+    "en": "Reading tags"
+  },
+  "serverAgentLabels.readNext": {
+    "de": "Suche nächste Aufgabe",
+    "en": "Finding the next task"
+  },
+  "serverAgentLabels.readComments": {
+    "de": "Lese Kommentare",
+    "en": "Reading comments"
+  },
+  "serverAgentLabels.readInbox": {
+    "de": "Lese Posteingang",
+    "en": "Reading the Inbox"
+  },
+  "serverAgentLabels.readProjects": {
+    "de": "Lese Projekte",
+    "en": "Reading projects"
+  },
+  "serverAgentLabels.readProject": {
+    "de": "Lese Projekt",
+    "en": "Reading project"
+  },
+  "serverAgentLabels.readTimeline": {
+    "de": "Lese Timeline",
+    "en": "Reading the timeline"
+  },
+  "serverAgentLabels.readWiki": {
+    "de": "Lese Wiki",
+    "en": "Reading the Wiki"
+  },
+  "serverAgentLabels.readWikiPage": {
+    "de": "Lese Wiki-Seite",
+    "en": "Reading Wiki page"
+  },
+  "serverAgentLabels.readWikiHistory": {
+    "de": "Lese Wiki-Verlauf",
+    "en": "Reading Wiki history"
+  },
+  "serverAgentLabels.readSources": {
+    "de": "Lese Quellen",
+    "en": "Reading sources"
+  },
+  "serverAgentLabels.readSource": {
+    "de": "Lese Quelle",
+    "en": "Reading source"
+  },
+  "serverAgentLabels.readHistory": {
+    "de": "Lese Verlauf",
+    "en": "Reading history"
+  },
+  "serverAgentLabels.readDate": {
+    "de": "Erkenne Datum",
+    "en": "Reading the date"
+  },
+  "serverAgentLabels.taskCreate": {
+    "de": "{who, select, none {Aufgabe anlegen: {title}} other {Aufgabe anlegen: {title} (@{assignee})}}",
+    "en": "{who, select, none {Create task: {title}} other {Create task: {title} (@{assignee})}}"
+  },
+  "serverAgentLabels.taskUpdate": {
+    "de": "{id} ändern",
+    "en": "Change {id}"
+  },
+  "serverAgentLabels.taskClaim": {
+    "de": "{id} übernehmen",
+    "en": "Take {id}"
+  },
+  "serverAgentLabels.taskAssign": {
+    "de": "{id} an @{assignee}",
+    "en": "{id} to @{assignee}"
+  },
+  "serverAgentLabels.taskUnassign": {
+    "de": "{id} Zuweisung entfernen",
+    "en": "Unassign {id}"
+  },
+  "serverAgentLabels.taskDecline": {
+    "de": "{id} zurückgeben",
+    "en": "Hand back {id}"
+  },
+  "serverAgentLabels.taskBlock": {
+    "de": "{id} blockiert: {text}",
+    "en": "{id} blocked: {text}"
+  },
+  "serverAgentLabels.taskUnblock": {
+    "de": "{id} Blocker lösen",
+    "en": "Clear the blocker on {id}"
+  },
+  "serverAgentLabels.taskAnswer": {
+    "de": "{id} beantworten: {answer}",
+    "en": "Answer {id}: {answer}"
+  },
+  "serverAgentLabels.taskApprove": {
+    "de": "{id} freigeben",
+    "en": "Approve {id}"
+  },
+  "serverAgentLabels.taskReject": {
+    "de": "{id} ablehnen",
+    "en": "Decline {id}"
+  },
+  "serverAgentLabels.taskExtend": {
+    "de": "{id} um 7 Tage verlängern",
+    "en": "Extend {id} by 7 days"
+  },
+  "serverAgentLabels.todoPlan": {
+    "de": "{id} für {on} einplanen",
+    "en": "Plan {id} for {on}"
+  },
+  "serverAgentLabels.todoUnplan": {
+    "de": "{id} Tagesplanung entfernen",
+    "en": "Take {id} off the day plan"
+  },
+  "serverAgentLabels.taskRestore": {
+    "de": "{id} wiederherstellen",
+    "en": "Restore {id}"
+  },
+  "serverAgentLabels.taskLink": {
+    "de": "{id} mit {to} verknüpfen",
+    "en": "Link {id} to {to}"
+  },
+  "serverAgentLabels.taskUnlink": {
+    "de": "Verknüpfung {id} – {to} lösen",
+    "en": "Unlink {id} – {to}"
+  },
+  "serverAgentLabels.commentAdd": {
+    "de": "Kommentar an {id}: {text}",
+    "en": "Comment on {id}: {text}"
+  },
+  "serverAgentLabels.suggestionApply": {
+    "de": "Vorschlag übernehmen",
+    "en": "Apply suggestion"
+  },
+  "serverAgentLabels.suggestionDismiss": {
+    "de": "Vorschlag verwerfen",
+    "en": "Discard suggestion"
+  },
+  "serverAgentLabels.inboxClear": {
+    "de": "Posteingang aufräumen",
+    "en": "Tidy the Inbox"
+  },
+  "serverAgentLabels.projectStatus": {
+    "de": "Projektstand {project}",
+    "en": "Project status {project}"
+  },
+  "serverAgentLabels.timelineAdd": {
+    "de": "Timeline: {title}",
+    "en": "Timeline: {title}"
+  },
+  "serverAgentLabels.historyRevert": {
+    "de": "Änderung rückgängig machen",
+    "en": "Undo change"
+  },
+  "serverAgentLabels.docWrite": {
+    "de": "Wiki-Seite {page} schreiben",
+    "en": "Write Wiki page {page}"
+  },
+  "serverAgentLabels.docArchive": {
+    "de": "Wiki-Seite {page} archivieren",
+    "en": "Archive Wiki page {page}"
+  },
+  "serverAgentLabels.projectArchive": {
+    "de": "Projekt {project} archivieren",
+    "en": "Archive project {project}"
+  },
+  "serverAgentLabels.projectRestore": {
+    "de": "Projekt {project} wiederherstellen",
+    "en": "Restore project {project}"
+  },
+  "serverAgentLabels.target": {
+    "de": "Ziel: {target}",
+    "en": "Target: {target}"
+  },
+  "serverAgentLabels.empty": {
+    "de": "(leer)",
+    "en": "(empty)"
+  },
+  "serverAgentLabels.fieldNote": {
+    "de": "Nachweis",
+    "en": "Evidence"
+  },
+  "serverAgentLabels.fieldAssignee": {
+    "de": "Zuständig",
+    "en": "Assignee"
+  },
+  "serverAgentLabels.fieldStatus": {
+    "de": "Status",
+    "en": "Status"
+  },
+  "serverAgentLabels.fieldPriority": {
+    "de": "Priorität",
+    "en": "Priority"
+  },
+  "serverAgentLabels.fieldWeight": {
+    "de": "Gewicht",
+    "en": "Weight"
+  },
+  "serverAgentLabels.fieldDue": {
+    "de": "Fällig",
+    "en": "Due"
+  },
+  "serverAgentLabels.fieldOn": {
+    "de": "Geplant für",
+    "en": "Planned for"
+  },
+  "serverAgentLabels.fieldSide": {
+    "de": "Seite",
+    "en": "Side"
+  },
+  "serverAgentLabels.fieldTags": {
+    "de": "Tags",
+    "en": "Tags"
+  },
+  "serverAgentLabels.fieldOptions": {
+    "de": "Optionen",
+    "en": "Options"
+  },
+  "serverAgentLabels.fieldTo": {
+    "de": "Mit",
+    "en": "With"
+  },
+  "serverAgentLabels.fieldKind": {
+    "de": "Art",
+    "en": "Kind"
+  },
+  "serverAgentLabels.fieldLevel": {
+    "de": "Ebene",
+    "en": "Level"
+  },
+  "serverAgentLabels.fieldAt": {
+    "de": "Zeitpunkt",
+    "en": "Time"
+  },
+  "serverAgentLabels.fieldPage": {
+    "de": "Seite",
+    "en": "Page"
+  },
+  "serverAgentLabels.fieldParent": {
+    "de": "Unter",
+    "en": "Under"
+  },
+  "serverAgentLabels.fieldFocus": {
+    "de": "Fokus",
+    "en": "Focus"
+  },
+  "serverAgentLabels.fieldTier": {
+    "de": "Stufe",
+    "en": "Tier"
+  },
+  "serverAgentLabels.fieldStand": {
+    "de": "Stand",
+    "en": "Status"
+  },
+  "serverAgentLabels.fieldName": {
+    "de": "Name",
+    "en": "Name"
+  },
+  "serverAgentLabels.analysing": {
+    "de": "Werte aus",
+    "en": "Analysing"
+  },
+  "serverAgentLabels.asDraft": {
+    "de": "{title} · als Entwurf",
+    "en": "{title} · as a draft"
+  },
+  "serverAgentLabels.awaitingClick": {
+    "de": "{title} · wartet auf Klick",
+    "en": "{title} · waiting for a click"
+  }
+}

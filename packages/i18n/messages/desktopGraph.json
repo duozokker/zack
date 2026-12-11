@@ -1,0 +1,106 @@
+{
+  "desktopGraph.blocked": {
+    "en": "Blocked",
+    "de": "Blockiert"
+  },
+  "desktopGraph.blockedBy": {
+    "en": "Blocked by",
+    "de": "Blockiert durch"
+  },
+  "desktopGraph.blocksTask": {
+    "en": "Z-{from} blocks Z-{to}",
+    "de": "Z-{from} blockiert Z-{to}"
+  },
+  "desktopGraph.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopGraph.chooseTask": {
+    "en": "Choose a task to link",
+    "de": "Aufgabe für die Verknüpfung wählen"
+  },
+  "desktopGraph.createLink": {
+    "en": "Create link",
+    "de": "Verknüpfung anlegen"
+  },
+  "desktopGraph.emptyProject": {
+    "en": "No links in this project.",
+    "de": "Keine Verknüpfungen in diesem Projekt."
+  },
+  "desktopGraph.fromTask": {
+    "en": "From Z-{from}",
+    "de": "Von Z-{from}"
+  },
+  "desktopGraph.linkRemoved": {
+    "en": "Removed link between Z-{from} and Z-{to}",
+    "de": "Verknüpfung Z-{from} – Z-{to} entfernt"
+  },
+  "desktopGraph.linkWith": {
+    "en": "Link to …",
+    "de": "Verknüpfen mit …"
+  },
+  "desktopGraph.linked": {
+    "en": "Linked",
+    "de": "Verknüpft"
+  },
+  "desktopGraph.linkedTasks": {
+    "en": "Linked Z-{from} to Z-{to}",
+    "de": "Z-{from} mit Z-{to} verbunden"
+  },
+  "desktopGraph.links": {
+    "en": "Links",
+    "de": "Verknüpfungen"
+  },
+  "desktopGraph.linksBetweenTasks": {
+    "en": "Links between tasks",
+    "de": "Verknüpfungen zwischen Aufgaben"
+  },
+  "desktopGraph.loading": {
+    "en": "Loading graph …",
+    "de": "Graph wird geladen …"
+  },
+  "desktopGraph.noLinks": {
+    "en": "No links yet.",
+    "de": "Noch keine Verknüpfungen."
+  },
+  "desktopGraph.noMatch": {
+    "en": "No matching tasks.",
+    "de": "Keine passenden Aufgaben."
+  },
+  "desktopGraph.removeLink": {
+    "en": "Remove link",
+    "de": "Verknüpfung entfernen"
+  },
+  "desktopGraph.resetZoom": {
+    "en": "Reset zoom",
+    "de": "Zoom zurücksetzen"
+  },
+  "desktopGraph.retry": {
+    "en": "Try again",
+    "de": "Erneut versuchen"
+  },
+  "desktopGraph.searchPrompt": {
+    "en": "Title or Z-number",
+    "de": "Titel oder Z-Nummer"
+  },
+  "desktopGraph.searchTasks": {
+    "en": "Find tasks",
+    "de": "Aufgaben suchen"
+  },
+  "desktopGraph.task": {
+    "en": "Task",
+    "de": "Aufgabe"
+  },
+  "desktopGraph.taskLinks": {
+    "en": "Links for this task",
+    "de": "Verknüpfungen dieser Aufgabe"
+  },
+  "desktopGraph.zoomIn": {
+    "en": "Zoom in",
+    "de": "Vergrößern"
+  },
+  "desktopGraph.zoomOut": {
+    "en": "Zoom out",
+    "de": "Verkleinern"
+  }
+}

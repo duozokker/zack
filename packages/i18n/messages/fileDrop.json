@@ -1,0 +1,26 @@
+{
+  "fileDrop.refused": {
+    "en": "{wiki, select, on {Files can't go here: transcripts go on Today, images and files into a wiki page.} other {Files can't go here: transcripts go on Today.}}",
+    "de": "{wiki, select, on {Hier lassen sich keine Dateien ablegen: Transkripte gehören auf Heute, Bilder und Dateien in eine Wiki-Seite.} other {Hier lassen sich keine Dateien ablegen: Transkripte gehören auf Heute.}}"
+  },
+  "fileDrop.keysTitle": {
+    "en": "Drop a .env file to add keys",
+    "de": ".env-Datei ablegen, um Schlüssel hinzuzufügen"
+  },
+  "fileDrop.keysDetail": {
+    "en": "You see the names first. Nothing is saved until you confirm.",
+    "de": "Du siehst zuerst die Namen. Gespeichert wird erst, wenn du bestätigst."
+  },
+  "fileDrop.noKeysInFile": {
+    "en": "No keys found. Use a .env or text file with lines like NAME=value.",
+    "de": "Keine Schlüssel gefunden. Nimm eine .env- oder Textdatei mit Zeilen wie NAME=Wert."
+  },
+  "fileDrop.unreadable": {
+    "en": "The file could not be read. Try again or choose another file.",
+    "de": "Die Datei ließ sich nicht lesen. Versuch es noch einmal oder nimm eine andere Datei."
+  },
+  "fileDrop.keysSaving": {
+    "en": "Keys are being saved. Drop the file again once that is done.",
+    "de": "Die Schlüssel werden gerade gespeichert. Leg die Datei danach noch einmal ab."
+  }
+}

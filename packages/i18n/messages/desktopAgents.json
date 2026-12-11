@@ -1,0 +1,242 @@
+{
+  "desktopAgents.addressesAndCli": {
+    "en": "MCP addresses and CLI",
+    "de": "MCP-Adressen und CLI"
+  },
+  "desktopAgents.agentIdentity": {
+    "en": "Each agent has its own handle and tokens, so you can see who did what in History.",
+    "de": "Jeder Agent hat ein eigenes Kürzel und eigene Tokens. So siehst du im Verlauf, wer was getan hat."
+  },
+  "desktopAgents.agentsIntro": {
+    "en": "Connect any agent to Zack with a prompt.",
+    "de": "Ein Prompt, und jeder Agent arbeitet mit Zack."
+  },
+  "desktopAgents.allHistory": {
+    "en": "See all in History",
+    "de": "Alles im Verlauf"
+  },
+  "desktopAgents.allowedCapabilities": {
+    "en": "Capabilities your agents can request directly",
+    "de": "Diese Fähigkeiten dürfen deine Agents direkt anfragen"
+  },
+  "desktopAgents.approval": {
+    "en": "With approval",
+    "de": "Mit Freigabe"
+  },
+  "desktopAgents.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopAgents.capabilitiesAndApprovals": {
+    "en": "Capabilities and approvals",
+    "de": "Fähigkeiten und Freigaben"
+  },
+  "desktopAgents.capabilityDescription": {
+    "en": "What can this agent do?",
+    "de": "Was kann dieser Agent?"
+  },
+  "desktopAgents.capabilityTags": {
+    "en": "Capability handles separated by spaces",
+    "de": "Fähigkeiten als Kürzel, durch Leerzeichen getrennt"
+  },
+  "desktopAgents.connectionsDescription": {
+    "en": "What each connection can do, when it last connected and from which machine.",
+    "de": "Was jede Verbindung darf, wann sie zuletzt da war und von welchem Rechner."
+  },
+  "desktopAgents.copied": {
+    "en": "Copied",
+    "de": "Kopiert"
+  },
+  "desktopAgents.copy": {
+    "en": "Copy",
+    "de": "Kopieren"
+  },
+  "desktopAgents.copyFailed": {
+    "en": "Could not copy. Try again.",
+    "de": "Kopieren nicht möglich. Bitte versuche es erneut."
+  },
+  "desktopAgents.copyManually": {
+    "en": "Could not copy. Select the text directly.",
+    "de": "Kopieren nicht möglich. Bitte von Hand markieren."
+  },
+  "desktopAgents.create": {
+    "en": "Create",
+    "de": "Anlegen"
+  },
+  "desktopAgents.createAgent": {
+    "en": "Create agent",
+    "de": "Agent anlegen"
+  },
+  "desktopAgents.createToken": {
+    "en": "Create token",
+    "de": "Token anlegen"
+  },
+  "desktopAgents.createTokenMore": {
+    "en": "Create token …",
+    "de": "Token anlegen …"
+  },
+  "desktopAgents.fullGuide": {
+    "en": "Full guide for agents",
+    "de": "Die ganze Anleitung für Agents"
+  },
+  "desktopAgents.guide": {
+    "en": "Agent setup guide",
+    "de": "Anleitung für Agents"
+  },
+  "desktopAgents.hide": {
+    "en": "Hide",
+    "de": "Ausblenden"
+  },
+  "desktopAgents.hideGuide": {
+    "en": "Hide guide",
+    "de": "Anleitung ausblenden"
+  },
+  "desktopAgents.installMacLinux": {
+    "en": "Install CLI (macOS, Linux)",
+    "de": "CLI installieren (macOS, Linux)"
+  },
+  "desktopAgents.installWindows": {
+    "en": "Install CLI (Windows)",
+    "de": "CLI installieren (Windows)"
+  },
+  "desktopAgents.keysPolicy": {
+    "en": "Keys: The agent asks for each key, and you approve it in the Inbox. Choose “Never” for other actions to stop those requests.",
+    "de": "Schlüssel: Dieser Agent fragt für jeden Schlüssel, du gibst ihn in der Inbox frei. Mit „Nie“ bei den sonstigen Schritten fragt er gar nicht erst."
+  },
+  "desktopAgents.loadingGuide": {
+    "en": "Loading guide …",
+    "de": "Anleitung wird geladen …"
+  },
+  "desktopAgents.loadingHistory": {
+    "en": "Loading History …",
+    "de": "Verlauf wird geladen …"
+  },
+  "desktopAgents.loadingTokens": {
+    "en": "Loading tokens …",
+    "de": "Tokens werden geladen …"
+  },
+  "desktopAgents.manualConnect": {
+    "en": "Connect manually",
+    "de": "Von Hand verbinden"
+  },
+  "desktopAgents.nameExample": {
+    "en": "Claude Code on the laptop",
+    "de": "Claude Code auf dem Laptop"
+  },
+  "desktopAgents.never": {
+    "en": "Never",
+    "de": "Nie"
+  },
+  "desktopAgents.neverUsed": {
+    "en": "never used",
+    "de": "noch nie benutzt"
+  },
+  "desktopAgents.newToken": {
+    "en": "New token",
+    "de": "Neuer Token"
+  },
+  "desktopAgents.newTokenFor": {
+    "en": "New token for {actor}",
+    "de": "Neuer Token für {actor}"
+  },
+  "desktopAgents.noActivity": {
+    "en": "Agent activity appears here when an agent starts working.",
+    "de": "Noch nichts. Sobald ein Agent arbeitet, steht es hier."
+  },
+  "desktopAgents.noAgents": {
+    "en": "No agents yet.",
+    "de": "Noch keine Agents."
+  },
+  "desktopAgents.noOwner": {
+    "en": "no owner",
+    "de": "ohne Besitzer"
+  },
+  "desktopAgents.oneTimeToken": {
+    "en": "The token is shown only once. Give it to the agent through ZACK_TOKEN and keep it out of chat.",
+    "de": "Der Token wird nur jetzt angezeigt. Gib ihn dem Agent über ZACK_TOKEN, nie im Chat."
+  },
+  "desktopAgents.openAgent": {
+    "en": "Open agent",
+    "de": "Agent öffnen"
+  },
+  "desktopAgents.owner": {
+    "en": "owned by {name}",
+    "de": "gehört {name}"
+  },
+  "desktopAgents.readOnlyMcp": {
+    "en": "Read-only MCP",
+    "de": "MCP nur lesen"
+  },
+  "desktopAgents.reallyRevoke": {
+    "en": "Revoke this token?",
+    "de": "Wirklich widerrufen?"
+  },
+  "desktopAgents.recentAgents": {
+    "en": "Recent agent activity",
+    "de": "Zuletzt von Agents"
+  },
+  "desktopAgents.revoke": {
+    "en": "Revoke",
+    "de": "Widerrufen"
+  },
+  "desktopAgents.revokeMore": {
+    "en": "Revoke …",
+    "de": "Widerrufen …"
+  },
+  "desktopAgents.self": {
+    "en": "Independently",
+    "de": "Selbst"
+  },
+  "desktopAgents.show": {
+    "en": "Show",
+    "de": "Anzeigen"
+  },
+  "desktopAgents.signOut": {
+    "en": "Sign out",
+    "de": "Abmeldung"
+  },
+  "desktopAgents.streamableMcp": {
+    "en": "MCP (Streamable HTTP)",
+    "de": "MCP (Streamable HTTP)"
+  },
+  "desktopAgents.tokenName": {
+    "en": "Token name",
+    "de": "Name des Tokens"
+  },
+  "desktopAgents.tokenNameExample": {
+    "en": "What for? e.g. laptop, CI",
+    "de": "Wofür? z. B. Laptop, CI"
+  },
+  "desktopAgents.tokenRevoked": {
+    "en": "Revoked “{name}”.",
+    "de": "„{name}“ widerrufen."
+  },
+  "desktopAgents.tokenUsage": {
+    "en": "{current, select, yes {{prefix}… · {last} · This device} other {{prefix}… · {last}}}",
+    "de": "{current, select, yes {{prefix}… · {last} · Dieses Gerät} other {{prefix}… · {last}}}"
+  },
+  "desktopAgents.used": {
+    "en": "used {when}",
+    "de": "benutzt {when}"
+  },
+  "desktopAgents.whatCanAgentsDo": {
+    "en": "What can your agents do on their own?",
+    "de": "Was dürfen deine Agents selbst tun?"
+  },
+  "desktopAgents.youOwn": {
+    "en": "owned by you",
+    "de": "gehört dir"
+  },
+  "desktopAgents.yourAgents": {
+    "en": "Your agents",
+    "de": "Deine Agents"
+  },
+  "desktopAgents.yourTokens": {
+    "en": "Your tokens",
+    "de": "Deine Tokens"
+  },
+  "desktopAgents.yourTokensHelp": {
+    "en": "For the CLI or scripts that act on your behalf.",
+    "de": "Für die CLI oder Skripte, die als du arbeiten."
+  }
+}

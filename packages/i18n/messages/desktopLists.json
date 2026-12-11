@@ -1,0 +1,206 @@
+{
+  "desktopLists.allDone": {
+    "en": "All done.",
+    "de": "Alles erledigt."
+  },
+  "desktopLists.allTasks": {
+    "en": "All tasks",
+    "de": "Alle Aufgaben"
+  },
+  "desktopLists.approval": {
+    "en": "Awaiting approval",
+    "de": "Freigabe"
+  },
+  "desktopLists.backToToday": {
+    "en": "Back to Today",
+    "de": "Zu Heute"
+  },
+  "desktopLists.backlogCount": {
+    "en": "{count} parked · expire after seven days unless someone extends them",
+    "de": "{count} geparkt · läuft nach sieben Tagen ab, wenn niemand sie verlängert"
+  },
+  "desktopLists.blocked": {
+    "en": "Blocked",
+    "de": "Blockiert"
+  },
+  "desktopLists.board": {
+    "en": "Board",
+    "de": "Board"
+  },
+  "desktopLists.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopLists.changed": {
+    "en": "Changed",
+    "de": "Geändert"
+  },
+  "desktopLists.claim": {
+    "en": "I’ll take it",
+    "de": "Nehme ich"
+  },
+  "desktopLists.complete": {
+    "en": "Complete",
+    "de": "Erledigen"
+  },
+  "desktopLists.completedTotal": {
+    "en": "of {total} done",
+    "de": "von {total} erledigt"
+  },
+  "desktopLists.day": {
+    "en": "Day",
+    "de": "Tag"
+  },
+  "desktopLists.daysLeft": {
+    "en": "{count, plural, one {# day left} other {# days left}}",
+    "de": "Noch {count, plural, one {#} other {#}} Tage"
+  },
+  "desktopLists.dismiss": {
+    "en": "Discard",
+    "de": "Weg damit"
+  },
+  "desktopLists.emptyPinboard": {
+    "en": "The Pinboard is empty.",
+    "de": "Die Pinnwand ist leer."
+  },
+  "desktopLists.expired": {
+    "en": "Expired",
+    "de": "Abgelaufen"
+  },
+  "desktopLists.expiresToday": {
+    "en": "Expires today",
+    "de": "Läuft heute ab"
+  },
+  "desktopLists.extend": {
+    "en": "Extend",
+    "de": "Verlängern"
+  },
+  "desktopLists.filteredEmpty": {
+    "en": "Nothing matches these filters.",
+    "de": "Nichts passt zu diesen Filtern."
+  },
+  "desktopLists.graph": {
+    "en": "Graph",
+    "de": "Graph"
+  },
+  "desktopLists.id": {
+    "en": "ID",
+    "de": "ID"
+  },
+  "desktopLists.list": {
+    "en": "List",
+    "de": "Liste"
+  },
+  "desktopLists.loading": {
+    "en": "Loading …",
+    "de": "Wird geladen …"
+  },
+  "desktopLists.morePeopleTasks": {
+    "de": "{count} weitere",
+    "en": "{count} more"
+  },
+  "desktopLists.moveToBacklog": {
+    "en": "Move to Backlog",
+    "de": "In den Backlog"
+  },
+  "desktopLists.moveToToday": {
+    "en": "Move to Today",
+    "de": "In Heute holen"
+  },
+  "desktopLists.nothingOpen": {
+    "en": "Nothing open right now.",
+    "de": "Gerade nichts offen."
+  },
+  "desktopLists.now": {
+    "en": "Now",
+    "de": "Jetzt"
+  },
+  "desktopLists.openCount": {
+    "de": "{count} offen",
+    "en": "{count} open"
+  },
+  "desktopLists.openInTeam": {
+    "en": "{count} open across the team",
+    "de": "{count} offen im Team"
+  },
+  "desktopLists.person": {
+    "en": "Person",
+    "de": "Person"
+  },
+  "desktopLists.pinboardCount": {
+    "en": "{count, plural, =0 {Nothing to pick up right now.} one {# unassigned task. Take it on if it suits you.} other {# unassigned tasks. Take on what suits you.}}",
+    "de": "{count, plural, =0 {Gerade ist nichts frei.} one {# Aufgabe ohne Zuständige. Nimm sie dir, wenn sie passt.} other {# Aufgaben ohne Zuständige. Nimm dir, was passt.}}"
+  },
+  "desktopLists.priority": {
+    "en": "Priority",
+    "de": "Priorität"
+  },
+  "desktopLists.projectOpenCount": {
+    "en": "{tier} · {count} open",
+    "de": "{tier} · {count} offen"
+  },
+  "desktopLists.reset": {
+    "en": "Reset",
+    "de": "Zurücksetzen"
+  },
+  "desktopLists.restore": {
+    "en": "Restore",
+    "de": "Zurückholen"
+  },
+  "desktopLists.restorePrompt": {
+    "en": "Why should it come back?",
+    "de": "Warum soll sie zurück?"
+  },
+  "desktopLists.restoreReason": {
+    "en": "Why should this task be restored?",
+    "de": "Warum soll die Aufgabe zurück?"
+  },
+  "desktopLists.restoreReasonLength": {
+    "en": "Enter a reason of at least three characters.",
+    "de": "Gib einen Grund mit mindestens drei Zeichen ein."
+  },
+  "desktopLists.routines": {
+    "en": "Routines",
+    "de": "Routinen"
+  },
+  "desktopLists.status": {
+    "en": "Status",
+    "de": "Status"
+  },
+  "desktopLists.table": {
+    "en": "Table",
+    "de": "Tabelle"
+  },
+  "desktopLists.teamBacklog": {
+    "en": "· {count} in Backlog",
+    "de": "· {count} im Backlog"
+  },
+  "desktopLists.teamSummary": {
+    "en": "{doing} in progress · {review} awaiting approval · {free} unassigned",
+    "de": "{doing} in Arbeit · {review} warten auf Freigabe · {free} ohne Zuständige"
+  },
+  "desktopLists.tier": {
+    "en": "Tier",
+    "de": "Ebene"
+  },
+  "desktopLists.trashEmpty": {
+    "en": "The Trash is empty.",
+    "de": "Der Papierkorb ist leer."
+  },
+  "desktopLists.upNext": {
+    "en": "Up next",
+    "de": "Als Nächstes"
+  },
+  "desktopLists.voiceNote": {
+    "en": "Voice note",
+    "de": "Sprachnotiz"
+  },
+  "desktopLists.waitingForWork": {
+    "en": "Waiting for work.",
+    "de": "Wartet auf Arbeit."
+  },
+  "desktopLists.workingOnIt": {
+    "en": "is working on it",
+    "de": "arbeitet daran"
+  }
+}

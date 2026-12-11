@@ -1,0 +1,31 @@
+{
+  "name": "zack_clear_1",
+  "says": "a light dry glass and wood tap clearing a card",
+  "dur": 0.052,
+  "layers": [
+    {
+      "sound": "tick/glass",
+      "seed": 1,
+      "pitch": -3.5,
+      "cut": [0, 0.052],
+      "fade_in": 0.0008,
+      "decay": 0.044199999999999996,
+      "highpass": 340,
+      "lowpass": 4800,
+      "gain": 0.0,
+      "at": 0.0
+    },
+    {
+      "sound": "tick/wood",
+      "seed": 1,
+      "pitch": -1.0,
+      "cut": [0, 0.042],
+      "fade_in": 0.0008,
+      "decay": 0.0357,
+      "highpass": 240,
+      "lowpass": 3800,
+      "gain": -5.5,
+      "at": 0.0
+    }
+  ]
+}

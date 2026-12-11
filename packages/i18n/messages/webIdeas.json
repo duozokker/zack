@@ -1,0 +1,1526 @@
+{
+  "webIdeas.ersteIdeeFesthalten": {
+    "de": "Erste Idee festhalten",
+    "en": "Capture your first idea"
+  },
+  "webIdeas.hierEntstehtDasGedaechtnis": {
+    "de": "Hier entsteht das Gedächtnis aller Ideen – inklusive Begründung, warum etwas geparkt oder verworfen wurde.",
+    "en": "Keep a record of every idea, including why you parked or discarded it."
+  },
+  "webIdeas.suchenTitelGrundErkenntnis": {
+    "de": "Suchen (Titel, Grund, Erkenntnis) …",
+    "en": "Search titles, reasons or findings …"
+  },
+  "webIdeas.keineIdeenPassenZu": {
+    "de": "Keine Ideen passen zu diesem Filter.",
+    "en": "No ideas match this filter."
+  },
+  "webIdeas.id": {
+    "de": "ID",
+    "en": "ID"
+  },
+  "webIdeas.ideeEntscheidungsnotiz": {
+    "de": "Idee & Entscheidungsnotiz",
+    "en": "Idea and decision notes"
+  },
+  "webIdeas.phase": {
+    "de": "Phase",
+    "en": "Stage"
+  },
+  "webIdeas.belege": {
+    "de": "Belege",
+    "en": "Evidence"
+  },
+  "webIdeas.stimmen": {
+    "de": "Stimmen",
+    "en": "Votes"
+  },
+  "webIdeas.stand": {
+    "de": "Stand",
+    "en": "Summary"
+  },
+  "webIdeas.wiederAnsehen": {
+    "de": "Wieder ansehen:",
+    "en": "Review again:"
+  },
+  "webIdeas.einsatz": {
+    "de": "{einsatz, plural, other {#}} Einsatz",
+    "en": "{einsatz, plural, one {# commitment} other {# commitments}}"
+  },
+  "webIdeas.text0Einsatz": {
+    "de": "0 Einsatz",
+    "en": "0 commitments"
+  },
+  "webIdeas.meinung": {
+    "de": "· {meinung, plural, other {#}} Meinung",
+    "en": "· {meinung, plural, one {# opinion} other {# opinions}}"
+  },
+  "webIdeas.einsatz2": {
+    "de": "{einsatz, plural, other {#}} Einsatz ·",
+    "en": "{einsatz, plural, one {# commitment} other {# commitments}} ·"
+  },
+  "webIdeas.meinung2": {
+    "de": "Meinung",
+    "en": "opinions"
+  },
+  "webIdeas.wertAufwandSicherheit": {
+    "de": "Wert {avgWert} · Aufwand {avgAufwand} · Sicherheit",
+    "en": "Value {avgWert} · effort {avgAufwand} · confidence"
+  },
+  "webIdeas.experimentAuswerten": {
+    "de": "Experiment auswerten",
+    "en": "Review experiment"
+  },
+  "webIdeas.experimentAusgewertet": {
+    "de": "Experiment ausgewertet",
+    "en": "Experiment reviewed"
+  },
+  "webIdeas.schwelle": {
+    "de": "Schwelle:",
+    "en": "Threshold:"
+  },
+  "webIdeas.urspruenglicheSchwelleBeimStart": {
+    "de": "Ursprüngliche Schwelle beim Start:",
+    "en": "Original threshold:"
+  },
+  "webIdeas.ergebnisZahlBeobachtung": {
+    "de": "Ergebnis (Zahl / Beobachtung)",
+    "en": "Result (number or observation)"
+  },
+  "webIdeas.zB64": {
+    "de": "z. B. 6,4 % (18 von 280), 5 Rückmeldungen",
+    "en": "e.g. 6.4% (18 of 280), 5 responses"
+  },
+  "webIdeas.urteil": {
+    "de": "Urteil",
+    "en": "Verdict"
+  },
+  "webIdeas.einSatzWasHaben": {
+    "de": "Ein Satz: Was haben wir gelernt?",
+    "en": "What did we learn? One sentence."
+  },
+  "webIdeas.wasBedeutetDasErgebnis": {
+    "de": "Was bedeutet das Ergebnis für den nächsten Schritt?",
+    "en": "What does the result mean for the next step?"
+  },
+  "webIdeas.abbrechen": {
+    "de": "Abbrechen",
+    "en": "Cancel"
+  },
+  "webIdeas.auswertungSpeichern": {
+    "de": "Auswertung speichern",
+    "en": "Save review"
+  },
+  "webIdeas.direktEinProjektAnlegen": {
+    "de": "Direkt ein Projekt anlegen (oder verknüpfen) und offene Aufgaben übernehmen",
+    "en": "Create or link a project and move open tasks to it"
+  },
+  "webIdeas.bestehendesProjektVerknuepfenOptional": {
+    "de": "Bestehendes Projekt verknüpfen (optional)",
+    "en": "Link an existing project (optional)"
+  },
+  "webIdeas.neuesProduktProjektAnlegen": {
+    "de": "Neues Produkt-Projekt anlegen",
+    "en": "Create a product project"
+  },
+  "webIdeas.projektname": {
+    "de": "Projektname",
+    "en": "Project name"
+  },
+  "webIdeas.nameDesProjekts": {
+    "de": "Name des Projekts",
+    "en": "Name of the project"
+  },
+  "webIdeas.grund": {
+    "de": "Grund",
+    "en": "Reason"
+  },
+  "webIdeas.notizZurEntscheidungOptional": {
+    "de": "Notiz zur Entscheidung (optional)",
+    "en": "Decision note (optional)"
+  },
+  "webIdeas.welcheBelegeHabenDen": {
+    "de": "Welche Belege haben den Ausschlag gegeben?",
+    "en": "What evidence tipped the decision?"
+  },
+  "webIdeas.dasEntscheidungsprotokollBewahrtEuer": {
+    "de": "Das Entscheidungsprotokoll bewahrt euer Wissen, damit tote Ideen nicht in sechs Monaten neu diskutiert werden.",
+    "en": "Record the reasoning so the team can revisit the evidence when the idea comes up again."
+  },
+  "webIdeas.welcheAnnahmeIstGescheitert": {
+    "de": "Welche Annahme ist gescheitert + Zahlen (optional)",
+    "en": "Which assumption failed? Include numbers if possible (optional)"
+  },
+  "webIdeas.zB0Von": {
+    "de": "z. B. Nur 2 von 17 Chören haben eine markierte Partitur zur Probe mitgebracht.",
+    "en": "e.g. only 2 of 17 choirs brought a marked score to rehearsal."
+  },
+  "webIdeas.wasHabenWirGelernt": {
+    "de": "Was haben wir gelernt / was lässt sich wiederverwenden? (optional)",
+    "en": "What did we learn or what can we reuse? (optional)"
+  },
+  "webIdeas.kurzUndEhrlichIn": {
+    "de": "Kurz und ehrlich in 1–2 Sätzen.",
+    "en": "Keep it to one or two sentences."
+  },
+  "webIdeas.wiederAnsehenWennOptional": {
+    "de": "Wieder ansehen, wenn … (optional)",
+    "en": "Review again when … (optional)"
+  },
+  "webIdeas.zBApiPublic": {
+    "de": "z. B. die Schnittstelle öffentlich ist",
+    "en": "e.g. the API becomes public"
+  },
+  "webIdeas.wiedervorlageOptional": {
+    "de": "Wiedervorlage (optional)",
+    "en": "Review date (optional)"
+  },
+  "webIdeas.bauenProjektStarten": {
+    "de": "Bauen & Projekt starten",
+    "en": "Build and start project"
+  },
+  "webIdeas.aufBauenSetzen": {
+    "de": "Auf Bauen setzen",
+    "en": "Move to Build"
+  },
+  "webIdeas.ideeParken": {
+    "de": "Idee parken",
+    "en": "Park idea"
+  },
+  "webIdeas.ideeVerwerfen": {
+    "de": "Idee verwerfen",
+    "en": "Discard idea"
+  },
+  "webIdeas.ideeAuswaehlen": {
+    "de": "Idee auswählen",
+    "en": "Shortlist idea"
+  },
+  "webIdeas.hierLaufenAlleTests": {
+    "de": "Hier laufen alle Tests über alle Ideen hinweg. Öffne eine Idee und starte ein Experiment aus einer Vorlage.",
+    "en": "This is where you can track tests across all ideas. Open an idea to start an experiment from a template."
+  },
+  "webIdeas.laeuftGerade": {
+    "de": "Läuft gerade ({length})",
+    "en": "Running ({length})"
+  },
+  "webIdeas.aktuellLaeuftKeinExperiment": {
+    "de": "Aktuell läuft kein Experiment. Öffne eine Idee in Auswahl oder Validierung, um einen Test zu starten.",
+    "en": "No experiments running. Open a shortlisted idea or one in validation to start a test."
+  },
+  "webIdeas.ueberfaellig": {
+    "de": "{abs, plural, one {# Tag} other {# Tage}} überfällig",
+    "en": "{abs, plural, one {# day} other {# days}} overdue"
+  },
+  "webIdeas.heuteFaellig": {
+    "de": "Heute fällig",
+    "en": "Due today"
+  },
+  "webIdeas.tag": {
+    "de": "Tag",
+    "en": "day"
+  },
+  "webIdeas.tage": {
+    "de": "Tage",
+    "en": "days"
+  },
+  "webIdeas.auswerten": {
+    "de": "Auswerten",
+    "en": "Review"
+  },
+  "webIdeas.messgroesse": {
+    "de": "Messgröße:",
+    "en": "Metric:"
+  },
+  "webIdeas.angepasstStart": {
+    "de": "(angepasst, Start: {initialThreshold})",
+    "en": "(adjusted, originally {initialThreshold})"
+  },
+  "webIdeas.aufgaben": {
+    "de": "{tasksDone}/{tasksTotal, plural, other {#}} Aufgaben",
+    "en": "{tasksDone}/{tasksTotal, plural, one {# task} other {# tasks}}"
+  },
+  "webIdeas.bis": {
+    "de": "bis",
+    "en": "due"
+  },
+  "webIdeas.kuerzlichBeendet": {
+    "de": "Kürzlich beendet ({length})",
+    "en": "Recently completed ({length})"
+  },
+  "webIdeas.ergebnis": {
+    "de": "Ergebnis:",
+    "en": "Result:"
+  },
+  "webIdeas.beendetAm": {
+    "de": "Beendet am",
+    "en": "Completed on"
+  },
+  "webIdeas.fuerWen": {
+    "de": "Für wen?",
+    "en": "Who is it for?"
+  },
+  "webIdeas.konkreteZielgruppeRolle": {
+    "de": "Konkrete Zielgruppe / Rolle",
+    "en": "Target audience or role"
+  },
+  "webIdeas.welchesProblem": {
+    "de": "Welches Problem?",
+    "en": "What problem does it solve?"
+  },
+  "webIdeas.wiederkehrenderSchmerzImAlltag": {
+    "de": "Wiederkehrender Schmerz im Alltag",
+    "en": "A problem people face repeatedly"
+  },
+  "webIdeas.wieLoesenSieEs": {
+    "de": "Wie lösen sie es heute?",
+    "en": "How do they solve it today?"
+  },
+  "webIdeas.workaroundExcelAgenturWettbewerber": {
+    "de": "Workaround, Excel, Agentur, Wettbewerber",
+    "en": "Workaround, Excel, agency or competitor"
+  },
+  "webIdeas.unsereLoesungInEinem": {
+    "de": "Unsere Lösung in einem Satz",
+    "en": "Our solution in one sentence"
+  },
+  "webIdeas.wasGenauLiefernWir": {
+    "de": "Was genau liefern wir?",
+    "en": "What exactly will we deliver?"
+  },
+  "webIdeas.warumWirWarumJetzt": {
+    "de": "Warum wir, warum jetzt?",
+    "en": "Why us and why now?"
+  },
+  "webIdeas.unserVorteilOderAktueller": {
+    "de": "Unser Vorteil oder aktueller Auslöser",
+    "en": "Our advantage or what makes this timely"
+  },
+  "webIdeas.steckbriefGespeichert": {
+    "de": "Steckbrief gespeichert",
+    "en": "Brief saved"
+  },
+  "webIdeas.notizenGespeichert": {
+    "de": "Notizen gespeichert",
+    "en": "Notes saved"
+  },
+  "webIdeas.annahmeHinzugefuegt": {
+    "de": "Annahme hinzugefügt",
+    "en": "Assumption added"
+  },
+  "webIdeas.belegFestgehalten": {
+    "de": "Beleg ({value}) festgehalten",
+    "en": "Evidence recorded ({value})"
+  },
+  "webIdeas.ideen": {
+    "de": "← Ideen",
+    "en": "← Ideas"
+  },
+  "webIdeas.projekt": {
+    "de": "Projekt:",
+    "en": "Project:"
+  },
+  "webIdeas.verantwortlich": {
+    "de": "Verantwortlich",
+    "en": "Owner"
+  },
+  "webIdeas.ohneOwner": {
+    "de": "Ohne Owner",
+    "en": "No owner"
+  },
+  "webIdeas.kurzbeschreibungWerHatWelches": {
+    "de": "Kurzbeschreibung: Wer hat welches Problem? (1–2 Sätze)",
+    "en": "Summary: who has which problem? (1–2 sentences)"
+  },
+  "webIdeas.entschieden": {
+    "de": "Entschieden:",
+    "en": "Decision:"
+  },
+  "webIdeas.am": {
+    "de": "am",
+    "en": "on"
+  },
+  "webIdeas.gescheiterteAnnahmeZahlen": {
+    "de": "Gescheiterte Annahme / Zahlen:",
+    "en": "Failed assumption / numbers:"
+  },
+  "webIdeas.erkenntnis": {
+    "de": "Erkenntnis:",
+    "en": "Finding:"
+  },
+  "webIdeas.wiederAnsehenWenn": {
+    "de": "Wieder ansehen, wenn:",
+    "en": "Review again when:"
+  },
+  "webIdeas.wiedervorlage": {
+    "de": " (Wiedervorlage {formatShortDate})",
+    "en": " (review on {formatShortDate})"
+  },
+  "webIdeas.alsProjektStarten": {
+    "de": "Als Projekt starten",
+    "en": "Start as project"
+  },
+  "webIdeas.wiederOeffnen": {
+    "de": "Wieder öffnen",
+    "en": "Reopen"
+  },
+  "webIdeas.andersEntscheiden": {
+    "de": "Anders entscheiden",
+    "en": "Change decision"
+  },
+  "webIdeas.parken": {
+    "de": "Parken …",
+    "en": "Park …"
+  },
+  "webIdeas.verwerfen": {
+    "de": "Verwerfen …",
+    "en": "Discard …"
+  },
+  "webIdeas.riskantesteAnnahme": {
+    "de": "Riskanteste Annahme",
+    "en": "Riskiest assumption"
+  },
+  "webIdeas.naechsterSchritt": {
+    "de": "Nächster Schritt",
+    "en": "Next step"
+  },
+  "webIdeas.empfohlenerSchritt": {
+    "de": "Empfohlener Schritt: {label} — {reason}",
+    "en": "Suggested next step: {label} — {reason}"
+  },
+  "webIdeas.experimentStarten": {
+    "de": "Experiment starten",
+    "en": "Start experiment"
+  },
+  "webIdeas.steckbrief": {
+    "de": "Steckbrief",
+    "en": "Brief"
+  },
+  "webIdeas.einklappen": {
+    "de": "Einklappen",
+    "en": "Collapse"
+  },
+  "webIdeas.ausfuellen": {
+    "de": "Ausfüllen",
+    "en": "Fill in"
+  },
+  "webIdeas.optionalFuerWenWelches": {
+    "de": "Optional: Für wen, welches Problem, heutiger Workaround, Lösung und Warum jetzt.",
+    "en": "Optional: audience, problem, current workaround, solution and why now."
+  },
+  "webIdeas.annahmen": {
+    "de": "Annahmen",
+    "en": "Assumptions"
+  },
+  "webIdeas.liste": {
+    "de": "Liste",
+    "en": "List"
+  },
+  "webIdeas.matrix": {
+    "de": "Matrix",
+    "en": "Matrix"
+  },
+  "webIdeas.keineOffenenAnnahmenFuer": {
+    "de": "Keine offenen Annahmen für die Matrix.",
+    "en": "No open assumptions to plot."
+  },
+  "webIdeas.unsicherheit": {
+    "de": "Unsicherheit",
+    "en": "Uncertainty"
+  },
+  "webIdeas.wichtigkeit": {
+    "de": "Wichtigkeit",
+    "en": "Importance"
+  },
+  "webIdeas.nochKeineAnnahmenFestgehalten": {
+    "de": "Noch keine Annahmen festgehalten. Was muss wahr sein, damit diese Idee funktioniert?",
+    "en": "No assumptions yet. What must be true for this idea to work?"
+  },
+  "webIdeas.statusDerAnnahme": {
+    "de": "Status der Annahme",
+    "en": "Assumption status"
+  },
+  "webIdeas.wichtigkeit2": {
+    "de": "· Wichtigkeit",
+    "en": "· importance"
+  },
+  "webIdeas.unsicherheit2": {
+    "de": "· Unsicherheit",
+    "en": "· uncertainty"
+  },
+  "webIdeas.riskanteste": {
+    "de": "Riskanteste",
+    "en": "Riskiest"
+  },
+  "webIdeas.annahmeEntfernen": {
+    "de": "Annahme entfernen",
+    "en": "Remove assumption"
+  },
+  "webIdeas.neueAnnahmeWasMuss": {
+    "de": "Neue Annahme: Was muss wahr sein?",
+    "en": "New assumption: what must be true?"
+  },
+  "webIdeas.artDerAnnahme": {
+    "de": "Art der Annahme",
+    "en": "Assumption type"
+  },
+  "webIdeas.wollenSieEs": {
+    "de": "Wollen sie es?",
+    "en": "Do they want it?"
+  },
+  "webIdeas.zahltEsSichAus": {
+    "de": "Zahlt es sich aus?",
+    "en": "Will it pay off?"
+  },
+  "webIdeas.koennenWirEsBauen": {
+    "de": "Können wir es bauen?",
+    "en": "Can we build it?"
+  },
+  "webIdeas.wichtigkeitHoch": {
+    "de": "Wichtigkeit hoch",
+    "en": "High importance"
+  },
+  "webIdeas.wichtigkeitNiedrig": {
+    "de": "Wichtigkeit niedrig",
+    "en": "Low importance"
+  },
+  "webIdeas.unsicherheitHoch": {
+    "de": "Unsicherheit hoch",
+    "en": "High uncertainty"
+  },
+  "webIdeas.unsicherheitNiedrig": {
+    "de": "Unsicherheit niedrig",
+    "en": "Low uncertainty"
+  },
+  "webIdeas.hinzufuegen": {
+    "de": "Hinzufügen",
+    "en": "Add"
+  },
+  "webIdeas.experimente": {
+    "de": "Experimente",
+    "en": "Experiments"
+  },
+  "webIdeas.ausVorlageStarten": {
+    "de": "Aus Vorlage starten",
+    "en": "Start from template"
+  },
+  "webIdeas.nochKeinExperimentGelaufen": {
+    "de": "Noch kein Experiment gelaufen. Starte in zwei Klicks einen Test aus einer Vorlage.",
+    "en": "No experiments yet. Start a test from a template."
+  },
+  "webIdeas.ueberfaellig2": {
+    "de": "Überfällig",
+    "en": "Overdue"
+  },
+  "webIdeas.laeuft": {
+    "de": "Läuft",
+    "en": "Running"
+  },
+  "webIdeas.nachStartGeaendertStart": {
+    "de": "(nach Start geändert · Start: {initialThreshold} )",
+    "en": "(changed after start · originally {initialThreshold})"
+  },
+  "webIdeas.bis2": {
+    "de": "· bis",
+    "en": "· due"
+  },
+  "webIdeas.vonAufgabenErledigt": {
+    "de": "{tasksDone} von {tasksTotal, plural, other {#}} Aufgaben erledigt",
+    "en": "{tasksDone} of {tasksTotal, plural, one {# task} other {# tasks}} done"
+  },
+  "webIdeas.meinung3": {
+    "de": "{meinung, plural, other {#}} Meinung",
+    "en": "{meinung, plural, one {# opinion} other {# opinions}}"
+  },
+  "webIdeas.belegHinzufuegen": {
+    "de": "Beleg hinzufügen",
+    "en": "Add evidence"
+  },
+  "webIdeas.einsatzStark": {
+    "de": "Einsatz (stark)",
+    "en": "Commitment (strong)"
+  },
+  "webIdeas.meinungSchwach": {
+    "de": "Meinung (schwach)",
+    "en": "Opinion (weak)"
+  },
+  "webIdeas.stuetzt": {
+    "de": "Stützt",
+    "en": "Supports"
+  },
+  "webIdeas.widerspricht": {
+    "de": "Widerspricht",
+    "en": "Contradicts"
+  },
+  "webIdeas.neutral": {
+    "de": "Neutral",
+    "en": "Neutral"
+  },
+  "webIdeas.art": {
+    "de": "Art",
+    "en": "Type"
+  },
+  "webIdeas.wasGenauWurdeEingesetzt": {
+    "de": "Was genau wurde eingesetzt? (Geld, Terminzeit, Intro, echte Daten)",
+    "en": "What did they commit? (Money, time, an introduction or real data)"
+  },
+  "webIdeas.wasWurdeGesagtOder": {
+    "de": "Was wurde gesagt oder beobachtet?",
+    "en": "What was said or observed?"
+  },
+  "webIdeas.vonWemOptional": {
+    "de": "Von wem? (optional)",
+    "en": "From whom? (optional)"
+  },
+  "webIdeas.zahlBetragOptional": {
+    "de": "Zahl / Betrag (optional)",
+    "en": "Number or amount (optional)"
+  },
+  "webIdeas.linkOptional": {
+    "de": "Link (optional)",
+    "en": "Link (optional)"
+  },
+  "webIdeas.annahmeZuordnen": {
+    "de": "Annahme zuordnen",
+    "en": "Link assumption"
+  },
+  "webIdeas.ohneAnnahme": {
+    "de": "Ohne Annahme",
+    "en": "No assumption"
+  },
+  "webIdeas.experimentZuordnen": {
+    "de": "Experiment zuordnen",
+    "en": "Link experiment"
+  },
+  "webIdeas.ohneExperiment": {
+    "de": "Ohne Experiment",
+    "en": "No experiment"
+  },
+  "webIdeas.belegSpeichern": {
+    "de": "Beleg speichern",
+    "en": "Save evidence"
+  },
+  "webIdeas.nochKeineBelegeNur": {
+    "de": "Noch keine Belege. Nur echter Einsatz (Geld, Termin, Intro, Daten) zählt stark – höfliches Lob bleibt Meinung.",
+    "en": "No evidence yet. Real commitments include money, time, introductions or data. Praise counts as opinion."
+  },
+  "webIdeas.belegEntfernen": {
+    "de": "Beleg entfernen",
+    "en": "Remove evidence"
+  },
+  "webIdeas.quelle": {
+    "de": "Quelle:",
+    "en": "Source:"
+  },
+  "webIdeas.annahme": {
+    "de": "Annahme:",
+    "en": "Assumption:"
+  },
+  "webIdeas.linkOeffnen": {
+    "de": "Link öffnen ↗",
+    "en": "Open link ↗"
+  },
+  "webIdeas.notizenDiskussion": {
+    "de": "Notizen & Diskussion",
+    "en": "Notes and discussion"
+  },
+  "webIdeas.markdownNotizenLinksOffene": {
+    "de": "Markdown-Notizen, Links, offene Fragen …",
+    "en": "Markdown notes, links and open questions …"
+  },
+  "webIdeas.vorschlag": {
+    "de": "Vorschlag",
+    "en": "Suggestion"
+  },
+  "webIdeas.uebernehmen": {
+    "de": "Übernehmen",
+    "en": "Accept"
+  },
+  "webIdeas.verwerfen2": {
+    "de": "Verwerfen",
+    "en": "Discard"
+  },
+  "webIdeas.kommentarSchreiben": {
+    "de": "Kommentar schreiben …",
+    "en": "Write a comment …"
+  },
+  "webIdeas.senden": {
+    "de": "Senden",
+    "en": "Send"
+  },
+  "webIdeas.hoheGefuehlteSicherheitAber": {
+    "de": "Hohe gefühlte Sicherheit, aber noch kein Einsatz-Beleg.",
+    "en": "High confidence, with no evidence of commitment yet."
+  },
+  "webIdeas.bewerten": {
+    "de": "Bewerten",
+    "en": "Rate"
+  },
+  "webIdeas.stimme": {
+    "de": "Stimme",
+    "en": "Vote"
+  },
+  "webIdeas.aufgaben2": {
+    "de": "Aufgaben ({length})",
+    "en": "Tasks ({length})"
+  },
+  "webIdeas.aufgabeDarausMachen": {
+    "de": "Aufgabe daraus machen",
+    "en": "Create a task from this"
+  },
+  "webIdeas.nochKeineAufgabenVerknuepft": {
+    "de": "Noch keine Aufgaben verknüpft. Experimente legen ihre Schritte automatisch hier an.",
+    "en": "No linked tasks yet. Experiments add their steps here automatically."
+  },
+  "webIdeas.ausEinemTranskript": {
+    "de": "Aus einem Transkript",
+    "en": "From a transcript"
+  },
+  "webIdeas.hierLandenBewerteteIdeen": {
+    "de": "Hier landen bewertete Ideen nach Wert, Aufwand und Sicherheit.",
+    "en": "See rated ideas by value, effort and confidence."
+  },
+  "webIdeas.wertAufwandSicherheitEinsatz": {
+    "de": "Wert {avgWert} · Aufwand {avgAufwand} · Sicherheit {value} · {einsatz, plural, other {#}} Einsatz-Belege",
+    "en": "Value {avgWert} · effort {avgAufwand} · confidence {value} · {einsatz, plural, one {# commitment} other {# commitments}}"
+  },
+  "webIdeas.zieheEineIdeeAuf": {
+    "de": "Ziehe eine Idee auf das Feld, um deine eigene Einschätzung (Wert & Aufwand) zu setzen. Klick öffnet die Idee.",
+    "en": "Drag an idea to set your value and effort ratings. Click to open it."
+  },
+  "webIdeas.entschiedeneEinblenden": {
+    "de": "Entschiedene einblenden",
+    "en": "Show decided ideas"
+  },
+  "webIdeas.aufwand": {
+    "de": "Aufwand",
+    "en": "Effort"
+  },
+  "webIdeas.wert": {
+    "de": "Wert",
+    "en": "Value"
+  },
+  "webIdeas.sicherheitHoch45": {
+    "de": "Sicherheit hoch (4–5)",
+    "en": "High confidence (4–5)"
+  },
+  "webIdeas.sicherheitMittel3": {
+    "de": "Sicherheit mittel (3)",
+    "en": "Medium confidence (3)"
+  },
+  "webIdeas.sicherheitNiedrig12": {
+    "de": "Sicherheit niedrig (1–2)",
+    "en": "Low confidence (1–2)"
+  },
+  "webIdeas.mitEinsatzBeleg": {
+    "de": "Mit Einsatz-Beleg",
+    "en": "Has evidence of commitment"
+  },
+  "webIdeas.nochNichtBewertet": {
+    "de": "Noch nicht bewertet ({length})",
+    "en": "Unrated ({length})"
+  },
+  "webIdeas.platzieren": {
+    "de": "Platzieren",
+    "en": "Place"
+  },
+  "webIdeas.hierWandernIdeenVon": {
+    "de": "Hier wandern Ideen von Funke über Auswahl und Validierung bis zur Entscheidung.",
+    "en": "Ideas move from Spark through Shortlist and Validation to a decision."
+  },
+  "webIdeas.gerade": {
+    "de": "Gerade",
+    "en": "Currently"
+  },
+  "webIdeas.ideen2": {
+    "de": "{validatingCount, plural, other {#}} Ideen",
+    "en": "{validatingCount, plural, one {# idea} other {# ideas}}"
+  },
+  "webIdeas.gleichzeitigInValidierungDrei": {
+    "de": "gleichzeitig in Validierung – drei zur selben Zeit reichen, damit Experimente sauber ausgewertet werden.",
+    "en": "in validation. Keep it to three at a time so each experiment gets a proper review."
+  },
+  "webIdeas.exp": {
+    "de": "{runningExperiments, plural, other {#}} Exp.",
+    "en": "{runningExperiments, plural, one {# experiment} other {# experiments}}"
+  },
+  "webIdeas.nach": {
+    "de": "Nach {value}",
+    "en": "By {value}"
+  },
+  "webIdeas.vorlageKopiert": {
+    "de": "Vorlage „{name}“ kopiert",
+    "en": "Copied template “{name}”"
+  },
+  "webIdeas.wiederverwendbareRezepteFuerValidierungsexperimente": {
+    "de": "Wiederverwendbare Rezepte für Validierungsexperimente. Jeder Schritt wird beim Start automatisch zu einer echten Aufgabe.",
+    "en": "Reuse these experiment templates. Starting one creates a task for each step."
+  },
+  "webIdeas.neueVorlage": {
+    "de": "Neue Vorlage",
+    "en": "New template"
+  },
+  "webIdeas.ersteVorlageAnlegen": {
+    "de": "Erste Vorlage anlegen",
+    "en": "Create your first template"
+  },
+  "webIdeas.hierLiegenEureWiederverwendbaren": {
+    "de": "Hier liegen eure wiederverwendbaren Validierungs-Vorlagen.",
+    "en": "Keep reusable validation templates here."
+  },
+  "webIdeas.eigeneVorlage": {
+    "de": " · eigene Vorlage",
+    "en": " · custom template"
+  },
+  "webIdeas.aktionenFuer": {
+    "de": "Aktionen für {name}",
+    "en": "Actions for {name}"
+  },
+  "webIdeas.kopieren": {
+    "de": "Kopieren",
+    "en": "Copy"
+  },
+  "webIdeas.bearbeiten": {
+    "de": "Bearbeiten",
+    "en": "Edit"
+  },
+  "webIdeas.hypothese": {
+    "de": "Hypothese:",
+    "en": "Hypothesis:"
+  },
+  "webIdeas.neueVorlageAnlegen": {
+    "de": "Neue Vorlage anlegen",
+    "en": "Create template"
+  },
+  "webIdeas.vorlageBearbeiten": {
+    "de": "Vorlage bearbeiten: {value}",
+    "en": "Edit template: {value}"
+  },
+  "webIdeas.mindestensXVonY": {
+    "de": "Mindestens X % von Y tun Z.",
+    "en": "At least X% of Y do Z."
+  },
+  "webIdeas.ersterSchritt": {
+    "de": "Erster Schritt",
+    "en": "First step"
+  },
+  "webIdeas.vorlageGespeichert": {
+    "de": "Vorlage gespeichert",
+    "en": "Template saved"
+  },
+  "webIdeas.vorlageAngelegt": {
+    "de": "Vorlage angelegt",
+    "en": "Template created"
+  },
+  "webIdeas.vorlageArchiviert": {
+    "de": "Vorlage „{name}“ archiviert",
+    "en": "Archived template “{name}”"
+  },
+  "webIdeas.slugFuerCli": {
+    "de": "Slug (für CLI)",
+    "en": "Slug (for CLI)"
+  },
+  "webIdeas.zBPartnerCheck": {
+    "de": "z. b. partner-check",
+    "en": "e.g. partner-check"
+  },
+  "webIdeas.dauerAnzeige": {
+    "de": "Dauer (Anzeige)",
+    "en": "Duration (display)"
+  },
+  "webIdeas.wannSinnvoll": {
+    "de": "Wann sinnvoll?",
+    "en": "When is it useful?"
+  },
+  "webIdeas.hypothesenVorlage": {
+    "de": "Hypothesen-Vorlage",
+    "en": "Hypothesis template"
+  },
+  "webIdeas.messgroesse2": {
+    "de": "Messgröße",
+    "en": "Metric"
+  },
+  "webIdeas.standardSchwelle": {
+    "de": "Standard-Schwelle",
+    "en": "Default threshold"
+  },
+  "webIdeas.hinweisOptionalZB": {
+    "de": "Hinweis (optional, z. B. rechtliche Hinweise)",
+    "en": "Note (optional, e.g. legal guidance)"
+  },
+  "webIdeas.optionalerHinweisAufDer": {
+    "de": "Optionaler Hinweis auf der Vorlage",
+    "en": "Optional note on the template"
+  },
+  "webIdeas.schritte": {
+    "de": "Schritte ({length})",
+    "en": "Steps ({length})"
+  },
+  "webIdeas.schrittHinzufuegen": {
+    "de": "Schritt hinzufügen",
+    "en": "Add step"
+  },
+  "webIdeas.aufgabentitel": {
+    "de": "Aufgabentitel",
+    "en": "Task title"
+  },
+  "webIdeas.zustaendigkeit": {
+    "de": "Zuständigkeit",
+    "en": "Assignee"
+  },
+  "webIdeas.leichtAgent": {
+    "de": "Leicht (Agent)",
+    "en": "Easy (agent)"
+  },
+  "webIdeas.anspruchsvoll": {
+    "de": "Anspruchsvoll",
+    "en": "Hard"
+  },
+  "webIdeas.tagOffset": {
+    "de": "Tag-Offset",
+    "en": "Day offset"
+  },
+  "webIdeas.schrittEntfernen": {
+    "de": "Schritt entfernen",
+    "en": "Remove step"
+  },
+  "webIdeas.archivieren": {
+    "de": "Archivieren",
+    "en": "Archive"
+  },
+  "webIdeas.ideeFesthalten": {
+    "de": "Idee festhalten",
+    "en": "Capture idea"
+  },
+  "webIdeas.titelReichtFuerDen": {
+    "de": "Titel reicht für den Anfang. Alles Weitere füllst du später aus.",
+    "en": "Start with a title. Fill in the rest later."
+  },
+  "webIdeas.ideeGespeichert": {
+    "de": "Idee {replace}gespeichert",
+    "en": "Idea {replace}saved"
+  },
+  "webIdeas.ideeInEinemSatz": {
+    "de": "Idee in einem Satz …",
+    "en": "Idea in one sentence …"
+  },
+  "webIdeas.werHatWelchesProblem": {
+    "de": "Wer hat welches Problem? (optional, 1–2 Sätze)",
+    "en": "Who has what problem? (optional, 1–2 sentences)"
+  },
+  "webIdeas.aehnlicheIdeenBereitsVorhanden": {
+    "de": "Ähnliche Ideen bereits vorhanden",
+    "en": "Similar ideas already exist"
+  },
+  "webIdeas.speichernNaechste": {
+    "de": "Speichern & nächste",
+    "en": "Save and add another"
+  },
+  "webIdeas.festhalten": {
+    "de": "Festhalten",
+    "en": "Capture"
+  },
+  "webIdeas.experimentAusVorlageStarten": {
+    "de": "Experiment aus Vorlage starten",
+    "en": "Start experiment from template"
+  },
+  "webIdeas.experimentGestartetAufgabenAngelegt": {
+    "de": "Experiment „{name}“ gestartet ({length, plural, other {#}} Aufgaben angelegt)",
+    "en": "Started experiment “{name}” and created {length, plural, one {# task} other {# tasks}}"
+  },
+  "webIdeas.schritt1Von2": {
+    "de": "Schritt 1 von 2: Vorlage wählen. Jede Vorlage legt konkrete Aufgaben mit Fälligkeiten an.",
+    "en": "Step 1 of 2: choose a template. Each template creates tasks with due dates."
+  },
+  "webIdeas.schritte2": {
+    "de": "{length, plural, one {# Schritt} other {# Schritte}}",
+    "en": "{length, plural, one {# step} other {# steps}}"
+  },
+  "webIdeas.empfohlen": {
+    "de": "Empfohlen",
+    "en": "Recommended"
+  },
+  "webIdeas.uwgHinweis": {
+    "de": "UWG-Hinweis",
+    "en": "Unfair competition law note"
+  },
+  "webIdeas.andereVorlage": {
+    "de": "Andere Vorlage",
+    "en": "Different template"
+  },
+  "webIdeas.erstPruefenObEs": {
+    "de": "Erst prüfen, ob es jemand will?",
+    "en": "Check whether anyone wants it first?"
+  },
+  "webIdeas.fuerDieseIdeeGibt": {
+    "de": "Für diese Idee gibt es noch keinen stützenden Beleg zu einer „Wollen sie es?“-Annahme und die riskanteste Annahme ist nicht technisch. Ein 48-Stunden-Prototyp ist schnell gebaut – aber oft teurer als 5 Gespräche.",
+    "en": "There’s no evidence supporting a demand assumption yet, and the riskiest assumption is non-technical. A two-day prototype can still cost more than five conversations."
+  },
+  "webIdeas.verstandenTrotzdemMitDem": {
+    "de": "Verstanden, trotzdem mit dem Prototyp starten",
+    "en": "Start with the prototype anyway"
+  },
+  "webIdeas.hypotheseMindestensXVon": {
+    "de": "Hypothese („Mindestens X % von Y tun Z“)",
+    "en": "Hypothesis (“At least X% of Y do Z”)"
+  },
+  "webIdeas.zeitboxBis": {
+    "de": "Zeitbox bis",
+    "en": "Timebox ends"
+  },
+  "webIdeas.erfolgsschwelleWirdBeimStart": {
+    "de": "Erfolgsschwelle (wird beim Start festgeschrieben)",
+    "en": "Success threshold (recorded at the start)"
+  },
+  "webIdeas.gepruefteAnnahmen": {
+    "de": "Geprüfte Annahmen",
+    "en": "Assumptions under test"
+  },
+  "webIdeas.aufgabenDieAngelegtWerden": {
+    "de": "Aufgaben, die angelegt werden ({length})",
+    "en": "Tasks to create ({length})"
+  },
+  "webIdeas.neueIdeeFesthalten": {
+    "de": "Neue Idee festhalten …",
+    "en": "Capture a new idea …"
+  },
+  "webIdeas.ohneKurztext": {
+    "de": "Ohne Kurztext",
+    "en": "No summary"
+  },
+  "webIdeas.problem": {
+    "de": "+ Problem",
+    "en": "+ Problem"
+  },
+  "webIdeas.anDieWand": {
+    "de": "An die Wand",
+    "en": "Pin to board"
+  },
+  "webIdeas.werHatWelchesProblem2": {
+    "de": "Wer hat welches Problem? (1–2 Sätze, optional)",
+    "en": "Who has what problem? (1–2 sentences, optional)"
+  },
+  "webIdeas.aehnlicheIdeenBereitsVorhanden2": {
+    "de": "Ähnliche Ideen bereits vorhanden – vielleicht ergänzen statt doppeln:",
+    "en": "Similar ideas already exist. Consider adding to one:"
+  },
+  "webIdeas.sortierung": {
+    "de": "Sortierung",
+    "en": "Sort"
+  },
+  "webIdeas.neueste": {
+    "de": "Neueste",
+    "en": "Newest"
+  },
+  "webIdeas.meisteStimmen": {
+    "de": "Meiste Stimmen",
+    "en": "Most votes"
+  },
+  "webIdeas.hoechsterWert": {
+    "de": "Höchster Wert",
+    "en": "Highest value"
+  },
+  "webIdeas.hierLandenEureProduktideen": {
+    "de": "Hier landen eure Produktideen. Tippe oben einfach einen Titel ein und drücke Enter.",
+    "en": "Capture your product ideas here. Type a title above and press Enter."
+  },
+  "webIdeas.keineIdeenInDieser": {
+    "de": "Keine Ideen in dieser Phase.",
+    "en": "No ideas in this stage."
+  },
+  "webIdeas.vonAgent": {
+    "de": "Von Agent {creator}",
+    "en": "By agent {creator}"
+  },
+  "webIdeas.stimmeZuruecknehmen": {
+    "de": "Stimme zurücknehmen",
+    "en": "Remove vote"
+  },
+  "webIdeas.ideeUnterstuetzen": {
+    "de": "Idee unterstützen",
+    "en": "Vote for idea"
+  },
+  "webIdeas.riskant": {
+    "de": "Riskant:",
+    "en": "Risk:"
+  },
+  "webIdeas.experiment": {
+    "de": "Experiment",
+    "en": "Experiment"
+  },
+  "webIdeas.keinAkutesProblem": {
+    "de": "Kein akutes Problem",
+    "en": "No urgent problem"
+  },
+  "webIdeas.zahltKeiner": {
+    "de": "Zahlt keiner",
+    "en": "No one will pay"
+  },
+  "webIdeas.vertriebZuSchwer": {
+    "de": "Vertrieb zu schwer",
+    "en": "Too hard to sell"
+  },
+  "webIdeas.technischNichtMachbar": {
+    "de": "Technisch nicht machbar",
+    "en": "Technically infeasible"
+  },
+  "webIdeas.rechtlicheHuerde": {
+    "de": "Rechtliche Hürde",
+    "en": "Legal barrier"
+  },
+  "webIdeas.platzhirschZuStark": {
+    "de": "Platzhirsch zu stark",
+    "en": "Incumbent too strong"
+  },
+  "webIdeas.passtNichtZuUns": {
+    "de": "Passt nicht zu uns",
+    "en": "Doesn’t fit our goals"
+  },
+  "webIdeas.wirdGeprueft": {
+    "de": "Wird geprüft",
+    "en": "Testing"
+  },
+  "webIdeas.zusageLoiAnzahlung": {
+    "de": "Zusage / LOI / Anzahlung",
+    "en": "Commitment / LOI / deposit"
+  },
+  "webIdeas.nochNichtsBelegt": {
+    "de": "Noch nichts belegt.",
+    "en": "No evidence yet."
+  },
+  "webIdeas.einErsterTestKlaert": {
+    "de": "Ein erster Test klärt, ob jemand dafür Zeit oder Geld gibt.",
+    "en": "A first test shows whether anyone will commit time or money."
+  },
+  "webIdeas.einsatzDafuerDagegenMeinung": {
+    "de": "Einsatz: {realFor} dafür, {realAgainst} dagegen. Meinung: {opinionFor} dafür, {opinionAgainst} dagegen.",
+    "en": "Commitments: {realFor} for, {realAgainst} against. Opinions: {opinionFor} for, {opinionAgainst} against."
+  },
+  "webIdeas.echterEinsatzSprichtUeberwiegend": {
+    "de": "Echter Einsatz spricht überwiegend dafür.",
+    "en": "Most commitments support it."
+  },
+  "webIdeas.echterEinsatzSprichtUeberwiegend2": {
+    "de": "Echter Einsatz spricht überwiegend dagegen.",
+    "en": "Most commitments weigh against it."
+  },
+  "webIdeas.echterEinsatzSprichtDafuer": {
+    "de": "Echter Einsatz spricht dafür, Meinungen dagegen.",
+    "en": "Commitments support it. Opinions are against it."
+  },
+  "webIdeas.sprichtDafuerMitEchtem": {
+    "de": "Spricht dafür, mit echtem Einsatz.",
+    "en": "Commitments support it."
+  },
+  "webIdeas.echterEinsatzSprichtDagegen": {
+    "de": "Echter Einsatz spricht dagegen, Meinungen dafür.",
+    "en": "Commitments weigh against it. Opinions support it."
+  },
+  "webIdeas.sprichtDagegenMitEchtem": {
+    "de": "Spricht dagegen, mit echtem Einsatz.",
+    "en": "Commitments weigh against it."
+  },
+  "webIdeas.echterEinsatzHaeltSich": {
+    "de": "Echter Einsatz hält sich die Waage.",
+    "en": "Commitments are evenly split."
+  },
+  "webIdeas.sprichtDafuerBisherNur": {
+    "de": "Spricht dafür, bisher nur als Meinung.",
+    "en": "Opinions support it so far."
+  },
+  "webIdeas.sprichtEherDagegenBisher": {
+    "de": "Spricht eher dagegen, bisher nur als Meinung.",
+    "en": "Opinions lean against it so far."
+  },
+  "webIdeas.nochUnentschieden": {
+    "de": "Noch unentschieden.",
+    "en": "Undecided."
+  },
+  "webIdeas.nochKeinKlaresUrteil": {
+    "de": "Noch kein klares Urteil.",
+    "en": "No clear verdict yet."
+  },
+  "webIdeas.rueckgaengig": {
+    "de": "Rückgängig",
+    "en": "Undo"
+  },
+  "webIdeas.rueckgaengigGemacht": {
+    "de": "Rückgängig gemacht",
+    "en": "Undone"
+  },
+  "webIdeas.idee": {
+    "de": "Idee",
+    "en": "Idea"
+  },
+  "webIdeas.zack": {
+    "de": "{value} · Zack",
+    "en": "{value} · Zack"
+  },
+  "webIdeas.ladeIdee": {
+    "de": "Lade Idee …",
+    "en": "Loading idea …"
+  },
+  "webIdeas.zurueckZuIdeen": {
+    "de": "Zurück zu Ideen",
+    "en": "Back to Ideas"
+  },
+  "webIdeas.dieseIdeeGibtEs": {
+    "de": "Diese Idee gibt es nicht.",
+    "en": "This idea is unavailable."
+  },
+  "webIdeas.ideenZack": {
+    "de": "Ideen · Zack",
+    "en": "Ideas · Zack"
+  },
+  "webIdeas.aktiv": {
+    "de": "{activeCount} aktiv ·",
+    "en": "{activeCount} active ·"
+  },
+  "webIdeas.laufendesExperiment": {
+    "de": "laufendes Experiment",
+    "en": "running experiment"
+  },
+  "webIdeas.laufendeExperimente": {
+    "de": "laufende Experimente",
+    "en": "running experiments"
+  },
+  "webIdeas.gesamt": {
+    "de": "· {length} gesamt",
+    "en": "· {length} total"
+  },
+  "webIdeas.ansicht": {
+    "de": "Ansicht",
+    "en": "View"
+  },
+  "webIdeas.wall": {
+    "de": "Wand",
+    "en": "Board"
+  },
+  "webIdeas.pipeline": {
+    "de": "Pipeline",
+    "en": "Pipeline"
+  },
+  "webIdeas.archive": {
+    "de": "Archiv",
+    "en": "Archive"
+  },
+  "webIdeas.templates": {
+    "de": "Vorlagen",
+    "en": "Templates"
+  },
+  "webIdeas.spark": {
+    "de": "Funke",
+    "en": "Spark"
+  },
+  "webIdeas.shortlist": {
+    "de": "Auswahl",
+    "en": "Shortlist"
+  },
+  "webIdeas.validation": {
+    "de": "Validierung",
+    "en": "Validation"
+  },
+  "webIdeas.build": {
+    "de": "Bauen",
+    "en": "Build"
+  },
+  "webIdeas.parked": {
+    "de": "Geparkt",
+    "en": "Parked"
+  },
+  "webIdeas.discarded": {
+    "de": "Verworfen",
+    "en": "Discarded"
+  },
+  "webIdeas.otherReason": {
+    "de": "Anderes",
+    "en": "Other"
+  },
+  "webIdeas.confirmed": {
+    "de": "Bestätigt",
+    "en": "Confirmed"
+  },
+  "webIdeas.refuted": {
+    "de": "Widerlegt",
+    "en": "Refuted"
+  },
+  "webIdeas.conversation": {
+    "de": "Gespräch",
+    "en": "Conversation"
+  },
+  "webIdeas.number": {
+    "de": "Zahl",
+    "en": "Number"
+  },
+  "webIdeas.competitor": {
+    "de": "Wettbewerber",
+    "en": "Competitor"
+  },
+  "webIdeas.demo": {
+    "de": "Demo",
+    "en": "Demo"
+  },
+  "webIdeas.otherEvidence": {
+    "de": "Sonstiges",
+    "en": "Other"
+  },
+  "webIdeas.passed": {
+    "de": "Bestanden",
+    "en": "Passed"
+  },
+  "webIdeas.failed": {
+    "de": "Durchgefallen",
+    "en": "Failed"
+  },
+  "webIdeas.inconclusive": {
+    "de": "Unklar",
+    "en": "Inconclusive"
+  },
+  "webIdeas.commitment": {
+    "de": "Einsatz",
+    "en": "Commitment"
+  },
+  "webIdeas.decided": {
+    "de": "Entschieden",
+    "en": "Decided"
+  },
+  "webIdeas.viewHintWand": {
+    "de": "Jede Idee als Karte, neu festgehaltene zuerst (Funke).",
+    "en": "Browse idea cards with the newest sparks first."
+  },
+  "webIdeas.viewHintPipeline": {
+    "de": "Ideen nach Stufe: Funke, Auswahl, Validierung, Bauen.",
+    "en": "Track ideas through Spark, Shortlist, Validation and Build."
+  },
+  "webIdeas.viewHintMatrix": {
+    "de": "Wert gegen Aufwand, aus den Bewertungen des Teams.",
+    "en": "Compare value and effort based on team ratings."
+  },
+  "webIdeas.viewHintExperimente": {
+    "de": "Laufende Tests einer Annahme. Zählt nur Einsatz (Geld, Termin, echte Daten), keine bloße Meinung.",
+    "en": "See tests of assumptions. Commitments count: money, time or real data."
+  },
+  "webIdeas.viewHintArchiv": {
+    "de": "Geparkte und verworfene Ideen, mit Grund.",
+    "en": "Find parked and discarded ideas and the reasons for their decisions."
+  },
+  "webIdeas.viewHintVorlagen": {
+    "de": "Fertige Abläufe für Experimente; sie legen die Aufgaben an.",
+    "en": "Start from a template to create the tasks for an experiment."
+  },
+  "webIdeas.mine": {
+    "de": "Meine",
+    "en": "Mine"
+  },
+  "webIdeas.park": {
+    "de": "Parken",
+    "en": "Park"
+  },
+  "webIdeas.projectStarted": {
+    "de": "{idea} als Projekt gestartet",
+    "en": "Started {idea} as a project"
+  },
+  "webIdeas.movedToBuild": {
+    "de": "{idea} auf Bauen gesetzt",
+    "en": "Moved {idea} to Build"
+  },
+  "webIdeas.saved": {
+    "de": "Gespeichert",
+    "en": "Saved"
+  },
+  "webIdeas.ownerChanged": {
+    "de": "Verantwortliche Person geändert",
+    "en": "Owner changed"
+  },
+  "webIdeas.assumptionMoved": {
+    "de": "Annahme neu eingeordnet",
+    "en": "Assumption moved"
+  },
+  "webIdeas.assumptionRemoved": {
+    "de": "Annahme entfernt",
+    "en": "Assumption removed"
+  },
+  "webIdeas.evidenceRemoved": {
+    "de": "Beleg entfernt",
+    "en": "Evidence removed"
+  },
+  "webIdeas.proposalAccepted": {
+    "de": "Vorschlag übernommen",
+    "en": "Suggestion accepted"
+  },
+  "webIdeas.proposalDismissed": {
+    "de": "Vorschlag verworfen",
+    "en": "Suggestion discarded"
+  },
+  "webIdeas.confidence": {
+    "de": "Sicherheit",
+    "en": "Confidence"
+  },
+  "webIdeas.importantCertain": {
+    "de": "Wichtig · sicher",
+    "en": "Important · certain"
+  },
+  "webIdeas.testFirst": {
+    "de": "Riskanteste · zuerst testen",
+    "en": "Riskiest · test first"
+  },
+  "webIdeas.later": {
+    "de": "Später",
+    "en": "Later"
+  },
+  "webIdeas.watch": {
+    "de": "Beobachten",
+    "en": "Watch"
+  },
+  "webIdeas.reopened": {
+    "de": "{idea} wieder geöffnet",
+    "en": "Reopened {idea}"
+  },
+  "webIdeas.taskCreated": {
+    "de": "Aufgabe aus {idea} angelegt",
+    "en": "Created task from {idea}"
+  },
+  "webIdeas.bigSize": {
+    "de": "5 · Groß",
+    "en": "5 · Big"
+  },
+  "webIdeas.quickWins": {
+    "de": "Hoher Wert · geringer Aufwand",
+    "en": "High value · low effort"
+  },
+  "webIdeas.bigBets": {
+    "de": "Große Wetten",
+    "en": "Big bets"
+  },
+  "webIdeas.smallExtras": {
+    "de": "Kleine Extras",
+    "en": "Small extras"
+  },
+  "webIdeas.avoid": {
+    "de": "Lieber lassen",
+    "en": "Skip"
+  },
+  "webIdeas.placedOnMatrix": {
+    "de": "{idea} auf die Matrix gelegt",
+    "en": "Placed {idea} on the matrix"
+  },
+  "webIdeas.reopenedAtStage": {
+    "de": "{idea} wieder geöffnet ({stage})",
+    "en": "Reopened {idea} ({stage})"
+  },
+  "webIdeas.filterSort": {
+    "de": "Filtern und sortieren",
+    "en": "Filter and sort"
+  },
+  "webIdeas.activeOnly": {
+    "de": "Aktiv",
+    "en": "Active"
+  },
+  "webIdeas.ideaOnBoard": {
+    "de": "I-Idee auf der Wand",
+    "en": "Idea added to the board"
+  },
+  "webIdeas.moreViews": {
+    "de": "Mehr Ansichten",
+    "en": "More views"
+  },
+  "webIdeas.nextRunning": {
+    "de": "Laufendes Experiment auswerten",
+    "en": "Review the active experiment"
+  },
+  "webIdeas.whyRunning": {
+    "de": "Zuerst das aktive Experiment abschließen und Belege sichern.",
+    "en": "Finish the active experiment and record its evidence first."
+  },
+  "webIdeas.nextMarket": {
+    "de": "Markt- und Wettbewerbscheck starten",
+    "en": "Start the market and competitor check"
+  },
+  "webIdeas.whyFirstMarket": {
+    "de": "Schnell prüfen, ob andere für das Problem zahlen, und die erste Annahme notieren.",
+    "en": "Check whether others pay to solve the problem, then record your first assumption."
+  },
+  "webIdeas.nextPilotOrDecide": {
+    "de": "Vorverkauf / Pilot starten oder entscheiden",
+    "en": "Start a presales pilot or decide"
+  },
+  "webIdeas.nextDecide": {
+    "de": "Entscheidung treffen",
+    "en": "Make a decision"
+  },
+  "webIdeas.whyDecide": {
+    "de": "Keine offenen Annahmen mehr. Zeit für ein klares Urteil.",
+    "en": "All assumptions have been tested. Decide how to proceed."
+  },
+  "webIdeas.whyMarket": {
+    "de": "Günstigster erster Schritt, bevor Gespräche oder Seiten starten.",
+    "en": "This is the cheapest first step before interviews or a landing page."
+  },
+  "webIdeas.whyAsk": {
+    "de": "Prüft die riskanteste „Wollen sie es?“-Annahme im Gespräch.",
+    "en": "Test the riskiest assumption about demand in an interview."
+  },
+  "webIdeas.whyLanding": {
+    "de": "Prüft echtes Interesse bei Fremden mit sichtbarem Preis.",
+    "en": "Show the real price and see whether people outside your network act."
+  },
+  "webIdeas.whyAds": {
+    "de": "Misst Klicks auf einen echten Preis bei kleinem Budget.",
+    "en": "Measure responses to a real price within a small budget."
+  },
+  "webIdeas.whyPilot": {
+    "de": "Der härteste Test für Zahlungsbereitschaft.",
+    "en": "Find out who will actually pay."
+  },
+  "webIdeas.whyPrototype": {
+    "de": "Klärung der riskantesten technischen Annahme in enger Zeitbox.",
+    "en": "Answer the riskiest technical question in a short timebox."
+  },
+  "webIdeas.defaultTemplateDuration": {
+    "de": "7 Tage",
+    "en": "7 days"
+  },
+  "webIdeas.stepOffset": {
+    "de": "+{days}T",
+    "en": "+{days}d"
+  },
+  "webIdeas.daysLeft": {
+    "de": "noch {days, plural, one {# Tag} other {# Tage}}",
+    "en": "{days, plural, one {# day left} other {# days left}}"
+  },
+  "webIdeas.matrixLow": {
+    "de": "1 · Klein",
+    "en": "1 · Low"
+  },
+  "webIdeas.matrixHighValue": {
+    "de": "5 · Hoch",
+    "en": "5 · High"
+  },
+  "webIdeas.matrixRated": {
+    "de": "{idea} bewertet: Wert {value}, Aufwand {effort}",
+    "en": "Rated {idea}: value {value}, effort {effort}"
+  },
+  "webIdeas.stageMoved": {
+    "de": "{idea} nach „{stage}“ verschoben",
+    "en": "Moved {idea} to “{stage}”"
+  },
+  "webIdeas.ideaParked": {
+    "de": "{idea} geparkt",
+    "en": "Parked {idea}"
+  },
+  "webIdeas.ideaDiscarded": {
+    "de": "{idea} verworfen",
+    "en": "Discarded {idea}"
+  },
+  "webIdeas.ratingInitials": {
+    "de": "W / A / S",
+    "en": "V / E / C"
+  },
+  "webIdeas.opinionCount": {
+    "de": "{count, plural, other {# Meinung}}",
+    "en": "{count, plural, one {# opinion} other {# opinions}}"
+  },
+  "webIdeas.sourceQuote": {
+    "de": "„{quote}“",
+    "en": "“{quote}”"
+  }
+}

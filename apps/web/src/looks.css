@@ -1,0 +1,256 @@
+/*
+ * Plain looks: the same app without the glass. `data-look` on <html> is set
+ * before first paint (settings/look.ts) and is absent for the default
+ * "Glut im Glas". Plain means flat surfaces, no lights or grain, no blur, no
+ * chrome texture; the lights keep their meanings, toned for the ground.
+ */
+
+:root[data-look="dark"] {
+  --color-ink: #191919;
+  --color-bg: #191919;
+  --color-surface: rgb(255 255 255 / 0.035);
+  --color-raised: #252525;
+  --color-well: rgb(255 255 255 / 0.045);
+  --color-fill-1: rgb(255 255 255 / 0.045);
+  --color-fill-2: rgb(255 255 255 / 0.075);
+  --color-fill-3: rgb(255 255 255 / 0.12);
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-line-strong: rgb(255 255 255 / 0.16);
+  --color-text: #ebebea;
+  --color-text-2: rgb(255 255 255 / 0.66);
+  --color-text-3: rgb(255 255 255 / 0.5);
+  --color-on-chrome: #fff;
+
+  --color-strom: #529cca;
+  --color-glut: #e5534b;
+  --color-bernstein: #dfab45;
+  --color-minze: #4dab9a;
+  --color-silber: #c8c8c6;
+  --color-ok: #4dab9a;
+  --color-warn: #dfab45;
+  --color-danger: #e5534b;
+  --color-chrome: #c8c8c6;
+  --color-gold: #e5534b;
+  --color-rose: #e07aa0;
+  --color-gunmetal: #9b9b9b;
+
+  --color-contrast: #fff;
+  --color-glut-ink: #f0877f;
+  --color-glut-ink-soft: #f3aaa4;
+  --color-strom-ink: #9cc6e4;
+  --color-sheet: #202020;
+  --color-popover: #2a2a2a;
+  --color-scrim: rgb(0 0 0);
+  --color-control: rgb(255 255 255 / 0.07);
+  --color-control-hover: rgb(255 255 255 / 0.11);
+  --color-control-active: rgb(255 255 255 / 0.05);
+  --color-well-focus: rgb(255 255 255 / 0.06);
+  --color-lane: rgb(255 255 255 / 0.025);
+  --color-deep: #202020;
+  --color-glut-deep: rgb(229 83 75 / 0.16);
+
+  --shadow-float:
+    0 8px 24px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-sheet:
+    0 24px 60px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.07);
+}
+
+:root[data-look="light"] {
+  color-scheme: light;
+  --color-ink: #fff;
+  --color-bg: #fff;
+  --color-surface: rgb(55 53 47 / 0.025);
+  --color-raised: #fff;
+  --color-well: rgb(55 53 47 / 0.035);
+  --color-fill-1: rgb(55 53 47 / 0.04);
+  --color-fill-2: rgb(55 53 47 / 0.07);
+  --color-fill-3: rgb(55 53 47 / 0.11);
+  --color-line: rgb(55 53 47 / 0.1);
+  --color-line-strong: rgb(55 53 47 / 0.18);
+  --color-text: #37352f;
+  --color-text-2: rgb(55 53 47 / 0.78);
+  --color-text-3: rgb(55 53 47 / 0.62);
+  --color-on-chrome: #fff;
+
+  --color-strom: #2383e2;
+  --color-glut: #d44c47;
+  --color-bernstein: #c47e14;
+  --color-minze: #2f8a68;
+  --color-silber: #5f5e5b;
+  --color-ok: #2f8a68;
+  --color-warn: #c47e14;
+  --color-danger: #d44c47;
+  --color-chrome: #5f5e5b;
+  --color-gold: #d44c47;
+  --color-rose: #c14c8a;
+  --color-gunmetal: #787774;
+
+  --color-contrast: #37352f;
+  --color-glut-ink: #b8352f;
+  --color-glut-ink-soft: #a8403b;
+  --color-strom-ink: #1b5fa6;
+  --color-sheet: #fff;
+  --color-popover: #fff;
+  --color-scrim: rgb(15 15 15);
+  --color-control: rgb(55 53 47 / 0.06);
+  --color-control-hover: rgb(55 53 47 / 0.1);
+  --color-control-active: rgb(55 53 47 / 0.14);
+  --color-well-focus: #fff;
+  --color-lane: rgb(55 53 47 / 0.03);
+  --color-deep: #f7f7f5;
+  --color-glut-deep: rgb(212 76 71 / 0.1);
+
+  --shadow-float:
+    0 8px 24px -10px rgb(15 15 15 / 0.18), 0 0 0 1px rgb(15 15 15 / 0.06);
+  --shadow-sheet:
+    0 24px 56px -16px rgb(15 15 15 / 0.22), 0 0 0 1px rgb(15 15 15 / 0.07);
+}
+
+:root[data-look] {
+  --rim: none;
+  --grain: none;
+  --pane-depth: 0 0 #0000;
+  --card-face: var(--color-raised);
+  --card-shadow: var(--shadow-sheet);
+  --vignette: none;
+  --vignette-wide: none;
+  --wordmark-top: var(--color-text);
+  --wordmark-bottom: var(--color-text);
+  --wordmark-shadow: none;
+}
+:root[data-look="light"] ::selection {
+  background: rgb(35 131 226 / 0.22);
+}
+
+/*
+ * The glass and chrome utilities read these (styles.css); unset, they keep
+ * the "Glut im Glas" values. Variables reach every variant of a utility
+ * (`md:glass-smoke`, `data-[status=active]:glass-lit`).
+ */
+:root[data-look] {
+  --look-glass-clear-background-color: var(--color-bg);
+  --look-glass-clear-background-image: none;
+  --look-glass-smoke-background-color: var(--color-bg);
+  --look-glass-smoke-background-image: none;
+  --look-glass-sheet-background-color: var(--color-raised);
+  --look-glass-sheet-wk-backdrop-filter: none;
+  --look-glass-sheet-backdrop-filter: none;
+  --look-glass-sheet-box-shadow: var(--shadow-sheet);
+  --look-glass-background-color: var(--color-raised);
+  --look-glass-wk-backdrop-filter: none;
+  --look-glass-backdrop-filter: none;
+  --look-glass-box-shadow: var(--shadow-sheet);
+  --look-glass-float-background-color: var(--color-raised);
+  --look-glass-float-wk-backdrop-filter: none;
+  --look-glass-float-backdrop-filter: none;
+  --look-glass-float-box-shadow: var(--shadow-float);
+  --look-glass-tile-background-color: var(--color-surface);
+  --look-glass-tile-background-image: none;
+  --look-glass-tile-box-shadow: inset 0 0 0 1px var(--color-line);
+  --look-glass-lit-background-image: linear-gradient(
+    var(--color-fill-2),
+    var(--color-fill-2)
+  );
+  --look-glass-lit-box-shadow: none;
+  --look-well-box-shadow: inset 0 0 0 1px var(--color-line);
+  --look-segmented-background-color: var(--color-fill-1);
+  --look-segment-background-image: linear-gradient(
+    var(--color-raised),
+    var(--color-raised)
+  );
+  --look-segment-box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12), inset 0 0 0 1px var(--color-line);
+  /* Chrome is what you press: in the plain looks a flat button in Strom. */
+  --look-chrome-background-color: var(--color-strom);
+  --look-chrome-background-image: none;
+  --look-chrome-box-shadow: none;
+  --look-chrome-face-background-color: var(--color-strom);
+  --look-chrome-face-background-image: none;
+  --look-chrome-face-box-shadow: none;
+  --look-chrome-orb-background-color: var(--color-strom);
+  --look-chrome-orb-background-image: none;
+  --look-chrome-orb-box-shadow: none;
+  --look-text-lit-background: none;
+  --look-text-lit-color: var(--color-text);
+}
+:root[data-look="light"] {
+  --look-segment-background-image: linear-gradient(#fff, #fff);
+}
+
+@layer utilities {
+  /* A suggestion waits quietly for its person: a neutral box, not an alarm. */
+  :root[data-look] .wiki-suggestion {
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  }
+  :where(:root[data-look]) .rim::before {
+    content: none;
+  }
+  :where(:root[data-look="light"]) :is(.select-capsule, .select-field) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none' stroke='%2337352f' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  }
+}
+
+@layer components {
+  :root[data-look] .backdrop {
+    display: none;
+  }
+  :root[data-look] body {
+    background: var(--color-bg);
+  }
+  /* Like a notebook: the rail on a slightly deeper ground, the page on white. */
+  @media (min-width: 768px) {
+    :root[data-look] body {
+      background: var(--color-deep);
+    }
+  }
+  /* Done is a filled check, not a drop of chrome. */
+  :root[data-look] .state-ring[data-state="done"] {
+    background: var(--color-strom);
+    box-shadow: none;
+    color: var(--color-on-chrome);
+  }
+  :root[data-look] .state-ring[data-state="done"]::after {
+    content: none;
+  }
+  :root[data-look]
+    :is(.state-ring[data-state="doing"], .state-ring[data-state="review"]) {
+    filter: none;
+  }
+  :root[data-look] .day-blocks i[data-state="done"] {
+    background: var(--color-strom);
+    box-shadow: none;
+  }
+  :root[data-look] .bead {
+    background: var(--h);
+    box-shadow: none;
+  }
+  /* The wiki like a notebook: flat code, flat blocks, a plain filled check. */
+  :root[data-look] :is(.wiki-code, .wiki-prose pre) {
+    background: var(--color-fill-1);
+    box-shadow: none;
+    border-radius: 8px;
+  }
+  :root[data-look] .wiki-block {
+    background-image: none;
+    background-color: var(--color-surface);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+    border-radius: 10px;
+  }
+  :root[data-look] .wiki-prose input[type="checkbox"] {
+    border-radius: 4px;
+  }
+  :root[data-look] .wiki-prose input[type="checkbox"]:checked {
+    background: var(--color-strom);
+    box-shadow: none;
+  }
+  :root[data-look] :is(.edge-glut, .edge-bernstein) {
+    box-shadow: none;
+  }
+  :root[data-look] .edge-glut {
+    background: var(--color-glut);
+  }
+  :root[data-look] .edge-bernstein {
+    background: var(--color-bernstein);
+  }
+}

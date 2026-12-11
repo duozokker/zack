@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>9:16 Phone Bezel Mask</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: transparent;
+      }
+      svg {
+        display: block;
+        width: 1080px;
+        height: 1920px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Opaque dark cobalt/ember frame with a crisp rounded transparent cutout at (180, 308, 720, 1540, rx=38) -->
+    <svg viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="g-blue" cx="18%" cy="14%" r="60%">
+          <stop offset="0%" stop-color="#6f9dff" stop-opacity="0.26" />
+          <stop offset="100%" stop-color="#04050b" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="g-ember" cx="84%" cy="88%" r="52%">
+          <stop offset="0%" stop-color="#ff6f4a" stop-opacity="0.2" />
+          <stop offset="100%" stop-color="#04050b" stop-opacity="0" />
+        </radialGradient>
+        <mask id="cutout">
+          <rect width="1080" height="1920" fill="#fff" />
+          <rect x="180" y="308" width="720" height="1540" rx="38" ry="38" fill="#000" />
+        </mask>
+      </defs>
+      <g mask="url(#cutout)">
+        <rect width="1080" height="1920" fill="#04050b" />
+        <rect width="1080" height="1920" fill="url(#g-blue)" />
+        <rect width="1080" height="1920" fill="url(#g-ember)" />
+        <rect
+          x="168"
+          y="296"
+          width="744"
+          height="1564"
+          rx="48"
+          ry="48"
+          fill="#070912"
+          stroke="rgba(255,255,255,0.22)"
+          stroke-width="2"
+        />
+      </g>
+      <rect
+        x="180"
+        y="308"
+        width="720"
+        height="1540"
+        rx="38"
+        ry="38"
+        fill="none"
+        stroke="rgba(255,255,255,0.14)"
+        stroke-width="1.5"
+      />
+    </svg>
+  </body>
+</html>

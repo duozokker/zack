@@ -1,0 +1,174 @@
+{
+  "runner.checkoutMismatch": {
+    "en": "Zack confirmed a different repository or base commit.",
+    "de": "Zack hat ein anderes Repository oder einen anderen Basis-Commit bestätigt."
+  },
+  "runner.repoUnavailable": {
+    "en": "The confirmed repository is no longer accessible.",
+    "de": "Das bestätigte Repository ist nicht mehr erreichbar."
+  },
+  "runner.launchFailed": {
+    "en": "The harness could not start. Check the local setup.",
+    "de": "Der Harness konnte nicht gestartet werden. Prüfe die lokale Einrichtung."
+  },
+  "runner.harnessUnavailable": {
+    "en": "The configured harness is unavailable.",
+    "de": "Der konfigurierte Harness ist nicht verfügbar."
+  },
+  "runner.sessionOpenFailed": {
+    "en": "The runner cannot open the session directory.",
+    "de": "Der Runner kann das Sitzungsverzeichnis nicht öffnen."
+  },
+  "runner.commonDirUnavailable": {
+    "en": "The shared Git directory is inaccessible.",
+    "de": "Das gemeinsame Git-Verzeichnis ist nicht erreichbar."
+  },
+  "runner.commonDirOutside": {
+    "en": "The shared Git directory is outside the allowed directories.",
+    "de": "Das gemeinsame Git-Verzeichnis liegt außerhalb der erlaubten Verzeichnisse."
+  },
+  "runner.missingCommit": {
+    "en": "The working branch has no new commit.",
+    "de": "Auf dem Arbeitsbranch fehlt ein Commit."
+  },
+  "runner.runFailed": {
+    "en": "The harness run failed. Check the local session.",
+    "de": "Der Harness-Lauf ist fehlgeschlagen. Prüfe die lokale Sitzung."
+  },
+  "runner.rejected": {
+    "en": "Zack rejected the result. Check the local session.",
+    "de": "Zack hat das Ergebnis abgelehnt. Prüfe die lokale Sitzung."
+  },
+  "runner.waitingEnded": {
+    "en": "T3 confirmed that the waiting run ended.",
+    "de": "T3 bestätigt, dass der wartende Lauf beendet ist."
+  },
+  "runner.unreadable": {
+    "en": "The session file cannot be read.",
+    "de": "Die Sitzungsdatei ist nicht lesbar."
+  },
+  "runner.invalidSession": {
+    "en": "The session file is missing or invalid.",
+    "de": "Die Sitzungsdatei fehlt oder ist ungültig."
+  },
+  "runner.cwdUnavailable": {
+    "en": "The session’s working directory is inaccessible.",
+    "de": "Das Arbeitsverzeichnis der Sitzung ist nicht erreichbar."
+  },
+  "runner.runnerDirUnavailable": {
+    "en": "The runner directory is inaccessible.",
+    "de": "Das Runner-Verzeichnis ist nicht erreichbar."
+  },
+  "runner.sessionOutside": {
+    "en": "The session directory is outside the allowed directories.",
+    "de": "Das Sitzungsverzeichnis liegt außerhalb der erlaubten Verzeichnisse."
+  },
+  "runner.sessionMismatch": {
+    "en": "The session does not match the confirmed repository and base commit.",
+    "de": "Die Sitzung gehört nicht zum bestätigten Repository und Basis-Commit."
+  },
+  "runner.sessionBaseChanged": {
+    "en": "The session is no longer based on the confirmed commit.",
+    "de": "Die Sitzung basiert nicht mehr auf dem bestätigten Commit."
+  },
+  "runner.schemaWrite": {
+    "en": "The harness startup file could not be saved.",
+    "de": "Die Startdatei des Harness konnte nicht gespeichert werden."
+  },
+  "runner.noResume": {
+    "en": "This harness cannot resume a session.",
+    "de": "Dieser Harness unterstützt keine Fortsetzung."
+  },
+  "runner.sessionNeedsInput": {
+    "en": "The session needs input.",
+    "de": "Die Sitzung braucht eine Eingabe."
+  },
+  "runner.earlyExit": {
+    "en": "The harness exited before reporting a result. Check its sign-in and permissions.",
+    "de": "Der Harness wurde vor dem Ergebnis beendet. Prüfe seine Anmeldung und Berechtigungen."
+  },
+  "runner.inputNoResume": {
+    "en": "This harness needs input but cannot resume a session.",
+    "de": "Dieser Harness braucht eine Eingabe, unterstützt aber keine Fortsetzung."
+  },
+  "runner.invalidResult": {
+    "en": "The harness did not return a valid result. Check the local session.",
+    "de": "Der Harness hat kein gültiges Ergebnis geliefert. Prüfe die lokale Sitzung."
+  },
+  "runner.t3Unknown": {
+    "en": "T3 did not confirm the status of the current run.",
+    "de": "T3 hat keinen Status für den aktuellen Lauf bestätigt."
+  },
+  "runner.t3NoId": {
+    "en": "T3 did not report an ID for the waiting run.",
+    "de": "T3 hat keine ID für den wartenden Lauf gemeldet."
+  },
+  "runner.t3NeedsInput": {
+    "en": "The T3 session needs input.",
+    "de": "Die T3-Sitzung braucht eine Eingabe."
+  },
+  "runner.t3NoResult": {
+    "en": "T3 ended the run without a result.",
+    "de": "T3 hat den Lauf ohne Ergebnis beendet."
+  },
+  "runner.t3Stopped": {
+    "en": "T3 confirmed the stop.",
+    "de": "T3 hat den Stopp bestätigt."
+  },
+  "runner.t3StopUnconfirmed": {
+    "en": "T3 did not confirm the stop.",
+    "de": "T3 hat den Stopp nicht bestätigt."
+  },
+  "runner.t3LaunchFailed": {
+    "en": "The T3 run could not start.",
+    "de": "Der T3-Lauf konnte nicht gestartet werden."
+  },
+  "runner.takeover": {
+    "en": "Save the pending changes on the lost branch and make the branch available in the new runner’s repository.",
+    "de": "Sichere die offenen Änderungen auf dem verlorenen Branch und stelle ihn im Repository des neuen Runners bereit."
+  },
+  "runner.t3Run": {
+    "en": "The T3 run",
+    "de": "Der T3-Lauf"
+  },
+  "runner.t3Waiting": {
+    "en": "{target} is waiting for input.",
+    "de": "{target} wartet auf eine Eingabe."
+  },
+  "runner.t3MissingCommit": {
+    "en": "{target} has no commit on the working branch.",
+    "de": "{target} hat keinen Commit auf dem Arbeitsbranch."
+  },
+  "runner.t3WaitTimeout": {
+    "en": "{target} did not return a result before the local wait timed out.",
+    "de": "{target} hat beim Warten das Zeitlimit erreicht."
+  },
+  "runner.t3NoReceipt": {
+    "en": "{target} has no confirmed result from the original wait process.",
+    "de": "{target} hat kein bestätigtes Ergebnis vom ursprünglichen Warteprozess."
+  },
+  "runner.t3WaiterLost": {
+    "en": "{target} has no local wait process after the runner restarted.",
+    "de": "{target} hat nach dem Runner-Neustart keinen lokalen Warteprozess."
+  },
+  "runner.reportEvidence": {
+    "en": "Evidence: {evidence}",
+    "de": "Beleg: {evidence}"
+  },
+  "runner.cancelledEvidence": {
+    "en": "Run cancelled. {evidence}",
+    "de": "Lauf abgebrochen. {evidence}"
+  },
+  "runner.permission": {
+    "en": "Approval required in the terminal{suffix}",
+    "de": "Freigabe im Terminal erforderlich{suffix}"
+  },
+  "runner.claudeQuestion": {
+    "en": "Claude has a question in the terminal",
+    "de": "Claude hat eine Frage im Terminal"
+  },
+  "runner.openSession": {
+    "en": "Open the waiting session",
+    "de": "Bitte öffne die wartende Sitzung"
+  }
+}

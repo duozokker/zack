@@ -1,0 +1,43 @@
+{
+  "name": "zack_press_1",
+  "says": "a soft damped tap on smoked glass",
+  "dur": 0.045,
+  "layers": [
+    {
+      "sound": "tick/glass",
+      "seed": 0,
+      "pitch": -5.0,
+      "cut": [0, 0.045],
+      "fade_in": 0.0006,
+      "decay": 0.03825,
+      "highpass": 220,
+      "lowpass": 4600,
+      "gain": 0.0,
+      "at": 0.0
+    },
+    {
+      "sound": "tap/glass",
+      "seed": 0,
+      "pitch": 0.0,
+      "cut": [0, 0.038],
+      "fade_in": 0.0006,
+      "decay": 0.032299999999999995,
+      "highpass": 60,
+      "lowpass": 3600,
+      "gain": -10.0,
+      "at": 0.0
+    },
+    {
+      "sound": "tick/wood",
+      "seed": 0,
+      "pitch": -2.0,
+      "cut": [0, 0.036],
+      "fade_in": 0.0006,
+      "decay": 0.030599999999999995,
+      "highpass": 200,
+      "lowpass": 3600,
+      "gain": -8.0,
+      "at": 0.0
+    }
+  ]
+}

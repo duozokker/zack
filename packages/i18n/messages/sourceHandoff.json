@@ -1,0 +1,18 @@
+{
+  "sourceHandoff.voice": {
+    "en": "Review the voice note without AI",
+    "de": "Sprachnotiz ohne KI auswerten"
+  },
+  "sourceHandoff.source": {
+    "en": "Review the source without AI",
+    "de": "Quelle ohne KI auswerten"
+  },
+  "sourceHandoff.voiceInstruction": {
+    "en": "{cause} Read the text with {fetch} and add the details to Z-{task}.",
+    "de": "{cause} Lies den Text mit {fetch} und ergänze damit Z-{task}."
+  },
+  "sourceHandoff.sourceInstruction": {
+    "en": "{cause} Read the text with {fetch} and create drafts supported by the source.",
+    "de": "{cause} Lies den Text mit {fetch} und lege belegte Entwürfe an."
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "zack_cut",
+  "says": "a soft low breathy air whoosh on a video cut",
+  "dur": 0.26,
+  "layers": [
+    {
+      "sound": "whoosh/airy",
+      "seed": 0,
+      "pitch": -7.0,
+      "cut": [0.04, 0.3],
+      "decay": 0.24,
+      "highpass": 55,
+      "lowpass": 1200,
+      "gain": 0.0
+    },
+    {
+      "sound": "whoosh/low",
+      "seed": 0,
+      "pitch": -3.0,
+      "cut": [0.35, 0.61],
+      "decay": 0.24,
+      "highpass": 45,
+      "lowpass": 650,
+      "gain": -5.0
+    }
+  ]
+}

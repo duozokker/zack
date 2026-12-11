@@ -1,0 +1,1570 @@
+{
+  "webInbox.pageTitle": {
+    "en": "Inbox · Zack",
+    "de": "Inbox · Zack"
+  },
+  "webInbox.details": {
+    "en": "Details",
+    "de": "Details"
+  },
+  "webInbox.less": {
+    "en": "Less",
+    "de": "Weniger"
+  },
+  "webInbox.factsTitle": {
+    "en": "Exactly this is approved",
+    "de": "Genau das wird freigegeben"
+  },
+  "webInbox.again": {
+    "en": "Again",
+    "de": "Nochmal"
+  },
+  "webInbox.noOptions": {
+    "en": "Nothing to decide here.",
+    "de": "Dazu gibt es hier nichts zu entscheiden."
+  },
+  "webInbox.secretNote": {
+    "en": "Not stored, only handed over.",
+    "de": "Wird nicht gespeichert, nur übergeben."
+  },
+  "webInbox.fromPerson": {
+    "en": "From {name}",
+    "de": "Von {name}"
+  },
+  "webInbox.fromYou": {
+    "en": "From you",
+    "de": "Von dir"
+  },
+  "webInbox.yourAgent": {
+    "en": "Your agent",
+    "de": "Dein Agent"
+  },
+  "webInbox.agentOf": {
+    "en": "{owner}’s agent",
+    "de": "Agent von {owner}"
+  },
+  "webInbox.recommended": {
+    "en": "Recommended",
+    "de": "Empfohlen"
+  },
+  "webInbox.recommendedSuffix": {
+    "en": "{label} · Recommended",
+    "de": "{label} · Empfohlen"
+  },
+  "webInbox.cards": {
+    "en": "Cards",
+    "de": "Karten"
+  },
+  "webInbox.noted": {
+    "en": "Noted",
+    "de": "Notiert"
+  },
+  "webInbox.notedSentence": {
+    "en": "Your agents noted these for their own work, plus a few notes for you. Nothing here waits for you.",
+    "de": "Das haben deine Agents für ihre eigene Arbeit festgehalten, dazu kommen Hinweise. Nichts davon wartet auf dich."
+  },
+  "webInbox.keepAll": {
+    "en": "Keep all",
+    "de": "Alle festschreiben"
+  },
+  "webInbox.tickAll": {
+    "en": "Tick all off",
+    "de": "Alle abhaken"
+  },
+  "webInbox.open": {
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  "webInbox.notes": {
+    "en": "Notes",
+    "de": "Hinweise"
+  },
+  "webInbox.allDone": {
+    "en": "All done.",
+    "de": "Alles erledigt."
+  },
+  "webInbox.emptyHint": {
+    "en": "Questions and approvals from agents, new tasks for you and drafts land here. One card at a time.",
+    "de": "Hier landen Fragen und Freigaben von Agents, neue Aufgaben für dich und Entwürfe. Eine Karte nach der anderen."
+  },
+  "webInbox.setUpPush": {
+    "en": "Set up notifications",
+    "de": "Benachrichtigungen einrichten"
+  },
+  "webInbox.back": {
+    "en": "Back",
+    "de": "Zurück"
+  },
+  "webInbox.next": {
+    "en": "Next",
+    "de": "Weiter"
+  },
+  "webInbox.undo": {
+    "en": "Undo",
+    "de": "Rückgängig"
+  },
+  "webInbox.noUndo": {
+    "en": "This can’t be undone.",
+    "de": "Das lässt sich nicht zurücknehmen."
+  },
+  "webInbox.passOnTitle": {
+    "en": "Pass on",
+    "de": "Weitergeben"
+  },
+  "webInbox.viewStack": {
+    "en": "Stack",
+    "de": "Stapel"
+  },
+  "webInbox.viewList": {
+    "en": "List",
+    "de": "Liste"
+  },
+  "webInbox.toList": {
+    "en": "Back to list",
+    "de": "Zur Liste"
+  },
+  "webInbox.whyYouSee": {
+    "en": "Why you’re seeing this",
+    "de": "Warum du das siehst"
+  },
+  "webInbox.fullText": {
+    "en": "Full text",
+    "de": "Der ganze Text"
+  },
+  "webInbox.taskState": {
+    "en": "Status",
+    "de": "Stand"
+  },
+  "webInbox.createdBy": {
+    "en": "Created by {name}",
+    "de": "Angelegt von {name}"
+  },
+  "webInbox.assignedTo": {
+    "en": "Assigned to {name}",
+    "de": "Zugewiesen an {name}"
+  },
+  "webInbox.nobody": {
+    "en": "Nobody",
+    "de": "Niemand"
+  },
+  "webInbox.latestComments": {
+    "en": "Latest comments",
+    "de": "Zuletzt dazu geschrieben"
+  },
+  "webInbox.loading": {
+    "en": "Loading …",
+    "de": "Wird geladen …"
+  },
+  "webInbox.noMoreText": {
+    "en": "No further text.",
+    "de": "Kein weiterer Text."
+  },
+  "webInbox.digestSuggestion": {
+    "en": "Suggestion",
+    "de": "Vorschlag"
+  },
+  "webInbox.digestDraft": {
+    "en": "Draft",
+    "de": "Entwurf"
+  },
+  "webInbox.digestStale": {
+    "en": "Still true?",
+    "de": "Stimmt das noch?"
+  },
+  "webInbox.digestDormant": {
+    "en": "Dormant",
+    "de": "Ruhend"
+  },
+  "webInbox.digestLint": {
+    "en": "Note",
+    "de": "Hinweis"
+  },
+  "webInbox.digestDuplicates": {
+    "en": "Duplicate?",
+    "de": "Doppelt?"
+  },
+  "webInbox.digestFactFlag": {
+    "en": "Unsourced",
+    "de": "Nicht belegt"
+  },
+  "webInbox.digestMore": {
+    "en": "Later",
+    "de": "Später"
+  },
+  "webInbox.resolvedApplied": {
+    "en": "Accepted",
+    "de": "Übernommen"
+  },
+  "webInbox.resolvedDiscarded": {
+    "en": "Discarded",
+    "de": "Verworfen"
+  },
+  "webInbox.resolvedApproved": {
+    "en": "Approved",
+    "de": "Freigegeben"
+  },
+  "webInbox.resolvedVerified": {
+    "en": "Confirmed",
+    "de": "Bestätigt"
+  },
+  "webInbox.resolvedWoken": {
+    "en": "Woken up",
+    "de": "Aufgeweckt"
+  },
+  "webInbox.done": {
+    "en": "Done",
+    "de": "Erledigt"
+  },
+  "webInbox.correctionPassage": {
+    "en": "The summary says",
+    "de": "Steht im Stand"
+  },
+  "webInbox.correctionReplacement": {
+    "en": "Becomes",
+    "de": "Wird zu"
+  },
+  "webInbox.correctionSource": {
+    "en": "According to {source}",
+    "de": "Laut {source}"
+  },
+  "webInbox.quoted": {
+    "en": "“{text}”",
+    "de": "„{text}“"
+  },
+  "webInbox.memoryDay": {
+    "en": "Memory · {day}",
+    "de": "Gedächtnis · {day}"
+  },
+  "webInbox.points": {
+    "en": "{count, plural, one {# item} other {# items}}",
+    "de": "{count, plural, one {# Punkt} other {# Punkte}}"
+  },
+  "webInbox.wake": {
+    "en": "Wake up",
+    "de": "Aufwecken"
+  },
+  "webInbox.stillTrue": {
+    "en": "Still current",
+    "de": "Stimmt noch"
+  },
+  "webInbox.accept": {
+    "en": "Accept",
+    "de": "Übernehmen"
+  },
+  "webInbox.review": {
+    "en": "Review",
+    "de": "Prüfen"
+  },
+  "webInbox.view": {
+    "en": "View",
+    "de": "Ansehen"
+  },
+  "webInbox.days": {
+    "en": "{count, plural, one {# day} other {# days}}",
+    "de": "{count, plural, one {# Tag} other {# Tage}}"
+  },
+  "webInbox.hours": {
+    "en": "{count, plural, one {# hour} other {# hours}}",
+    "de": "{count, plural, one {# Stunde} other {# Stunden}}"
+  },
+  "webInbox.minutes": {
+    "en": "{count, plural, one {# minute} other {# minutes}}",
+    "de": "{count, plural, one {# Minute} other {# Minuten}}"
+  },
+  "webInbox.keyCollectionQuoted": {
+    "en": "“{name}”",
+    "de": "„{name}“"
+  },
+  "webInbox.keyCollectionPersonal": {
+    "en": "{person}’s own keys",
+    "de": "den eigenen von {person}"
+  },
+  "webInbox.keysFrom": {
+    "en": "{keys} from {collection}",
+    "de": "{keys} aus {collection}"
+  },
+  "webInbox.andSeparator": {
+    "en": " and ",
+    "de": " und "
+  },
+  "webInbox.keyCount": {
+    "en": "{count, plural, one {# key} other {# keys}}",
+    "de": "{count, plural, one {# Schlüssel} other {# Schlüssel}}"
+  },
+  "webInbox.keyCountFrom": {
+    "en": "{count, plural, one {# key} other {# keys}} from {collection}",
+    "de": "{count, plural, one {# Schlüssel} other {# Schlüssel}} aus {collection}"
+  },
+  "webInbox.keyYouWant": {
+    "en": "You want to use {keys}.",
+    "de": "Du möchtest {keys} nutzen."
+  },
+  "webInbox.keyYouWantFor": {
+    "en": "You want to use {keys} for {time}.",
+    "de": "Du möchtest {keys} {time} lang nutzen."
+  },
+  "webInbox.keyPersonWants": {
+    "en": "{person} wants to use {keys}.",
+    "de": "{person} möchte {keys} nutzen."
+  },
+  "webInbox.keyPersonWantsFor": {
+    "en": "{person} wants to use {keys} for {time}.",
+    "de": "{person} möchte {keys} {time} lang nutzen."
+  },
+  "webInbox.keyAgentWants": {
+    "en": "@{agent} wants to use {keys}.",
+    "de": "@{agent} möchte {keys} nutzen."
+  },
+  "webInbox.keyOwnAgentWantsFor": {
+    "en": "Your agent @{agent} wants to use {keys} for {time}.",
+    "de": "Dein Agent @{agent} möchte {keys} {time} lang nutzen."
+  },
+  "webInbox.keyOtherAgentWantsFor": {
+    "en": "@{agent}, {person}’s agent, wants to use {keys} for {time}.",
+    "de": "@{agent}, der Agent von {person}, möchte {keys} {time} lang nutzen."
+  },
+  "webInbox.saved": {
+    "en": "Saved.",
+    "de": "Gespeichert."
+  },
+  "webInbox.keyApproved": {
+    "en": "Approved {keys} for {agent}.",
+    "de": "{keys} für {agent} freigegeben."
+  },
+  "webInbox.keyApprovedUntil": {
+    "en": "Approved {keys} for {agent} until {time}.",
+    "de": "{keys} für {agent} freigegeben, bis {time}."
+  },
+  "webInbox.keyPassedOn": {
+    "en": "Approved. {person} still needs to decide on {keys}.",
+    "de": "Zugestimmt. Über {keys} entscheidet jetzt noch {person}."
+  },
+  "webInbox.responsiblePerson": {
+    "en": "the person responsible",
+    "de": "die zuständige Person"
+  },
+  "webInbox.keyDeclined": {
+    "en": "Declined the request from {agent}.",
+    "de": "Anfrage von {agent} abgelehnt."
+  },
+  "webInbox.appliesFor": {
+    "en": "Applies for {time} from your approval.",
+    "de": "Gilt {time} ab deiner Freigabe."
+  },
+  "webInbox.appliesOwner": {
+    "en": "Applies for {time} once {name} also approves, because it’s {name}’s collection.",
+    "de": "Gilt {time}, sobald auch {name} freigibt, denn es ist die Sammlung von {name}."
+  },
+  "webInbox.appliesOnApproval": {
+    "en": "{count, plural, one {{keys} applies from your approval} other {{keys} apply from your approval}}",
+    "de": "{count, plural, one {{keys} gilt ab deiner Freigabe} other {{keys} gelten ab deiner Freigabe}}"
+  },
+  "webInbox.appliesAfter": {
+    "en": "{keys} once {name} also approves",
+    "de": "{keys} erst, wenn auch {name} freigibt"
+  },
+  "webInbox.appliesSeparately": {
+    "en": "For {time} each: {parts}.",
+    "de": "Je {time}: {parts}."
+  },
+  "webInbox.alreadyDecided": {
+    "en": "Already decided",
+    "de": "Schon entschieden"
+  },
+  "webInbox.vouched": {
+    "en": "{person} approved.",
+    "de": "{person} hat zugestimmt."
+  },
+  "webInbox.vouchedRemoved": {
+    "en": "{person} approved and removed {keys}.",
+    "de": "{person} hat zugestimmt und {keys} herausgenommen."
+  },
+  "webInbox.personalKeys": {
+    "en": "{person}’s own keys",
+    "de": "{person}s eigene Schlüssel"
+  },
+  "webInbox.collection": {
+    "en": "Collection {name}",
+    "de": "Sammlung {name}"
+  },
+  "webInbox.task": {
+    "en": "Task",
+    "de": "Aufgabe"
+  },
+  "webInbox.otherKeys": {
+    "en": "Other",
+    "de": "Weitere"
+  },
+  "webInbox.noKeyChosen": {
+    "en": "No key selected. Choose at least one or decline.",
+    "de": "Kein Schlüssel ausgewählt. Wähle mindestens einen oder lehne ab."
+  },
+  "webInbox.approve": {
+    "en": "Approve",
+    "de": "Freigeben"
+  },
+  "webInbox.approveAll": {
+    "en": "Approve all",
+    "de": "Alle freigeben"
+  },
+  "webInbox.approveSome": {
+    "en": "Approve {count} of {total}",
+    "de": "{count} von {total} freigeben"
+  },
+  "webInbox.thenPerson": {
+    "en": "then {person}",
+    "de": "danach {person}"
+  },
+  "webInbox.keyRequest": {
+    "en": "Key request",
+    "de": "Schlüssel-Anfrage"
+  },
+  "webInbox.purpose": {
+    "en": "Purpose: {reason}",
+    "de": "Wofür: {reason}"
+  },
+  "webInbox.whichKeys": {
+    "en": "Which keys",
+    "de": "Welche Schlüssel"
+  },
+  "webInbox.decline": {
+    "en": "Decline",
+    "de": "Ablehnen"
+  },
+  "webInbox.declineWithMessage": {
+    "en": "Decline with a message",
+    "de": "Mit Nachricht ablehnen"
+  },
+  "webInbox.messageTo": {
+    "en": "Message to {agent}",
+    "de": "Nachricht an {agent}"
+  },
+  "webInbox.messageNote": {
+    "en": "{agent} reads it along with your decline.",
+    "de": "{agent} liest sie mit der Ablehnung."
+  },
+  "webInbox.noOpenRequests": {
+    "en": "No open requests.",
+    "de": "Keine offenen Anfragen."
+  },
+  "webInbox.requests": {
+    "en": "Requests",
+    "de": "Anfragen"
+  },
+  "webInbox.toYou": {
+    "en": "To you",
+    "de": "An dich"
+  },
+  "webInbox.deadlinePassed": {
+    "en": "Deadline passed",
+    "de": "Frist abgelaufen"
+  },
+  "webInbox.waiting": {
+    "en": "Waiting",
+    "de": "Wartet"
+  },
+  "webInbox.withdrawnBy": {
+    "en": "Withdrawn by @{by} · {reason}",
+    "de": "Zurückgezogen von @{by} · {reason}"
+  },
+  "webInbox.evidenceLine": {
+    "en": "Evidence · {evidence}",
+    "de": "Beleg · {evidence}"
+  },
+  "webInbox.handovers": {
+    "en": "Handovers",
+    "de": "Übergaben"
+  },
+  "webInbox.ownOpenRequests": {
+    "en": "Your open requests",
+    "de": "Offene eigene Anfragen"
+  },
+  "webInbox.loadingRequests": {
+    "en": "Loading requests …",
+    "de": "Anfragen werden geladen …"
+  },
+  "webInbox.noOwnOpenRequests": {
+    "en": "You have no open requests.",
+    "de": "Keine offenen eigenen Anfragen."
+  },
+  "webInbox.noHandovers": {
+    "en": "No handovers.",
+    "de": "Keine Übergaben."
+  },
+  "webInbox.statusSubmitted": {
+    "en": "Waiting for a matching agent",
+    "de": "Wartet auf passenden Agent"
+  },
+  "webInbox.statusWorking": {
+    "en": "Being handed over",
+    "de": "In Übergabe"
+  },
+  "webInbox.statusInputRequired": {
+    "en": "Needs a decision",
+    "de": "Braucht eine Entscheidung"
+  },
+  "webInbox.statusCompleted": {
+    "en": "Completed",
+    "de": "Abgeschlossen"
+  },
+  "webInbox.statusRejected": {
+    "en": "Declined",
+    "de": "Abgelehnt"
+  },
+  "webInbox.statusCanceled": {
+    "en": "Stopped",
+    "de": "Gestoppt"
+  },
+  "webInbox.withdrawn": {
+    "en": "Withdrawn",
+    "de": "Zurückgezogen"
+  },
+  "webInbox.destinationSlot": {
+    "en": "Destination · {slot}",
+    "de": "Ziel · {slot}"
+  },
+  "webInbox.destinationPrivate": {
+    "en": "Destination · private pickup by @{from}",
+    "de": "Ziel · privater Abruf durch @{from}"
+  },
+  "webInbox.withdrawReason": {
+    "en": "Reason for withdrawing",
+    "de": "Grund für den Rückzug"
+  },
+  "webInbox.confirmWithdraw": {
+    "en": "Confirm withdrawal",
+    "de": "Rückzug bestätigen"
+  },
+  "webInbox.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "webInbox.withdraw": {
+    "en": "Withdraw",
+    "de": "Zurückziehen"
+  },
+  "webInbox.stop": {
+    "en": "Stop",
+    "de": "Stoppen"
+  },
+  "webInbox.blockDelivery": {
+    "en": "Block delivery",
+    "de": "Lieferung sperren"
+  },
+  "webInbox.newer": {
+    "en": "Newer",
+    "de": "Neuere"
+  },
+  "webInbox.older": {
+    "en": "Older",
+    "de": "Ältere"
+  },
+  "webInbox.deliveredWorking": {
+    "en": "{agent} has your answer and is continuing",
+    "de": "Antwort ist bei {agent} · arbeitet weiter"
+  },
+  "webInbox.delivered": {
+    "en": "Answer delivered to {agent}",
+    "de": "Antwort ist bei {agent} zugestellt"
+  },
+  "webInbox.seen": {
+    "en": "Seen",
+    "de": "Gesehen"
+  },
+  "webInbox.confirmSelection": {
+    "en": "Confirm selection",
+    "de": "Auswahl bestätigen"
+  },
+  "webInbox.markRead": {
+    "en": "Mark read",
+    "de": "Gelesen"
+  },
+  "webInbox.markedRead": {
+    "en": "Marked read",
+    "de": "Gelesen"
+  },
+  "webInbox.agentEyebrow": {
+    "en": "New agent",
+    "de": "Neuer Agent"
+  },
+  "webInbox.agentFallbackTitle": {
+    "en": "An agent is connected",
+    "de": "Ein Agent ist verbunden"
+  },
+  "webInbox.areasEyebrow": {
+    "en": "Setup",
+    "de": "Einrichtung"
+  },
+  "webInbox.areasTitle": {
+    "en": "Check the areas: Time, Wiki, Ideas and agent runs are recommended, you can switch the rest off.",
+    "de": "Bereiche prüfen: Zeit, Wiki, Ideen und Agent-Ausführung sind empfohlen, die übrigen kannst du ausschalten."
+  },
+  "webInbox.areasDone": {
+    "en": "Areas done",
+    "de": "Bereiche erledigt"
+  },
+  "webInbox.noticeEyebrow": {
+    "en": "Note",
+    "de": "Hinweis"
+  },
+  "webInbox.noticeFallbackTitle": {
+    "en": "A note about the AI",
+    "de": "Hinweis zur KI"
+  },
+  "webInbox.keyEndedEyebrow": {
+    "en": "Keys",
+    "de": "Schlüssel"
+  },
+  "webInbox.keyEndedFallbackTitle": {
+    "en": "A key access has ended",
+    "de": "Ein Schlüsselzugriff ist beendet"
+  },
+  "webInbox.memoryEyebrow": {
+    "en": "Memory",
+    "de": "Gedächtnis"
+  },
+  "webInbox.memoryTitle": {
+    "en": "{count, plural, one {# item in the wiki} other {# items in the wiki}}",
+    "de": "{count, plural, one {# Punkt im Wiki} other {# Punkte im Wiki}}"
+  },
+  "webInbox.memoryNotes": {
+    "en": "{count, plural, one {Wiki: # note} other {Wiki: # notes}}",
+    "de": "{count, plural, one {Wiki: # Hinweis} other {Wiki: # Hinweise}}"
+  },
+  "webInbox.memorySettled": {
+    "en": "Wiki: all done",
+    "de": "Wiki: alles erledigt"
+  },
+  "webInbox.memoryAsk": {
+    "en": "Accept, approve or confirm, right in the card.",
+    "de": "Übernehmen, freigeben oder bestätigen, direkt in der Karte."
+  },
+  "webInbox.memoryDone": {
+    "en": "Daily summary done",
+    "de": "Tagesübersicht erledigt"
+  },
+  "webInbox.docEyebrow": {
+    "en": "Wiki",
+    "de": "Wiki"
+  },
+  "webInbox.docFallbackTitle": {
+    "en": "An agent changed a page",
+    "de": "Ein Agent hat eine Seite geändert"
+  },
+  "webInbox.docFine": {
+    "en": "Looks good",
+    "de": "Passt"
+  },
+  "webInbox.docRevert": {
+    "en": "Revert",
+    "de": "Zurücknehmen"
+  },
+  "webInbox.docReverted": {
+    "en": "Reverted",
+    "de": "Zurückgenommen"
+  },
+  "webInbox.docSource": {
+    "en": "Source: {source}",
+    "de": "Quelle: {source}"
+  },
+  "webInbox.docFields": {
+    "en": "Changed: {fields}",
+    "de": "Geändert: {fields}"
+  },
+  "webInbox.docBefore": {
+    "en": "Before",
+    "de": "Vorher"
+  },
+  "webInbox.docAfter": {
+    "en": "Now",
+    "de": "Jetzt"
+  },
+  "webInbox.docQuote": {
+    "en": "According to the source",
+    "de": "Laut Quelle"
+  },
+  "webInbox.fieldTitle": {
+    "en": "Title",
+    "de": "Titel"
+  },
+  "webInbox.fieldStand": {
+    "en": "Summary",
+    "de": "Stand"
+  },
+  "webInbox.fieldSources": {
+    "en": "Sources",
+    "de": "Quellen"
+  },
+  "webInbox.fieldAgentNotes": {
+    "en": "Notes for agents",
+    "de": "Notizen für Agenten"
+  },
+  "webInbox.fieldBody": {
+    "en": "Text",
+    "de": "Text"
+  },
+  "webInbox.fieldKind": {
+    "en": "Type",
+    "de": "Art"
+  },
+  "webInbox.fieldPlaybook": {
+    "en": "Playbook",
+    "de": "Playbook"
+  },
+  "webInbox.weekEyebrow": {
+    "en": "Approve week",
+    "de": "Woche freigeben"
+  },
+  "webInbox.weekAsk": {
+    "en": "Do the hours look right?",
+    "de": "Stunden stimmen?"
+  },
+  "webInbox.weekApproved": {
+    "en": "Week approved",
+    "de": "Woche freigegeben"
+  },
+  "webInbox.weekLoading": {
+    "en": "The week is still loading.",
+    "de": "Die Woche wird noch geladen."
+  },
+  "webInbox.weekReject": {
+    "en": "Reject",
+    "de": "Ablehnen"
+  },
+  "webInbox.weekRejectPlaceholder": {
+    "en": "Why? They’ll see this.",
+    "de": "Warum? Das sieht die Person."
+  },
+  "webInbox.weekRejected": {
+    "en": "Week rejected",
+    "de": "Woche abgelehnt"
+  },
+  "webInbox.weekSubmittedWhy": {
+    "en": "{who} submitted the week and is waiting for you.",
+    "de": "{who} hat die Woche eingereicht und wartet auf dich."
+  },
+  "webInbox.weekReturned": {
+    "en": "Week returned",
+    "de": "Woche zurückgegeben"
+  },
+  "webInbox.runawayEyebrow": {
+    "en": "Timer running too long",
+    "de": "Timer läuft zu lange"
+  },
+  "webInbox.runawayKeep": {
+    "en": "Still running",
+    "de": "Läuft noch"
+  },
+  "webInbox.runawayCutAt": {
+    "en": "Stop at {time}",
+    "de": "Um {time} beenden"
+  },
+  "webInbox.runawayCut": {
+    "en": "Stop",
+    "de": "Beenden"
+  },
+  "webInbox.runawayKept": {
+    "en": "Timer still running",
+    "de": "Timer läuft weiter"
+  },
+  "webInbox.runawayCutDoneAt": {
+    "en": "Timer stopped at {time}",
+    "de": "Timer um {time} beendet"
+  },
+  "webInbox.runawayCutDone": {
+    "en": "Timer stopped",
+    "de": "Timer beendet"
+  },
+  "webInbox.timer": {
+    "en": "Timer",
+    "de": "Timer"
+  },
+  "webInbox.reminderEyebrow": {
+    "en": "Timer reminder",
+    "de": "Timer-Erinnerung"
+  },
+  "webInbox.reminderFallbackTitle": {
+    "en": "Start timer?",
+    "de": "Timer starten?"
+  },
+  "webInbox.budgetEyebrow": {
+    "en": "Project budget",
+    "de": "Projektbudget"
+  },
+  "webInbox.budgetFallbackTitle": {
+    "en": "Project",
+    "de": "Projekt"
+  },
+  "webInbox.budgetTitle": {
+    "en": "{project} · {threshold}%",
+    "de": "{project} · {threshold} %"
+  },
+  "webInbox.budgetUsed": {
+    "en": "{used} of {limit}",
+    "de": "{used} von {limit}"
+  },
+  "webInbox.budgetUsedHours": {
+    "en": "{used} of {limit} h",
+    "de": "{used} von {limit} Std."
+  },
+  "webInbox.timesheet": {
+    "en": "Weekly timesheet",
+    "de": "Stundenzettel"
+  },
+  "webInbox.week": {
+    "en": "Week {week}",
+    "de": "KW {week}"
+  },
+  "webInbox.hoursLogged": {
+    "en": "{hours} h logged",
+    "de": "{hours} Std. gebucht"
+  },
+  "webInbox.runningSince": {
+    "en": "since {time}",
+    "de": "seit {time}"
+  },
+  "webInbox.hoursShort": {
+    "en": "{hours} h",
+    "de": "{hours} Std."
+  },
+  "webInbox.meetingEyebrow": {
+    "en": "Meeting",
+    "de": "Meeting"
+  },
+  "webInbox.meetingLate": {
+    "en": "Addendum",
+    "de": "Nachtrag"
+  },
+  "webInbox.meetingTitle": {
+    "en": "{count, plural, one {# proposal from “{meeting}”} other {# proposals from “{meeting}”}}",
+    "de": "{count, plural, one {# Vorschlag aus „{meeting}“} other {# Vorschläge aus „{meeting}“}}"
+  },
+  "webInbox.meetingSettled": {
+    "en": "“{meeting}”: nothing left open",
+    "de": "„{meeting}“: nichts mehr offen"
+  },
+  "webInbox.meetingFrom": {
+    "en": "Meeting on {day}",
+    "de": "Meeting vom {day}"
+  },
+  "webInbox.andMore": {
+    "en": "… and {count} more",
+    "de": "… und {count} weitere"
+  },
+  "webInbox.meetingAsk": {
+    "en": "The team sees what you accept. Review and accept in the details (D).",
+    "de": "Was du annimmst, sieht das Team. In den Details (D) durchsehen und annehmen."
+  },
+  "webInbox.meetingAskExternal": {
+    "en": "External guests took part. Analyse?",
+    "de": "Externe waren dabei. Auswerten?"
+  },
+  "webInbox.meetingAskPrivate": {
+    "en": "Marked as private. Analyse?",
+    "de": "Als privat markiert. Auswerten?"
+  },
+  "webInbox.discardAll": {
+    "en": "Discard all",
+    "de": "Alle verwerfen"
+  },
+  "webInbox.proposals": {
+    "en": "{count, plural, one {# proposal} other {# proposals}}",
+    "de": "{count, plural, one {# Vorschlag} other {# Vorschläge}}"
+  },
+  "webInbox.analyse": {
+    "en": "Analyse",
+    "de": "Auswerten"
+  },
+  "webInbox.discard": {
+    "en": "Discard",
+    "de": "Verwerfen"
+  },
+  "webInbox.textDeleted": {
+    "en": "Text gets deleted",
+    "de": "Text wird gelöscht"
+  },
+  "webInbox.proposalsAccepted": {
+    "en": "{count, plural, one {Proposal accepted.} other {# proposals accepted.}}",
+    "de": "{count, plural, one {Vorschlag angenommen.} other {# Vorschläge angenommen.}}"
+  },
+  "webInbox.proposalsDiscarded": {
+    "en": "{count, plural, one {Proposal discarded.} other {# proposals discarded.}}",
+    "de": "{count, plural, one {Vorschlag verworfen.} other {# Vorschläge verworfen.}}"
+  },
+  "webInbox.analysing": {
+    "en": "Analysing.",
+    "de": "Wird ausgewertet."
+  },
+  "webInbox.notAnalysed": {
+    "en": "Analysis skipped. Text deleted.",
+    "de": "Nicht ausgewertet, Text gelöscht."
+  },
+  "webInbox.draftsEyebrow": {
+    "en": "Drafts",
+    "de": "Entwürfe"
+  },
+  "webInbox.proposedAt": {
+    "en": "Proposed on {day} at {time}.",
+    "de": "Vorgeschlagen am {day} um {time} Uhr."
+  },
+  "webInbox.proposedBetween": {
+    "en": "Proposed on {day}, {from} to {to}.",
+    "de": "Vorgeschlagen am {day}, {from} bis {to} Uhr."
+  },
+  "webInbox.fromSource": {
+    "en": "From “{title}” on {day}.",
+    "de": "Aus „{title}“ vom {day}."
+  },
+  "webInbox.burstAsk": {
+    "en": "Accept all or review first?",
+    "de": "Alle übernehmen oder erst durchsehen?"
+  },
+  "webInbox.burstPicked": {
+    "en": "{count} selected, {rest} more open.",
+    "de": "{count} ausgewählt, {rest} weitere offen."
+  },
+  "webInbox.tasks": {
+    "en": "{count, plural, one {# task} other {# tasks}}",
+    "de": "{count, plural, one {# Aufgabe} other {# Aufgaben}}"
+  },
+  "webInbox.acceptCount": {
+    "en": "Accept {count}",
+    "de": "{count} übernehmen"
+  },
+  "webInbox.restStays": {
+    "en": "The rest stays here",
+    "de": "Der Rest bleibt hier"
+  },
+  "webInbox.discardRest": {
+    "en": "Discard the rest",
+    "de": "Rest verwerfen"
+  },
+  "webInbox.drafts": {
+    "en": "{count, plural, one {# draft} other {# drafts}}",
+    "de": "{count, plural, one {# Entwurf} other {# Entwürfe}}"
+  },
+  "webInbox.clearSelection": {
+    "en": "Clear selection",
+    "de": "Auswahl aufheben"
+  },
+  "webInbox.selectAll": {
+    "en": "Select all",
+    "de": "Alle auswählen"
+  },
+  "webInbox.selectNone": {
+    "en": "None",
+    "de": "Keine"
+  },
+  "webInbox.burstHint": {
+    "en": "Tick what goes on your plan. Space selects, 1 to 3 decides.",
+    "de": "Hake an, was auf deinen Plan soll. Mit Space wählst du, mit 1 bis 3 entscheidest du."
+  },
+  "webInbox.draftsAccepted": {
+    "en": "{count, plural, one {Draft accepted} other {# drafts accepted}}",
+    "de": "{count, plural, one {Entwurf übernommen} other {# Entwürfe übernommen}}"
+  },
+  "webInbox.draftsDiscarded": {
+    "en": "{count, plural, one {Draft discarded} other {# drafts discarded}}",
+    "de": "{count, plural, one {Entwurf verworfen} other {# Entwürfe verworfen}}"
+  },
+  "webInbox.due": {
+    "en": "Due: {due}",
+    "de": "Fällig {due}"
+  },
+  "webInbox.eyebrowAssigned": {
+    "en": "New for you",
+    "de": "Neu für dich"
+  },
+  "webInbox.eyebrowAsk": {
+    "en": "Question for you",
+    "de": "Frage an dich"
+  },
+  "webInbox.eyebrowDraft": {
+    "en": "Draft",
+    "de": "Entwurf"
+  },
+  "webInbox.eyebrowApproval": {
+    "en": "Approval",
+    "de": "Freigabe"
+  },
+  "webInbox.eyebrowExpiry": {
+    "en": "Backlog",
+    "de": "Backlog"
+  },
+  "webInbox.eyebrowSuggestion": {
+    "en": "Suggestion",
+    "de": "Vorschlag"
+  },
+  "webInbox.eyebrowMention": {
+    "en": "Mention",
+    "de": "Erwähnung"
+  },
+  "webInbox.eyebrowExperiment": {
+    "en": "Experiment",
+    "de": "Experiment"
+  },
+  "webInbox.eyebrowIdeaRevisit": {
+    "en": "Parked idea",
+    "de": "Geparkte Idee"
+  },
+  "webInbox.eyebrowIdeaSuggestion": {
+    "en": "Idea suggestion",
+    "de": "Ideen-Vorschlag"
+  },
+  "webInbox.eyebrowProof": {
+    "en": "Suggested win",
+    "de": "Erfolgsvorschlag"
+  },
+  "webInbox.eyebrowAction": {
+    "en": "Step in",
+    "de": "Kurz übernehmen"
+  },
+  "webInbox.eyebrowClarify": {
+    "en": "Clarify the task",
+    "de": "Auftrag klären"
+  },
+  "webInbox.eyebrowHandoff": {
+    "en": "Review handover",
+    "de": "Übergabe prüfen"
+  },
+  "webInbox.eyebrowPrompt": {
+    "en": "Session waiting",
+    "de": "Sitzung wartet"
+  },
+  "webInbox.eyebrowHandedBack": {
+    "en": "Handed back",
+    "de": "Zurückgegeben"
+  },
+  "webInbox.askAssigned": {
+    "en": "Will you take this on?",
+    "de": "Übernimmst du das?"
+  },
+  "webInbox.askDraft": {
+    "en": "Put it on your plan?",
+    "de": "Auf deinen Plan setzen?"
+  },
+  "webInbox.askNote": {
+    "en": "Keep or discard",
+    "de": "Festschreiben oder verwerfen"
+  },
+  "webInbox.askPlaced": {
+    "en": "On your list",
+    "de": "Auf deiner Liste"
+  },
+  "webInbox.askApproval": {
+    "en": "Reported as done. Approve?",
+    "de": "Als fertig gemeldet. Freigeben?"
+  },
+  "webInbox.askSuggestion": {
+    "en": "Accept the change?",
+    "de": "Änderung übernehmen?"
+  },
+  "webInbox.askProof": {
+    "en": "Record it as a win?",
+    "de": "Als Erfolg festhalten?"
+  },
+  "webInbox.askMention": {
+    "en": "Mentioned you.",
+    "de": "Hat dich erwähnt."
+  },
+  "webInbox.askExperiment": {
+    "en": "Review experiment",
+    "de": "Experiment auswerten"
+  },
+  "webInbox.askIdeaRevisit": {
+    "en": "Look at it again?",
+    "de": "Wieder ansehen?"
+  },
+  "webInbox.askIdeaDraft": {
+    "en": "Put the idea on the board?",
+    "de": "Idee auf die Wand übernehmen?"
+  },
+  "webInbox.askIdeaDraftSource": {
+    "en": "Accept the idea from the transcript?",
+    "de": "Idee aus Transkript übernehmen?"
+  },
+  "webInbox.askIdeaSuggestion": {
+    "en": "Accept the change to the idea?",
+    "de": "Änderung an der Idee übernehmen?"
+  },
+  "webInbox.askQuestion": {
+    "en": "Which option?",
+    "de": "Welche Option?"
+  },
+  "webInbox.whyDraft": {
+    "en": "{who} suggests this task to you.",
+    "de": "{who} schlägt dir diese Aufgabe vor."
+  },
+  "webInbox.whyNote": {
+    "en": "{who} noted this for their own work. Nothing waits for you.",
+    "de": "{who} hat das für die eigene Arbeit notiert. Nichts wartet auf dich."
+  },
+  "webInbox.whyAssigned": {
+    "en": "{who} gave you this task.",
+    "de": "{who} hat dir diese Aufgabe gegeben."
+  },
+  "webInbox.whyPlaced": {
+    "en": "{who} created this for you. Nothing waits for you.",
+    "de": "{who} hat das für dich angelegt. Nichts wartet auf dich."
+  },
+  "webInbox.whyAnswer": {
+    "en": "{who} is waiting for your reply.",
+    "de": "{who} wartet auf deine Antwort."
+  },
+  "webInbox.whyAnswerMeanwhile": {
+    "en": "{who} is waiting for your reply. Meanwhile: {meanwhile}",
+    "de": "{who} wartet auf deine Antwort. Währenddessen: {meanwhile}"
+  },
+  "webInbox.whyApproval": {
+    "en": "{who} reports this as done.",
+    "de": "{who} meldet das als fertig."
+  },
+  "webInbox.whyExpiry": {
+    "en": "It’s in the backlog and expires unless you act.",
+    "de": "Liegt im Backlog und läuft ab, wenn du nichts tust."
+  },
+  "webInbox.whySuggestion": {
+    "en": "{who} suggests a change.",
+    "de": "{who} schlägt eine Änderung vor."
+  },
+  "webInbox.whyMention": {
+    "en": "{who} mentioned you. Nothing waits for you.",
+    "de": "{who} hat dich erwähnt. Nichts wartet auf dich."
+  },
+  "webInbox.whyExperiment": {
+    "en": "The experiment is due.",
+    "de": "Das Experiment ist fällig."
+  },
+  "webInbox.whyIdeaRevisit": {
+    "en": "You wanted to look at this idea again.",
+    "de": "Du wolltest diese Idee wieder ansehen."
+  },
+  "webInbox.whyIdeaDraft": {
+    "en": "{who} suggests a new idea.",
+    "de": "{who} schlägt eine neue Idee vor."
+  },
+  "webInbox.whyIdeaSuggestion": {
+    "en": "{who} suggests a change to the idea.",
+    "de": "{who} schlägt eine Änderung an der Idee vor."
+  },
+  "webInbox.whyProof": {
+    "en": "{who} suggests recording this as a win.",
+    "de": "{who} schlägt vor, das als Erfolg festzuhalten."
+  },
+  "webInbox.whyReturned": {
+    "en": "{who} handed the task back to you.",
+    "de": "{who} hat dir die Aufgabe zurückgegeben."
+  },
+  "webInbox.whyIrreversible": {
+    "en": "{who} is waiting for you before taking an irreversible step.",
+    "de": "{who} will einen Schritt tun, der sich nicht zurücknehmen lässt, und wartet auf dich."
+  },
+  "webInbox.whyAction": {
+    "en": "{who} needs your help for a moment.",
+    "de": "{who} braucht kurz deine Hände."
+  },
+  "webInbox.whyClarify": {
+    "en": "{who} needs a decision to continue.",
+    "de": "{who} braucht eine Entscheidung, bevor es weitergeht."
+  },
+  "webInbox.whyHandoff": {
+    "en": "{who} is handing this task over to you for review.",
+    "de": "{who} übergibt dir diese Aufgabe zur Prüfung."
+  },
+  "webInbox.whyPrompt": {
+    "en": "{who}: a session is running. Nothing is waiting for you.",
+    "de": "{who}: eine Sitzung läuft. Nichts wartet auf dich."
+  },
+  "webInbox.whyTookOver": {
+    "en": "You took over this handover.",
+    "de": "Du hast diese Übergabe übernommen."
+  },
+  "webInbox.stillRelevant": {
+    "en": "Still relevant?",
+    "de": "Noch relevant?"
+  },
+  "webInbox.expired": {
+    "en": "Expired. Still relevant?",
+    "de": "Abgelaufen. Noch relevant?"
+  },
+  "webInbox.expiresIn": {
+    "en": "{days, plural, one {Expires in # day. Still relevant?} other {Expires in # days. Still relevant?}}",
+    "de": "{days, plural, one {Läuft in # Tag ab. Noch relevant?} other {Läuft in # Tagen ab. Noch relevant?}}"
+  },
+  "webInbox.optionAccept": {
+    "en": "Accept",
+    "de": "Annehmen"
+  },
+  "webInbox.optionStays": {
+    "en": "Stays as it is",
+    "de": "Bleibt, wie es ist"
+  },
+  "webInbox.optionBacklog": {
+    "en": "Backlog",
+    "de": "Backlog"
+  },
+  "webInbox.optionForLater": {
+    "en": "for later",
+    "de": "für später"
+  },
+  "webInbox.optionPassOn": {
+    "en": "Pass on …",
+    "de": "Weitergeben …"
+  },
+  "webInbox.handBack": {
+    "en": "Hand back",
+    "de": "Zurückgeben"
+  },
+  "webInbox.optionToSender": {
+    "en": "to sender",
+    "de": "an Absender"
+  },
+  "webInbox.optionPutOnPlan": {
+    "en": "Put on the plan",
+    "de": "Auf den Plan setzen"
+  },
+  "webInbox.optionStartsNothing": {
+    "en": "Starts nothing",
+    "de": "Startet nichts"
+  },
+  "webInbox.optionKeep": {
+    "en": "Keep",
+    "de": "Festschreiben"
+  },
+  "webInbox.optionStaysEntry": {
+    "en": "Stays as an entry",
+    "de": "Bleibt als Eintrag"
+  },
+  "webInbox.optionSignOff": {
+    "en": "Sign off",
+    "de": "Abnehmen"
+  },
+  "webInbox.optionBecomesDone": {
+    "en": "Marks it done",
+    "de": "Wird erledigt"
+  },
+  "webInbox.optionExtend": {
+    "en": "Extend",
+    "de": "Verlängern"
+  },
+  "webInbox.optionTrash": {
+    "en": "Discard",
+    "de": "Weg damit"
+  },
+  "webInbox.reopen": {
+    "en": "Reopen",
+    "de": "Wieder öffnen"
+  },
+  "webInbox.keepParked": {
+    "en": "Keep parked",
+    "de": "Weiter parken"
+  },
+  "webInbox.spark": {
+    "en": "Spark",
+    "de": "Funke"
+  },
+  "webInbox.undoAnswered": {
+    "en": "Answered",
+    "de": "Beantwortet"
+  },
+  "webInbox.undoPassedTo": {
+    "en": "Passed on to @{to}",
+    "de": "Weitergegeben an @{to}"
+  },
+  "webInbox.undoUnassigned": {
+    "en": "Assignment removed",
+    "de": "Zuweisung entfernt"
+  },
+  "webInbox.undoToday": {
+    "en": "Moved to Today",
+    "de": "In Heute"
+  },
+  "webInbox.undoAccepted": {
+    "en": "Accepted",
+    "de": "Angenommen"
+  },
+  "webInbox.undoBacklog": {
+    "en": "Moved to Backlog",
+    "de": "In den Backlog"
+  },
+  "webInbox.undoTrashed": {
+    "en": "Discarded",
+    "de": "Weg damit"
+  },
+  "webInbox.undoExtended": {
+    "en": "Extended",
+    "de": "Verlängert"
+  },
+  "webInbox.undoSuggestionApplied": {
+    "en": "Suggestion accepted",
+    "de": "Vorschlag übernommen"
+  },
+  "webInbox.undoSuggestionDismissed": {
+    "en": "Suggestion discarded",
+    "de": "Vorschlag verworfen"
+  },
+  "webInbox.undoExperimentOpened": {
+    "en": "Experiment opened",
+    "de": "Experiment geöffnet"
+  },
+  "webInbox.undoIdeaReopened": {
+    "en": "Idea reopened",
+    "de": "Idee wieder geöffnet"
+  },
+  "webInbox.undoKeptParked": {
+    "en": "Still parked",
+    "de": "Weiter geparkt"
+  },
+  "webInbox.undoIdeaApproved": {
+    "en": "Idea accepted (Spark)",
+    "de": "Idee übernommen (Funke)"
+  },
+  "webInbox.undoIdeaSuggestionApplied": {
+    "en": "Idea suggestion accepted",
+    "de": "Ideen-Vorschlag übernommen"
+  },
+  "webInbox.undoIdeaSuggestionDismissed": {
+    "en": "Idea suggestion discarded",
+    "de": "Ideen-Vorschlag verworfen"
+  },
+  "webInbox.reasonOptional": {
+    "en": "Reason (optional)",
+    "de": "Grund (freiwillig)"
+  },
+  "webInbox.suggestionBefore": {
+    "en": "Before: {title}",
+    "de": "Vorher: {title}"
+  },
+  "webInbox.threshold": {
+    "en": "Threshold: {threshold}",
+    "de": "Schwelle: {threshold}"
+  },
+  "webInbox.trigger": {
+    "en": "Trigger: {trigger}",
+    "de": "Auslöser: {trigger}"
+  },
+  "webInbox.standLines": {
+    "en": "Next · {next}\nOpen · {open}",
+    "de": "Weiter · {next}\nOffen · {open}"
+  },
+  "webInbox.aces": {
+    "en": "Aces",
+    "de": "Asse"
+  },
+  "webInbox.inBacklogSince": {
+    "en": "Added to the backlog {ago}",
+    "de": "Im Backlog seit {ago}"
+  },
+  "webInbox.yes": {
+    "en": "Yes",
+    "de": "Ja"
+  },
+  "webInbox.no": {
+    "en": "No",
+    "de": "Nein"
+  },
+  "webInbox.change": {
+    "en": "Change",
+    "de": "Ändern"
+  },
+  "webInbox.whatToChange": {
+    "en": "What should change?",
+    "de": "Was soll sich ändern?"
+  },
+  "webInbox.send": {
+    "en": "Send",
+    "de": "Senden"
+  },
+  "webInbox.somethingElse": {
+    "en": "Something else …",
+    "de": "Etwas anderes …"
+  },
+  "webInbox.handOverCredentials": {
+    "en": "Hand over credentials",
+    "de": "Zugangsdaten übergeben"
+  },
+  "webInbox.pasteValue": {
+    "en": "Paste value",
+    "de": "Wert einfügen"
+  },
+  "webInbox.allowOnce": {
+    "en": "Allow once",
+    "de": "Einmal erlauben"
+  },
+  "webInbox.allowUntilMidnight": {
+    "en": "Allow until midnight",
+    "de": "Bis Mitternacht erlauben"
+  },
+  "webInbox.approved": {
+    "en": "Approved",
+    "de": "Freigegeben"
+  },
+  "webInbox.declined": {
+    "en": "Declined",
+    "de": "Abgelehnt"
+  },
+  "webInbox.changeRequested": {
+    "en": "Change requested",
+    "de": "Änderung erbeten"
+  },
+  "webInbox.actionKind": {
+    "en": "Action type",
+    "de": "Art der Aktion"
+  },
+  "webInbox.target": {
+    "en": "Target",
+    "de": "Ziel"
+  },
+  "webInbox.kindMoveMoney": {
+    "en": "Move money",
+    "de": "Geld bewegen"
+  },
+  "webInbox.kindSendExternal": {
+    "en": "Send externally",
+    "de": "Extern senden"
+  },
+  "webInbox.kindDelete": {
+    "en": "Delete",
+    "de": "Löschen"
+  },
+  "webInbox.kindOther": {
+    "en": "Other action",
+    "de": "Sonstige Aktion"
+  },
+  "webInbox.kindRunTask": {
+    "en": "Start task with a runner",
+    "de": "Aufgabe per Runner starten"
+  },
+  "webInbox.detailCurrent": {
+    "en": "The question now",
+    "de": "Die Frage jetzt"
+  },
+  "webInbox.detailQuestion": {
+    "en": "The question",
+    "de": "Die Frage"
+  },
+  "webInbox.detailReason": {
+    "en": "Why it asks",
+    "de": "Warum gefragt"
+  },
+  "webInbox.detailBlocker": {
+    "en": "What is blocked",
+    "de": "Was blockiert ist"
+  },
+  "webInbox.detailActivity": {
+    "en": "What the agent does meanwhile",
+    "de": "Was der Agent währenddessen tut"
+  },
+  "webInbox.detailFallback": {
+    "en": "Without an answer",
+    "de": "Ohne Antwort"
+  },
+  "webInbox.detailDeadline": {
+    "en": "By",
+    "de": "Bis"
+  },
+  "webInbox.loadFailed": {
+    "en": "The request couldn’t be loaded.",
+    "de": "Die Anfrage konnte nicht geladen werden."
+  },
+  "webInbox.reload": {
+    "en": "Reload",
+    "de": "Erneut laden"
+  },
+  "webInbox.credentialSlot": {
+    "en": "The credentials go only to: {slot}",
+    "de": "Die Zugangsdaten gehen nur an: {slot}"
+  },
+  "webInbox.credentialPrivate": {
+    "en": "The value is stored encrypted for @{from}. @{from} picks it up once within an hour, then it’s gone.",
+    "de": "Der Wert wird verschlüsselt für @{from} hinterlegt. @{from} holt ihn einmal innerhalb einer Stunde ab, danach ist er weg."
+  },
+  "webInbox.noPayload": {
+    "en": "Ask the agent to request approval again.",
+    "de": "Bitte lass die Freigabe erneut anfragen."
+  },
+  "webInbox.approvalExpired": {
+    "en": "Approval expired. The step is still paused.",
+    "de": "Freigabe abgelaufen. Der Schritt bleibt angehalten."
+  },
+  "webInbox.deadlinePassedFallback": {
+    "en": "Deadline passed · {fallback}",
+    "de": "Frist abgelaufen · {fallback}"
+  },
+  "webInbox.allowedWaiting": {
+    "en": "Allowed · waiting for @{to}",
+    "de": "Erlaubt · wartet auf @{to}"
+  },
+  "webInbox.waitingApproval": {
+    "en": "Waiting for approval for @{to}.",
+    "de": "Wartet auf Freigabe für @{to}."
+  },
+  "webInbox.answerInTerminal": {
+    "en": "Reply in the terminal.",
+    "de": "Bitte antworte im Terminal."
+  },
+  "webInbox.fallbackApplied": {
+    "en": "Fallback used · {fallback} You can still reply.",
+    "de": "Ersatz angewendet · {fallback} Du kannst noch antworten."
+  },
+  "webInbox.questionStep": {
+    "en": "Question {step} of {total}",
+    "de": "Frage {step} von {total}"
+  },
+  "webInbox.closedTrash": {
+    "en": "Closed · task in the trash",
+    "de": "Geschlossen · Aufgabe im Papierkorb"
+  },
+  "webInbox.handoverStopped": {
+    "en": "Handover stopped or delivery blocked.",
+    "de": "Übergabe gestoppt oder Lieferung gesperrt."
+  },
+  "webInbox.credentialLine": {
+    "en": "Credentials · {ref}",
+    "de": "Zugangsdaten · {ref}"
+  },
+  "webInbox.capability": {
+    "en": "Capability · {capability}",
+    "de": "Fähigkeit · {capability}"
+  },
+  "webInbox.doneWhen": {
+    "en": "Done when · {evidence}",
+    "de": "Fertig, wenn · {evidence}"
+  },
+  "webInbox.resultForm": {
+    "en": "Result · {form, select, credential {Credentials} other {Text}}",
+    "de": "Ergebnis · {form, select, credential {Zugangsdaten} other {Text}}"
+  },
+  "webInbox.session": {
+    "en": "Session {session}",
+    "de": "Sitzung {session}"
+  },
+  "webInbox.withdrawnTitle": {
+    "en": "Withdrawn · {question} · @{by}: {reason}",
+    "de": "Zurückgezogen · {question} · @{by}: {reason}"
+  },
+  "webInbox.handedBackTitle": {
+    "en": "Handed back · {question} · {reason}",
+    "de": "Zurückgegeben · {question} · {reason}"
+  },
+  "webInbox.lostRun": {
+    "en": "Lost run",
+    "de": "Verlorener Lauf"
+  },
+  "webInbox.handoverTakenOver": {
+    "en": "Handover taken over",
+    "de": "Übergabe übernommen"
+  },
+  "webInbox.deliver": {
+    "en": "Deliver",
+    "de": "Liefern"
+  },
+  "webInbox.handoverResult": {
+    "en": "Result of the handover",
+    "de": "Ergebnis der Übergabe"
+  },
+  "webInbox.handBackReason": {
+    "en": "Reason for handing back",
+    "de": "Grund für die Rückgabe"
+  }
+}

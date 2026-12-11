@@ -1,0 +1,406 @@
+{
+  "capture.nothingFound": {
+    "en": "Nothing found.",
+    "de": "Nichts gefunden."
+  },
+  "capture.current": {
+    "en": "current",
+    "de": "aktuell"
+  },
+  "capture.title": {
+    "en": "New task",
+    "de": "Neue Aufgabe"
+  },
+  "capture.pinboard": {
+    "en": "Pinboard",
+    "de": "Pinnwand"
+  },
+  "capture.created": {
+    "en": "Created · {taskId}",
+    "de": "Angelegt · {taskId}"
+  },
+  "capture.open": {
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  "capture.answerOptionsRule": {
+    "en": "At least two answer options, or none.",
+    "de": "Mindestens zwei Antwortoptionen, oder keine."
+  },
+  "capture.me": {
+    "en": "Me",
+    "de": "Ich"
+  },
+  "capture.titleLabel": {
+    "en": "Task title",
+    "de": "Titel der Aufgabe"
+  },
+  "capture.titlePlaceholder": {
+    "en": "What needs doing?",
+    "de": "Was steht an?"
+  },
+  "capture.descriptionLabel": {
+    "en": "Description",
+    "de": "Beschreibung"
+  },
+  "capture.descriptionPlaceholder": {
+    "en": "Details, context or bullets (optional)",
+    "de": "Details, Kontext oder Stichpunkte (optional)"
+  },
+  "capture.search": {
+    "en": "Search …",
+    "de": "Suchen …"
+  },
+  "capture.answerOptions": {
+    "en": "Answer options",
+    "de": "Antwortoptionen"
+  },
+  "capture.laterHint": {
+    "en": "Instead of Today, straight to the backlog. {backlog}",
+    "de": "Statt nach Heute direkt in den Backlog. {backlog}"
+  },
+  "capture.later": {
+    "en": "For later",
+    "de": "Für später"
+  },
+  "capture.option": {
+    "en": "Option {number}",
+    "de": "Option {number}"
+  },
+  "capture.fields": {
+    "en": "fields",
+    "de": "Felder"
+  },
+  "capture.tokensHint": {
+    "en": "In the title: @ person, # project, ! priority (!high), / side (/sales)",
+    "de": "Im Titel: @ Person, \\# Projekt, ! Prio (!hoch), / Seite (/sales)"
+  },
+  "capture.shortcuts": {
+    "en": "shortcuts",
+    "de": "Kürzel"
+  },
+  "capture.andNext": {
+    "en": "and next",
+    "de": "und weiter"
+  },
+  "capture.save": {
+    "de": "Speichern",
+    "en": "Save"
+  },
+  "capture.create": {
+    "de": "Anlegen",
+    "en": "Create"
+  },
+  "capture.createdBacklog": {
+    "en": "Created · {taskId} in the backlog",
+    "de": "Angelegt · {taskId} im Backlog"
+  },
+  "capture.assignTo": {
+    "en": "Assign to",
+    "de": "Zuweisen an"
+  },
+  "capture.chooseProject": {
+    "en": "Choose a project",
+    "de": "Projekt wählen"
+  },
+  "capture.chooseSide": {
+    "en": "Choose a side",
+    "de": "Seite wählen"
+  },
+  "capture.chooseWeight": {
+    "en": "Choose a weight",
+    "de": "Gewicht wählen"
+  },
+  "capture.choosePriority": {
+    "en": "Choose a priority",
+    "de": "Priorität wählen"
+  },
+  "capture.dueOn": {
+    "en": "Due on",
+    "de": "Fällig am"
+  },
+  "capture.nobody": {
+    "en": "Nobody",
+    "de": "Niemand"
+  },
+  "capture.hardHumansOnly": {
+    "en": "Hard: people only",
+    "de": "Schwer: nur Menschen"
+  },
+  "capture.noProject": {
+    "en": "No project",
+    "de": "Kein Projekt"
+  },
+  "capture.productsOnly": {
+    "en": "Products only",
+    "de": "Nur bei Produkten"
+  },
+  "capture.nextMonday": {
+    "en": "Next Monday",
+    "de": "Nächsten Montag"
+  },
+  "capture.inTwoWeeks": {
+    "en": "In two weeks",
+    "de": "In zwei Wochen"
+  },
+  "capture.noDate": {
+    "en": "No date",
+    "de": "Kein Datum"
+  },
+  "capture.date": {
+    "en": "Date",
+    "de": "Datum"
+  },
+  "capture.projectChanged": {
+    "en": "Project changed",
+    "de": "Projekt geändert"
+  },
+  "capture.sideChanged": {
+    "en": "Side changed",
+    "de": "Seite geändert"
+  },
+  "capture.weightChanged": {
+    "en": "Weight changed",
+    "de": "Gewicht geändert"
+  },
+  "capture.priorityChanged": {
+    "en": "Priority changed",
+    "de": "Priorität geändert"
+  },
+  "capture.dueChanged": {
+    "en": "Due date changed",
+    "de": "Fälligkeit geändert"
+  },
+  "capture.choose": {
+    "en": "Choose",
+    "de": "Auswahl"
+  },
+  "capture.recordUnavailable": {
+    "en": "Audio recording is not available in this browser.",
+    "de": "Audioaufnahme ist in diesem Browser nicht verfügbar."
+  },
+  "capture.recordFormat": {
+    "en": "This browser has no suitable recording format.",
+    "de": "Dieser Browser unterstützt kein passendes Aufnahmeformat."
+  },
+  "capture.recordEmpty": {
+    "en": "The recording is empty.",
+    "de": "Die Aufnahme ist leer."
+  },
+  "capture.recordFailed": {
+    "en": "The audio recording failed.",
+    "de": "Die Audioaufnahme ist fehlgeschlagen."
+  },
+  "capture.micDenied": {
+    "en": "Allow microphone access to record.",
+    "de": "Erlaube den Mikrofonzugriff, um aufzunehmen."
+  },
+  "capture.micFailed": {
+    "en": "The microphone could not be opened.",
+    "de": "Das Mikrofon konnte nicht geöffnet werden."
+  },
+  "capture.voicePreview": {
+    "en": "Voice note preview",
+    "de": "Vorschau der Sprachnotiz"
+  },
+  "capture.discard": {
+    "en": "Discard",
+    "de": "Verwerfen"
+  },
+  "capture.stopRecording": {
+    "en": "Stop recording",
+    "de": "Aufnahme stoppen"
+  },
+  "capture.recordVoice": {
+    "en": "Record a voice note",
+    "de": "Sprachnotiz aufnehmen"
+  },
+  "capture.recording": {
+    "en": "Recording",
+    "de": "Aufnahme läuft"
+  },
+  "capture.voiceNote": {
+    "en": "Voice note",
+    "de": "Sprachnotiz"
+  },
+  "capture.waitingForMic": {
+    "en": "Waiting for the microphone …",
+    "de": "Warte auf Mikrofon …"
+  },
+  "capture.insteadOfTyping": {
+    "en": "instead of typing",
+    "de": "statt tippen"
+  },
+  "capture.micLevel": {
+    "en": "Microphone level",
+    "de": "Mikrofonpegel"
+  },
+  "capture.meShort": {
+    "en": "me",
+    "de": "ich"
+  },
+  "capture.hideDate": {
+    "de": "Datumsvorschlag ausblenden",
+    "en": "Hide suggested date"
+  },
+  "capture.createdPinboard": {
+    "de": "Angelegt · {taskId} auf der Pinnwand",
+    "en": "Created · {taskId} on the pinboard"
+  },
+  "capture.createdAssigned": {
+    "de": "Angelegt · {taskId} bei {name}",
+    "en": "Created · {taskId} for {name}"
+  },
+  "capture.routineCreated": {
+    "de": "Routine angelegt · {label}",
+    "en": "Routine created · {label}"
+  },
+  "capture.saveFailed": {
+    "de": "Nicht gespeichert: {reason} Dein Text bleibt hier, versuch es gleich noch mal.",
+    "en": "Couldn’t save. {reason} Your text is still here. Try again."
+  },
+  "capture.routineOnce": {
+    "de": "{reason} – sonst einmalig am {date}.",
+    "en": "{reason}, or create it once for {date}."
+  },
+  "capture.titleCount": {
+    "de": "Titel: {count} / {limit} Zeichen",
+    "en": "Title: {count} / {limit} characters"
+  },
+  "capture.titleCountUncapped": {
+    "de": "Titel: {count} Zeichen",
+    "en": "Title: {count} characters"
+  },
+  "capture.detailsCount": {
+    "de": "Details: {count} / {limit} Zeichen",
+    "en": "Details: {count} / {limit} characters"
+  },
+  "capture.countOver": {
+    "de": " ({count} zu viel)",
+    "en": " ({count} over)"
+  },
+  "capture.batchCreated": {
+    "de": "+{count} angelegt",
+    "en": "+{count} created"
+  },
+  "capture.restoredDraft": {
+    "de": "Ungesendeter Entwurf wiederhergestellt",
+    "en": "Unsent draft restored"
+  },
+  "capture.overflowToDetails": {
+    "de": "Rest in Details",
+    "en": "Move the rest to details"
+  },
+  "capture.tryAgain": {
+    "de": "Erneut versuchen",
+    "en": "Try again"
+  },
+  "capture.less": {
+    "de": "Weniger",
+    "en": "Less"
+  },
+  "capture.more": {
+    "de": "Mehr",
+    "en": "More"
+  },
+  "capture.transcript": {
+    "de": "Transkript",
+    "en": "Transcript"
+  },
+  "capture.chooseDate": {
+    "de": "Datum wählen",
+    "en": "Choose a date"
+  },
+  "capture.multiple": {
+    "de": "Mehrfachauswahl",
+    "en": "Allow multiple choices"
+  },
+  "capture.removeDate": {
+    "de": "Datum entfernen",
+    "en": "Remove date"
+  },
+  "capture.routineNeedsProject": {
+    "de": "Wähle ein Projekt für eine wiederkehrende Routine",
+    "en": "Choose a project for this routine"
+  },
+  "capture.routineNeedsPerson": {
+    "de": "Eine Routine braucht eine Person",
+    "en": "A routine needs a person"
+  },
+  "capture.routineLimits": {
+    "de": "Routinen haben keine Antwortoptionen, Priorität oder Backlog",
+    "en": "Routines don’t have answer options or priorities and can’t go in the backlog"
+  },
+  "capture.viewRoutine": {
+    "de": "Ansehen",
+    "en": "View"
+  },
+  "capture.missingTitle": {
+    "de": "Gib zuerst einen Titel ein.",
+    "en": "Enter a title first."
+  },
+  "capture.distinctOptions": {
+    "de": "Antwortoptionen müssen unterschiedlich sein.",
+    "en": "Answer options must be different."
+  },
+  "capture.waitForSave": {
+    "de": "Die letzte Aufgabe wird noch gespeichert. Einen Moment.",
+    "en": "The last task is still saving. Give it a moment."
+  },
+  "capture.noServer": {
+    "de": "Der Server antwortet gerade nicht.",
+    "en": "The server isn’t responding."
+  },
+  "capture.draftWaits": {
+    "de": "Dein Entwurf wartet in „Neue Aufgabe“.",
+    "en": "Your draft is in “New task”."
+  },
+  "capture.pastedDetails": {
+    "de": "Ab Zeile 2 in Details übernommen.",
+    "en": "Moved lines after the first to details."
+  },
+  "capture.dateExample": {
+    "de": "z. B. morgen, Fr …",
+    "en": "e.g. tomorrow, Fri …"
+  },
+  "capture.nextDate": {
+    "de": "nächsten Termin",
+    "en": "the next date"
+  },
+  "capture.createRoutine": {
+    "de": "Routine anlegen",
+    "en": "Create routine"
+  },
+  "capture.putInBacklog": {
+    "de": "In Backlog",
+    "en": "Add to backlog"
+  },
+  "capture.putOnPinboard": {
+    "de": "Auf Pinnwand",
+    "en": "Put on pinboard"
+  },
+  "capture.planFor": {
+    "de": "Einplanen für",
+    "en": "Schedule for"
+  },
+  "capture.unscheduled": {
+    "de": "Kein Tag (Backlog)",
+    "en": "No day (backlog)"
+  },
+  "capture.dueExample": {
+    "de": "Fällig am (z. B. morgen, Fr, in 3 Tagen) …",
+    "en": "Due on (e.g. tomorrow, Fri, in 3 days) …"
+  },
+  "capture.pickerSearch": {
+    "de": "{title} …",
+    "en": "{title} …"
+  },
+  "capture.parsedDate": {
+    "de": "Erkanntes Datum",
+    "en": "Suggested date"
+  },
+  "capture.stop": {
+    "de": "Stoppen",
+    "en": "Stop"
+  }
+}

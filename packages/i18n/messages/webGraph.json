@@ -1,0 +1,74 @@
+{
+  "webGraph.nichtGeladen": {
+    "de": "Nicht geladen",
+    "en": "Not loaded"
+  },
+  "webGraph.niemandZugewiesen": {
+    "de": "Niemand zugewiesen",
+    "en": "Unassigned"
+  },
+  "webGraph.verknuepfungEntfernen": {
+    "de": "Verknüpfung entfernen",
+    "en": "Remove link"
+  },
+  "webGraph.vergroessern": {
+    "de": "Vergrößern",
+    "en": "Zoom in"
+  },
+  "webGraph.verkleinern": {
+    "de": "Verkleinern",
+    "en": "Zoom out"
+  },
+  "webGraph.verknuepfungEntfernt": {
+    "de": "Verknüpfung {taskId} – {taskId2} entfernt",
+    "en": "Removed the link between {taskId} and {taskId2}"
+  },
+  "webGraph.neueVerknuepfungen": {
+    "de": "Neue Verknüpfungen",
+    "en": "New links"
+  },
+  "webGraph.neueVerknuepfung": {
+    "de": "Neue Verknüpfung",
+    "en": "New link"
+  },
+  "webGraph.vomRandEinerAufgabe": {
+    "de": "Vom Rand einer Aufgabe zur anderen ziehen. Verknüpfung anklicken zum Entfernen.",
+    "en": "Drag from one task’s edge to another. Click a link to remove it."
+  },
+  "webGraph.verbundenMit": {
+    "de": "verbunden mit",
+    "en": "linked to"
+  },
+  "webGraph.neueVerknuepfungenLegstDu": {
+    "de": "Neue Verknüpfungen legst du in einer Aufgabe unter „Verknüpft“ an.",
+    "en": "Add links from the Linked section of a task."
+  },
+  "webGraph.verknuepfeAufgabenImAufgabenpanel": {
+    "de": "Verknüpfe Aufgaben im Aufgabenpanel unter Verknüpft, dann siehst du hier, was zusammenhängt.",
+    "en": "Link tasks from the Linked section of a task to see how they connect here."
+  },
+  "webGraph.keineVerknuepfungenInDiesem": {
+    "de": "Keine Verknüpfungen in diesem Projekt.",
+    "en": "No links in this project."
+  },
+  "webGraph.nochKeineVerknuepfungen": {
+    "de": "Noch keine Verknüpfungen.",
+    "en": "No links yet."
+  },
+  "webGraph.blocks": {
+    "de": "blockiert",
+    "en": "blocks"
+  },
+  "webGraph.linked": {
+    "de": "verbunden",
+    "en": "linked"
+  },
+  "webGraph.blockedTask": {
+    "de": "{from} blockiert {to}",
+    "en": "{from} blocks {to}"
+  },
+  "webGraph.linkedTasks": {
+    "de": "{from} mit {to} verbunden",
+    "en": "Linked {from} to {to}"
+  }
+}

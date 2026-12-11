@@ -1,0 +1,622 @@
+{
+  "desktopKeys.accessDetails": {
+    "en": "Who can use it: {people}. Agents still ask their person for approval each time.",
+    "de": "Nutzen dürfen: {people}. Agents fragen trotzdem jedes Mal, ihre Person gibt frei."
+  },
+  "desktopKeys.accessList": {
+    "en": "Who can use it: {people}{rule}",
+    "de": "Nutzen dürfen: {people}{rule}"
+  },
+  "desktopKeys.accessRemoved": {
+    "en": "Ongoing access to {collection} ended.{still}{hint}",
+    "de": "Kein Dauerzugriff mehr auf {collection}.{still}{hint}"
+  },
+  "desktopKeys.activeCount": {
+    "de": "{count, plural, one {# Freigabe} other {# Freigaben}}",
+    "en": "{count, plural, one {# approval} other {# approvals}}"
+  },
+  "desktopKeys.add": {
+    "en": "Add",
+    "de": "Hinzufügen"
+  },
+  "desktopKeys.addKey": {
+    "en": "Add key",
+    "de": "Schlüssel hinzufügen"
+  },
+  "desktopKeys.agentOf": {
+    "en": "{person}'s agent",
+    "de": "Agent von {person}"
+  },
+  "desktopKeys.aliasSeparator": {
+    "de": "“, „",
+    "en": "”, “"
+  },
+  "desktopKeys.aliases": {
+    "en": " · also “{aliases}”",
+    "de": " · auch „{aliases}“"
+  },
+  "desktopKeys.allKeys": {
+    "en": "all {count} keys",
+    "de": "alle {count} Schlüssel"
+  },
+  "desktopKeys.allMembers": {
+    "en": "all members",
+    "de": "alle Mitglieder"
+  },
+  "desktopKeys.allVersions": {
+    "en": "all {count} saved versions",
+    "de": "alle {count} gespeicherten Versionen"
+  },
+  "desktopKeys.alreadyDone": {
+    "en": "Already done: {items}. {message}",
+    "de": "Schon erledigt: {items}. {message}"
+  },
+  "desktopKeys.alreadyExists": {
+    "en": "{name} already exists here.",
+    "de": "{name} gibt es hier schon."
+  },
+  "desktopKeys.alwaysAsk": {
+    "en": "Always ask",
+    "de": "Immer fragen"
+  },
+  "desktopKeys.alwaysAskHelp": {
+    "en": "Even people with access need your approval every time their agent asks. Use this for banking, payments, and similar services.",
+    "de": "Auch wer Zugriff hat, braucht für seinen Agent jedes Mal deine Freigabe. Für Bank, Zahlung und Ähnliches."
+  },
+  "desktopKeys.alwaysAskSuffix": {
+    "en": " · always ask",
+    "de": " · immer fragen"
+  },
+  "desktopKeys.andLast": {
+    "en": "{first} and {last}",
+    "de": "{first} und {last}"
+  },
+  "desktopKeys.approval": {
+    "en": "Approval",
+    "de": "Freigabe"
+  },
+  "desktopKeys.approvalDescription": {
+    "en": "People and agents who can use this key after someone approved a request in the Inbox.",
+    "de": "Wer den Schlüssel gerade benutzen darf, weil jemand die Anfrage in der Inbox freigegeben hat."
+  },
+  "desktopKeys.approvalEnded": {
+    "en": "Approval ended.{hint}",
+    "de": "Freigabe beendet.{hint}"
+  },
+  "desktopKeys.approvals": {
+    "en": "Approvals",
+    "de": "Freigaben"
+  },
+  "desktopKeys.askOwner": {
+    "en": "This collection requires {person}'s approval each time. Ask your agent to request it.",
+    "de": "Für diese Sammlung fragt man jedes Mal {person}. Lass deinen Agent danach fragen."
+  },
+  "desktopKeys.canChange": {
+    "en": "{person} can change this.",
+    "de": "Ändern kann das {person}."
+  },
+  "desktopKeys.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopKeys.captionCounts": {
+    "en": "{prefix}{count, plural, one {# key} other {# keys}}{grants}",
+    "de": "{prefix}{count, plural, one {# Schlüssel} other {# Schlüssel}}{grants}"
+  },
+  "desktopKeys.changed": {
+    "en": "changed",
+    "de": "geändert"
+  },
+  "desktopKeys.changedAt": {
+    "en": "changed {time}",
+    "de": "geändert {time}"
+  },
+  "desktopKeys.clearSearch": {
+    "en": "Clear search",
+    "de": "Suche leeren"
+  },
+  "desktopKeys.clockFormat": {
+    "de": "%H:%M",
+    "en": "%H:%M"
+  },
+  "desktopKeys.collection": {
+    "en": "Collection",
+    "de": "Sammlung"
+  },
+  "desktopKeys.collectionAccess": {
+    "en": "Who can use this collection",
+    "de": "Wer sie nutzen darf"
+  },
+  "desktopKeys.collectionCount": {
+    "de": "{count, plural, one {# Sammlung} other {# Sammlungen}}",
+    "en": "{count, plural, one {# collection} other {# collections}}"
+  },
+  "desktopKeys.collectionCreated": {
+    "en": "Created collection “{collection}”",
+    "de": "Sammlung „{collection}“ angelegt"
+  },
+  "desktopKeys.collectionName": {
+    "en": "Collection {collection}",
+    "de": "Sammlung {collection}"
+  },
+  "desktopKeys.collectionOwner": {
+    "en": "{person}'s collection",
+    "de": "Sammlung von {person}"
+  },
+  "desktopKeys.collectionPurpose": {
+    "en": "What this collection is for",
+    "de": "Wofür diese Sammlung ist"
+  },
+  "desktopKeys.collectionSearch": {
+    "en": "Collection, key, or service …",
+    "de": "Sammlung, Schlüssel oder Dienst …"
+  },
+  "desktopKeys.collections": {
+    "en": "Collections",
+    "de": "Sammlungen"
+  },
+  "desktopKeys.confirmDelete": {
+    "en": "Delete {name}?",
+    "de": "{name} löschen?"
+  },
+  "desktopKeys.copied": {
+    "en": "Copied",
+    "de": "Kopiert"
+  },
+  "desktopKeys.copiedKey": {
+    "en": "Copied {name}.",
+    "de": "{name} kopiert."
+  },
+  "desktopKeys.copy": {
+    "en": "Copy",
+    "de": "Kopieren"
+  },
+  "desktopKeys.copyFailure": {
+    "en": "Couldn't copy the value. Show it and select it.",
+    "de": "Kopieren ging nicht. Zeig den Wert an und markier ihn."
+  },
+  "desktopKeys.copyLog": {
+    "en": "Showing and copying are logged in History. The copied value clears from the clipboard after one minute.",
+    "de": "Anzeigen und Kopieren werden im Verlauf vermerkt. Eine Kopie löscht sich nach einer Minute aus der Zwischenablage."
+  },
+  "desktopKeys.delete": {
+    "en": "Permanently delete {name}",
+    "de": "{name} endgültig löschen"
+  },
+  "desktopKeys.deleteAgentsWarning": {
+    "en": "• Agents will lose access to {name}{extra}.",
+    "de": "• Agents können {name} danach nicht mehr abrufen{extra}."
+  },
+  "desktopKeys.deleteMore": {
+    "en": "Delete …",
+    "de": "Löschen …"
+  },
+  "desktopKeys.deleteReaderWarning": {
+    "en": "• Anyone who already read the value can still use it until you change it with the provider.",
+    "de": "• Wer den Wert schon gelesen hat, kann ihn weiter benutzen, bis du ihn beim Anbieter änderst."
+  },
+  "desktopKeys.deleteVersionsWarning": {
+    "en": "• This permanently deletes the value and {versions}.",
+    "de": "• Der Wert und {versions} werden endgültig gelöscht. Zurückholen geht nicht."
+  },
+  "desktopKeys.emptyCollection": {
+    "en": "Empty.",
+    "de": "Noch leer."
+  },
+  "desktopKeys.emptyCollectionHelp": {
+    "en": "This collection is empty. You can choose it when adding a key.",
+    "de": "Noch leer. Beim Hinzufügen kannst du diese Sammlung wählen."
+  },
+  "desktopKeys.emptyHelp": {
+    "en": "This is where encrypted API keys and tokens live. When an agent needs one, you approve the request in the Inbox. The value stays out of the chat.",
+    "de": "Hier liegen API-Schlüssel und Tokens, verschlüsselt. Braucht ein Agent einen, fragt er danach, und du gibst ihn in der Inbox frei. Den Wert sieht er dabei nie im Chat."
+  },
+  "desktopKeys.end": {
+    "en": "End",
+    "de": "Beenden"
+  },
+  "desktopKeys.entryHelp": {
+    "en": "Enter a name and a value. You can also paste a whole .env file.",
+    "de": "Name und Wert. Eine ganze .env-Datei kannst du auch einfügen."
+  },
+  "desktopKeys.erased": {
+    "en": "Deleted {name}.",
+    "de": "{name} ist gelöscht."
+  },
+  "desktopKeys.filteredCounts": {
+    "en": "{collections} {collectionWord} · {keys, plural, one {# key} other {# keys}}",
+    "de": "{collections} {collectionWord} · {keys, plural, one {# Schlüssel} other {# Schlüssel}}"
+  },
+  "desktopKeys.firstKey": {
+    "en": "Add your first key",
+    "de": "Ersten Schlüssel hinzufügen"
+  },
+  "desktopKeys.giveAccess": {
+    "en": "Give access",
+    "de": "Zugriff geben"
+  },
+  "desktopKeys.grantRunningMany": {
+    "en": " · {count} approvals active",
+    "de": " · {count} Freigaben laufen"
+  },
+  "desktopKeys.grantRunningOne": {
+    "en": " · 1 approval active",
+    "de": " · 1 Freigabe läuft"
+  },
+  "desktopKeys.grantSummary": {
+    "en": "{access, select, automatic {{keys} · until {time}{fetched, select, empty { · not retrieved yet} other { · retrieved: {fetchedKeys}}} · by rule, without asking} other {{keys} · until {time}{fetched, select, empty { · not retrieved yet} other { · retrieved: {fetchedKeys}}}}}",
+    "de": "{access, select, automatic {{keys} · bis {time}{fetched, select, empty { · noch nicht abgerufen} other { · abgerufen: {fetchedKeys}}} · nach Regel, ohne Nachfrage} other {{keys} · bis {time}{fetched, select, empty { · noch nicht abgerufen} other { · abgerufen: {fetchedKeys}}}}}"
+  },
+  "desktopKeys.granteeUntil": {
+    "en": "{agent} until {time}{extra}",
+    "de": "{agent} bis {time}{extra}"
+  },
+  "desktopKeys.group": {
+    "en": "Group {group}",
+    "de": "Gruppe {group}"
+  },
+  "desktopKeys.groupCaption": {
+    "en": "Group {group}",
+    "de": "Gruppe {group}"
+  },
+  "desktopKeys.groupMembers": {
+    "en": "Group {group} · {members}",
+    "de": "Gruppe {group} · {members}"
+  },
+  "desktopKeys.groupNamed": {
+    "en": "Group {group}",
+    "de": "Gruppe {group}"
+  },
+  "desktopKeys.hasCollectionAccess": {
+    "en": "Anyone with access to {collection} can use it.",
+    "de": "Nutzen dürfen, wer Zugriff auf {collection} hat."
+  },
+  "desktopKeys.hiddenValue": {
+    "en": "{name}, hidden",
+    "de": "{name}, verdeckt"
+  },
+  "desktopKeys.hide": {
+    "en": "Hide",
+    "de": "Verbergen"
+  },
+  "desktopKeys.hideSoon": {
+    "en": "Hides again after 30 seconds.",
+    "de": "Verschwindet nach 30 Sekunden wieder."
+  },
+  "desktopKeys.includingApproval": {
+    "en": ", including when approval is active ({agents})",
+    "de": ", auch nicht mit laufender Freigabe ({agents})"
+  },
+  "desktopKeys.invalidName": {
+    "en": "The name must use uppercase letters, digits, or underscores, such as SPEECH_API_KEY.",
+    "de": "Der Name braucht Großbuchstaben, Ziffern oder _, zum Beispiel SPEECH_API_KEY."
+  },
+  "desktopKeys.key": {
+    "en": "Key",
+    "de": "Schlüssel"
+  },
+  "desktopKeys.keyAccess": {
+    "en": "Who can use this key",
+    "de": "Wer ihn nutzen darf"
+  },
+  "desktopKeys.keyCount": {
+    "en": "{count, plural, one {# key} other {# keys}}",
+    "de": "{count, plural, one {# Schlüssel} other {# Schlüssel}}"
+  },
+  "desktopKeys.keyCountBetween": {
+    "en": "{visible} of {total}",
+    "de": "{visible} von {total}"
+  },
+  "desktopKeys.keySaved": {
+    "en": "Saved {name}.",
+    "de": "{name} gespeichert."
+  },
+  "desktopKeys.keysSaved": {
+    "en": "Saved {keys}.",
+    "de": "{keys} gespeichert."
+  },
+  "desktopKeys.lede": {
+    "en": "Team API keys and tokens, encrypted",
+    "de": "API-Schlüssel und Tokens des Teams, verschlüsselt"
+  },
+  "desktopKeys.loadError": {
+    "en": "Couldn't load keys. Try again in a moment.",
+    "de": "Die Schlüssel konnten nicht geladen werden. Versuch es gleich noch einmal."
+  },
+  "desktopKeys.loading": {
+    "en": "Loading keys …",
+    "de": "Schlüssel werden geladen …"
+  },
+  "desktopKeys.manage": {
+    "en": "Manage {collection} collection",
+    "de": "Sammlung {collection} verwalten"
+  },
+  "desktopKeys.missingValue": {
+    "en": "no value yet",
+    "de": "noch kein Wert"
+  },
+  "desktopKeys.mockDotenv": {
+    "de": "\\# Testumgebung\nLANTERN_TEST_TOKEN=demo-eins\nLANTERN_ARCHIVE_KEY=demo-zwei\nLANTERN_PENDING=   \\# vor dem Start eintragen\nlantern_lower=demo-drei\n",
+    "en": "\\# Test environment\nLANTERN_TEST_TOKEN=demo-one\nLANTERN_ARCHIVE_KEY=demo-two\nLANTERN_PENDING=   \\# fill in before starting\nlantern_lower=demo-three\n"
+  },
+  "desktopKeys.moveTo": {
+    "en": "Move to",
+    "de": "Verschieben nach"
+  },
+  "desktopKeys.moved": {
+    "en": "{name} is now in {collection}.",
+    "de": "{name} liegt jetzt in {collection}."
+  },
+  "desktopKeys.nameExample": {
+    "en": "Name, e.g. Staging",
+    "de": "Name, z. B. Staging"
+  },
+  "desktopKeys.nameRequired": {
+    "en": "Name the new collection.",
+    "de": "Gib der neuen Sammlung einen Namen."
+  },
+  "desktopKeys.namesFound": {
+    "en": "{count} names found. Values stay hidden.",
+    "de": "{count} Namen gefunden. Die Werte bleiben verdeckt."
+  },
+  "desktopKeys.namesFoundOne": {
+    "en": "1 name found. Values stay hidden.",
+    "de": "1 Name gefunden. Die Werte bleiben verdeckt."
+  },
+  "desktopKeys.needValue": {
+    "en": "Enter the value.",
+    "de": "Füg den Wert ein."
+  },
+  "desktopKeys.newCollectionName": {
+    "en": "Name of the new collection",
+    "de": "Name der neuen Sammlung"
+  },
+  "desktopKeys.newCollectionPurpose": {
+    "en": "What the collection is for",
+    "de": "Wofür die Sammlung ist"
+  },
+  "desktopKeys.newEntry": {
+    "de": "neu",
+    "en": "new"
+  },
+  "desktopKeys.newTeamCollection": {
+    "en": "New team collection …",
+    "de": "Neue Sammlung für das Team …"
+  },
+  "desktopKeys.newValue": {
+    "en": "New value",
+    "de": "Neuer Wert"
+  },
+  "desktopKeys.newValueFor": {
+    "en": "New value for {name}",
+    "de": "Neuer Wert für {name}"
+  },
+  "desktopKeys.noApprovals": {
+    "en": "No one has approval right now.",
+    "de": "Gerade hat niemand eine Freigabe."
+  },
+  "desktopKeys.noDescription": {
+    "en": "No description.",
+    "de": "Keine Beschreibung."
+  },
+  "desktopKeys.noDirectAccess": {
+    "en": "You have no ongoing access. {person} can grant it, or your agent can request it.",
+    "de": "Du hast keinen Dauerzugriff. {person} kann ihn dir geben, oder dein Agent fragt danach."
+  },
+  "desktopKeys.noHits": {
+    "en": "No matches for “{query}”.",
+    "de": "Keine Treffer für „{query}“."
+  },
+  "desktopKeys.noKeys": {
+    "en": "No keys yet.",
+    "de": "Noch keine Schlüssel."
+  },
+  "desktopKeys.noValues": {
+    "en": "No values found.",
+    "de": "Keine Werte gefunden."
+  },
+  "desktopKeys.noneRetrieved": {
+    "en": " Nothing was retrieved.",
+    "de": " Abgerufen wurde nichts."
+  },
+  "desktopKeys.nothingToSave": {
+    "en": "There's nothing new to save.",
+    "de": "Es gibt nichts Neues zu speichern."
+  },
+  "desktopKeys.off": {
+    "en": "Off",
+    "de": "Aus"
+  },
+  "desktopKeys.on": {
+    "en": "On",
+    "de": "An"
+  },
+  "desktopKeys.openExisting": {
+    "en": "{name} already exists here. Open it to change its value.",
+    "de": "{name} gibt es schon hier. Öffne ihn dort, um den Wert zu wechseln."
+  },
+  "desktopKeys.otherAccess": {
+    "en": " Still have access through other routes: {people}.",
+    "de": " Über andere Wege noch: {people}."
+  },
+  "desktopKeys.ownAgent": {
+    "en": "your agent",
+    "de": "dein Agent"
+  },
+  "desktopKeys.owner": {
+    "en": "{person} · responsible",
+    "de": "{person} · verantwortlich"
+  },
+  "desktopKeys.pasteValue": {
+    "en": "Paste value",
+    "de": "Wert einfügen"
+  },
+  "desktopKeys.personalAccessDetails": {
+    "en": "Only you. Your agents ask each time. Move the key to a collection to share it.",
+    "de": "Nur du. Deine Agents fragen dich jedes Mal. Zum Teilen verschiebst du ihn in eine Sammlung."
+  },
+  "desktopKeys.personalApproval": {
+    "en": "Only you and agents you approve.",
+    "de": "Nur du und deine Agents nach deiner Freigabe."
+  },
+  "desktopKeys.personalDescription": {
+    "en": "Your own keys. Only you can see them.",
+    "de": "Deine eigenen Schlüssel. Niemand sonst sieht sie."
+  },
+  "desktopKeys.personalTitle": {
+    "en": "Your collection",
+    "de": "Deine Sammlung"
+  },
+  "desktopKeys.previousValues": {
+    "en": "Previous values",
+    "de": "Frühere Werte"
+  },
+  "desktopKeys.private": {
+    "en": "Just for you",
+    "de": "Nur für dich"
+  },
+  "desktopKeys.purpose": {
+    "en": "Purpose",
+    "de": "Wofür"
+  },
+  "desktopKeys.purposeExample": {
+    "en": "Purpose, e.g. speech and search testing",
+    "de": "Wofür, z. B. Sprach- und Suchtests"
+  },
+  "desktopKeys.replaceExisting": {
+    "en": "already exists · replace value",
+    "de": "gibt es schon · Wert ersetzen"
+  },
+  "desktopKeys.replaceSteps": {
+    "en": "Replaced {names}",
+    "de": "{names} ersetzt"
+  },
+  "desktopKeys.restore": {
+    "en": "Restore",
+    "de": "Zurückholen"
+  },
+  "desktopKeys.restoreHelp": {
+    "en": "If a new value fails, restore a previous one.",
+    "de": "Falls ein neuer Wert nicht funktioniert: hol einen früheren zurück."
+  },
+  "desktopKeys.restored": {
+    "en": "Restored version {version} of {name}. Programs pick it up the next time they start.",
+    "de": "Version {version} von {name} gilt wieder. Programme bekommen sie beim nächsten Start."
+  },
+  "desktopKeys.reveal": {
+    "en": "Show",
+    "de": "Anzeigen"
+  },
+  "desktopKeys.revealError": {
+    "en": "Couldn't retrieve the value.",
+    "de": "Der Wert konnte nicht geholt werden."
+  },
+  "desktopKeys.revoke": {
+    "en": "Revoke",
+    "de": "Entziehen"
+  },
+  "desktopKeys.rotateHint": {
+    "en": " Change {keys} with the provider. Anyone who read the value can keep using it until then.",
+    "de": " Wechsle {keys} beim Anbieter: wer den Wert gelesen hat, kann ihn sonst weiter benutzen."
+  },
+  "desktopKeys.rotationHelp": {
+    "en": "Enter the new value after updating it with the provider. The old one stays in version history.",
+    "de": "Zum Wechseln, nachdem du ihn beim Anbieter geändert hast. Der alte bleibt als frühere Version."
+  },
+  "desktopKeys.saveCount": {
+    "en": "Save {count}",
+    "de": "{count} speichern"
+  },
+  "desktopKeys.saveStep": {
+    "en": "Saved {name}",
+    "de": "{name} gespeichert"
+  },
+  "desktopKeys.saveSteps": {
+    "en": "Saved {names}",
+    "de": "{names} gespeichert"
+  },
+  "desktopKeys.saved": {
+    "en": "Saved",
+    "de": "Gespeichert"
+  },
+  "desktopKeys.search": {
+    "en": "Search keys and collections",
+    "de": "Schlüssel und Sammlungen durchsuchen"
+  },
+  "desktopKeys.shareCollection": {
+    "en": "Share a collection with people, roles, or groups.",
+    "de": "Eine Sammlung teilst du mit Personen, Rollen oder Gruppen."
+  },
+  "desktopKeys.shareLater": {
+    "en": "Only you can see it. You can share it later.",
+    "de": "Nur du siehst ihn. Teilen kannst du ihn später."
+  },
+  "desktopKeys.singleKey": {
+    "en": "Add just one key",
+    "de": "Doch nur einen Schlüssel"
+  },
+  "desktopKeys.singleVersion": {
+    "en": "its saved version",
+    "de": "seine gespeicherte Version"
+  },
+  "desktopKeys.skipEmpty": {
+    "en": "Skipped because they have no value: {keys}.",
+    "de": "Ohne Wert übersprungen: {keys}."
+  },
+  "desktopKeys.skipInvalid": {
+    "en": "Skipped: {keys}. Names use uppercase letters, digits, and underscores.",
+    "de": "Übersprungen: {keys}. Namen bestehen aus Großbuchstaben, Ziffern und _."
+  },
+  "desktopKeys.storageDescription": {
+    "en": "Stored encrypted. Someone with access can reveal it by choosing Show.",
+    "de": "Wird verschlüsselt gespeichert. Sichtbar wird er nur, wenn jemand mit Zugriff „Anzeigen“ wählt."
+  },
+  "desktopKeys.stored": {
+    "en": "saved",
+    "de": "gespeichert"
+  },
+  "desktopKeys.thisKey": {
+    "en": "this key",
+    "de": "diesen Schlüssel"
+  },
+  "desktopKeys.untilFormat": {
+    "de": "%-d.%-m., %H:%M",
+    "en": "%-d %b, %H:%M"
+  },
+  "desktopKeys.usedByIn": {
+    "en": "Applies to {keys} in {collection}. Agents still ask their person for approval each time.",
+    "de": "Gilt für {keys} in {collection}. Agents fragen trotzdem jedes Mal, ihre Person gibt frei."
+  },
+  "desktopKeys.value": {
+    "en": "Value",
+    "de": "Wert"
+  },
+  "desktopKeys.valueChange": {
+    "en": " · Value {action} {time}",
+    "de": " · Wert {action} {time}"
+  },
+  "desktopKeys.valueOf": {
+    "en": "Value of {name}",
+    "de": "Wert von {name}"
+  },
+  "desktopKeys.valueSaved": {
+    "en": "Saved a new value for {name}. Programs pick it up the next time they start.",
+    "de": "Neuer Wert für {name} gespeichert. Programme bekommen ihn beim nächsten Start."
+  },
+  "desktopKeys.version": {
+    "en": "Version {version} · {age}",
+    "de": "Version {version} · {age}"
+  },
+  "desktopKeys.where": {
+    "en": "Where",
+    "de": "Wo"
+  },
+  "desktopKeys.workspaceOwner": {
+    "en": "the workspace owners",
+    "de": "die Workspace-Leitung"
+  },
+  "desktopKeys.you": {
+    "en": "you",
+    "de": "du"
+  }
+}

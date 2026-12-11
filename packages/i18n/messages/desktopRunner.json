@@ -1,0 +1,206 @@
+{
+  "desktopRunner.backgroundAi": {
+    "en": "Background AI",
+    "de": "KI im Hintergrund"
+  },
+  "desktopRunner.backgroundAiHelp": {
+    "en": "What Zack's own analyses cost this month. An agent takes over once the budget runs out.",
+    "de": "Was Zacks eigene Auswertungen diesen Monat kosten. Ist das Budget aufgebraucht, übernimmt ein Agent."
+  },
+  "desktopRunner.botId": {
+    "en": "Bot user ID",
+    "de": "Bot-User-ID"
+  },
+  "desktopRunner.budgetSaved": {
+    "en": "Budget saved.",
+    "de": "Budget gespeichert."
+  },
+  "desktopRunner.cliUpdateFailed": {
+    "en": "CLI update failed.",
+    "de": "CLI-Update fehlgeschlagen."
+  },
+  "desktopRunner.confirmDisconnect": {
+    "en": "Confirm disconnect",
+    "de": "Trennen bestätigen"
+  },
+  "desktopRunner.defaultAgent": {
+    "en": "Default agent",
+    "de": "Standard-Agent"
+  },
+  "desktopRunner.defaultTasks": {
+    "en": "Default for agent tasks{summary}",
+    "de": "Standard für Agent-Aufgaben{summary}"
+  },
+  "desktopRunner.delivery": {
+    "en": "Delivery · {mode}",
+    "de": "Zustellung · {mode}"
+  },
+  "desktopRunner.deliveryMode": {
+    "en": "Delivery method",
+    "de": "Zustellart"
+  },
+  "desktopRunner.destination": {
+    "en": "Destination",
+    "de": "Ziel"
+  },
+  "desktopRunner.disconnect": {
+    "en": "Disconnect",
+    "de": "Trennen"
+  },
+  "desktopRunner.disconnected": {
+    "en": "Disconnected",
+    "de": "Getrennt"
+  },
+  "desktopRunner.effort": {
+    "en": "Effort",
+    "de": "Aufwand"
+  },
+  "desktopRunner.exhaustedHelp": {
+    "en": "When the budget runs out, analysis continues without AI and an agent takes over.",
+    "de": "Ist es aufgebraucht, laufen Auswertungen ohne KI weiter und ein Agent übernimmt."
+  },
+  "desktopRunner.harness": {
+    "en": "Harness",
+    "de": "Harness"
+  },
+  "desktopRunner.lastOnline": {
+    "en": "Last online {time}",
+    "de": "Zuletzt online {time}"
+  },
+  "desktopRunner.loading": {
+    "en": "Loading …",
+    "de": "Wird geladen …"
+  },
+  "desktopRunner.loadingMachines": {
+    "en": "Loading machines …",
+    "de": "Rechner werden geladen …"
+  },
+  "desktopRunner.machines": {
+    "en": "Machines for agent tasks",
+    "de": "Rechner für Agent-Aufgaben"
+  },
+  "desktopRunner.machinesHelp": {
+    "en": "Where agents run tasks and who can start them there.",
+    "de": "Wo deine Agents Aufgaben ausführen, und wer sie dort starten darf."
+  },
+  "desktopRunner.model": {
+    "en": "Model",
+    "de": "Modell"
+  },
+  "desktopRunner.monthlyBudget": {
+    "en": "Monthly budget in US dollars",
+    "de": "Monatsbudget in US-Dollar"
+  },
+  "desktopRunner.noDefault": {
+    "en": "No default",
+    "de": "Kein Standard"
+  },
+  "desktopRunner.noHarness": {
+    "en": "No harness found",
+    "de": "Kein Harness gefunden"
+  },
+  "desktopRunner.noMachine": {
+    "en": "No connected machine yet. Run zack runner install with the agent account.",
+    "de": "Noch kein Rechner verbunden. Starte zack runner install mit dem Agent-Konto."
+  },
+  "desktopRunner.offline": {
+    "en": "Offline",
+    "de": "Offline"
+  },
+  "desktopRunner.online": {
+    "en": "Online",
+    "de": "Online"
+  },
+  "desktopRunner.onlineSince": {
+    "en": "Online since {time}",
+    "de": "Online seit {time}"
+  },
+  "desktopRunner.optionalEffort": {
+    "en": "Effort (optional, e.g. high)",
+    "de": "Aufwand (optional, z. B. high)"
+  },
+  "desktopRunner.optionalModel": {
+    "en": "Model (optional)",
+    "de": "Modell (optional)"
+  },
+  "desktopRunner.pause": {
+    "en": "Pause",
+    "de": "Pausieren"
+  },
+  "desktopRunner.paused": {
+    "en": "Paused",
+    "de": "Pausiert"
+  },
+  "desktopRunner.personal": {
+    "en": "For you",
+    "de": "Für dich"
+  },
+  "desktopRunner.personalScope": {
+    "en": "Applies to you",
+    "de": "Gültig für dich"
+  },
+  "desktopRunner.pinnedModel": {
+    "en": "{model} · pinned",
+    "de": "{model} · festgelegt"
+  },
+  "desktopRunner.resume": {
+    "en": "Resume",
+    "de": "Fortsetzen"
+  },
+  "desktopRunner.runner": {
+    "en": "Runner",
+    "de": "Runner"
+  },
+  "desktopRunner.skillUpdateFailed": {
+    "en": "Skill update failed.",
+    "de": "Skill-Update fehlgeschlagen."
+  },
+  "desktopRunner.slack": {
+    "en": "Slack",
+    "de": "Slack"
+  },
+  "desktopRunner.slackChannel": {
+    "en": "Slack channel ID",
+    "de": "Slack-Kanal-ID"
+  },
+  "desktopRunner.slackMention": {
+    "en": "Slack mention",
+    "de": "Slack-Erwähnung"
+  },
+  "desktopRunner.spending": {
+    "en": "{spent} of {budget}",
+    "de": "{spent} von {budget}"
+  },
+  "desktopRunner.thisMonth": {
+    "en": "this month",
+    "de": "diesen Monat"
+  },
+  "desktopRunner.updatesNeedHttps": {
+    "en": "Automatic updates require HTTPS.",
+    "de": "Automatische Updates brauchen HTTPS."
+  },
+  "desktopRunner.webhook": {
+    "en": "Webhook",
+    "de": "Webhook"
+  },
+  "desktopRunner.webhookName": {
+    "en": "Webhook name",
+    "de": "Webhook-Name"
+  },
+  "desktopRunner.workerCapacity": {
+    "en": "{harnesses} · {parallel} at once · {daily} per day · {folders, plural, one {# allowed folder} other {# allowed folders}}",
+    "de": "{harnesses} · {parallel} gleichzeitig · {daily} pro Tag · {folders, plural, one {# freigegebene Ordner} other {# freigegebene Ordner}}"
+  },
+  "desktopRunner.workerStatus": {
+    "en": "{status} · {platform} · Zack {version}",
+    "de": "{status} · {platform} · Zack {version}"
+  },
+  "desktopRunner.workspace": {
+    "en": "For the workspace",
+    "de": "Für den Workspace"
+  },
+  "desktopRunner.workspaceScope": {
+    "en": "Applies to the workspace",
+    "de": "Gültig für den Workspace"
+  }
+}

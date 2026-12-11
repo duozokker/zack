@@ -1,0 +1,158 @@
+{
+  "webSources.nurTxtMdVtt": {
+    "de": "Nur .txt, .md, .vtt oder .srt lassen sich als Transkript verarbeiten.",
+    "en": "Use a .txt, .md, .vtt or .srt file for transcripts."
+  },
+  "webSources.dieDateiIstLeer": {
+    "de": "Die Datei ist leer.",
+    "en": "The file is empty."
+  },
+  "webSources.dieDateiIstZu": {
+    "de": "Die Datei ist zu groß (höchstens 2 Millionen Zeichen).",
+    "en": "The file exceeds the 2 million character limit."
+  },
+  "webSources.transkriptOderAudioAblegen": {
+    "de": "Transkript oder Audio ablegen",
+    "en": "Drop a transcript or audio file"
+  },
+  "webSources.txtMdVttSrt": {
+    "de": ".txt, .md, .vtt, .srt oder Audiodatei",
+    "en": ".txt, .md, .vtt, .srt or audio"
+  },
+  "webSources.transkripteLiefernEntwuerfeUnd": {
+    "de": "Transkripte liefern Entwürfe und einen Timeline-Eintrag. Audiodateien werden als Sprachnotiz an eine Aufgabe gehängt.",
+    "en": "Transcripts produce drafts and a timeline entry. Audio files attach to a task as a voice note."
+  },
+  "webSources.gibEinTranskriptEin": {
+    "de": "Gib ein Transkript ein.",
+    "en": "Enter a transcript."
+  },
+  "webSources.derTextIstZu": {
+    "de": "Der Text ist zu groß (höchstens 2 Millionen Zeichen).",
+    "en": "The text exceeds the 2 million character limit."
+  },
+  "webSources.alsMeetingAngelegtNur": {
+    "de": "Als Meeting angelegt. Nur du siehst es, bis du es teilst.",
+    "en": "Meeting created. Only you can see it until you share it."
+  },
+  "webSources.woerter": {
+    "de": "{count, plural, other {# Wörter}}",
+    "en": "{count, plural, one {# word} other {# words}}"
+  },
+  "webSources.andereDatei": {
+    "de": "Andere Datei",
+    "en": "Change file"
+  },
+  "webSources.oderKlickenUmEine": {
+    "de": "oder klicken, um eine Datei zu wählen",
+    "en": "or click to choose a file"
+  },
+  "webSources.transkriptOderAudioWaehlen": {
+    "de": "Transkript oder Audio wählen",
+    "en": "Choose a transcript or audio file"
+  },
+  "webSources.texteingabeSchliessen": {
+    "de": "Texteingabe schließen",
+    "en": "Close text entry"
+  },
+  "webSources.textEinfuegen": {
+    "de": "Text einfügen",
+    "en": "Paste text"
+  },
+  "webSources.transkript": {
+    "de": "Transkript",
+    "en": "Transcript"
+  },
+  "webSources.optional": {
+    "de": "(optional)",
+    "en": "(optional)"
+  },
+  "webSources.keinProjekt": {
+    "de": "Kein Projekt",
+    "en": "No project"
+  },
+  "webSources.datumDesTreffens": {
+    "de": "Datum des Treffens",
+    "en": "Meeting date"
+  },
+  "webSources.hinweisAnDieKi": {
+    "de": "Hinweis an die KI",
+    "en": "Instructions for AI"
+  },
+  "webSources.zBNurAufgaben": {
+    "de": "z. B. Nur Aufgaben für Jonas",
+    "en": "e.g. Only tasks for @toni"
+  },
+  "webSources.wirdGesendet": {
+    "de": "Wird gesendet …",
+    "en": "Sending …"
+  },
+  "webSources.auswerten": {
+    "de": "Auswerten",
+    "en": "Analyse"
+  },
+  "webSources.wirdAusgewertet": {
+    "de": "Wird ausgewertet",
+    "en": "Analysing"
+  },
+  "webSources.transkriptionNichtEingerichtet": {
+    "de": "Transkription nicht eingerichtet",
+    "en": "Transcription is unavailable"
+  },
+  "webSources.auswertungFehlgeschlagen": {
+    "de": "Auswertung fehlgeschlagen.",
+    "en": "Analysis failed."
+  },
+  "webSources.kiIstNochNicht": {
+    "de": "KI ist noch nicht eingerichtet: auf dem Server fehlt ANTHROPIC_API_KEY.",
+    "en": "Set ANTHROPIC_API_KEY on the server to enable AI."
+  },
+  "webSources.kiIstNochNicht2": {
+    "de": "KI ist noch nicht eingerichtet.",
+    "en": "AI isn’t set up yet."
+  },
+  "webSources.zuletztAbgelegt": {
+    "de": "Zuletzt abgelegt",
+    "en": "Recently added"
+  },
+  "webSources.erstellt": {
+    "de": "· {total} erstellt,",
+    "en": "· {total} created,"
+  },
+  "webSources.offen": {
+    "de": "offen",
+    "en": "open"
+  },
+  "webSources.nochmal": {
+    "de": "Nochmal",
+    "en": "Retry"
+  },
+  "webSources.transkriptWirdAusgewertet": {
+    "de": "Transkript wird ausgewertet …",
+    "en": "Analysing transcript …"
+  },
+  "webSources.transkriptAusgewertet": {
+    "de": "Transkript ausgewertet.",
+    "en": "Transcript analysed."
+  },
+  "webSources.keineNeuenAufgabenGefunden": {
+    "de": "Keine neuen Aufgaben gefunden. Das Treffen steht in der Timeline.",
+    "en": "No new tasks found. The meeting is on the timeline."
+  },
+  "webSources.ansehen": {
+    "de": "Ansehen",
+    "en": "View"
+  },
+  "webSources.transkriptAudio": {
+    "de": "Transkript / Audio",
+    "en": "Transcript / audio"
+  },
+  "webSources.failed": {
+    "de": "Fehlgeschlagen",
+    "en": "Failed"
+  },
+  "webSources.inboxDrafts": {
+    "de": "{count, plural, one {# Entwurf} other {# Entwürfe}} in deiner Inbox",
+    "en": "{count, plural, one {# draft} other {# drafts}} in your Inbox"
+  }
+}

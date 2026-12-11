@@ -1,0 +1,862 @@
+{
+  "desktopIdeas.active": {
+    "en": "Active",
+    "de": "Aktiv"
+  },
+  "desktopIdeas.addProblem": {
+    "en": "+ Problem",
+    "de": "+ Problem"
+  },
+  "desktopIdeas.adjustScores": {
+    "en": "Change effort / value",
+    "de": "Aufwand / Wert ändern"
+  },
+  "desktopIdeas.archive": {
+    "en": "Archive",
+    "de": "Archiv"
+  },
+  "desktopIdeas.archiveEmptyHint": {
+    "en": "This is the record of every idea, including why it was parked or discarded.",
+    "de": "Hier entsteht das Gedächtnis aller Ideen – inklusive Begründung, warum etwas geparkt oder verworfen wurde."
+  },
+  "desktopIdeas.archiveHint": {
+    "en": "Parked and discarded ideas with their reasons.",
+    "de": "Geparkte und verworfene Ideen, mit Grund."
+  },
+  "desktopIdeas.assignee": {
+    "en": "Owner",
+    "de": "Verantwortlich"
+  },
+  "desktopIdeas.assumptionAdded": {
+    "en": "Assumption added",
+    "de": "Annahme hinzugefügt"
+  },
+  "desktopIdeas.assumptionSaved": {
+    "en": "Assumption saved",
+    "de": "Annahme gespeichert"
+  },
+  "desktopIdeas.avoid": {
+    "en": "Avoid",
+    "de": "Lieber lassen"
+  },
+  "desktopIdeas.backToWall": {
+    "en": "Back to the wall",
+    "de": "An die Wand"
+  },
+  "desktopIdeas.bigBets": {
+    "en": "Big bets",
+    "de": "Große Wetten"
+  },
+  "desktopIdeas.bigScore": {
+    "en": "5 · Big",
+    "de": "5 · Groß"
+  },
+  "desktopIdeas.build": {
+    "en": "Build",
+    "de": "Bauen"
+  },
+  "desktopIdeas.canWeBuildIt": {
+    "en": "Can we build it?",
+    "de": "Können wir es bauen?"
+  },
+  "desktopIdeas.capture": {
+    "en": "Capture a new idea",
+    "de": "Neue Idee festhalten"
+  },
+  "desktopIdeas.capturePlaceholder": {
+    "en": "Capture a new idea …",
+    "de": "Neue Idee festhalten …"
+  },
+  "desktopIdeas.chooseIdea": {
+    "en": "Choose an idea",
+    "de": "Idee auswählen"
+  },
+  "desktopIdeas.choosePoint": {
+    "en": "Choose a point",
+    "de": "Punkt wählen"
+  },
+  "desktopIdeas.commitment": {
+    "en": "Commitment",
+    "de": "Einsatz"
+  },
+  "desktopIdeas.commitmentAgainst": {
+    "en": "Opposes it with a real commitment.",
+    "de": "Spricht dagegen, mit echtem Einsatz."
+  },
+  "desktopIdeas.commitmentAgainstOpinionFor": {
+    "en": "Real commitments are against it, while opinions are in favour.",
+    "de": "Echter Einsatz spricht dagegen, Meinungen dafür."
+  },
+  "desktopIdeas.commitmentCount": {
+    "en": "{count, plural, one {# commitment} other {# commitments}}",
+    "de": "{count, plural, one {#} other {#}} Einsatz"
+  },
+  "desktopIdeas.commitmentEven": {
+    "en": "Real commitments are evenly split.",
+    "de": "Echter Einsatz hält sich die Waage."
+  },
+  "desktopIdeas.commitmentFor": {
+    "en": "Supports it with a real commitment.",
+    "de": "Spricht dafür, mit echtem Einsatz."
+  },
+  "desktopIdeas.commitmentForOpinionAgainst": {
+    "en": "Real commitments support it, while opinions are against.",
+    "de": "Echter Einsatz spricht dafür, Meinungen dagegen."
+  },
+  "desktopIdeas.commitmentMostlyAgainst": {
+    "en": "Real commitments are mostly against it.",
+    "de": "Echter Einsatz spricht überwiegend dagegen."
+  },
+  "desktopIdeas.commitmentMostlyFor": {
+    "en": "Real commitments mostly support it.",
+    "de": "Echter Einsatz spricht überwiegend dafür."
+  },
+  "desktopIdeas.competitor": {
+    "en": "Competitor",
+    "de": "Wettbewerber"
+  },
+  "desktopIdeas.confirmed": {
+    "en": "Confirmed",
+    "de": "Bestätigt"
+  },
+  "desktopIdeas.contradicts": {
+    "en": "Contradicts",
+    "de": "Widerspricht"
+  },
+  "desktopIdeas.conversation": {
+    "en": "Conversation",
+    "de": "Gespräch"
+  },
+  "desktopIdeas.copiedIdeaLink": {
+    "en": "Link copied (zack://ideen/I-{number})",
+    "de": "Link kopiert (zack://ideen/I-{number})"
+  },
+  "desktopIdeas.copy": {
+    "en": "Copy",
+    "de": "Kopieren"
+  },
+  "desktopIdeas.customTemplate": {
+    "en": "{duration} · custom template",
+    "de": "{duration} · eigene Vorlage"
+  },
+  "desktopIdeas.dayOffsetCompact": {
+    "en": "+{days}d",
+    "de": "+{days}T"
+  },
+  "desktopIdeas.daysRemaining": {
+    "en": "{count, plural, one {# day} other {# days}} left",
+    "de": "noch {count, plural, one {# Tag} other {# Tage}}"
+  },
+  "desktopIdeas.decided": {
+    "en": "Decided",
+    "de": "Entschieden"
+  },
+  "desktopIdeas.demo": {
+    "en": "Demo",
+    "de": "Demo"
+  },
+  "desktopIdeas.disconnected": {
+    "en": "Lost connection to the server.",
+    "de": "Verbindung zum Server unterbrochen."
+  },
+  "desktopIdeas.disproved": {
+    "en": "Disproved",
+    "de": "Widerlegt"
+  },
+  "desktopIdeas.doTheyWantIt": {
+    "en": "Do they want it?",
+    "de": "Wollen sie es?"
+  },
+  "desktopIdeas.doesItPayOff": {
+    "en": "Does it pay off?",
+    "de": "Zahlt es sich aus?"
+  },
+  "desktopIdeas.draftCount": {
+    "en": "DRAFTS ({count})",
+    "de": "ENTWÜRFE ({count})"
+  },
+  "desktopIdeas.dueBy": {
+    "de": "bis {date}",
+    "en": "until {date}"
+  },
+  "desktopIdeas.dueToday": {
+    "en": "Due today",
+    "de": "Heute fällig"
+  },
+  "desktopIdeas.edit": {
+    "en": "Edit",
+    "de": "Bearbeiten"
+  },
+  "desktopIdeas.effortAxis": {
+    "en": "EFFORT",
+    "de": "AUFWAND"
+  },
+  "desktopIdeas.emptyStage": {
+    "en": "No ideas in this stage.",
+    "de": "Keine Ideen in dieser Phase."
+  },
+  "desktopIdeas.evidence": {
+    "en": "Evidence",
+    "de": "Belege"
+  },
+  "desktopIdeas.evidenceCaptured": {
+    "en": "Recorded evidence ({strength})",
+    "de": "Beleg ({strength}) festgehalten"
+  },
+  "desktopIdeas.evidenceTally": {
+    "en": "Commitment: {forCommitment} for, {againstCommitment} against. Opinion: {forOpinion} for, {againstOpinion} against.",
+    "de": "Einsatz: {forCommitment} dafür, {againstCommitment} dagegen. Meinung: {forOpinion} dafür, {againstOpinion} dagegen."
+  },
+  "desktopIdeas.evidenceUpdated": {
+    "en": "Evidence updated",
+    "de": "Beleg aktualisiert"
+  },
+  "desktopIdeas.experiment": {
+    "en": "Experiment",
+    "de": "Experiment"
+  },
+  "desktopIdeas.experimentCountShort": {
+    "en": "{count} exp.",
+    "de": "{count} Exp."
+  },
+  "desktopIdeas.experimentDraftSaved": {
+    "en": "Experiment draft saved",
+    "de": "Experiment-Entwurf gespeichert"
+  },
+  "desktopIdeas.experimentEvaluated": {
+    "en": "Experiment reviewed",
+    "de": "Experiment ausgewertet"
+  },
+  "desktopIdeas.experimentExpired": {
+    "en": "Experiment deadline passed — review",
+    "de": "Experiment-Frist abgelaufen — auswerten"
+  },
+  "desktopIdeas.experimentFieldsRequired": {
+    "en": "Enter the hypothesis, metric and threshold.",
+    "de": "Hypothese, Messgröße und Schwelle ausfüllen."
+  },
+  "desktopIdeas.experimentNamedDraft": {
+    "en": "Created experiment draft “{title}”",
+    "de": "Experiment-Entwurf „{title}“ angelegt"
+  },
+  "desktopIdeas.experimentNamedStarted": {
+    "en": "Started “{title}” ({count, plural, one {# task created} other {# tasks created}})",
+    "de": "Experiment „{title}“ gestartet ({count, plural, one {#} other {#}} Aufgaben angelegt)"
+  },
+  "desktopIdeas.experimentStarted": {
+    "en": "Experiment started",
+    "de": "Experiment gestartet"
+  },
+  "desktopIdeas.experimentTitleRequired": {
+    "en": "Enter an experiment title.",
+    "de": "Bitte gib einen Titel für das Experiment ein."
+  },
+  "desktopIdeas.experimentUpdated": {
+    "en": "Experiment updated",
+    "de": "Experiment aktualisiert"
+  },
+  "desktopIdeas.experiments": {
+    "en": "Experiments",
+    "de": "Experimente"
+  },
+  "desktopIdeas.experimentsEmpty": {
+    "en": "No experiments are running. Open an idea in Selection or Validation to start a test.",
+    "de": "Aktuell läuft kein Experiment. Öffne eine Idee in Auswahl oder Validierung, um einen Test zu starten."
+  },
+  "desktopIdeas.experimentsEmptyHint": {
+    "en": "All tests across your ideas appear here. Open an idea to start an experiment from a template.",
+    "de": "Hier laufen alle Tests über alle Ideen hinweg. Öffne eine Idee und starte ein Experiment aus einer Vorlage."
+  },
+  "desktopIdeas.experimentsHint": {
+    "en": "Current tests of an assumption. Count commitments such as money, appointments and actual data rather than opinions alone.",
+    "de": "Laufende Tests einer Annahme. Zählt nur Einsatz (Geld, Termin, echte Daten), keine bloße Meinung."
+  },
+  "desktopIdeas.failed": {
+    "en": "Failed",
+    "de": "Durchgefallen"
+  },
+  "desktopIdeas.figure": {
+    "en": "Figure",
+    "de": "Zahl"
+  },
+  "desktopIdeas.filterSort": {
+    "en": "Filter and sort",
+    "de": "Filtern und sortieren"
+  },
+  "desktopIdeas.filteredEmpty": {
+    "en": "No ideas match this filter.",
+    "de": "Keine Ideen passen zu diesem Filter."
+  },
+  "desktopIdeas.finishedOn": {
+    "en": "Finished on {date}",
+    "de": "Beendet am {date}"
+  },
+  "desktopIdeas.finishedRecentlyCount": {
+    "en": "RECENTLY FINISHED ({count})",
+    "de": "KÜRZLICH BEENDET ({count})"
+  },
+  "desktopIdeas.firstIdea": {
+    "en": "Capture the first idea",
+    "de": "Erste Idee festhalten"
+  },
+  "desktopIdeas.firstStep": {
+    "en": "First step",
+    "de": "Erster Schritt"
+  },
+  "desktopIdeas.firstTemplate": {
+    "en": "Create the first template",
+    "de": "Erste Vorlage anlegen"
+  },
+  "desktopIdeas.firstTest": {
+    "en": "A first test shows whether someone would commit time or money.",
+    "de": "Ein erster Test klärt, ob jemand dafür Zeit oder Geld gibt."
+  },
+  "desktopIdeas.hardToSell": {
+    "en": "Too hard to sell",
+    "de": "Vertrieb zu schwer"
+  },
+  "desktopIdeas.hasCommitment": {
+    "en": "With evidence of commitment",
+    "de": "Mit Einsatz-Beleg"
+  },
+  "desktopIdeas.highConfidence": {
+    "en": "High confidence (4–5)",
+    "de": "Sicherheit hoch (4–5)"
+  },
+  "desktopIdeas.highestValue": {
+    "en": "Highest value",
+    "de": "Höchster Wert"
+  },
+  "desktopIdeas.hypothesisExampleSentence": {
+    "en": "At least X% of Y do Z.",
+    "de": "Mindestens X % von Y tun Z."
+  },
+  "desktopIdeas.id": {
+    "en": "ID",
+    "de": "ID"
+  },
+  "desktopIdeas.ideaAndDecision": {
+    "en": "Idea and decision note",
+    "de": "Idee & Entscheidungsnotiz"
+  },
+  "desktopIdeas.ideaArchived": {
+    "en": "Archived I-{number}",
+    "de": "I-{number} archiviert"
+  },
+  "desktopIdeas.ideaBuild": {
+    "en": "Moved I-{number} to Build",
+    "de": "I-{number} auf Bauen gesetzt"
+  },
+  "desktopIdeas.ideaDiscarded": {
+    "en": "Discarded I-{number}",
+    "de": "I-{number} verworfen"
+  },
+  "desktopIdeas.ideaMoved": {
+    "en": "Moved I-{number} to “{stage}”",
+    "de": "I-{number} nach „{stage}“ verschoben"
+  },
+  "desktopIdeas.ideaOnWall": {
+    "en": "Idea on the wall",
+    "de": "Idee auf der Wand"
+  },
+  "desktopIdeas.ideaParked": {
+    "en": "Parked I-{number}",
+    "de": "I-{number} geparkt"
+  },
+  "desktopIdeas.ideaPlaced": {
+    "en": "Placed I-{number} on the matrix",
+    "de": "I-{number} auf die Matrix gelegt"
+  },
+  "desktopIdeas.ideaReopened": {
+    "en": "Reopened I-{number} ({stage})",
+    "de": "I-{number} wieder geöffnet ({stage})"
+  },
+  "desktopIdeas.ideaSaved": {
+    "en": "Idea saved",
+    "de": "Idee gespeichert"
+  },
+  "desktopIdeas.inReview": {
+    "en": "In review",
+    "de": "Wird geprüft"
+  },
+  "desktopIdeas.includeDecided": {
+    "en": "Show decided ideas",
+    "de": "Entschiedene einblenden"
+  },
+  "desktopIdeas.insightRequired": {
+    "en": "Write down what you learned or can reuse.",
+    "de": "Halte kurz fest, was wir gelernt haben oder wiederverwenden können."
+  },
+  "desktopIdeas.legalBarrier": {
+    "en": "Legal barrier",
+    "de": "Rechtliche Hürde"
+  },
+  "desktopIdeas.loadFailed": {
+    "en": "Couldn’t load ideas.",
+    "de": "Ideen konnten nicht geladen werden."
+  },
+  "desktopIdeas.loading": {
+    "en": "Loading ideas …",
+    "de": "Lade Ideen …"
+  },
+  "desktopIdeas.lowConfidence": {
+    "en": "Low confidence (1–2)",
+    "de": "Sicherheit niedrig (1–2)"
+  },
+  "desktopIdeas.matrix": {
+    "en": "Matrix",
+    "de": "Matrix"
+  },
+  "desktopIdeas.matrixEmptyHint": {
+    "en": "Rated ideas appear here by value, effort and confidence.",
+    "de": "Hier landen bewertete Ideen nach Wert, Aufwand und Sicherheit."
+  },
+  "desktopIdeas.matrixHint": {
+    "en": "Value versus effort based on the team’s ratings.",
+    "de": "Wert gegen Aufwand, aus den Bewertungen des Teams."
+  },
+  "desktopIdeas.matrixHintControls": {
+    "en": "Drag an idea onto the matrix or use Shift and the arrow keys to rate value and effort. Click or press Enter to open it.",
+    "de": "Ziehe eine Idee auf das Feld (oder nutze Pfeiltasten + Umschalt), um Wert & Aufwand zu setzen. Klick oder Enter öffnet die Idee."
+  },
+  "desktopIdeas.matrixScores": {
+    "en": "Value {value} · Effort {effort} · Confidence {confidence} · {count, plural, one {# commitment} other {# commitments}}",
+    "de": "Wert {value} · Aufwand {effort} · Sicherheit {confidence} · {count, plural, one {#} other {#}} Einsatz-Belege"
+  },
+  "desktopIdeas.mediumConfidence": {
+    "en": "Medium confidence (3)",
+    "de": "Sicherheit mittel (3)"
+  },
+  "desktopIdeas.metric": {
+    "en": "Metric:",
+    "de": "Messgröße:"
+  },
+  "desktopIdeas.mine": {
+    "en": "Mine",
+    "de": "Meine"
+  },
+  "desktopIdeas.mockAutoCheck": {
+    "en": "Match glaze tiles to their firing notes",
+    "de": "Probefliesen ihren Brennzetteln zuordnen"
+  },
+  "desktopIdeas.mockChecklist": {
+    "en": "Print shelf labels for glaze samples",
+    "de": "Regalschilder für Glasurmuster drucken"
+  },
+  "desktopIdeas.mockColdEmail": {
+    "en": "Invite nine studios to a firing",
+    "de": "Neun Werkstätten zum Brand einladen"
+  },
+  "desktopIdeas.mockCommitments": {
+    "de": "7 beschriftete Kisten in elf Tagen",
+    "en": "7 labelled crates in eleven days"
+  },
+  "desktopIdeas.mockThreshold": {
+    "en": "At least seven studios bring a sample crate.",
+    "de": "Mindestens sieben Werkstätten bringen eine Musterkiste."
+  },
+  "desktopIdeas.moreViews": {
+    "en": "More views",
+    "de": "Mehr Ansichten"
+  },
+  "desktopIdeas.mostVotes": {
+    "en": "Most votes",
+    "de": "Meiste Stimmen"
+  },
+  "desktopIdeas.move": {
+    "en": "Move",
+    "de": "Verschieben"
+  },
+  "desktopIdeas.moveIdeaTo": {
+    "en": "Move to {stage}",
+    "de": "Nach {stage}"
+  },
+  "desktopIdeas.neutral": {
+    "en": "Neutral",
+    "de": "Neutral"
+  },
+  "desktopIdeas.newTemplate": {
+    "en": "New template",
+    "de": "Neue Vorlage"
+  },
+  "desktopIdeas.newest": {
+    "en": "Newest",
+    "de": "Neueste"
+  },
+  "desktopIdeas.noCommitments": {
+    "en": "0 commitments",
+    "de": "0 Einsatz"
+  },
+  "desktopIdeas.noEvidence": {
+    "en": "No evidence yet.",
+    "de": "Noch nichts belegt."
+  },
+  "desktopIdeas.noSummary": {
+    "en": "No summary",
+    "de": "Ohne Kurztext"
+  },
+  "desktopIdeas.noUrgentProblem": {
+    "en": "No urgent problem",
+    "de": "Kein akutes Problem"
+  },
+  "desktopIdeas.noVerdict": {
+    "en": "No clear verdict yet.",
+    "de": "Noch kein klares Urteil."
+  },
+  "desktopIdeas.noWillingnessToPay": {
+    "en": "Nobody will pay",
+    "de": "Zahlt keiner"
+  },
+  "desktopIdeas.notForUs": {
+    "en": "Doesn’t fit our goals",
+    "de": "Passt nicht zu uns"
+  },
+  "desktopIdeas.notRatedCount": {
+    "en": "Unrated ({count})",
+    "de": "Noch nicht bewertet ({count})"
+  },
+  "desktopIdeas.notesSaved": {
+    "en": "Notes saved",
+    "de": "Notizen gespeichert"
+  },
+  "desktopIdeas.oneStep": {
+    "en": "Step",
+    "de": "Schritt"
+  },
+  "desktopIdeas.open": {
+    "en": "Open",
+    "de": "Offen"
+  },
+  "desktopIdeas.openItem": {
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  "desktopIdeas.opinion": {
+    "en": "Opinion",
+    "de": "Meinung"
+  },
+  "desktopIdeas.opinionAgainst": {
+    "en": "Leans against it, based on opinion so far.",
+    "de": "Spricht eher dagegen, bisher nur als Meinung."
+  },
+  "desktopIdeas.opinionCount": {
+    "en": "{count, plural, one {# opinion} other {# opinions}}",
+    "de": "{count, plural, one {#} other {#}} Meinung"
+  },
+  "desktopIdeas.opinionFor": {
+    "en": "Supports it, based on opinion so far.",
+    "de": "Spricht dafür, bisher nur als Meinung."
+  },
+  "desktopIdeas.other": {
+    "en": "Other",
+    "de": "Sonstiges"
+  },
+  "desktopIdeas.otherReason": {
+    "en": "Other",
+    "de": "Anderes"
+  },
+  "desktopIdeas.overdueDays": {
+    "en": "{count, plural, one {# day} other {# days}} overdue",
+    "de": "{count, plural, one {# Tag} other {# Tage}} überfällig"
+  },
+  "desktopIdeas.overviewCount": {
+    "en": "{active} active · {running, plural, one {# running experiment} other {# running experiments}} · {total} total",
+    "de": "{active} aktiv · {running, plural, one {# laufendes Experiment} other {# laufende Experimente}} · {total} gesamt"
+  },
+  "desktopIdeas.parked": {
+    "en": "Parked",
+    "de": "Geparkt"
+  },
+  "desktopIdeas.passed": {
+    "en": "Passed",
+    "de": "Bestanden"
+  },
+  "desktopIdeas.pipeline": {
+    "en": "Pipeline",
+    "de": "Pipeline"
+  },
+  "desktopIdeas.pipelineEmptyHint": {
+    "en": "Ideas move from Spark through Selection and Validation to a decision.",
+    "de": "Hier wandern Ideen von Funke über Auswahl und Validierung bis zur Entscheidung."
+  },
+  "desktopIdeas.pipelineHint": {
+    "en": "Ideas by stage: Spark, Selection, Validation and Build.",
+    "de": "Ideen nach Stufe: Funke, Auswahl, Validierung, Bauen."
+  },
+  "desktopIdeas.place": {
+    "en": "Place",
+    "de": "Platzieren"
+  },
+  "desktopIdeas.playbookArchived": {
+    "en": "Archived template “{name}”",
+    "de": "Vorlage „{name}“ archiviert"
+  },
+  "desktopIdeas.playbookCardSteps": {
+    "de": "{count, plural, one {# Schritt} other {# Schritte}}",
+    "en": "{count, plural, one {# step} other {# steps}}"
+  },
+  "desktopIdeas.playbookCopied": {
+    "en": "Copied template “{name}”",
+    "de": "Vorlage „{name}“ kopiert"
+  },
+  "desktopIdeas.playbookHypothesis": {
+    "en": "Hypothesis: {hypothesis}",
+    "de": "Hypothese: {hypothesis}"
+  },
+  "desktopIdeas.playbookThreshold": {
+    "en": "Threshold: {threshold}",
+    "de": "Schwelle: {threshold}"
+  },
+  "desktopIdeas.pledge": {
+    "en": "Commitment / LOI / deposit",
+    "de": "Zusage / LOI / Anzahlung"
+  },
+  "desktopIdeas.problemPlaceholder": {
+    "en": "Who has what problem? (1–2 sentences, optional)",
+    "de": "Wer hat welches Problem? (1–2 Sätze, optional)"
+  },
+  "desktopIdeas.profileSaved": {
+    "en": "Brief saved",
+    "de": "Steckbrief gespeichert"
+  },
+  "desktopIdeas.projectStarted": {
+    "en": "Started I-{number} as a project",
+    "de": "I-{number} als Projekt gestartet"
+  },
+  "desktopIdeas.prototypeAck": {
+    "en": "Acknowledge the prototype note first.",
+    "de": "Bitte bestätige zuerst den Hinweis zum Prototyp."
+  },
+  "desktopIdeas.quickWins": {
+    "en": "High value · low effort",
+    "de": "Hoher Wert · geringer Aufwand"
+  },
+  "desktopIdeas.ratedIdea": {
+    "en": "Rated I-{number}: value {value}, effort {effort}",
+    "de": "I-{number} bewertet: Wert {value}, Aufwand {effort}"
+  },
+  "desktopIdeas.rejected": {
+    "en": "Discarded",
+    "de": "Verworfen"
+  },
+  "desktopIdeas.requiredFields": {
+    "en": "Fill in all required fields.",
+    "de": "Bitte alle Pflichtfelder ausfüllen."
+  },
+  "desktopIdeas.resultRequired": {
+    "en": "Enter the result and what you learned.",
+    "de": "Bitte Ergebnis und Erkenntnis eintragen."
+  },
+  "desktopIdeas.resultValue": {
+    "en": "Result: {result}",
+    "de": "Ergebnis: {result}"
+  },
+  "desktopIdeas.retry": {
+    "en": "Try again",
+    "de": "Erneut versuchen"
+  },
+  "desktopIdeas.reviewExperiment": {
+    "en": "Review",
+    "de": "Auswerten"
+  },
+  "desktopIdeas.revisit": {
+    "en": "Revisit when: {trigger}{date}",
+    "de": "Wieder ansehen: {trigger}{date}"
+  },
+  "desktopIdeas.riskyAssumption": {
+    "de": "Riskant: {statement}",
+    "en": "Risky: {statement}"
+  },
+  "desktopIdeas.runningCount": {
+    "en": "RUNNING ({count})",
+    "de": "LÄUFT GERADE ({count})"
+  },
+  "desktopIdeas.runningExperimentCount": {
+    "de": "{count, plural, one {# Experiment} other {# Experimente}}",
+    "en": "{count, plural, one {# experiment} other {# experiments}}"
+  },
+  "desktopIdeas.saved": {
+    "en": "Saved",
+    "de": "Gespeichert"
+  },
+  "desktopIdeas.search": {
+    "en": "Search",
+    "de": "Suchen"
+  },
+  "desktopIdeas.searchArchivePlaceholder": {
+    "en": "Search title, reason or insight …",
+    "de": "Suchen (Titel, Grund, Erkenntnis) …"
+  },
+  "desktopIdeas.select": {
+    "en": "Select",
+    "de": "Auswählen"
+  },
+  "desktopIdeas.selection": {
+    "en": "Selection",
+    "de": "Auswahl"
+  },
+  "desktopIdeas.sevenDays": {
+    "en": "7 days",
+    "de": "7 Tage"
+  },
+  "desktopIdeas.shiftAllArrows": {
+    "en": "Shift ← → ↑ ↓",
+    "de": "Umschalt ← → ↑ ↓"
+  },
+  "desktopIdeas.shiftArrows": {
+    "en": "Shift ← →",
+    "de": "Umschalt ← →"
+  },
+  "desktopIdeas.similarHint": {
+    "en": "Similar ideas already exist. Consider adding to one:",
+    "de": "Ähnliche Ideen bereits vorhanden – vielleicht ergänzen statt doppeln:"
+  },
+  "desktopIdeas.slugRequired": {
+    "en": "Enter a valid slug.",
+    "de": "Bitte einen gültigen Slug eingeben."
+  },
+  "desktopIdeas.smallExtras": {
+    "en": "Small extras",
+    "de": "Kleine Extras"
+  },
+  "desktopIdeas.smallScore": {
+    "en": "1 · Small",
+    "de": "1 · Klein"
+  },
+  "desktopIdeas.spark": {
+    "en": "Spark",
+    "de": "Funke"
+  },
+  "desktopIdeas.stage": {
+    "en": "Stage",
+    "de": "Phase"
+  },
+  "desktopIdeas.start": {
+    "en": "Start",
+    "de": "Starten"
+  },
+  "desktopIdeas.status": {
+    "en": "Status",
+    "de": "Stand"
+  },
+  "desktopIdeas.stepRequired": {
+    "en": "Add at least one step.",
+    "de": "Mindestens einen Schritt anlegen."
+  },
+  "desktopIdeas.steps": {
+    "en": "Steps",
+    "de": "Schritte"
+  },
+  "desktopIdeas.strongIncumbent": {
+    "en": "Incumbent too strong",
+    "de": "Platzhirsch zu stark"
+  },
+  "desktopIdeas.supports": {
+    "en": "Supports",
+    "de": "Stützt"
+  },
+  "desktopIdeas.taskCreated": {
+    "en": "Created task Z-{number}",
+    "de": "Aufgabe Z-{number} angelegt"
+  },
+  "desktopIdeas.taskProgress": {
+    "en": "{done}/{total} tasks",
+    "de": "{done}/{total} Aufgaben"
+  },
+  "desktopIdeas.technicallyInfeasible": {
+    "en": "Technically infeasible",
+    "de": "Technisch nicht machbar"
+  },
+  "desktopIdeas.templateActions": {
+    "en": "Actions for {name}",
+    "de": "Aktionen für {name}"
+  },
+  "desktopIdeas.templateCreated": {
+    "en": "Template created",
+    "de": "Vorlage angelegt"
+  },
+  "desktopIdeas.templateSaved": {
+    "en": "Template saved",
+    "de": "Vorlage gespeichert"
+  },
+  "desktopIdeas.templates": {
+    "en": "Templates",
+    "de": "Vorlagen"
+  },
+  "desktopIdeas.templatesEmptyHint": {
+    "en": "Your reusable validation templates appear here.",
+    "de": "Hier liegen eure wiederverwendbaren Validierungs-Vorlagen."
+  },
+  "desktopIdeas.templatesHint": {
+    "en": "Reusable experiment templates that create the tasks.",
+    "de": "Fertige Abläufe für Experimente; sie legen die Aufgaben an."
+  },
+  "desktopIdeas.templatesHintLong": {
+    "en": "Reusable templates for validation experiments. Starting one automatically creates a task for each step.",
+    "de": "Wiederverwendbare Rezepte für Validierungsexperimente. Jeder Schritt wird beim Start automatisch zu einer echten Aufgabe."
+  },
+  "desktopIdeas.thresholdChanged": {
+    "en": "(updated, initially {initial})",
+    "de": "(angepasst, Start: {initial})"
+  },
+  "desktopIdeas.thresholdLabel": {
+    "de": "Schwelle:",
+    "en": "Threshold:"
+  },
+  "desktopIdeas.titleRequired": {
+    "en": "Enter a title.",
+    "de": "Bitte gib einen Titel ein."
+  },
+  "desktopIdeas.tooManyValidating": {
+    "en": "{count, plural, one {# idea is in validation.} other {# ideas are in validation.}} Keep to three at a time so each experiment can be reviewed properly.",
+    "de": "Gerade {count, plural, one {#} other {#}} Ideen gleichzeitig in Validierung – drei zur selben Zeit reichen, damit Experimente sauber ausgewertet werden."
+  },
+  "desktopIdeas.triggerRequired": {
+    "en": "Enter a specific trigger (“Revisit when …”).",
+    "de": "Nenne einen konkreten Auslöser („Wieder ansehen, wenn …“)."
+  },
+  "desktopIdeas.unclear": {
+    "en": "Unclear",
+    "de": "Unklar"
+  },
+  "desktopIdeas.undecided": {
+    "en": "Still undecided.",
+    "de": "Noch unentschieden."
+  },
+  "desktopIdeas.unknownOperation": {
+    "en": "Unknown idea operation {operation}",
+    "de": "Unbekannte Ideen-Operation {operation}"
+  },
+  "desktopIdeas.validation": {
+    "en": "Validation",
+    "de": "Validierung"
+  },
+  "desktopIdeas.valueAxis": {
+    "en": "VALUE",
+    "de": "WERT"
+  },
+  "desktopIdeas.vote": {
+    "en": "Support idea",
+    "de": "Idee unterstützen"
+  },
+  "desktopIdeas.votes": {
+    "en": "Votes",
+    "de": "Stimmen"
+  },
+  "desktopIdeas.wall": {
+    "en": "Wall",
+    "de": "Wand"
+  },
+  "desktopIdeas.wallEmptyHint": {
+    "en": "Your product ideas appear here. Enter a title above and press Enter.",
+    "de": "Hier landen eure Produktideen. Tippe oben einfach einen Titel ein und drücke Enter."
+  },
+  "desktopIdeas.wallHint": {
+    "en": "Every idea as a card, with new sparks first.",
+    "de": "Jede Idee als Karte, neu festgehaltene zuerst (Funke)."
+  },
+  "desktopIdeas.withdrawVote": {
+    "en": "Withdraw vote",
+    "de": "Stimme zurücknehmen"
+  }
+}

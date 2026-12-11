@@ -1,0 +1,186 @@
+{
+  "desktopDates.aprShort": {
+    "en": "Apr",
+    "de": "Apr."
+  },
+  "desktopDates.april": {
+    "en": "April",
+    "de": "April"
+  },
+  "desktopDates.augShort": {
+    "en": "Aug",
+    "de": "Aug."
+  },
+  "desktopDates.august": {
+    "en": "August",
+    "de": "August"
+  },
+  "desktopDates.daysAgo": {
+    "en": "{count, plural, one {# day} other {# days}} ago",
+    "de": "vor {count, plural, one {# Tag} other {# Tagen}}"
+  },
+  "desktopDates.decShort": {
+    "en": "Dec",
+    "de": "Dez."
+  },
+  "desktopDates.december": {
+    "en": "December",
+    "de": "Dezember"
+  },
+  "desktopDates.febShort": {
+    "en": "Feb",
+    "de": "Feb."
+  },
+  "desktopDates.february": {
+    "en": "February",
+    "de": "Februar"
+  },
+  "desktopDates.friShort": {
+    "en": "Fri",
+    "de": "Fr"
+  },
+  "desktopDates.friday": {
+    "en": "Friday",
+    "de": "Freitag"
+  },
+  "desktopDates.hoursAgo": {
+    "en": "{count, plural, one {# hour} other {# hours}} ago",
+    "de": "vor {count, plural, one {# Stunde} other {# Stunden}}"
+  },
+  "desktopDates.janShort": {
+    "en": "Jan",
+    "de": "Jan."
+  },
+  "desktopDates.january": {
+    "en": "January",
+    "de": "Januar"
+  },
+  "desktopDates.julShort": {
+    "en": "Jul",
+    "de": "Juli"
+  },
+  "desktopDates.july": {
+    "en": "July",
+    "de": "Juli"
+  },
+  "desktopDates.junShort": {
+    "en": "Jun",
+    "de": "Juni"
+  },
+  "desktopDates.june": {
+    "en": "June",
+    "de": "Juni"
+  },
+  "desktopDates.longDate": {
+    "en": "{weekday}, {day} {month}",
+    "de": "{weekday}, {day}. {month}"
+  },
+  "desktopDates.marShort": {
+    "en": "Mar",
+    "de": "März"
+  },
+  "desktopDates.march": {
+    "en": "March",
+    "de": "März"
+  },
+  "desktopDates.may": {
+    "en": "May",
+    "de": "Mai"
+  },
+  "desktopDates.mayShort": {
+    "en": "May",
+    "de": "Mai"
+  },
+  "desktopDates.minutesAgo": {
+    "en": "{count, plural, one {# minute} other {# minutes}} ago",
+    "de": "vor {count, plural, one {# Minute} other {# Minuten}}"
+  },
+  "desktopDates.monShort": {
+    "en": "Mon",
+    "de": "Mo"
+  },
+  "desktopDates.monday": {
+    "en": "Monday",
+    "de": "Montag"
+  },
+  "desktopDates.namedDate": {
+    "en": "{day} {month} {year}",
+    "de": "{day}. {month} {year}"
+  },
+  "desktopDates.novShort": {
+    "en": "Nov",
+    "de": "Nov."
+  },
+  "desktopDates.november": {
+    "en": "November",
+    "de": "November"
+  },
+  "desktopDates.numericDate": {
+    "de": "%d.%m.%Y",
+    "en": "%-d %b %Y"
+  },
+  "desktopDates.octShort": {
+    "en": "Oct",
+    "de": "Okt."
+  },
+  "desktopDates.october": {
+    "en": "October",
+    "de": "Oktober"
+  },
+  "desktopDates.satShort": {
+    "en": "Sat",
+    "de": "Sa"
+  },
+  "desktopDates.saturday": {
+    "en": "Saturday",
+    "de": "Samstag"
+  },
+  "desktopDates.sepShort": {
+    "en": "Sept",
+    "de": "Sep."
+  },
+  "desktopDates.september": {
+    "en": "September",
+    "de": "September"
+  },
+  "desktopDates.shortWithMonth": {
+    "en": "{day} {month}",
+    "de": "{day}. {month}"
+  },
+  "desktopDates.sunShort": {
+    "en": "Sun",
+    "de": "So"
+  },
+  "desktopDates.sunday": {
+    "en": "Sunday",
+    "de": "Sonntag"
+  },
+  "desktopDates.thuShort": {
+    "en": "Thu",
+    "de": "Do"
+  },
+  "desktopDates.thursday": {
+    "en": "Thursday",
+    "de": "Donnerstag"
+  },
+  "desktopDates.tueShort": {
+    "en": "Tue",
+    "de": "Di"
+  },
+  "desktopDates.tuesday": {
+    "en": "Tuesday",
+    "de": "Dienstag"
+  },
+  "desktopDates.wedShort": {
+    "en": "Wed",
+    "de": "Mi"
+  },
+  "desktopDates.wednesday": {
+    "en": "Wednesday",
+    "de": "Mittwoch"
+  },
+  "desktopDates.yesterdayLower": {
+    "en": "yesterday",
+    "de": "gestern"
+  }
+}

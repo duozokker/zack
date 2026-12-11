@@ -1,0 +1,38 @@
+{
+  "memoryUpkeep.mergeDecision": {
+    "en": "Merged with [[{slug}]]; the duplicate page is archived and keeps its history.",
+    "de": "Zusammengeführt mit [[{slug}]]; die Seite ist archiviert und behält ihren Verlauf."
+  },
+  "memoryUpkeep.mergeSource": {
+    "en": "Merged with “{title}”",
+    "de": "Zusammenführung mit „{title}“"
+  },
+  "memoryUpkeep.areasTitle": {
+    "en": "Review areas",
+    "de": "Bereiche prüfen"
+  },
+  "memoryUpkeep.areasBody": {
+    "en": "Time, Wiki, Ideas and Agent execution are recommended; you can turn the rest off in Settings.",
+    "de": "Zeit, Wiki, Ideen und Agent-Ausführung sind empfohlen, die übrigen kannst du in den Einstellungen ausschalten."
+  },
+  "memoryUpkeep.areasOpenSettings": {
+    "en": "Open settings",
+    "de": "Einstellungen öffnen"
+  },
+  "memoryUpkeep.areasDone": {
+    "en": "Done",
+    "de": "Erledigt"
+  },
+  "memoryUpkeep.approvalNote": {
+    "en": "Tasks, wiki Stand/notes edits and duplicate merges wait for your approval; sourced single facts in the wiki stay allowed.",
+    "de": "Aufgaben, Änderungen an Wiki-Stand/Notizen und Zusammenführungen warten auf deine Freigabe; belegte Einzelfakten im Wiki bleiben erlaubt."
+  },
+  "memoryUpkeep.mergeSummary": {
+    "en": "Noted automatic merge of {slug} into {primary}.",
+    "de": "Automatische Zusammenführung von {slug} in {primary} notiert."
+  },
+  "memoryUpkeep.playbookStarted": {
+    "en": "Started for [[project:{project}]]: {tasks}.",
+    "de": "Gestartet für [[project:{project}]]: {tasks}."
+  }
+}

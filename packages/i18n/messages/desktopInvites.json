@@ -1,0 +1,82 @@
+{
+  "desktopInvites.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopInvites.email": {
+    "en": "Email",
+    "de": "E-Mail"
+  },
+  "desktopInvites.emailHint": {
+    "en": "This address can then sign in. The link in the email is valid for seven days.",
+    "de": "Die Adresse darf sich danach anmelden. Der Link in der Mail gilt sieben Tage."
+  },
+  "desktopInvites.emailLanguage": {
+    "en": "Email language",
+    "de": "Sprache der Mail"
+  },
+  "desktopInvites.emailRequired": {
+    "en": "Enter an email address.",
+    "de": "Gib eine E-Mail-Adresse ein."
+  },
+  "desktopInvites.english": {
+    "en": "English",
+    "de": "Englisch"
+  },
+  "desktopInvites.expired": {
+    "en": "Link expired",
+    "de": "Link abgelaufen"
+  },
+  "desktopInvites.invite": {
+    "en": "Invite",
+    "de": "Einladen"
+  },
+  "desktopInvites.inviteSomeone": {
+    "en": "Invite someone",
+    "de": "Jemanden einladen"
+  },
+  "desktopInvites.invitedBy": {
+    "en": "By @{person} · ",
+    "de": "Von @{person} · "
+  },
+  "desktopInvites.invites": {
+    "en": "Invitations",
+    "de": "Einladungen"
+  },
+  "desktopInvites.optionalName": {
+    "en": "Name (optional)",
+    "de": "Name (optional)"
+  },
+  "desktopInvites.resend": {
+    "en": "Resend",
+    "de": "Erneut senden"
+  },
+  "desktopInvites.resent": {
+    "en": "New invitation sent to {email}.",
+    "de": "Neue Einladung an {email} ist unterwegs."
+  },
+  "desktopInvites.sendInvite": {
+    "en": "Send invitation",
+    "de": "Einladung senden"
+  },
+  "desktopInvites.sending": {
+    "en": "sending …",
+    "de": "wird gesendet …"
+  },
+  "desktopInvites.sent": {
+    "en": "Invitation sent to {email}.",
+    "de": "Einladung an {email} ist unterwegs."
+  },
+  "desktopInvites.undelivered": {
+    "en": "delivery failed, resend the invitation",
+    "de": "nicht zugestellt, bitte erneut senden"
+  },
+  "desktopInvites.withdraw": {
+    "en": "Withdraw",
+    "de": "Zurückziehen"
+  },
+  "desktopInvites.withdrawn": {
+    "en": "Invitation to {email} withdrawn.",
+    "de": "Einladung an {email} zurückgezogen."
+  }
+}

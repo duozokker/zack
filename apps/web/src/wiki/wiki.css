@@ -1,0 +1,587 @@
+/*
+ * The wiki's reading column. Documents read at 16 px (one step above the UI
+ * body size) so long text stays comfortable; everything else follows the tokens.
+ */
+@layer components {
+  .wiki-prose {
+    outline: none;
+    font-size: 16.5px;
+    line-height: 1.66;
+    color: rgb(from var(--color-contrast) r g b / 0.9);
+    overflow-wrap: break-word;
+    caret-color: var(--color-strom);
+  }
+  .wiki-prose > * + * {
+    margin-top: 0.85em;
+  }
+  .wiki-prose h1,
+  .wiki-prose h2,
+  .wiki-prose h3,
+  .wiki-prose h4 {
+    font-weight: 650;
+    letter-spacing: -0.018em;
+    text-wrap: balance;
+    color: var(--color-text);
+  }
+  .wiki-prose h1 {
+    margin-top: 1.9em;
+    font-size: 26px;
+    line-height: 32px;
+  }
+  .wiki-prose h2 {
+    margin-top: 1.7em;
+    font-size: 21px;
+    line-height: 28px;
+  }
+  .wiki-prose h3 {
+    margin-top: 1.5em;
+    font-size: 17.5px;
+    line-height: 25px;
+  }
+  .wiki-prose h4 {
+    margin-top: 1.4em;
+    font-size: 15px;
+    color: var(--color-text-2);
+  }
+  .wiki-prose > :first-child {
+    margin-top: 0;
+  }
+  .wiki-prose h1 + *,
+  .wiki-prose h2 + *,
+  .wiki-prose h3 + *,
+  .wiki-prose h4 + * {
+    margin-top: 0.45em;
+  }
+
+  .wiki-prose a {
+    color: var(--color-text);
+    text-decoration: underline;
+    text-decoration-color: rgb(111 157 255 / 0.7);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    transition: text-decoration-color 150ms ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .wiki-prose a:hover {
+      text-decoration-color: var(--color-strom);
+    }
+  }
+  .wiki-prose strong {
+    font-weight: 600;
+  }
+  .wiki-prose :not(pre) > code {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    padding: 0.12em 0.36em;
+    border-radius: 5px;
+    background: var(--color-fill-2);
+    color: var(--color-text);
+  }
+
+  .wiki-prose th p,
+  .wiki-prose td p {
+    margin: 0;
+  }
+  .wiki-prose ul,
+  .wiki-prose ol {
+    padding-left: 1.45em;
+  }
+  .wiki-prose ul {
+    list-style: disc;
+  }
+  .wiki-prose ul ul {
+    list-style: circle;
+  }
+  .wiki-prose ol {
+    list-style: decimal;
+  }
+  .wiki-prose li::marker {
+    color: var(--color-text-3);
+  }
+  .wiki-prose li + li,
+  .wiki-prose li > ul,
+  .wiki-prose li > ol {
+    margin-top: 0.12em;
+  }
+  .wiki-prose li > p + p {
+    margin-top: 0.4em;
+  }
+
+  .wiki-prose ul[data-type="taskList"] {
+    list-style: none;
+    padding-left: 0.1em;
+  }
+  .wiki-prose ul[data-type="taskList"] li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6em;
+  }
+  .wiki-prose ul[data-type="taskList"] li > label {
+    flex: none;
+    display: flex;
+    height: 1.68em;
+    align-items: center;
+    user-select: none;
+  }
+  .wiki-prose ul[data-type="taskList"] li > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .wiki-prose ul[data-type="taskList"] ul[data-type="taskList"] {
+    margin-top: 0.25em;
+  }
+  .wiki-prose input[type="checkbox"] {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    border-radius: 50%;
+    border: 1.5px solid rgb(from var(--color-contrast) r g b / 0.5);
+    display: grid;
+    place-content: center;
+    transition:
+      background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out);
+  }
+  .wiki-prose input[type="checkbox"]::after {
+    content: "";
+    width: 9px;
+    height: 5px;
+    margin-top: -2px;
+    border-left: 1.75px solid var(--color-on-chrome);
+    border-bottom: 1.75px solid var(--color-on-chrome);
+    transform: rotate(-45deg) scale(0.6);
+    opacity: 0;
+    transition:
+      transform 150ms var(--ease-out),
+      opacity 150ms var(--ease-out);
+  }
+  .wiki-prose input[type="checkbox"]:checked {
+    background: var(--chrome-texture) 42% 30% / 900% auto;
+    border-color: transparent;
+    box-shadow:
+      inset 0 1px 0 #fff,
+      0 0 12px rgb(140 175 255 / 0.6);
+  }
+  .wiki-prose input[type="checkbox"]:checked::after {
+    opacity: 1;
+    transform: rotate(-45deg) scale(1);
+  }
+  .wiki-prose input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--color-strom);
+    outline-offset: 2px;
+  }
+  .wiki-prose ul[data-type="taskList"] li[data-checked="true"] > div {
+    color: var(--color-text-3);
+    text-decoration: line-through;
+    text-decoration-color: rgb(from var(--color-contrast) r g b / 0.18);
+  }
+
+  .wiki-prose blockquote {
+    border-left: 2px solid var(--color-strom);
+    padding-left: 1em;
+    color: var(--color-text-2);
+  }
+  .wiki-prose hr {
+    margin-block: 2em;
+    border: 0;
+    border-top: 1px solid var(--color-line-strong);
+  }
+  .wiki-prose hr.ProseMirror-selectednode {
+    border-top-color: var(--color-strom);
+  }
+  .wiki-prose img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: 16px;
+    box-shadow: 0 0 0 1px var(--color-line);
+  }
+  .wiki-prose img.ProseMirror-selectednode {
+    outline: 2px solid var(--color-strom);
+    outline-offset: 2px;
+  }
+
+  .wiki-prose .tableWrapper,
+  .wiki-prose > table {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  .wiki-prose table {
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 14.5px;
+    line-height: 1.5;
+    min-width: 100%;
+    border-radius: 14px;
+    background: rgb(from var(--color-contrast) r g b / 0.035);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+    overflow: hidden;
+  }
+  .wiki-prose th,
+  .wiki-prose td {
+    border-bottom: 1px solid var(--color-line);
+    border-right: 1px solid var(--color-line);
+    padding: 9px 14px;
+    text-align: left;
+    vertical-align: top;
+    min-width: 72px;
+    position: relative;
+  }
+  .wiki-prose tr > :last-child {
+    border-right: 0;
+  }
+  .wiki-prose tr:last-child > * {
+    border-bottom: 0;
+  }
+  .wiki-prose th {
+    background: rgb(from var(--color-contrast) r g b / 0.06);
+    font-weight: 650;
+    font-size: 13.5px;
+    color: var(--color-text);
+  }
+  .wiki-prose .selectedCell::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgb(111 157 255 / 0.18);
+    pointer-events: none;
+  }
+
+  .wiki-code,
+  .wiki-prose pre {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.65;
+    background: var(--color-well);
+    box-shadow:
+      inset 0 0 0 1px rgb(from var(--color-contrast) r g b / 0.07),
+      inset 0 2px 6px rgb(0 0 10 / 0.35);
+    border-radius: 14px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    white-space: pre;
+    tab-size: 2;
+    color: var(--color-text);
+  }
+  .wiki-block {
+    border-radius: 18px;
+    background-image: linear-gradient(
+      180deg,
+      rgb(from var(--color-contrast) r g b / 0.07),
+      rgb(from var(--color-contrast) r g b / 0.035)
+    );
+    box-shadow:
+      inset 0 1px 0 rgb(from var(--color-contrast) r g b / 0.12),
+      inset 0 0 0 1px rgb(from var(--color-contrast) r g b / 0.06);
+    overflow: hidden;
+    transition: box-shadow 150ms ease;
+  }
+  .wiki-block.is-editing,
+  .wiki-block.ProseMirror-selectednode {
+    box-shadow:
+      inset 0 0 0 1.5px var(--color-strom),
+      0 0 0 4px rgb(111 157 255 / 0.18);
+  }
+  .wiki-prose .wiki-block-source {
+    margin: 0;
+    box-shadow: none;
+    border-top: 1px solid var(--color-line);
+    border-radius: 0;
+  }
+  .wiki-diagram svg {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .wiki-prose p.is-empty::before,
+  .wiki-prose h1.is-empty::before,
+  .wiki-prose h2.is-empty::before,
+  .wiki-prose h3.is-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--color-text-3);
+    pointer-events: none;
+  }
+  .wiki-prose .suggestion {
+    border-radius: 4px;
+    background: rgb(111 157 255 / 0.2);
+    padding: 0 0.15em;
+  }
+  .wiki-prose .ProseMirror-gapcursor::after {
+    border-top-color: var(--color-strom);
+  }
+}
+
+/*
+ * Blocks of the rebuilt editor: callouts, toggles, figures, code corner,
+ * block handle and people. Only existing tokens; motion is short and goes
+ * away with reduced motion.
+ */
+@layer components {
+  .wiki-prose h5,
+  .wiki-prose h6 {
+    margin-top: 1.3em;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--color-text-2);
+  }
+  .wiki-prose h5 + *,
+  .wiki-prose h6 + * {
+    margin-top: 0.4em;
+  }
+  .wiki-prose mark {
+    color: var(--color-text);
+    background: rgb(255 196 90 / 0.24);
+    border-radius: 3px;
+    padding: 0 0.12em;
+    box-decoration-break: clone;
+  }
+  .wiki-prose h4.is-empty::before,
+  .wiki-prose [data-type="detailsSummary"].is-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--color-text-3);
+    pointer-events: none;
+  }
+
+  /* Callout (Hinweis-Kasten): a quiet tile, the kind is a light on its glyph. */
+  .wiki-callout {
+    --callout: var(--color-strom);
+    display: flex;
+    gap: 12px;
+    padding: 12px 16px 12px 12px;
+    border-radius: 14px;
+    background: rgb(from var(--color-contrast) r g b / 0.045);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+  .wiki-callout[data-kind="tip"] {
+    --callout: var(--color-minze);
+  }
+  .wiki-callout[data-kind="important"] {
+    --callout: var(--color-silber);
+  }
+  .wiki-callout[data-kind="warning"] {
+    --callout: var(--color-bernstein);
+  }
+  .wiki-callout[data-kind="caution"] {
+    --callout: var(--color-glut);
+  }
+  .wiki-callout-mark {
+    flex: none;
+    display: flex;
+    height: 1.66em;
+    align-items: center;
+  }
+  .wiki-callout-glyph {
+    display: grid;
+    place-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--color-on-chrome);
+    background: var(--callout);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--callout) 55%, transparent);
+    outline: none;
+  }
+  button.wiki-callout-glyph {
+    cursor: pointer;
+  }
+  button.wiki-callout-glyph:focus-visible {
+    outline: 2px solid var(--color-strom);
+    outline-offset: 2px;
+  }
+  .wiki-callout-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .wiki-prose .wiki-callout-body > * + * {
+    margin-top: 0.6em;
+  }
+
+  /* Toggle (Aufklappbar): the triangle opens it, the first line is its title. */
+  .wiki-details {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+  }
+  .wiki-details > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .wiki-details summary,
+  .wiki-details [data-type="detailsSummary"] {
+    font-weight: 600;
+    color: var(--color-text);
+    list-style: none;
+  }
+  .wiki-details [data-type="detailsContent"] {
+    margin-top: 0.4em;
+  }
+  .wiki-prose .wiki-details [data-type="detailsContent"] > * + * {
+    margin-top: 0.6em;
+  }
+  .wiki-details-toggle {
+    flex: none;
+    display: grid;
+    place-content: center;
+    width: 24px;
+    height: 1.66em;
+    border-radius: 6px;
+    color: var(--color-text-3);
+    outline: none;
+    cursor: pointer;
+  }
+  .wiki-details-toggle::before {
+    content: "";
+    border-left: 6px solid currentColor;
+    border-top: 4.5px solid transparent;
+    border-bottom: 4.5px solid transparent;
+    transition: transform 150ms var(--ease-out);
+  }
+  .wiki-details.is-open > .wiki-details-toggle::before {
+    transform: rotate(90deg);
+  }
+  .wiki-details-toggle:focus-visible {
+    outline: 2px solid var(--color-strom);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .wiki-details-toggle:hover {
+      color: var(--color-text);
+      background: var(--color-fill-2);
+    }
+  }
+
+  /* Figure: image with its width handle and caption line. */
+  .wiki-figure {
+    margin-inline: 0;
+  }
+  /* An image keeps its own size, never wider than the column; a width
+     set with the handle fills the frame. */
+  .wiki-image-frame {
+    position: relative;
+    width: fit-content;
+    max-width: 100%;
+  }
+  .wiki-image-frame.is-sized img {
+    width: 100%;
+  }
+  .wiki-image-frame.is-selected img {
+    outline: 2px solid var(--color-strom);
+    outline-offset: 2px;
+  }
+  .wiki-image-handle {
+    position: absolute;
+    top: 50%;
+    right: -7px;
+    width: 8px;
+    height: 44px;
+    transform: translateY(-50%);
+    border-radius: 999px;
+    background: var(--color-silber);
+    box-shadow: 0 0 0 1px rgb(0 0 12 / 0.4);
+    cursor: ew-resize;
+    opacity: 0;
+    transition: opacity 150ms ease;
+    touch-action: none;
+    outline: none;
+  }
+  .wiki-image-frame:hover .wiki-image-handle,
+  .wiki-image-frame.is-selected .wiki-image-handle,
+  .wiki-image-frame .wiki-image-handle:focus-visible {
+    opacity: 1;
+  }
+  .wiki-image-frame .wiki-image-handle:focus-visible {
+    outline: 2px solid var(--color-strom);
+    outline-offset: 2px;
+  }
+  .wiki-image-external {
+    display: block;
+    overflow: hidden;
+    padding: 10px 14px;
+    border: 1px dashed var(--color-line);
+    border-radius: 12px;
+    color: var(--color-text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wiki-caption {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    border: 0;
+    background: transparent;
+    font-size: 13.5px;
+    line-height: 20px;
+    text-align: center;
+    color: var(--color-text-2);
+    outline: none;
+  }
+  .wiki-caption::placeholder {
+    color: transparent;
+  }
+  .wiki-figure:hover .wiki-caption::placeholder,
+  .wiki-figure .wiki-caption:focus::placeholder,
+  .wiki-image-frame.is-selected + .wiki-caption::placeholder {
+    color: var(--color-text-3);
+  }
+  @media (pointer: coarse) {
+    .wiki-image-handle {
+      right: -4px;
+      width: 12px;
+    }
+    .wiki-caption::placeholder {
+      color: var(--color-text-3);
+    }
+  }
+
+  .wiki-code-block .wiki-code {
+    padding-top: 16px;
+  }
+
+  /* `@handle` of a known person: reads as a name. */
+  .wiki-person {
+    color: var(--color-text);
+    font-weight: 560;
+    border-radius: 4px;
+    background: rgb(111 157 255 / 0.12);
+    padding: 0 0.15em;
+  }
+
+  /* Block handle in the left margin; the column leaves it room. */
+  .wiki-frame {
+    --handle-room: 52px;
+  }
+  .wiki-handle {
+    margin-left: calc(var(--handle-room) * -1);
+    width: var(--handle-room);
+    justify-content: flex-end;
+    padding-right: 6px;
+  }
+  .wiki-prose ::selection {
+    background: rgb(111 157 255 / 0.34);
+  }
+  .wiki-prose .ProseMirror-selectednode:not(.wiki-figure):not(hr) {
+    outline: 2px solid rgb(111 157 255 / 0.55);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  .wiki-prose .ProseMirror-hideselection *::selection {
+    background: transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wiki-details-toggle::before,
+    .wiki-image-handle,
+    .wiki-prose a,
+    .wiki-prose input[type="checkbox"],
+    .wiki-prose input[type="checkbox"]::after {
+      transition: none;
+    }
+  }
+}

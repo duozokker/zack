@@ -1,0 +1,254 @@
+{
+  "desktopMockBase.appointmentConfirmed": {
+    "en": "Confirmed the rehearsal with Flimmerhut",
+    "de": "Probe mit Flimmerhut bestätigt"
+  },
+  "desktopMockBase.approvalChecklist": {
+    "en": "The approval checklist is in the project.",
+    "de": "Checkliste für die Freigabe liegt im Projekt."
+  },
+  "desktopMockBase.cannotPlan": {
+    "en": "This task can't be scheduled.",
+    "de": "Diese Aufgabe lässt sich nicht einplanen."
+  },
+  "desktopMockBase.checkPilot": {
+    "en": "Check pilot access",
+    "de": "Pilotzugang prüfen"
+  },
+  "desktopMockBase.chooseTemplate": {
+    "en": "Which of the two templates should I use for cancellations?",
+    "de": "Welche der zwei Vorlagen soll ich für Kündigungen nehmen?"
+  },
+  "desktopMockBase.cleanProjects": {
+    "en": "Clean up old Glutbogen example projects",
+    "de": "Alte Glutbogen-Beispielprojekte aufräumen"
+  },
+  "desktopMockBase.cleanProjectsBody": {
+    "en": "Start by checking which projects the introduction still links to.",
+    "de": "Zuerst prüfen, welche Projekte noch in der Einführung verlinkt sind."
+  },
+  "desktopMockBase.kilnSchedule": {
+    "en": "Kiln schedule",
+    "de": "Brennplan"
+  },
+  "desktopMockBase.csvImport": {
+    "en": "Fix Glutbogen import for semicolon-delimited CSV",
+    "de": "Glutbogen-Import für CSV mit Semikolon reparieren"
+  },
+  "desktopMockBase.csvImportBody": {
+    "en": "Reported by support.",
+    "de": "Kommt aus dem Support."
+  },
+  "desktopMockBase.dayAfterTomorrow": {
+    "en": "Day after tomorrow",
+    "de": "Übermorgen"
+  },
+  "desktopMockBase.demoTemplate": {
+    "en": "Revise the template for the next product demo",
+    "de": "Vorlage für die nächste Produktdemo überarbeiten"
+  },
+  "desktopMockBase.demoTemplateBody": {
+    "en": "Review the current order with Lea.",
+    "de": "Die aktuelle Reihenfolge mit Lea durchgehen."
+  },
+  "desktopMockBase.desktopMeeting": {
+    "en": "Weekly desktop app meeting",
+    "de": "Wochenrunde zur Desktop-App"
+  },
+  "desktopMockBase.emptyName": {
+    "en": "The name can't be empty.",
+    "de": "Der Name darf nicht leer sein."
+  },
+  "desktopMockBase.existingShortName": {
+    "en": "This short name is already in use.",
+    "de": "Dieses Kürzel ist bereits vergeben."
+  },
+  "desktopMockBase.fridayOption": {
+    "en": "On your own by Friday",
+    "de": "Allein bis Freitag"
+  },
+  "desktopMockBase.handover": {
+    "en": "Write to Flockentakt about the handover",
+    "de": "Töpferei Flockentakt zur Übergabe schreiben"
+  },
+  "desktopMockBase.handoverBody": {
+    "en": "Summarise the two open questions about the handover.",
+    "de": "Die zwei offenen Fragen zur Übergabe zusammenfassen."
+  },
+  "desktopMockBase.inAWeek": {
+    "en": "In a week",
+    "de": "In einer Woche"
+  },
+  "desktopMockBase.invoicesSent": {
+    "en": "Sent the November invoices",
+    "de": "Rechnungen für November verschickt"
+  },
+  "desktopMockBase.lastWeek": {
+    "en": "Last week",
+    "de": "Letzte Woche"
+  },
+  "desktopMockBase.logoVariants": {
+    "en": "Prepare logo variants for the trade show",
+    "de": "Logo-Varianten für die Messe vorbereiten"
+  },
+  "desktopMockBase.logoVariantsBody": {
+    "en": "Two light versions and one dark version.",
+    "de": "Zwei helle und eine dunkle Version."
+  },
+  "desktopMockBase.mondayOption": {
+    "en": "With Lea on Monday",
+    "de": "Mit Lea am Montag"
+  },
+  "desktopMockBase.newsletterReplies": {
+    "en": "Collect newsletter replies",
+    "de": "Rückmeldungen aus der Rundmail einsammeln"
+  },
+  "desktopMockBase.noArea": {
+    "en": "Area not found.",
+    "de": "Bereich nicht gefunden."
+  },
+  "desktopMockBase.noPerson": {
+    "en": "Person not found.",
+    "de": "Person nicht gefunden."
+  },
+  "desktopMockBase.noProject": {
+    "en": "Project not found.",
+    "de": "Projekt nicht gefunden."
+  },
+  "desktopMockBase.noSource": {
+    "en": "Source not found.",
+    "de": "Quelle nicht gefunden."
+  },
+  "desktopMockBase.noTask": {
+    "en": "Task not found.",
+    "de": "Aufgabe nicht gefunden."
+  },
+  "desktopMockBase.onboarding": {
+    "en": "\\# Onboarding\n\nWelcome to Lichtpunkt. This page collects everything you need in your first week.\n\n\\#\\# Getting started\n\n- Set up access to Zack and the team inbox\n- Get to know the three active products: **Farnquadrat**, *Glutbogen* and Tonregal\n- Book time with Toni to go through the [Release handbook](/wiki/release-prozess)\n\n\\#\\# Checklist\n\n- [x] Laptop set up\n- [x] Zack access\n- [ ] First task completed\n\n\\#\\# Who does what\n\n| Area | Contact | Channel |\n| --- | --- | --- |\n| Product | Toni | \\#produkt |\n| Sales | Jonas | \\#sales |\n| Consulting | Mara | \\#flockentakt |\n\n\\#\\# Local development\n\n```sh\nbun install\nbun run dev\n```\n\n\\#\\# Workflow\n\n```mermaid\ngraph LR\n  Inbox --> Today --> Done\n```\n",
+    "de": "\\# Onboarding\n\nWillkommen bei Lichtpunkt. Diese Seite sammelt alles, was du in der ersten Woche brauchst.\n\n\\#\\# Erste Schritte\n\n- Zugang zu Zack und dem Team-Postfach einrichten\n- Die drei laufenden Produkte kennenlernen: **Farnquadrat**, *Glutbogen* und Tonregal\n- Mit Toni einen Termin für das [Release-Handbuch](/wiki/release-prozess) ausmachen\n\n\\#\\# Checkliste\n\n- [x] Laptop eingerichtet\n- [x] Zack-Zugang\n- [ ] Erste eigene Aufgabe erledigt\n\n\\#\\# Wer macht was\n\n| Bereich | Ansprechperson | Kanal |\n| --- | --- | --- |\n| Produkt | Toni | \\#produkt |\n| Vertrieb | Jonas | \\#sales |\n| Beratung | Mara | \\#flockentakt |\n\n\\#\\# Lokale Entwicklung\n\n```sh\nbun install\nbun run dev\n```\n\n\\#\\# Ablauf\n\n```mermaid\ngraph LR\n  Inbox --> Heute --> Erledigt\n```\n"
+  },
+  "desktopMockBase.onboardingVideo": {
+    "en": "Edit the Farnquadrat onboarding video",
+    "de": "Onboarding-Video für Farnquadrat schneiden"
+  },
+  "desktopMockBase.onboardingVideoBody": {
+    "en": "Five minutes, without sound.",
+    "de": "Fünf Minuten, ohne Ton."
+  },
+  "desktopMockBase.parsedDate": {
+    "de": "{weekday}, {day}.{month}.",
+    "en": "{weekday}, {day}/{month}"
+  },
+  "desktopMockBase.passwordReset": {
+    "en": "Clarify the password reset error",
+    "de": "Fehlermeldung beim Passwort-Reset verständlicher machen"
+  },
+  "desktopMockBase.passwordResetBody": {
+    "en": "See Monday's support ticket.",
+    "de": "Siehe Support-Ticket vom Montag."
+  },
+  "desktopMockBase.pilotAccess": {
+    "en": "Enable the lighting test for Flimmerhut Theatre",
+    "de": "Lichtprobe für die Bühne Flimmerhut freigeben"
+  },
+  "desktopMockBase.pilotAccessBody": {
+    "en": "Mara has set up the rehearsal desk. The lighting crew can run tomorrow's cue sequence there.",
+    "de": "Mara hat das Probepult eingerichtet. Das Lichtteam kann dort morgen die Lichtfolge durchspielen."
+  },
+  "desktopMockBase.pilotAccessToday": {
+    "en": "Enable the Flimmerhut lighting test today",
+    "de": "Lichtprobe für Flimmerhut heute freigeben"
+  },
+  "desktopMockBase.pilotDate": {
+    "en": "When should we schedule the pilot test?",
+    "de": "Welchen Termin nehmen wir für den Pilottest?"
+  },
+  "desktopMockBase.pilotDateBody": {
+    "en": "The stage crew can make either day. I'll send the invitation once we have a date.",
+    "de": "Das Bühnenteam kann an beiden Tagen. Sobald der Termin steht, schicke ich die Einladung."
+  },
+  "desktopMockBase.pilotFeedback": {
+    "en": "Collect studio feedback on the Tonregal index",
+    "de": "Rückmeldungen der Werkstätten zum Tonregal-Katalog bündeln"
+  },
+  "desktopMockBase.pilotFeedbackBody": {
+    "en": "Gather the three most common concerns from the conversations.",
+    "de": "Die drei häufigsten Anliegen aus den Gesprächen zusammentragen."
+  },
+  "desktopMockBase.priceList": {
+    "en": "Send the 2027 price list to existing clients",
+    "de": "Preisliste 2027 an Bestandskunden schicken"
+  },
+  "desktopMockBase.priceListBody": {
+    "en": "The new rates apply from January.",
+    "de": "Die neue Staffel gilt ab Januar."
+  },
+  "desktopMockBase.privacy": {
+    "en": "Review the kiln schedule privacy notice",
+    "de": "Datenschutzerklärung für den Brennplan prüfen"
+  },
+  "desktopMockBase.privacyBody": {
+    "en": "Coordinate with the pottery studio.",
+    "de": "Mit der Töpferei abstimmen."
+  },
+  "desktopMockBase.proofProposal": {
+    "en": "Proofread the proposal for Flockentakt",
+    "de": "Angebot für die Töpferei Flockentakt gegenlesen"
+  },
+  "desktopMockBase.proofProposalBody": {
+    "en": "The prices are set. Please check the scope and the two open items in the attachment.",
+    "de": "Die Preise stehen. Schau bitte noch auf den Umfang und die zwei offenen Punkte im Anhang."
+  },
+  "desktopMockBase.releaseNotes": {
+    "en": "\\# Release process\n\n1. Write a changelog\n2. Create a tag\n3. Tell the team\n",
+    "de": "\\# Release-Prozess\n\n1. Changelog schreiben\n2. Tag setzen\n3. Im Team ankündigen\n"
+  },
+  "desktopMockBase.releaseProcess": {
+    "en": "Release process",
+    "de": "Release-Prozess"
+  },
+  "desktopMockBase.sharpenTitle": {
+    "en": "Suggestion: make the title more specific.",
+    "de": "Vorschlag: Titel schärfen."
+  },
+  "desktopMockBase.testAccounts": {
+    "en": "The test accounts are ready. I prepared the sign-in details.",
+    "de": "Die Testkonten sind angelegt. Ich habe die Zugangsdaten vorbereitet."
+  },
+  "desktopMockBase.testTemplates": {
+    "en": "Test Tonregal sample cards",
+    "de": "Musterkarten für das Tonregal testen"
+  },
+  "desktopMockBase.testTemplatesBody": {
+    "en": "Try them on twenty real requests.",
+    "de": "Zwanzig echte Anfragen durchspielen."
+  },
+  "desktopMockBase.thursdayOption": {
+    "en": "Thursday, 14:00",
+    "de": "Donnerstag, 14 Uhr"
+  },
+  "desktopMockBase.timelineSource": {
+    "en": "Conversation with the lighting crew",
+    "de": "Gespräch mit dem Lichtteam"
+  },
+  "desktopMockBase.tuesdayOption": {
+    "en": "Tuesday, 10:00",
+    "de": "Dienstag, 10 Uhr"
+  },
+  "desktopMockBase.undoUnavailable": {
+    "en": "Undo is unavailable.",
+    "de": "Rückgängig nicht verfügbar."
+  },
+  "desktopMockBase.voiceMemo": {
+    "de": "Sprachnotiz",
+    "en": "Voice note"
+  },
+  "desktopMockBase.waitingFile": {
+    "en": "Waiting for a sample file from the client.",
+    "de": "Wartet auf eine Beispieldatei vom Kunden."
+  },
+  "desktopMockBase.weekday": {
+    "de": "{index, select, d0 {Mo} d1 {Di} d2 {Mi} d3 {Do} d4 {Fr} d5 {Sa} other {So}}",
+    "en": "{index, select, d0 {Mon} d1 {Tue} d2 {Wed} d3 {Thu} d4 {Fri} d5 {Sat} other {Sun}}"
+  }
+}

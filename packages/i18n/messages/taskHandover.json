@@ -1,0 +1,18 @@
+{
+  "taskHandover.viaAgent": {
+    "en": "through @{agent}",
+    "de": "über @{agent}"
+  },
+  "taskHandover.forOwner": {
+    "en": "on behalf of {owner}",
+    "de": "im Auftrag von {owner}"
+  },
+  "taskHandover.forOwnPerson": {
+    "en": "on behalf of their owner",
+    "de": "im Auftrag der eigenen Person"
+  },
+  "taskHandover.updatedStand": {
+    "en": "updated the summary",
+    "de": "hat den Stand aktualisiert"
+  }
+}

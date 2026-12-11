@@ -1,0 +1,30 @@
+{
+  "name": "zack_toggle",
+  "says": "a quiet soft switch detent on glass and wood",
+  "dur": 0.044,
+  "layers": [
+    {
+      "sound": "toggle/latch",
+      "seed": 1,
+      "pitch": -2.0,
+      "cut": [0, 0.044],
+      "fade_in": 0.0008,
+      "decay": 0.034,
+      "highpass": 140,
+      "lowpass": 4200,
+      "gain": 0.0
+    },
+    {
+      "sound": "tick/wood",
+      "seed": 0,
+      "pitch": -4.0,
+      "cut": [0, 0.038],
+      "fade_in": 0.0008,
+      "decay": 0.032299999999999995,
+      "highpass": 180,
+      "lowpass": 3200,
+      "gain": -7.0,
+      "at": 0.0
+    }
+  ]
+}

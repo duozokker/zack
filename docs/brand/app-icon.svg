@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Zack">
+  <title>Zack</title>
+  <defs>
+    <radialGradient id="light" cx=".96" cy="1.04" r="1.2">
+      <stop offset="0" stop-color="#ffb45e"/>
+      <stop offset=".2" stop-color="#ff6238"/>
+      <stop offset=".4" stop-color="#b03c9c"/>
+      <stop offset=".6" stop-color="#1f5cff"/>
+      <stop offset=".82" stop-color="#0a1a6a"/>
+      <stop offset="1" stop-color="#050a26"/>
+    </radialGradient>
+    <radialGradient id="shade" cx="0" cy="0" r="1">
+      <stop offset="0" stop-color="#030512" stop-opacity=".72"/>
+      <stop offset=".7" stop-color="#030512" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c3cfea"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#light)"/>
+  <rect width="1024" height="1024" rx="230" fill="url(#shade)"/>
+  <g fill="url(#silver)"><rect x="161" y="161" width="90" height="90" rx="15"/><rect x="263" y="161" width="90" height="90" rx="15"/><rect x="365" y="161" width="90" height="90" rx="15"/><rect x="467" y="161" width="90" height="90" rx="15"/><rect x="569" y="161" width="90" height="90" rx="15"/><rect x="671" y="161" width="90" height="90" rx="15"/><rect x="773" y="161" width="90" height="90" rx="15"/><rect x="161" y="263" width="90" height="90" rx="15"/><rect x="263" y="263" width="90" height="90" rx="15"/><rect x="365" y="263" width="90" height="90" rx="15"/><rect x="467" y="263" width="90" height="90" rx="15"/><rect x="569" y="263" width="90" height="90" rx="15"/><rect x="671" y="263" width="90" height="90" rx="15"/><rect x="773" y="263" width="90" height="90" rx="15"/><rect x="569" y="365" width="90" height="90" rx="15"/><rect x="671" y="365" width="90" height="90" rx="15"/><rect x="773" y="365" width="90" height="90" rx="15"/><rect x="365" y="467" width="90" height="90" rx="15"/><rect x="467" y="467" width="90" height="90" rx="15"/><rect x="569" y="467" width="90" height="90" rx="15"/><rect x="161" y="569" width="90" height="90" rx="15"/><rect x="263" y="569" width="90" height="90" rx="15"/><rect x="365" y="569" width="90" height="90" rx="15"/><rect x="161" y="671" width="90" height="90" rx="15"/><rect x="263" y="671" width="90" height="90" rx="15"/><rect x="365" y="671" width="90" height="90" rx="15"/><rect x="467" y="671" width="90" height="90" rx="15"/><rect x="569" y="671" width="90" height="90" rx="15"/><rect x="671" y="671" width="90" height="90" rx="15"/><rect x="773" y="671" width="90" height="90" rx="15"/><rect x="161" y="773" width="90" height="90" rx="15"/><rect x="263" y="773" width="90" height="90" rx="15"/><rect x="365" y="773" width="90" height="90" rx="15"/><rect x="467" y="773" width="90" height="90" rx="15"/><rect x="569" y="773" width="90" height="90" rx="15"/><rect x="671" y="773" width="90" height="90" rx="15"/><rect x="773" y="773" width="90" height="90" rx="15"/></g>
+</svg>

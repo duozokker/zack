@@ -1,0 +1,814 @@
+{
+  "desktopAsse.ace": {
+    "en": "Ace",
+    "de": "Ass"
+  },
+  "desktopAsse.aceFailed": {
+    "en": "Couldn’t load the Ace. Reload the page.",
+    "de": "Das Ass konnte nicht geladen werden. Lade die Seite neu."
+  },
+  "desktopAsse.aceLoading": {
+    "en": "Loading Ace …",
+    "de": "Ass wird geladen …"
+  },
+  "desktopAsse.active": {
+    "en": "Active",
+    "de": "Aktiv"
+  },
+  "desktopAsse.agentName": {
+    "en": "{name} · Agent",
+    "de": "{name} · Agent"
+  },
+  "desktopAsse.allAces": {
+    "en": "All Aces",
+    "de": "Alle Asse"
+  },
+  "desktopAsse.allKinds": {
+    "en": "All types",
+    "de": "Alle Arten"
+  },
+  "desktopAsse.allRuns": {
+    "en": "All runs",
+    "de": "Alle Läufe"
+  },
+  "desktopAsse.allStates": {
+    "en": "All states",
+    "de": "Alle Zustände"
+  },
+  "desktopAsse.allWins": {
+    "en": "All wins",
+    "de": "Alle Erfolge"
+  },
+  "desktopAsse.archive": {
+    "en": "Archive",
+    "de": "Archivieren"
+  },
+  "desktopAsse.archived": {
+    "en": "Archived",
+    "de": "Archiviert"
+  },
+  "desktopAsse.archivedRecord": {
+    "en": "Archived entry",
+    "de": "Archivierter Eintrag"
+  },
+  "desktopAsse.assetArchived": {
+    "en": "Archived {kind}.",
+    "de": "{kind} archiviert."
+  },
+  "desktopAsse.assetCreated": {
+    "en": "Created {kind}.",
+    "de": "{kind} angelegt."
+  },
+  "desktopAsse.assignee": {
+    "en": "Assignee",
+    "de": "Zuständig"
+  },
+  "desktopAsse.automated": {
+    "en": "Automated",
+    "de": "Automatisiert"
+  },
+  "desktopAsse.belongsTo": {
+    "en": "Belongs to",
+    "de": "Gehört zu"
+  },
+  "desktopAsse.berlinTime": {
+    "en": "Time (Berlin)",
+    "de": "Uhrzeit (Berlin)"
+  },
+  "desktopAsse.by": {
+    "en": "From whom?",
+    "de": "Von wem?"
+  },
+  "desktopAsse.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopAsse.challenging": {
+    "en": "Challenging",
+    "de": "Anspruchsvoll"
+  },
+  "desktopAsse.changesSaved": {
+    "en": "Changes saved.",
+    "de": "Änderungen gespeichert."
+  },
+  "desktopAsse.chooseProject": {
+    "en": "Choose project",
+    "de": "Projekt wählen"
+  },
+  "desktopAsse.chooseSource": {
+    "en": "Choose a source",
+    "de": "Ausgang wählen"
+  },
+  "desktopAsse.chooseState": {
+    "en": "Choose a state",
+    "de": "Zustand wählen"
+  },
+  "desktopAsse.chooseTarget": {
+    "en": "Choose a target",
+    "de": "Ziel wählen"
+  },
+  "desktopAsse.clockRequired": {
+    "en": "Enter the time as HH:MM (e.g. 09:00).",
+    "de": "Uhrzeit bitte als HH:MM eingeben (z. B. 09:00)."
+  },
+  "desktopAsse.closeDeal": {
+    "en": "Closed deal",
+    "de": "Abschluss"
+  },
+  "desktopAsse.completedRoutines": {
+    "en": "{done} of {total} done",
+    "de": "{done} von {total} erledigt"
+  },
+  "desktopAsse.confidence": {
+    "en": "Confidence",
+    "de": "Sicherheit"
+  },
+  "desktopAsse.connect": {
+    "en": "Connect",
+    "de": "Verbinden"
+  },
+  "desktopAsse.connectTo": {
+    "en": "Connect to …",
+    "de": "Verbinden mit …"
+  },
+  "desktopAsse.connection": {
+    "en": "Connection",
+    "de": "Verbindung"
+  },
+  "desktopAsse.connectionCreated": {
+    "en": "Connection created.",
+    "de": "Verbindung angelegt."
+  },
+  "desktopAsse.connectionRemoved": {
+    "en": "Connection removed.",
+    "de": "Verbindung entfernt."
+  },
+  "desktopAsse.connections": {
+    "en": "Connections",
+    "de": "Verbindungen"
+  },
+  "desktopAsse.connectionsHint": {
+    "en": "Show which people, products or projects are connected.",
+    "de": "Zeig, welche Leute, Produkte oder Projekte zusammengehören."
+  },
+  "desktopAsse.contact": {
+    "en": "Contact",
+    "de": "Kontakt"
+  },
+  "desktopAsse.contacts": {
+    "en": "Contacts",
+    "de": "Kontakte"
+  },
+  "desktopAsse.contactsDescription": {
+    "en": "The people you can work with appear here.",
+    "de": "Hier stehen die Leute, mit denen du etwas bewegen kannst."
+  },
+  "desktopAsse.contactsHint": {
+    "en": "People and companies: how you know each other and what they can help with.",
+    "de": "Menschen und Firmen: woher ihr euch kennt und wobei sie helfen können."
+  },
+  "desktopAsse.create": {
+    "en": "Create",
+    "de": "Anlegen"
+  },
+  "desktopAsse.createContact": {
+    "en": "Create contact",
+    "de": "Kontakt anlegen"
+  },
+  "desktopAsse.createLever": {
+    "en": "Create lever",
+    "de": "Hebel anlegen"
+  },
+  "desktopAsse.createProduct": {
+    "en": "Create product",
+    "de": "Produkt anlegen"
+  },
+  "desktopAsse.createRoutine": {
+    "en": "Create routine",
+    "de": "Routine anlegen"
+  },
+  "desktopAsse.daily": {
+    "en": "Daily",
+    "de": "Täglich"
+  },
+  "desktopAsse.date": {
+    "en": "Date",
+    "de": "Datum"
+  },
+  "desktopAsse.descriptionHeading": {
+    "en": "One sentence worth keeping",
+    "de": "Ein Satz, der bleibt"
+  },
+  "desktopAsse.details": {
+    "en": "Ace details",
+    "de": "Ass im Detail"
+  },
+  "desktopAsse.differentEndpoints": {
+    "en": "Choose two different entries.",
+    "de": "Wähl zwei verschiedene Einträge."
+  },
+  "desktopAsse.discontinued": {
+    "en": "Discontinued",
+    "de": "Eingestellt"
+  },
+  "desktopAsse.draftsHint": {
+    "en": "Creates drafts for approval.",
+    "de": "Erstellt Entwürfe zur Freigabe."
+  },
+  "desktopAsse.eachDayOfWeek": {
+    "en": "Every day in the starting week",
+    "de": "Jeden Tag der Startwoche"
+  },
+  "desktopAsse.easy": {
+    "en": "Easy",
+    "de": "Einfach"
+  },
+  "desktopAsse.edit": {
+    "en": "Edit",
+    "de": "Bearbeiten"
+  },
+  "desktopAsse.editWin": {
+    "en": "Edit win",
+    "de": "Erfolg bearbeiten"
+  },
+  "desktopAsse.effort": {
+    "en": "Effort",
+    "de": "Aufwand"
+  },
+  "desktopAsse.emptyWins": {
+    "en": "Record the first win you want to look back on.",
+    "de": "Halte den ersten Erfolg fest, auf den du später zurückblicken willst."
+  },
+  "desktopAsse.endpointsRequired": {
+    "en": "Choose a source and target for the connection.",
+    "de": "Wähl Ausgang und Ziel für die Verbindung."
+  },
+  "desktopAsse.entryNameFor": {
+    "en": "Name for {kind} entry",
+    "de": "Name für den Eintrag {kind}"
+  },
+  "desktopAsse.existingAssociation": {
+    "en": "Current association",
+    "de": "Bisherige Zuordnung"
+  },
+  "desktopAsse.existingContact": {
+    "en": "Current contact",
+    "de": "Bisheriger Kontakt"
+  },
+  "desktopAsse.expectedImpact": {
+    "en": "Expected impact",
+    "de": "Erwarteter Effekt"
+  },
+  "desktopAsse.figure": {
+    "en": "Figure",
+    "de": "Zahl"
+  },
+  "desktopAsse.filterState": {
+    "en": "Filter by state",
+    "de": "Zustand filtern"
+  },
+  "desktopAsse.filterWinsByAce": {
+    "en": "Filter wins by Ace",
+    "de": "Erfolge nach Ass filtern"
+  },
+  "desktopAsse.filteredEmpty": {
+    "en": "No entries match these filters.",
+    "de": "Zu diesen Filtern gibt es keine Einträge."
+  },
+  "desktopAsse.finished": {
+    "en": "Finished",
+    "de": "Beendet"
+  },
+  "desktopAsse.firstProduct": {
+    "en": "Create the first product",
+    "de": "Erstes Produkt anlegen"
+  },
+  "desktopAsse.firstRunPending": {
+    "en": "Awaiting the first run",
+    "de": "Wartet auf den ersten Lauf"
+  },
+  "desktopAsse.forWhat": {
+    "en": "What for",
+    "de": "Wofür"
+  },
+  "desktopAsse.forWhatQuestion": {
+    "en": "What for?",
+    "de": "Wofür?"
+  },
+  "desktopAsse.from": {
+    "en": "From",
+    "de": "Von"
+  },
+  "desktopAsse.goToProject": {
+    "en": "Go to project",
+    "de": "Zum Projekt"
+  },
+  "desktopAsse.howMet": {
+    "en": "How do you know each other?",
+    "de": "Woher kennt ihr euch?"
+  },
+  "desktopAsse.howWeMet": {
+    "en": "How we know each other",
+    "de": "Woher wir uns kennen"
+  },
+  "desktopAsse.idea": {
+    "en": "Idea",
+    "de": "Idee"
+  },
+  "desktopAsse.initialContact": {
+    "en": "Record who you know and what they can help with.",
+    "de": "Halte fest, wen du kennst und wobei sie dir helfen können."
+  },
+  "desktopAsse.isoDate": {
+    "en": "YYYY-MM-DD",
+    "de": "JJJJ-MM-TT"
+  },
+  "desktopAsse.isoDateRequired": {
+    "en": "Enter the date in YYYY-MM-DD format.",
+    "de": "Datum bitte im Format JJJJ-MM-TT eingeben."
+  },
+  "desktopAsse.lastSpoke": {
+    "en": "Last spoke",
+    "de": "Zuletzt gesprochen"
+  },
+  "desktopAsse.launch": {
+    "en": "Launch",
+    "de": "Launch"
+  },
+  "desktopAsse.lever": {
+    "en": "Lever",
+    "de": "Hebel"
+  },
+  "desktopAsse.leverCount": {
+    "en": "{count, plural, one {# lever} other {# levers}}",
+    "de": "{count, plural, one {#} other {#}} Hebel"
+  },
+  "desktopAsse.leverHint": {
+    "en": "Collect ways to increase reach or revenue. Estimate value and effort.",
+    "de": "Sammle Wege zu mehr Reichweite oder Umsatz. Schätze Wert und Aufwand."
+  },
+  "desktopAsse.leverMatrixHint": {
+    "en": "Ways to grow reach or revenue, by value and effort.",
+    "de": "Wege zu Reichweite oder Umsatz, nach Wert und Aufwand."
+  },
+  "desktopAsse.leverMatrixLabel": {
+    "en": "{label} · Value {value}, effort {effort}",
+    "de": "{label} · Wert {value}, Aufwand {effort}"
+  },
+  "desktopAsse.list": {
+    "en": "List",
+    "de": "Liste"
+  },
+  "desktopAsse.listFailed": {
+    "en": "Couldn’t load the list. Reload the page.",
+    "de": "Die Liste konnte nicht geladen werden. Lade die Seite neu."
+  },
+  "desktopAsse.listLoading": {
+    "en": "Loading list …",
+    "de": "Liste wird geladen …"
+  },
+  "desktopAsse.logMetric": {
+    "en": "Log",
+    "de": "Eintragen"
+  },
+  "desktopAsse.markdownNotes": {
+    "en": "Notes (Markdown)",
+    "de": "Notizen (Markdown)"
+  },
+  "desktopAsse.matrix": {
+    "en": "Matrix",
+    "de": "Matrix"
+  },
+  "desktopAsse.meta": {
+    "en": "What you’ve built: products, contacts, levers and wins, and how they connect.",
+    "de": "Was ihr schon habt: Produkte, Kontakte, Hebel und Erfolge, und wie sie zusammenhängen."
+  },
+  "desktopAsse.metric": {
+    "en": "Metric",
+    "de": "Kennzahl"
+  },
+  "desktopAsse.metricHint": {
+    "en": "Enter a figure you want to track over time.",
+    "de": "Trag eine Zahl ein, die du im Verlauf sehen willst."
+  },
+  "desktopAsse.metricRecorded": {
+    "en": "Figure recorded.",
+    "de": "Zahl eingetragen."
+  },
+  "desktopAsse.metricRequired": {
+    "en": "Enter a metric.",
+    "de": "Bitte gib eine Kennzahl ein."
+  },
+  "desktopAsse.metrics": {
+    "en": "Metrics",
+    "de": "Kennzahlen"
+  },
+  "desktopAsse.milestone": {
+    "en": "Milestone",
+    "de": "Meilenstein"
+  },
+  "desktopAsse.moreViews": {
+    "en": "More views",
+    "de": "Mehr Ansichten"
+  },
+  "desktopAsse.nameKind": {
+    "en": "Name the {kind} …",
+    "de": "{kind} benennen …"
+  },
+  "desktopAsse.nameRequired": {
+    "en": "Enter a name.",
+    "de": "Bitte gib einen Namen ein."
+  },
+  "desktopAsse.newRoutine": {
+    "en": "New routine",
+    "de": "Neue Routine"
+  },
+  "desktopAsse.noAssociation": {
+    "en": "No association",
+    "de": "Ohne Zuordnung"
+  },
+  "desktopAsse.noContact": {
+    "en": "No contact",
+    "de": "Ohne Kontakt"
+  },
+  "desktopAsse.noDate": {
+    "en": "No date",
+    "de": "Kein Datum"
+  },
+  "desktopAsse.noLever": {
+    "en": "No lever",
+    "de": "Ohne Hebel"
+  },
+  "desktopAsse.noOpenTasksIn": {
+    "en": "No open tasks in {project} right now.",
+    "de": "In {project} ist gerade nichts offen."
+  },
+  "desktopAsse.noProject": {
+    "en": "No project",
+    "de": "Ohne Projekt"
+  },
+  "desktopAsse.note": {
+    "en": "Note",
+    "de": "Notiz"
+  },
+  "desktopAsse.noteExample": {
+    "en": "e.g. Introduces us to",
+    "de": "z. B. öffnet die Tür zu"
+  },
+  "desktopAsse.numberRequired": {
+    "en": "Enter a valid number.",
+    "de": "Bitte gib eine gültige Zahl ein."
+  },
+  "desktopAsse.openTasks": {
+    "en": "Open tasks",
+    "de": "Offene Aufgaben"
+  },
+  "desktopAsse.optional": {
+    "en": "Optional",
+    "de": "Optional"
+  },
+  "desktopAsse.overviewDescription": {
+    "en": "Product progress, recent wins, key contacts and active routines.",
+    "de": "Fortschritt der Produkte, neue Erfolge, starke Kontakte und laufende Routinen."
+  },
+  "desktopAsse.overviewFailed": {
+    "en": "Couldn’t load the overview. Reload the page.",
+    "de": "Der Überblick konnte nicht geladen werden. Lade die Seite neu."
+  },
+  "desktopAsse.overviewLoading": {
+    "en": "Loading overview …",
+    "de": "Überblick wird geladen …"
+  },
+  "desktopAsse.parked": {
+    "en": "Parked",
+    "de": "Geparkt"
+  },
+  "desktopAsse.pause": {
+    "en": "Pause",
+    "de": "Pausieren"
+  },
+  "desktopAsse.paused": {
+    "en": "Paused",
+    "de": "Pausiert"
+  },
+  "desktopAsse.payingClient": {
+    "en": "Paying client",
+    "de": "Zahlender Kunde"
+  },
+  "desktopAsse.payingClientsExample": {
+    "en": "e.g. Paying clients",
+    "de": "z. B. Zahlende Kunden"
+  },
+  "desktopAsse.peopleHeading": {
+    "en": "Who we count on",
+    "de": "Auf wen wir zählen"
+  },
+  "desktopAsse.pinWin": {
+    "en": "Pin win",
+    "de": "Erfolg anheften"
+  },
+  "desktopAsse.productHeading": {
+    "en": "What we’ve built",
+    "de": "Was wir gebaut haben"
+  },
+  "desktopAsse.productsDescription": {
+    "en": "Your products and reusable building blocks appear here.",
+    "de": "Hier stehen deine Produkte und wiederverwendbaren Bausteine."
+  },
+  "desktopAsse.productsHint": {
+    "en": "Products and reusable building blocks with status and the latest measurement.",
+    "de": "Produkte und wiederverwendbare Bausteine mit Stand und letzter Messung."
+  },
+  "desktopAsse.productsIntro": {
+    "en": "Keep products and reusable building blocks here.",
+    "de": "Hier sammelst du Produkte und Bausteine, die du wieder einsetzen kannst."
+  },
+  "desktopAsse.projectRequired": {
+    "en": "Choose a project.",
+    "de": "Bitte wähl ein Projekt."
+  },
+  "desktopAsse.proposalFiled": {
+    "en": "Filed as a suggestion in the Inbox.",
+    "de": "Als Vorschlag in der Inbox abgelegt."
+  },
+  "desktopAsse.quote": {
+    "en": "Praise / quote",
+    "de": "Lob / Zitat"
+  },
+  "desktopAsse.ratingOutOfFive": {
+    "en": "{caption} {value} of 5",
+    "de": "{caption} {value} von 5"
+  },
+  "desktopAsse.ratingSaved": {
+    "en": "Rating saved.",
+    "de": "Bewertung gespeichert."
+  },
+  "desktopAsse.reasonPrompt": {
+    "en": "Briefly describe how the entries are connected.",
+    "de": "Beschreib kurz, wie beide zusammenhängen."
+  },
+  "desktopAsse.record": {
+    "en": "Entry",
+    "de": "Eintrag"
+  },
+  "desktopAsse.recordContact": {
+    "en": "Add contact",
+    "de": "Kontakt eintragen"
+  },
+  "desktopAsse.recordFigure": {
+    "en": "Record a figure",
+    "de": "Zahl eintragen"
+  },
+  "desktopAsse.recordWin": {
+    "en": "Record a win",
+    "de": "Erfolg festhalten"
+  },
+  "desktopAsse.recordWinShort": {
+    "en": "Record",
+    "de": "Festhalten"
+  },
+  "desktopAsse.regularWorkHeading": {
+    "en": "What runs regularly",
+    "de": "Was regelmäßig läuft"
+  },
+  "desktopAsse.remove": {
+    "en": "Remove",
+    "de": "Entfernen"
+  },
+  "desktopAsse.removeConnection": {
+    "en": "Remove connection",
+    "de": "Verbindung entfernen"
+  },
+  "desktopAsse.resetFilters": {
+    "en": "Reset filters",
+    "de": "Filter zurücksetzen"
+  },
+  "desktopAsse.resume": {
+    "en": "Resume",
+    "de": "Fortsetzen"
+  },
+  "desktopAsse.retry": {
+    "en": "Try again",
+    "de": "Erneut versuchen"
+  },
+  "desktopAsse.reverted": {
+    "en": "Undone",
+    "de": "Rückgängig gemacht"
+  },
+  "desktopAsse.routineCreateHint": {
+    "en": "Plan a task to repeat regularly.",
+    "de": "Plane hier eine Aufgabe, die regelmäßig wiederkommen soll."
+  },
+  "desktopAsse.routineDescription": {
+    "en": "What does it involve?",
+    "de": "Was gehört dazu?"
+  },
+  "desktopAsse.routineEmpty": {
+    "en": "Plan a task to repeat regularly.",
+    "de": "Plane eine Aufgabe, die regelmäßig wiederkommen soll."
+  },
+  "desktopAsse.routineFrom": {
+    "en": "From routine {routine}",
+    "de": "Aus Routine {routine}"
+  },
+  "desktopAsse.routinePrompt": {
+    "en": "What should happen regularly?",
+    "de": "Was soll regelmäßig passieren?"
+  },
+  "desktopAsse.routineRemoved": {
+    "en": "Routine removed.",
+    "de": "Routine entfernt."
+  },
+  "desktopAsse.routines": {
+    "en": "Routines",
+    "de": "Routinen"
+  },
+  "desktopAsse.routinesFailed": {
+    "en": "Couldn’t load the routines. Reload the page.",
+    "de": "Die Routinen konnten nicht geladen werden. Lade die Seite neu."
+  },
+  "desktopAsse.routinesLoading": {
+    "en": "Loading routines …",
+    "de": "Routinen werden geladen …"
+  },
+  "desktopAsse.runNow": {
+    "en": "Run now",
+    "de": "Jetzt ausführen"
+  },
+  "desktopAsse.running": {
+    "en": "Running",
+    "de": "Läuft"
+  },
+  "desktopAsse.runsFailed": {
+    "en": "Couldn’t load the runs. Reload the page.",
+    "de": "Die Läufe konnten nicht geladen werden. Lade die Seite neu."
+  },
+  "desktopAsse.runsLoading": {
+    "en": "Loading runs …",
+    "de": "Läufe werden geladen …"
+  },
+  "desktopAsse.schedule": {
+    "en": "{head}{interval} · {time}",
+    "de": "{head}{interval} · {time} Uhr"
+  },
+  "desktopAsse.scheduleInterval": {
+    "en": " · every {weeks} weeks",
+    "de": " · alle {weeks} Wochen"
+  },
+  "desktopAsse.search": {
+    "en": "Search …",
+    "de": "Suchen …"
+  },
+  "desktopAsse.searchArea": {
+    "en": "Search {area}",
+    "de": "{area} durchsuchen"
+  },
+  "desktopAsse.selfRunning": {
+    "en": "Runs on its own",
+    "de": "Läuft von selbst"
+  },
+  "desktopAsse.septemberShort": {
+    "en": "Sept",
+    "de": "Sept."
+  },
+  "desktopAsse.showLevers": {
+    "en": "Show {count, plural, one {# lever} other {# levers}}",
+    "de": "{count, plural, one {#} other {#}} Hebel anzeigen"
+  },
+  "desktopAsse.sinceRoutine": {
+    "en": "Since {date}",
+    "de": "Seit {date}"
+  },
+  "desktopAsse.skipped": {
+    "en": "Skipped",
+    "de": "Übersprungen"
+  },
+  "desktopAsse.skippedOpen": {
+    "en": "Skipped · Task still open",
+    "de": "Übersprungen · Aufgabe noch offen"
+  },
+  "desktopAsse.skippedUnavailable": {
+    "en": "Skipped · Destination unavailable",
+    "de": "Übersprungen · Ziel nicht verfügbar"
+  },
+  "desktopAsse.state": {
+    "en": "State",
+    "de": "Zustand"
+  },
+  "desktopAsse.tags": {
+    "en": "Tags",
+    "de": "Tags"
+  },
+  "desktopAsse.tagsExample": {
+    "en": "pilot, sales",
+    "de": "pilot, vertrieb"
+  },
+  "desktopAsse.tagsPlaceholder": {
+    "en": "Tags separated by commas",
+    "de": "Tags, durch Kommas getrennt"
+  },
+  "desktopAsse.taskTitle": {
+    "en": "Task title",
+    "de": "Aufgabentitel"
+  },
+  "desktopAsse.taskTitleRequired": {
+    "en": "Enter a task title.",
+    "de": "Bitte gib einen Aufgabentitel ein."
+  },
+  "desktopAsse.transcriptEvidence": {
+    "en": "Evidence from the transcript",
+    "de": "Beleg aus dem Transkript"
+  },
+  "desktopAsse.type": {
+    "en": "Type",
+    "de": "Art"
+  },
+  "desktopAsse.unpinWin": {
+    "en": "Unpin",
+    "de": "Anheftung lösen"
+  },
+  "desktopAsse.unreachable": {
+    "en": "Zack is currently unreachable.",
+    "de": "Zack ist gerade nicht erreichbar."
+  },
+  "desktopAsse.value": {
+    "en": "Value",
+    "de": "Wert"
+  },
+  "desktopAsse.weekInterval": {
+    "en": "Interval in weeks",
+    "de": "Abstand in Wochen"
+  },
+  "desktopAsse.weekIntervalRange": {
+    "en": "Choose an interval of 1–52 weeks.",
+    "de": "Abstand in Wochen muss zwischen 1 und 52 liegen."
+  },
+  "desktopAsse.weekdayRequired": {
+    "en": "Choose at least one day of the week.",
+    "de": "Wähl mindestens einen Wochentag."
+  },
+  "desktopAsse.weekdays": {
+    "en": "Days of the week",
+    "de": "Wochentage"
+  },
+  "desktopAsse.winDescription": {
+    "en": "What worked?",
+    "de": "Was hat geklappt?"
+  },
+  "desktopAsse.winDescriptionRequired": {
+    "en": "Write a sentence about the win.",
+    "de": "Bitte schreib einen Satz zum Erfolg."
+  },
+  "desktopAsse.winDetails": {
+    "en": "Type, association and date",
+    "de": "Art, Zuordnung und Datum"
+  },
+  "desktopAsse.winEmptyHint": {
+    "en": "Record clients, commitments and quotes worth keeping.",
+    "de": "Hier ist Platz für Kunden, Zusagen und Sätze, die du behalten willst."
+  },
+  "desktopAsse.winPrompt": {
+    "en": "Record a specific win for this Ace.",
+    "de": "Halte einen konkreten Erfolg für dieses Ass fest."
+  },
+  "desktopAsse.winRemoved": {
+    "en": "Win removed.",
+    "de": "Erfolg entfernt."
+  },
+  "desktopAsse.winSaved": {
+    "en": "Win recorded.",
+    "de": "Erfolg festgehalten."
+  },
+  "desktopAsse.winType": {
+    "en": "Win type",
+    "de": "Art des Erfolgs"
+  },
+  "desktopAsse.wins": {
+    "en": "Wins",
+    "de": "Erfolge"
+  },
+  "desktopAsse.winsFailed": {
+    "en": "Couldn’t load the wins. Reload the page.",
+    "de": "Die Erfolge konnten nicht geladen werden. Lade die Seite neu."
+  },
+  "desktopAsse.winsFilteredEmpty": {
+    "en": "No wins match these filters.",
+    "de": "Zu diesen Filtern gibt es keine Erfolge."
+  },
+  "desktopAsse.winsHeading": {
+    "en": "What’s worked",
+    "de": "Was schon geklappt hat"
+  },
+  "desktopAsse.winsHint": {
+    "en": "Evidence that something works: clients, commitments, figures and praise.",
+    "de": "Belege, dass etwas funktioniert: Kunden, Zusagen, Zahlen, Lob."
+  },
+  "desktopAsse.winsLoading": {
+    "en": "Loading wins …",
+    "de": "Erfolge werden geladen …"
+  },
+  "desktopAsse.with": {
+    "en": "With",
+    "de": "Mit"
+  }
+}

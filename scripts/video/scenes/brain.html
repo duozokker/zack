@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Company brain</title>
+    <link rel="stylesheet" href="./shared.css" />
+    <style>
+      body {
+        background:
+          radial-gradient(60% 55% at 50% 44%, rgba(111, 157, 255, 0.16), transparent 68%),
+          radial-gradient(38% 38% at 78% 82%, rgba(255, 111, 74, 0.10), transparent 68%),
+          radial-gradient(34% 34% at 22% 76%, rgba(98, 230, 180, 0.06), transparent 70%),
+          var(--ink);
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div class="grain"></div>
+    <div class="caption-bar" id="captionBar">
+      <div class="caption-text" id="captionText"></div>
+    </div>
+    <script>
+      // Architectural 3D company brain: sculpted chrome people and luminous
+      // electric-blue agents orbiting a shared core, linked by 3D curved
+      // synaptic arcs. Two multi-directional handover waves (amber + mint)
+      // arc between people and agents in every direction with bloom ripples.
+      // Deterministic in window.__seek(ms) for stutter-free 60 fps rendering.
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const clamp = (t) => Math.max(0, Math.min(1, t));
+      const easeOut = (t) => 1 - (1 - clamp(t)) ** 3;
+      const easeInOut = (t) => {
+        t = clamp(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+      };
+
+      let nodes = [];
+      let links = [];
+      let routes = [];
+      let dust = [];
+      let aspect = "16x9";
+      let W = 0;
+      let H = 0;
+
+      const DEFAULT = {
+        people: [
+          { id: "toni", label: "Toni" },
+          { id: "jonas", label: "Jonas" },
+          { id: "mara", label: "Mara" },
+          { id: "lea", label: "Lea" },
+        ],
+        agents: [
+          { id: "claude-toni", owner: "toni" },
+          { id: "review-toni", owner: "toni" },
+          { id: "codex-jonas", owner: "jonas" },
+          { id: "build-jonas", owner: "jonas" },
+          { id: "ops-mara", owner: "mara" },
+          { id: "keys-mara", owner: "mara" },
+          { id: "wiki-lea", owner: "lea" },
+          { id: "notes-lea", owner: "lea" },
+        ],
+        routes: [
+          {
+            start: 1.5,
+            hop: 0.52,
+            color: [255, 196, 90], // Bernstein gold: person -> agent -> agent -> colleague
+            core: "#fff1cf",
+            path: ["toni", "claude-toni", "ops-mara", "mara"],
+          },
+          {
+            start: 2.9,
+            hop: 0.52,
+            color: [98, 230, 180], // Minze: colleague -> colleague -> agent -> owner
+            core: "#e0fff4",
+            path: ["mara", "jonas", "codex-jonas", "toni"],
+          },
+        ],
+      };
+
+      function seeded(i) {
+        const x = Math.sin(i * 127.1 + 311.7) * 43758.5453123;
+        return x - Math.floor(x);
+      }
+
+      window.__initScene = (data) => {
+        aspect = data.aspect || "16x9";
+        document.body.dataset.aspect = aspect;
+        document.getElementById("captionText").textContent = data.caption || "";
+        document.getElementById("captionBar").style.display = data.caption ? "" : "none";
+        W = canvas.width = window.innerWidth;
+        H = canvas.height = window.innerHeight;
+
+        const people = data.people || DEFAULT.people;
+        const agents = data.agents || DEFAULT.agents;
+        routes = data.routes || DEFAULT.routes;
+
+        nodes = [];
+        // Place the 4 people cleanly on a wide tilted 3D ring so they stay separated.
+        people.forEach((p, i) => {
+          const a = (i / people.length) * Math.PI * 2 + 0.35;
+          const rad = 1.02;
+          nodes.push({
+            ...p,
+            kind: "person",
+            x: Math.cos(a) * rad,
+            y: Math.sin(a * 2) * 0.24,
+            z: Math.sin(a) * rad,
+            order: i,
+          });
+        });
+
+        // Place each person's agents on clean outer satellites so labels never crowd people.
+        agents.forEach((g, i) => {
+          const owner = nodes.find((n) => n.id === g.owner);
+          const siblings = agents.filter((x) => x.owner === g.owner);
+          const k = siblings.indexOf(g);
+          const baseAngle = Math.atan2(owner.z, owner.x);
+          const spread = (k - (siblings.length - 1) / 2) * 0.65;
+          const a = baseAngle + spread;
+          const rOut = 1.48 + (k % 2) * 0.16;
+          const yOff = (k % 2 === 0 ? -0.44 : 0.44) + (owner.order % 2 ? 0.06 : -0.06);
+          nodes.push({
+            ...g,
+            label: g.label || g.id,
+            kind: "agent",
+            x: Math.cos(a) * rOut,
+            y: owner.y + yOff,
+            z: Math.sin(a) * rOut,
+            order: people.length + i,
+          });
+        });
+
+        // Build links: owner-agent, team ring, cross-agent mesh, and guaranteed route edges.
+        links = [];
+        const hasLink = (a, b) =>
+          links.some((l) => (l[0] === a && l[1] === b) || (l[1] === a && l[0] === b));
+        const addLink = (a, b, kind) => {
+          if (a !== b && !hasLink(a, b)) links.push([a, b, kind]);
+        };
+        for (const g of agents) addLink(g.owner, g.id, "own");
+        for (let i = 0; i < people.length; i++) {
+          addLink(people[i].id, people[(i + 1) % people.length].id, "team");
+        }
+        // Subtle cross-team diagonal for network depth.
+        if (people.length >= 4) {
+          addLink(people[0].id, people[2].id, "diag");
+          addLink(people[1].id, people[3].id, "diag");
+        }
+        for (const r of routes) {
+          for (let i = 0; i + 1 < r.path.length; i++) {
+            addLink(r.path[i], r.path[i + 1], "route");
+          }
+        }
+        const ag = agents.map((g) => g.id);
+        for (let i = 0; i < ag.length; i++) {
+          addLink(ag[i], ag[(i + 2) % ag.length], "mesh");
+        }
+
+        // Deterministic 3D micro-dust for spatial parallax.
+        dust = [];
+        for (let i = 0; i < 84; i++) {
+          const theta = seeded(i * 3 + 1) * Math.PI * 2;
+          const phi = Math.acos(2 * seeded(i * 3 + 2) - 1);
+          const rad = 0.7 + seeded(i * 3 + 3) * 2.1;
+          dust.push({
+            x: rad * Math.sin(phi) * Math.cos(theta),
+            y: rad * Math.cos(phi) * 0.72,
+            z: rad * Math.sin(phi) * Math.sin(theta),
+            size: 0.7 + seeded(i * 5 + 4) * 1.9,
+            warm: seeded(i * 7) > 0.72,
+          });
+        }
+      };
+
+      function projectPoint(px, py, pz, rotY, tiltX, camDist) {
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+        const x1 = px * cosY - pz * sinY;
+        const z1 = px * sinY + pz * cosY;
+
+        const cosX = Math.cos(tiltX);
+        const sinX = Math.sin(tiltX);
+        const y2 = py * cosX - z1 * sinX;
+        const z2 = py * sinX + z1 * cosX;
+
+        const s = camDist / (camDist - z2);
+        const base = aspect === "9x16" ? W * 0.255 : H * 0.275;
+        const scale = base * s;
+        const cy = aspect === "9x16" ? H * 0.44 : H * 0.465;
+        return { x: W / 2 + x1 * scale, y: cy + y2 * scale, s, depth: z2 };
+      }
+
+      // 3D arc point between two 3D nodes, elevated slightly away from origin.
+      function arcPoint3D(A, B, u, lift) {
+        const mx = (A.x + B.x) * 0.5;
+        const my = (A.y + B.y) * 0.5;
+        const mz = (A.z + B.z) * 0.5;
+        const len = Math.hypot(mx, my, mz) || 1;
+        const cx = mx + (mx / len) * lift;
+        const cy = my + (my / len) * lift + lift * 0.25;
+        const cz = mz + (mz / len) * lift;
+        const inv = 1 - u;
+        return {
+          x: inv * inv * A.x + 2 * inv * u * cx + u * u * B.x,
+          y: inv * inv * A.y + 2 * inv * u * cy + u * u * B.y,
+          z: inv * inv * A.z + 2 * inv * u * cz + u * u * B.z,
+        };
+      }
+
+      function drawOrbitRing(radius, tiltZ, rotY, tiltX, camDist, color, lineWidth) {
+        const steps = 96;
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const a = (i / steps) * Math.PI * 2;
+          const rx = Math.cos(a) * radius;
+          const ry = Math.sin(a) * Math.sin(tiltZ) * radius;
+          const rz = Math.sin(a) * Math.cos(tiltZ) * radius;
+          const p = projectPoint(rx, ry, rz, rotY, tiltX, camDist);
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+
+      function drawRoundedRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      window.__seek = (ms) => {
+        const t = ms / 1000;
+        ctx.clearRect(0, 0, W, H);
+
+        // Smooth cinematic orbit + gentle push-in.
+        const rotY = 0.28 + t * 0.21;
+        const tiltX = (aspect === "9x16" ? 0.44 : 0.38) + Math.sin(t * 0.45) * 0.04;
+        const camDist = 4.05 - easeInOut(t / 6.0) * 0.52;
+        const k = aspect === "9x16" ? 1.15 : 1;
+
+        // 1. Background 3D dust field (spatial depth).
+        const dustFade = easeOut(t / 1.0);
+        for (const d of dust) {
+          const p = projectPoint(d.x, d.y, d.z, rotY * 0.65, tiltX, camDist + 0.5);
+          const alpha = dustFade * clamp((p.depth + 2.2) / 4.2) * (d.warm ? 0.32 : 0.24);
+          if (alpha <= 0.01) continue;
+          ctx.fillStyle = d.warm
+            ? `rgba(255, 196, 90, ${alpha.toFixed(3)})`
+            : `rgba(160, 194, 255, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, d.size * p.s * k, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 2. Central shared-brain core & architectural orbital rings.
+        const coreCenter = projectPoint(0, 0, 0, rotY, tiltX, camDist);
+        const coreAppear = easeOut(t / 0.9);
+        const pulse = 0.92 + 0.08 * Math.sin(t * 2.4);
+        const coreRadius = (aspect === "9x16" ? 130 : 155) * coreCenter.s * k * pulse;
+        const coreGlow = ctx.createRadialGradient(
+          coreCenter.x,
+          coreCenter.y,
+          0,
+          coreCenter.x,
+          coreCenter.y,
+          coreRadius,
+        );
+        coreGlow.addColorStop(0, `rgba(111, 157, 255, ${(0.22 * coreAppear).toFixed(3)})`);
+        coreGlow.addColorStop(0.42, `rgba(111, 157, 255, ${(0.07 * coreAppear).toFixed(3)})`);
+        coreGlow.addColorStop(0.75, `rgba(255, 196, 90, ${(0.03 * coreAppear).toFixed(3)})`);
+        coreGlow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = coreGlow;
+        ctx.beginPath();
+        ctx.arc(coreCenter.x, coreCenter.y, coreRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        const ringAlpha = easeOut((t - 0.15) / 0.8);
+        drawOrbitRing(1.02, 0.18, rotY, tiltX, camDist, `rgba(223, 232, 250, ${(0.11 * ringAlpha).toFixed(3)})`, 1.1 * k);
+        drawOrbitRing(1.52, -0.22, rotY * 0.95, tiltX, camDist, `rgba(111, 157, 255, ${(0.12 * ringAlpha).toFixed(3)})`, 1.0 * k);
+        drawOrbitRing(0.42, 0.65, rotY * 1.4, tiltX, camDist, `rgba(111, 157, 255, ${(0.16 * ringAlpha).toFixed(3)})`, 1.0 * k);
+        drawOrbitRing(0.42, -0.65, -rotY * 1.1, tiltX, camDist, `rgba(255, 196, 90, ${(0.10 * ringAlpha).toFixed(3)})`, 0.9 * k);
+
+        // Project all nodes.
+        const byId = new Map(
+          nodes.map((n) => [
+            n.id,
+            { n, p: projectPoint(n.x, n.y, n.z, rotY, tiltX, camDist) },
+          ]),
+        );
+
+        // 3. Curved 3D synaptic links drawing in from 0.55 s.
+        links.forEach(([a, b, kind], i) => {
+          const A = byId.get(a);
+          const B = byId.get(b);
+          if (!A || !B) return;
+          const drawP = easeOut((t - 0.55 - i * 0.022) / 0.65);
+          if (drawP <= 0) return;
+          const depth = (A.p.depth + B.p.depth) * 0.5;
+          const depthFade = 0.45 + 0.55 * clamp((depth + 1.4) / 2.8);
+          const lift = kind === "team" ? 0.12 : kind === "own" ? 0.14 : 0.24;
+          const segs = 20;
+          ctx.beginPath();
+          for (let s = 0; s <= segs; s++) {
+            const u = (s / segs) * drawP;
+            const pt = arcPoint3D(A.n, B.n, u, lift);
+            const proj = projectPoint(pt.x, pt.y, pt.z, rotY, tiltX, camDist);
+            if (s === 0) ctx.moveTo(proj.x, proj.y);
+            else ctx.lineTo(proj.x, proj.y);
+          }
+          if (kind === "team") {
+            ctx.strokeStyle = `rgba(224, 234, 252, ${(0.34 * depthFade).toFixed(3)})`;
+            ctx.lineWidth = 1.65 * k;
+          } else if (kind === "own") {
+            ctx.strokeStyle = `rgba(111, 157, 255, ${(0.46 * depthFade).toFixed(3)})`;
+            ctx.lineWidth = 1.55 * k;
+          } else if (kind === "diag") {
+            ctx.strokeStyle = `rgba(180, 198, 235, ${(0.14 * depthFade).toFixed(3)})`;
+            ctx.lineWidth = 1.0 * k;
+          } else {
+            ctx.strokeStyle = `rgba(111, 157, 255, ${(0.18 * depthFade).toFixed(3)})`;
+            ctx.lineWidth = 1.05 * k;
+          }
+          ctx.stroke();
+        });
+
+        // 4. Multi-directional luminous handover waves + bloom ripples.
+        const nodeHighlight = new Map(); // id -> { color, strength, ripple }
+        for (const r of routes) {
+          const [cr, cg, cb] = r.color;
+          for (let i = 0; i + 1 < r.path.length; i++) {
+            const A = byId.get(r.path[i]);
+            const B = byId.get(r.path[i + 1]);
+            if (!A || !B) continue;
+            const hopStart = r.start + i * r.hop;
+            const raw = (t - hopStart) / r.hop;
+            if (raw <= 0) continue;
+            const p = easeInOut(raw);
+            const lift = 0.24;
+
+            // Illuminated trail along the 3D arc.
+            const segs = 28;
+            ctx.save();
+            ctx.beginPath();
+            for (let s = 0; s <= segs; s++) {
+              const u = (s / segs) * p;
+              const pt = arcPoint3D(A.n, B.n, u, lift);
+              const proj = projectPoint(pt.x, pt.y, pt.z, rotY, tiltX, camDist);
+              if (s === 0) ctx.moveTo(proj.x, proj.y);
+              else ctx.lineTo(proj.x, proj.y);
+            }
+            const trailAlpha = raw > 1 ? Math.max(0.28, 0.72 - (raw - 1) * 0.14) : 0.78;
+            ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${trailAlpha.toFixed(3)})`;
+            ctx.lineWidth = 3.1 * k;
+            ctx.shadowColor = `rgba(${cr}, ${cg}, ${cb}, 0.85)`;
+            ctx.shadowBlur = 12 * k;
+            ctx.stroke();
+            ctx.restore();
+
+            // Active comet head travelling across the arc.
+            if (p < 1) {
+              const head3 = arcPoint3D(A.n, B.n, p, lift);
+              const hp = projectPoint(head3.x, head3.y, head3.z, rotY, tiltX, camDist);
+              const cometR = 30 * k * hp.s;
+              const g = ctx.createRadialGradient(hp.x, hp.y, 0, hp.x, hp.y, cometR);
+              g.addColorStop(0, r.core);
+              g.addColorStop(0.22, `rgba(${cr}, ${cg}, ${cb}, 0.92)`);
+              g.addColorStop(0.55, `rgba(${cr}, ${cg}, ${cb}, 0.28)`);
+              g.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(hp.x, hp.y, cometR, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Record node arrival highlights & ripple timers.
+            if (i === 0 && raw > 0) {
+              nodeHighlight.set(r.path[0], { color: r.color, strength: 0.75, ripple: clamp(raw * 0.9) });
+            }
+            if (raw >= 0.92) {
+              const since = t - (hopStart + r.hop * 0.92);
+              nodeHighlight.set(r.path[i + 1], {
+                color: r.color,
+                strength: Math.max(0.45, 1 - since * 0.25),
+                ripple: clamp(since / 0.75),
+              });
+            }
+          }
+        }
+
+        // 5. Render nodes back-to-front (sculpted chrome spheres for people, luminous crystal orbs for agents).
+        const sorted = [...byId.values()].sort((a, b) => a.p.depth - b.p.depth);
+        const labelQueue = [];
+
+        for (const { n, p } of sorted) {
+          const appear = easeOut((t - 0.08 - n.order * 0.045) / 0.45);
+          if (appear <= 0) continue;
+          const depthRatio = clamp((p.depth + 1.5) / 3.0);
+          const r = (n.kind === "person" ? 23 : 11) * p.s * k * (0.55 + 0.45 * appear);
+          const hi = nodeHighlight.get(n.id);
+
+          ctx.save();
+          ctx.globalAlpha = appear * (0.55 + 0.45 * depthRatio);
+
+          // Expanding ripple ring when a handover arrives at this node.
+          if (hi && hi.ripple > 0 && hi.ripple < 1) {
+            const [cr, cg, cb] = hi.color;
+            const rr = r * (1.2 + hi.ripple * 3.4);
+            ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${((1 - hi.ripple) * 0.75).toFixed(3)})`;
+            ctx.lineWidth = (2.4 - hi.ripple * 1.6) * k;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Outer volumetric halo.
+          const haloR = r * (hi ? 3.8 : 3.0);
+          const halo = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, haloR);
+          if (hi) {
+            const [cr, cg, cb] = hi.color;
+            halo.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, ${(0.52 * hi.strength).toFixed(3)})`);
+            halo.addColorStop(0.5, `rgba(${cr}, ${cg}, ${cb}, ${(0.16 * hi.strength).toFixed(3)})`);
+          } else if (n.kind === "person") {
+            halo.addColorStop(0, "rgba(232, 240, 255, 0.34)");
+            halo.addColorStop(0.5, "rgba(111, 157, 255, 0.10)");
+          } else {
+            halo.addColorStop(0, "rgba(111, 157, 255, 0.44)");
+            halo.addColorStop(0.5, "rgba(111, 157, 255, 0.12)");
+          }
+          halo.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, haloR, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (n.kind === "person") {
+            // Sculpted chrome sphere with 3D metallic horizon + top-left specular + warm lower rim.
+            const g = ctx.createRadialGradient(
+              p.x - r * 0.34,
+              p.y - r * 0.38,
+              r * 0.08,
+              p.x,
+              p.y,
+              r,
+            );
+            g.addColorStop(0, "#ffffff");
+            g.addColorStop(0.28, "#dbe4f5");
+            g.addColorStop(0.58, "#727e96");
+            g.addColorStop(0.82, "#353d4f");
+            g.addColorStop(1, hi ? "rgb(255, 214, 138)" : "#96a8c8");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Crisp specular rim ring.
+            ctx.strokeStyle = hi
+              ? `rgba(${hi.color[0]}, ${hi.color[1]}, ${hi.color[2]}, 0.85)`
+              : "rgba(255, 255, 255, 0.42)";
+            ctx.lineWidth = 1.4 * k;
+            ctx.stroke();
+          } else {
+            // Luminous crystal-blue agent orb + thin outer orbital ring.
+            const ag = ctx.createRadialGradient(
+              p.x - r * 0.3,
+              p.y - r * 0.3,
+              r * 0.1,
+              p.x,
+              p.y,
+              r,
+            );
+            if (hi) {
+              const [cr, cg, cb] = hi.color;
+              ag.addColorStop(0, "#ffffff");
+              ag.addColorStop(0.45, `rgb(${cr}, ${cg}, ${cb})`);
+              ag.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0.72)`);
+            } else {
+              ag.addColorStop(0, "#e6f0ff");
+              ag.addColorStop(0.45, "#6f9dff");
+              ag.addColorStop(1, "#2a52b8");
+            }
+            ctx.fillStyle = ag;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = hi
+              ? `rgba(${hi.color[0]}, ${hi.color[1]}, ${hi.color[2]}, 0.7)`
+              : "rgba(155, 190, 255, 0.45)";
+            ctx.lineWidth = 1.1 * k;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r * 1.45, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          labelQueue.push({ n, p, r, appear, depthRatio, hi });
+        }
+
+        // 6. Collision-free glass-pill labels (people first for priority, then agents).
+        const placed = [];
+        const orderedLabels = [
+          ...labelQueue.filter((item) => item.n.kind === "person"),
+          ...labelQueue.filter((item) => item.n.kind === "agent").sort((a, b) => b.p.depth - a.p.depth),
+        ];
+        const cyCenter = aspect === "9x16" ? H * 0.44 : H * 0.465;
+
+        for (const item of orderedLabels) {
+          const { n, p, r, appear, depthRatio, hi } = item;
+          const isPerson = n.kind === "person";
+          const fs = (isPerson ? 23 : 15.5) * k * clamp(0.85 + (p.s - 0.85) * 0.35);
+          ctx.font = `${isPerson ? 600 : 500} ${fs.toFixed(1)}px ${isPerson ? "'Instrument Sans Variable'" : "'Geist Mono Variable'"}, sans-serif`;
+          const tw = ctx.measureText(n.label).width;
+          const padX = (isPerson ? 13 : 9) * k;
+          const padY = (isPerson ? 5 : 4) * k;
+          const bw = tw + padX * 2;
+          const bh = fs + padY * 2;
+
+          // Position outward from screen center to avoid colliding with inner links/spheres.
+          const dx = p.x - W / 2;
+          const dy = p.y - cyCenter;
+          const dist = Math.hypot(dx, dy) || 1;
+          let lx = p.x + (dx / dist) * (isPerson ? 6 : 12) * k - bw / 2;
+          let ly = dy >= 0 ? p.y + r + 10 * k : p.y - r - bh - 10 * k;
+
+          // Keep comfortably inside frame and above caption bar.
+          const marginX = 28 * k;
+          const maxBottom = aspect === "9x16" ? H - 300 : H - 175;
+          lx = clamp((lx - marginX) / Math.max(1, W - marginX * 2 - bw)) * Math.max(1, W - marginX * 2 - bw) + marginX;
+          ly = Math.max(40, Math.min(maxBottom - bh, ly));
+
+          // Repel vertically if colliding with an already placed label or person sphere.
+          for (let pass = 0; pass < 6; pass++) {
+            let bumped = false;
+            for (const box of placed) {
+              const overlapX = lx < box.x + box.w + 6 && lx + bw + 6 > box.x;
+              const overlapY = ly < box.y + box.h + 4 && ly + bh + 4 > box.y;
+              if (overlapX && overlapY) {
+                ly = ly + bh / 2 >= box.y + box.h / 2 ? box.y + box.h + 6 : box.y - bh - 6;
+                ly = Math.max(36, Math.min(maxBottom - bh, ly));
+                bumped = true;
+              }
+            }
+            if (!bumped) break;
+          }
+          placed.push({ x: lx, y: ly, w: bw, h: bh });
+
+          ctx.save();
+          ctx.globalAlpha = appear * (isPerson ? 0.96 : 0.62 + 0.36 * depthRatio);
+          drawRoundedRect(lx, ly, bw, bh, bh / 2);
+          ctx.fillStyle = isPerson ? "rgba(7, 10, 20, 0.78)" : "rgba(7, 10, 20, 0.66)";
+          ctx.fill();
+          ctx.strokeStyle = hi
+            ? `rgba(${hi.color[0]}, ${hi.color[1]}, ${hi.color[2]}, 0.55)`
+            : isPerson
+              ? "rgba(225, 234, 250, 0.24)"
+              : "rgba(111, 157, 255, 0.24)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.fillStyle = hi
+            ? "#ffffff"
+            : isPerson
+              ? "rgba(246, 248, 252, 0.98)"
+              : "rgba(196, 214, 255, 0.92)";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(n.label, lx + bw / 2, ly + bh / 2 + 0.5);
+          ctx.restore();
+        }
+
+        const cap = document.getElementById("captionBar");
+        cap.style.opacity = easeOut((t - 0.35) / 0.5).toFixed(3);
+      };
+    </script>
+  </body>
+</html>

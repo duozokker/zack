@@ -1,0 +1,1 @@
+ALTER TABLE "event" ADD COLUMN "proposed" boolean DEFAULT false NOT NULL;

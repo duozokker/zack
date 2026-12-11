@@ -1,0 +1,474 @@
+{
+  "desktopIdeaDialogs.acknowledgePrototype": {
+    "en": "I understand. Start the prototype anyway.",
+    "de": "Verstanden, trotzdem mit dem Prototyp starten"
+  },
+  "desktopIdeaDialogs.addStep": {
+    "en": "Add step",
+    "de": "Schritt hinzufügen"
+  },
+  "desktopIdeaDialogs.anotherTemplate": {
+    "en": "Another template",
+    "de": "Andere Vorlage"
+  },
+  "desktopIdeaDialogs.archive": {
+    "en": "Archive",
+    "de": "Archivieren"
+  },
+  "desktopIdeaDialogs.archiveConfirm": {
+    "en": "“I-{number} · {title}” will move to the archive and disappear from the wall, pipeline and matrix. It remains findable in the archive.",
+    "de": "„I-{number} · {title}“ wird archiviert und verschwindet aus Wand, Pipeline und Matrix. Im Archiv bleibt sie auffindbar."
+  },
+  "desktopIdeaDialogs.archiveIdea": {
+    "en": "Archive idea?",
+    "de": "Idee archivieren?"
+  },
+  "desktopIdeaDialogs.assignProject": {
+    "en": "Link project",
+    "de": "Projekt zuordnen"
+  },
+  "desktopIdeaDialogs.build": {
+    "en": "Build",
+    "de": "Bauen"
+  },
+  "desktopIdeaDialogs.buildAndStart": {
+    "en": "Build and start project",
+    "de": "Bauen & Projekt starten"
+  },
+  "desktopIdeaDialogs.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopIdeaDialogs.captureIdea": {
+    "en": "Capture idea",
+    "de": "Idee festhalten"
+  },
+  "desktopIdeaDialogs.challenging": {
+    "en": "Challenging",
+    "de": "Anspruchsvoll"
+  },
+  "desktopIdeaDialogs.changeReason": {
+    "en": "Reason for change",
+    "de": "Änderungsgrund"
+  },
+  "desktopIdeaDialogs.cliSlug": {
+    "en": "Slug (for CLI)",
+    "de": "Slug (für CLI)"
+  },
+  "desktopIdeaDialogs.createOrLinkAndTransfer": {
+    "en": "Create or link a project and move open tasks to it",
+    "de": "Direkt ein Projekt anlegen (oder verknüpfen) und offene Aufgaben übernehmen"
+  },
+  "desktopIdeaDialogs.createOrLinkProject": {
+    "en": "Create or link a project now",
+    "de": "Direkt ein Projekt anlegen oder verknüpfen"
+  },
+  "desktopIdeaDialogs.createTemplate": {
+    "en": "Create a template",
+    "de": "Neue Vorlage anlegen"
+  },
+  "desktopIdeaDialogs.customExperiment": {
+    "en": "Create your own experiment",
+    "de": "Eigenes Experiment anlegen"
+  },
+  "desktopIdeaDialogs.date": {
+    "en": "Date",
+    "de": "Datum"
+  },
+  "desktopIdeaDialogs.dayOffset": {
+    "en": "Day offset",
+    "de": "Tag-Offset"
+  },
+  "desktopIdeaDialogs.dayPlus": {
+    "en": "Day +",
+    "de": "Tag +"
+  },
+  "desktopIdeaDialogs.days": {
+    "en": "Days",
+    "de": "Tage"
+  },
+  "desktopIdeaDialogs.decideIdea": {
+    "en": "Decide I-{number}",
+    "de": "I-{number} entscheiden"
+  },
+  "desktopIdeaDialogs.decisionExample": {
+    "en": "e.g. 0 of 12 firms would pay €200/month. CTR was 0.8%.",
+    "de": "z. B. Nur 2 von 17 Chören haben eine markierte Partitur zur Probe mitgebracht."
+  },
+  "desktopIdeaDialogs.decisionHint": {
+    "en": "The decision log preserves what you know so discarded ideas don’t come up again in six months.",
+    "de": "Das Entscheidungsprotokoll bewahrt euer Wissen, damit tote Ideen nicht in sechs Monaten neu diskutiert werden."
+  },
+  "desktopIdeaDialogs.decisionNote": {
+    "en": "Decision note",
+    "de": "Notiz zur Entscheidung"
+  },
+  "desktopIdeaDialogs.defaultThreshold": {
+    "en": "Default threshold",
+    "de": "Standard-Schwelle"
+  },
+  "desktopIdeaDialogs.discard": {
+    "en": "Discard",
+    "de": "Verwerfen"
+  },
+  "desktopIdeaDialogs.discardIdea": {
+    "en": "Discard idea",
+    "de": "Idee verwerfen"
+  },
+  "desktopIdeaDialogs.duration": {
+    "en": "Duration",
+    "de": "Dauer"
+  },
+  "desktopIdeaDialogs.durationDisplay": {
+    "en": "Duration (display)",
+    "de": "Dauer (Anzeige)"
+  },
+  "desktopIdeaDialogs.editExperiment": {
+    "en": "Edit experiment",
+    "de": "Experiment bearbeiten"
+  },
+  "desktopIdeaDialogs.editTemplate": {
+    "en": "Edit template: {name}",
+    "de": "Vorlage bearbeiten: {name}"
+  },
+  "desktopIdeaDialogs.evidencePrompt": {
+    "en": "Which evidence informed the decision?",
+    "de": "Welche Belege haben den Ausschlag gegeben?"
+  },
+  "desktopIdeaDialogs.experimentName": {
+    "en": "Experiment name",
+    "de": "Name des Experiments"
+  },
+  "desktopIdeaDialogs.failed": {
+    "en": "Failed",
+    "de": "Durchgefallen"
+  },
+  "desktopIdeaDialogs.failedAssumption": {
+    "en": "Failed assumption",
+    "de": "Gescheiterte Annahme"
+  },
+  "desktopIdeaDialogs.failedAssumptionPrompt": {
+    "en": "Which assumption failed? Include figures if you have them.",
+    "de": "Welche Annahme ist gescheitert + Zahlen (optional)"
+  },
+  "desktopIdeaDialogs.hypothesis": {
+    "en": "Hypothesis",
+    "de": "Hypothese"
+  },
+  "desktopIdeaDialogs.hypothesisExample": {
+    "en": "At least X% of Y do Z",
+    "de": "Mindestens X % von Y tun Z"
+  },
+  "desktopIdeaDialogs.hypothesisExampleSentence": {
+    "en": "At least X% of Y do Z.",
+    "de": "Mindestens X % von Y tun Z."
+  },
+  "desktopIdeaDialogs.hypothesisPrompt": {
+    "en": "Hypothesis (“At least X% of Y do Z”)",
+    "de": "Hypothese („Mindestens X % von Y tun Z“)"
+  },
+  "desktopIdeaDialogs.hypothesisTemplate": {
+    "en": "Hypothesis template",
+    "de": "Hypothesen-Vorlage"
+  },
+  "desktopIdeaDialogs.idea": {
+    "en": "Idea",
+    "de": "Idee"
+  },
+  "desktopIdeaDialogs.insight": {
+    "en": "Insight",
+    "de": "Erkenntnis"
+  },
+  "desktopIdeaDialogs.insightPlaceholder": {
+    "en": "Keep it brief and honest, in 1–2 sentences.",
+    "de": "Kurz und ehrlich in 1–2 Sätzen."
+  },
+  "desktopIdeaDialogs.insightPrompt": {
+    "en": "In one sentence, what did we learn?",
+    "de": "Ein Satz: Was haben wir gelernt?"
+  },
+  "desktopIdeaDialogs.isoDatePlaceholder": {
+    "en": "YYYY-MM-DD",
+    "de": "JJJJ-MM-TT"
+  },
+  "desktopIdeaDialogs.legalNotice": {
+    "en": "Note on German fair competition law",
+    "de": "UWG-Hinweis"
+  },
+  "desktopIdeaDialogs.lessonsPrompt": {
+    "en": "What did we learn or what can we reuse? *",
+    "de": "Was haben wir gelernt / was lässt sich wiederverwenden? *"
+  },
+  "desktopIdeaDialogs.lockedThreshold": {
+    "en": "Success threshold (set at launch)",
+    "de": "Erfolgsschwelle (wird beim Start festgeschrieben)"
+  },
+  "desktopIdeaDialogs.metric": {
+    "en": "Metric",
+    "de": "Messgröße"
+  },
+  "desktopIdeaDialogs.metricExample": {
+    "en": "e.g. replies",
+    "de": "z. B. Rückmeldungen"
+  },
+  "desktopIdeaDialogs.metricPrompt": {
+    "en": "What will be measured?",
+    "de": "Was wird gemessen?"
+  },
+  "desktopIdeaDialogs.moveToBuild": {
+    "en": "Move to Build",
+    "de": "Auf Bauen setzen"
+  },
+  "desktopIdeaDialogs.newProductProject": {
+    "en": "New product project",
+    "de": "Neues Produkt-Projekt"
+  },
+  "desktopIdeaDialogs.next": {
+    "en": "Next",
+    "de": "Nächste"
+  },
+  "desktopIdeaDialogs.noTemplate": {
+    "en": "No template (draft)",
+    "de": "Ohne Vorlage (Entwurf)"
+  },
+  "desktopIdeaDialogs.note": {
+    "en": "Note",
+    "de": "Hinweis"
+  },
+  "desktopIdeaDialogs.oneSentence": {
+    "en": "Idea in one sentence …",
+    "de": "Idee in einem Satz …"
+  },
+  "desktopIdeaDialogs.optionalDecisionNote": {
+    "en": "Decision note (optional)",
+    "de": "Notiz zur Entscheidung (optional)"
+  },
+  "desktopIdeaDialogs.optionalFollowUp": {
+    "en": "Follow-up (optional)",
+    "de": "Wiedervorlage (optional)"
+  },
+  "desktopIdeaDialogs.optionalNotice": {
+    "en": "Note (optional, e.g. legal guidance)",
+    "de": "Hinweis (optional, z. B. rechtliche Hinweise)"
+  },
+  "desktopIdeaDialogs.optionalTemplateNote": {
+    "en": "Optional note on the template",
+    "de": "Optionaler Hinweis auf der Vorlage"
+  },
+  "desktopIdeaDialogs.originalThreshold": {
+    "en": "Original threshold at launch: {threshold}",
+    "de": "Ursprüngliche Schwelle beim Start: {threshold}"
+  },
+  "desktopIdeaDialogs.park": {
+    "en": "Park",
+    "de": "Parken"
+  },
+  "desktopIdeaDialogs.parkIdea": {
+    "en": "Park idea",
+    "de": "Idee parken"
+  },
+  "desktopIdeaDialogs.passed": {
+    "en": "Passed",
+    "de": "Bestanden"
+  },
+  "desktopIdeaDialogs.pickTemplateStep": {
+    "en": "Step 1 of 2: choose a template. Each template creates tasks with due dates.",
+    "de": "Schritt 1 von 2: Vorlage wählen. Jede Vorlage legt konkrete Aufgaben mit Fälligkeiten an."
+  },
+  "desktopIdeaDialogs.problemPrompt": {
+    "en": "Who has what problem? (Optional, 1–2 sentences)",
+    "de": "Wer hat welches Problem? (optional, 1–2 Sätze)"
+  },
+  "desktopIdeaDialogs.projectName": {
+    "en": "Project name",
+    "de": "Name des Projekts"
+  },
+  "desktopIdeaDialogs.prototypeAnyway": {
+    "en": "Start the 48-hour prototype anyway?",
+    "de": "48h-Prototyp trotzdem starten?"
+  },
+  "desktopIdeaDialogs.prototypeRisk": {
+    "en": "There’s no evidence yet that people want this idea, and the riskiest assumption is about demand or value. A 48-hour prototype can be quick to build, but often costs more than five conversations.",
+    "de": "Für diese Idee gibt es noch keinen stützenden Beleg zu einer „Wollen sie es?“-Annahme und die riskanteste Annahme ist nicht technisch. Ein 48-Stunden-Prototyp ist schnell gebaut – aber oft teurer als 5 Gespräche."
+  },
+  "desktopIdeaDialogs.prototypeWarning": {
+    "en": "“{title}” uses the 48-hour prototype template. If you have no evidence that people want it yet, check demand first or choose to start the prototype anyway.",
+    "de": "„{title}“ nutzt die Vorlage 48h-Prototyp. Erst prüfen, ob es jemand will? Wenn noch kein stützender Beleg zu „Wollen sie es?“ vorliegt, solltest du zuerst die Nachfrage prüfen — oder den Prototyp bewusst trotzdem starten."
+  },
+  "desktopIdeaDialogs.reason": {
+    "en": "Reason",
+    "de": "Grund"
+  },
+  "desktopIdeaDialogs.reasonLabel": {
+    "en": "Reason · {reason}",
+    "de": "Grund · {reason}"
+  },
+  "desktopIdeaDialogs.recommended": {
+    "en": "Recommended",
+    "de": "Empfohlen"
+  },
+  "desktopIdeaDialogs.record": {
+    "en": "Record",
+    "de": "Festhalten"
+  },
+  "desktopIdeaDialogs.removeStep": {
+    "en": "Remove step",
+    "de": "Schritt entfernen"
+  },
+  "desktopIdeaDialogs.result": {
+    "en": "Result",
+    "de": "Ergebnis"
+  },
+  "desktopIdeaDialogs.resultExample": {
+    "en": "e.g. 6.4% (18 of 280), 5 replies",
+    "de": "z. B. 6,4 % (18 von 280), 5 Rückmeldungen"
+  },
+  "desktopIdeaDialogs.resultInput": {
+    "en": "Result (number or observation)",
+    "de": "Ergebnis (Zahl / Beobachtung)"
+  },
+  "desktopIdeaDialogs.resultNextStepPrompt": {
+    "en": "What does the result mean for the next step?",
+    "de": "Was bedeutet das Ergebnis für den nächsten Schritt?"
+  },
+  "desktopIdeaDialogs.reviewExperiment": {
+    "en": "Review experiment",
+    "de": "Experiment auswerten"
+  },
+  "desktopIdeaDialogs.revisitTrigger": {
+    "en": "Revisit when … *",
+    "de": "Wieder ansehen, wenn … *"
+  },
+  "desktopIdeaDialogs.riskiest": {
+    "en": "Riskiest",
+    "de": "Riskanteste"
+  },
+  "desktopIdeaDialogs.saveAndNext": {
+    "en": "Save and next",
+    "de": "Speichern & nächste"
+  },
+  "desktopIdeaDialogs.saveDraft": {
+    "en": "Save as draft",
+    "de": "Als Entwurf speichern"
+  },
+  "desktopIdeaDialogs.saveReview": {
+    "en": "Save review",
+    "de": "Auswertung speichern"
+  },
+  "desktopIdeaDialogs.sevenDays": {
+    "en": "7 days",
+    "de": "7 Tage"
+  },
+  "desktopIdeaDialogs.shortProjectName": {
+    "en": "Project name",
+    "de": "Projektname"
+  },
+  "desktopIdeaDialogs.similar": {
+    "en": "Similar ideas already exist",
+    "de": "Ähnliche Ideen bereits vorhanden"
+  },
+  "desktopIdeaDialogs.slug": {
+    "en": "Slug",
+    "de": "Slug"
+  },
+  "desktopIdeaDialogs.slugExample": {
+    "en": "e.g. partner-check",
+    "de": "z. b. partner-check"
+  },
+  "desktopIdeaDialogs.startAnyway": {
+    "en": "Start anyway",
+    "de": "Trotzdem starten"
+  },
+  "desktopIdeaDialogs.startExperiment": {
+    "en": "Start experiment",
+    "de": "Experiment starten"
+  },
+  "desktopIdeaDialogs.startFromTemplate": {
+    "en": "Start experiment from template",
+    "de": "Experiment aus Vorlage starten"
+  },
+  "desktopIdeaDialogs.stepCount": {
+    "en": "{count, plural, one {# step} other {# steps}}",
+    "de": "{count, plural, one {#} other {#}} Schritte"
+  },
+  "desktopIdeaDialogs.stepsLabel": {
+    "en": "Steps ({count})",
+    "de": "Schritte ({count})"
+  },
+  "desktopIdeaDialogs.taskTitle": {
+    "en": "Task title",
+    "de": "Aufgabentitel"
+  },
+  "desktopIdeaDialogs.tasksToCreate": {
+    "en": "Tasks to create ({count})",
+    "de": "Aufgaben, die angelegt werden ({count})"
+  },
+  "desktopIdeaDialogs.templateName": {
+    "en": "Template name",
+    "de": "Name der Vorlage"
+  },
+  "desktopIdeaDialogs.templateWhenUsed": {
+    "en": "When do you use this template?",
+    "de": "Wann nutzt ihr diese Vorlage?"
+  },
+  "desktopIdeaDialogs.testedAssumptions": {
+    "en": "Tested assumptions",
+    "de": "Geprüfte Annahmen"
+  },
+  "desktopIdeaDialogs.threshold": {
+    "en": "Success threshold",
+    "de": "Erfolgsschwelle"
+  },
+  "desktopIdeaDialogs.thresholdChangePrompt": {
+    "en": "Why change the threshold after launch?",
+    "de": "Warum wird die Schwelle nach Start angepasst?"
+  },
+  "desktopIdeaDialogs.thresholdChangeReason": {
+    "en": "Reason for changing the threshold (logged)",
+    "de": "Grund für Schwellenänderung (wird protokolliert)"
+  },
+  "desktopIdeaDialogs.thresholdExample": {
+    "de": "z. B. >= 5 %",
+    "en": "e.g. >= 5%"
+  },
+  "desktopIdeaDialogs.thresholdValue": {
+    "en": "Threshold: {value}",
+    "de": "Schwelle: {value}"
+  },
+  "desktopIdeaDialogs.timeboxUntil": {
+    "en": "Timebox until",
+    "de": "Zeitbox bis"
+  },
+  "desktopIdeaDialogs.titleHint": {
+    "en": "A title is enough to start. Add the rest later.",
+    "de": "Titel reicht für den Anfang. Alles Weitere füllst du später aus."
+  },
+  "desktopIdeaDialogs.trigger": {
+    "en": "Trigger",
+    "de": "Auslöser"
+  },
+  "desktopIdeaDialogs.triggerExample": {
+    "en": "e.g. the API becomes public",
+    "de": "z. B. die Schnittstelle öffentlich ist"
+  },
+  "desktopIdeaDialogs.unclear": {
+    "en": "Unclear",
+    "de": "Unklar"
+  },
+  "desktopIdeaDialogs.validateDemand": {
+    "en": "Check whether anyone wants it first?",
+    "de": "Erst prüfen, ob es jemand will?"
+  },
+  "desktopIdeaDialogs.verdict": {
+    "en": "Verdict",
+    "de": "Urteil"
+  },
+  "desktopIdeaDialogs.whenUseful": {
+    "en": "When to use",
+    "de": "Wann sinnvoll"
+  },
+  "desktopIdeaDialogs.whenUsefulQuestion": {
+    "en": "When is it useful?",
+    "de": "Wann sinnvoll?"
+  }
+}

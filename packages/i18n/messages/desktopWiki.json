@@ -1,0 +1,366 @@
+{
+  "desktopWiki.addSubpageFor": {
+    "en": "Subpage of “{page}”",
+    "de": "Unterseite in „{page}“"
+  },
+  "desktopWiki.archive": {
+    "en": "Archive",
+    "de": "Archivieren"
+  },
+  "desktopWiki.archiveCount": {
+    "en": "Archive ({count})",
+    "de": "Archiv ({count})"
+  },
+  "desktopWiki.archiveDeleteHint": {
+    "en": "Delete removes the page with its subpages and versions. You can undo it only right after.",
+    "de": "Löschen entfernt die Seite mit ihren Unterseiten und Versionen. Rückgängig geht nur direkt danach."
+  },
+  "desktopWiki.archiveTitle": {
+    "en": "Archive",
+    "de": "Archiv"
+  },
+  "desktopWiki.archivedAt": {
+    "en": " · archived {when}",
+    "de": " · archiviert {when}"
+  },
+  "desktopWiki.archivedChildren": {
+    "en": " · with {count, plural, one {# subpage} other {# subpages}}",
+    "de": " · mit {count, plural, one {# Unterseite} other {# Unterseiten}}"
+  },
+  "desktopWiki.back": {
+    "en": "Back",
+    "de": "Zurück"
+  },
+  "desktopWiki.backlinks": {
+    "en": "Linked from",
+    "de": "Verlinkt von"
+  },
+  "desktopWiki.collapse": {
+    "en": "Collapse",
+    "de": "Zuklappen"
+  },
+  "desktopWiki.collapseSubpages": {
+    "en": "Collapse subpages",
+    "de": "Unterseiten zuklappen"
+  },
+  "desktopWiki.contents": {
+    "en": "Contents",
+    "de": "Inhalt"
+  },
+  "desktopWiki.copyLink": {
+    "en": "Copy link",
+    "de": "Link kopieren"
+  },
+  "desktopWiki.copyMarkdown": {
+    "en": "Copy Markdown",
+    "de": "Markdown kopieren"
+  },
+  "desktopWiki.currentVersion": {
+    "en": "{when} · current",
+    "de": "{when} · aktuell"
+  },
+  "desktopWiki.delete": {
+    "en": "Delete",
+    "de": "Löschen"
+  },
+  "desktopWiki.deleteForGood": {
+    "en": "Delete for good",
+    "de": "Endgültig löschen"
+  },
+  "desktopWiki.deleting": {
+    "en": "Deleting …",
+    "de": "Löscht …"
+  },
+  "desktopWiki.discard": {
+    "en": "Discard",
+    "de": "Verwerfen"
+  },
+  "desktopWiki.downloadMarkdown": {
+    "en": "Download as Markdown",
+    "de": "Als Markdown herunterladen"
+  },
+  "desktopWiki.dropToInsert": {
+    "en": "Drop to insert",
+    "de": "Loslassen zum Einfügen"
+  },
+  "desktopWiki.editConflict": {
+    "en": "{author} edited the page while you were writing.",
+    "de": "{author} hat die Seite geändert, während du geschrieben hast."
+  },
+  "desktopWiki.edited": {
+    "en": "Changed",
+    "de": "Geändert"
+  },
+  "desktopWiki.editedBy": {
+    "en": "Edited by {author}",
+    "de": "Geändert von {author}"
+  },
+  "desktopWiki.expand": {
+    "en": "Expand",
+    "de": "Aufklappen"
+  },
+  "desktopWiki.expandSubpages": {
+    "en": "Expand subpages",
+    "de": "Unterseiten aufklappen"
+  },
+  "desktopWiki.filterDestination": {
+    "en": "Filter destination",
+    "de": "Ziel filtern"
+  },
+  "desktopWiki.firstPage": {
+    "en": "Create the first page",
+    "de": "Erste Seite anlegen"
+  },
+  "desktopWiki.general": {
+    "en": "General",
+    "de": "Allgemein"
+  },
+  "desktopWiki.goWikiHome": {
+    "en": "Go to Wiki home",
+    "de": "Zur Wiki-Startseite"
+  },
+  "desktopWiki.hidePageTree": {
+    "en": "Hide page tree",
+    "de": "Seitenbaum ausblenden"
+  },
+  "desktopWiki.inBody": {
+    "en": "In the text",
+    "de": "Im Text"
+  },
+  "desktopWiki.keepMine": {
+    "en": "Keep mine",
+    "de": "Meine behalten"
+  },
+  "desktopWiki.loadNewVersion": {
+    "en": "Load new version",
+    "de": "Neue Fassung laden"
+  },
+  "desktopWiki.loading": {
+    "en": "Loading …",
+    "de": "Wird geladen …"
+  },
+  "desktopWiki.loadingShort": {
+    "en": "Loading …",
+    "de": "Lädt …"
+  },
+  "desktopWiki.mockConflictEdit": {
+    "en": "\nNew: Check access on the first day.",
+    "de": "\nNeu: Zugänge am ersten Tag prüfen."
+  },
+  "desktopWiki.more": {
+    "en": "More",
+    "de": "Mehr"
+  },
+  "desktopWiki.move": {
+    "en": "Move …",
+    "de": "Verschieben …"
+  },
+  "desktopWiki.movePage": {
+    "en": "Move page",
+    "de": "Seite verschieben"
+  },
+  "desktopWiki.moveTargetMissing": {
+    "en": "No matching destination.",
+    "de": "Kein passendes Ziel gefunden."
+  },
+  "desktopWiki.moveTo": {
+    "en": "Move “{page}” to …",
+    "de": "„{page}“ verschieben nach …"
+  },
+  "desktopWiki.namedVersion": {
+    "en": "Version from {date} by {name}",
+    "de": "Fassung vom {date} von {name}"
+  },
+  "desktopWiki.newPage": {
+    "en": "New page",
+    "de": "Neue Seite"
+  },
+  "desktopWiki.newPageInSection": {
+    "en": "New page in {section}",
+    "de": "Neue Seite in {section}"
+  },
+  "desktopWiki.newPageShortcut": {
+    "en": "New page ({shortcut})",
+    "de": "Neue Seite ({shortcut})"
+  },
+  "desktopWiki.newSubpage": {
+    "en": "New subpage",
+    "de": "Neue Unterseite"
+  },
+  "desktopWiki.noPages": {
+    "en": "No pages yet.",
+    "de": "Noch keine Seiten."
+  },
+  "desktopWiki.noProject": {
+    "en": "General (no project)",
+    "de": "Allgemein (kein Projekt)"
+  },
+  "desktopWiki.noVersions": {
+    "en": "No versions yet.",
+    "de": "Noch keine Versionen."
+  },
+  "desktopWiki.onThisPage": {
+    "en": "On this page",
+    "de": "Auf dieser Seite"
+  },
+  "desktopWiki.openBrowser": {
+    "en": "Open in browser",
+    "de": "Im Browser öffnen"
+  },
+  "desktopWiki.openPage": {
+    "en": "Open page",
+    "de": "Seite öffnen"
+  },
+  "desktopWiki.pageActions": {
+    "en": "Actions for “{page}”",
+    "de": "Aktionen für „{page}“"
+  },
+  "desktopWiki.pageCount": {
+    "en": "{count, plural, one {# page} other {# pages}}",
+    "de": "{count, plural, one {# Seite} other {# Seiten}}"
+  },
+  "desktopWiki.pageInfo": {
+    "en": "More page actions",
+    "de": "Mehr zur Seite"
+  },
+  "desktopWiki.pageMissing": {
+    "en": "This page doesn’t exist.",
+    "de": "Diese Seite gibt es nicht."
+  },
+  "desktopWiki.pageMissingDetail": {
+    "en": "“{slug}” was archived or never created.",
+    "de": "„{slug}“ wurde archiviert oder nie angelegt."
+  },
+  "desktopWiki.pageTree": {
+    "en": "Page tree",
+    "de": "Seitenbaum"
+  },
+  "desktopWiki.pages": {
+    "en": "Pages",
+    "de": "Seiten"
+  },
+  "desktopWiki.path": {
+    "en": "Path",
+    "de": "Pfad"
+  },
+  "desktopWiki.pin": {
+    "en": "Pin",
+    "de": "Anheften"
+  },
+  "desktopWiki.pinned": {
+    "en": "Pinned",
+    "de": "Angeheftet"
+  },
+  "desktopWiki.playbook": {
+    "en": "Playbook",
+    "de": "Playbook"
+  },
+  "desktopWiki.recentlyEdited": {
+    "en": "Recently edited",
+    "de": "Zuletzt bearbeitet"
+  },
+  "desktopWiki.recoverDraft": {
+    "en": "This draft from {date} wasn’t saved.",
+    "de": "Dieser Entwurf vom {date} wurde nicht gespeichert."
+  },
+  "desktopWiki.restore": {
+    "en": "Restore",
+    "de": "Wiederherstellen"
+  },
+  "desktopWiki.restoreVersion": {
+    "en": "Restore this version",
+    "de": "Diese Fassung wiederherstellen"
+  },
+  "desktopWiki.restoring": {
+    "en": "Restoring …",
+    "de": "Stellt her …"
+  },
+  "desktopWiki.review": {
+    "en": "Review",
+    "de": "Prüfen"
+  },
+  "desktopWiki.saveAgain": {
+    "en": "Try saving again",
+    "de": "Nochmal speichern"
+  },
+  "desktopWiki.saveDraft": {
+    "en": "Save draft",
+    "de": "Entwurf speichern"
+  },
+  "desktopWiki.saved": {
+    "en": "Saved",
+    "de": "Gespeichert"
+  },
+  "desktopWiki.searchDestination": {
+    "en": "Find a project or parent page …",
+    "de": "Projekt oder Elternseite suchen …"
+  },
+  "desktopWiki.searchEmpty": {
+    "en": "No results for “{query}”. Try another word.",
+    "de": "Nichts gefunden für „{query}“. Versuch ein anderes Wort."
+  },
+  "desktopWiki.searchPages": {
+    "en": "Search pages",
+    "de": "Seiten suchen"
+  },
+  "desktopWiki.searching": {
+    "en": "Searching …",
+    "de": "Sucht …"
+  },
+  "desktopWiki.selectProject": {
+    "en": "Choose a project",
+    "de": "Projekt wählen"
+  },
+  "desktopWiki.showPageTree": {
+    "en": "Show page tree",
+    "de": "Seitenbaum einblenden"
+  },
+  "desktopWiki.someone": {
+    "en": "Someone",
+    "de": "Jemand"
+  },
+  "desktopWiki.subpages": {
+    "en": "Subpages",
+    "de": "Unterseiten"
+  },
+  "desktopWiki.switchProject": {
+    "en": "Change project",
+    "de": "Projekt wechseln"
+  },
+  "desktopWiki.tryAgain": {
+    "en": "Try again",
+    "de": "Nochmal"
+  },
+  "desktopWiki.unpin": {
+    "en": "Unpin",
+    "de": "Lösen"
+  },
+  "desktopWiki.unpinFromPinned": {
+    "en": "Unpin",
+    "de": "Aus Angeheftet lösen"
+  },
+  "desktopWiki.unsaved": {
+    "en": "Unsaved ·",
+    "de": "Nicht gespeichert ·"
+  },
+  "desktopWiki.untitled": {
+    "en": "Untitled",
+    "de": "Ohne Titel"
+  },
+  "desktopWiki.uploading": {
+    "en": "Uploading …",
+    "de": "Lädt hoch …"
+  },
+  "desktopWiki.version": {
+    "en": "Version from {date}",
+    "de": "Fassung vom {date}"
+  },
+  "desktopWiki.versions": {
+    "en": "Versions",
+    "de": "Versionen"
+  },
+  "desktopWiki.wikiEmptyHint": {
+    "en": "Keep what everyone needs to know here: processes, decisions and instructions.",
+    "de": "Hier sammelt ihr, was alle wissen sollten: Abläufe, Entscheidungen, Anleitungen."
+  }
+}

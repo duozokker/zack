@@ -1,0 +1,54 @@
+name: Runner service
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgres://zack:zack@127.0.0.1:5432/zack_runner
+      BETTER_AUTH_URL: http://localhost:4348
+      BETTER_AUTH_SECRET: runner-ci-local-only-never-use-in-production
+      ZACK_ALLOWED_EMAILS: toni@example.test
+      ZACK_DEV_OTP: "424242"
+      ZACK_RUNNER_INSTALL_ONLY: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          brew install postgresql@16
+          pg="$(brew --prefix postgresql@16)/bin"
+          "$pg/initdb" -D "$RUNNER_TEMP/runner-pg" -A trust -U zack
+          "$pg/pg_ctl" -D "$RUNNER_TEMP/runner-pg" -l "$RUNNER_TEMP/runner-pg.log" start
+          "$pg/createdb" -h 127.0.0.1 -U zack zack_runner
+          launchctl print "gui/$(id -u)" >/dev/null
+          (cd apps/web && bun run vite dev --port 4348 --strictPort) >"$RUNNER_TEMP/runner-web.log" 2>&1 &
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install postgresql16 --params "/Password:zack" --no-progress -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $pg = "${env:ProgramFiles}\PostgreSQL\16\bin"
+          $env:PGPASSWORD = "zack"
+          & "$pg\createdb.exe" -h 127.0.0.1 -U postgres -O postgres zack_runner
+          & "$pg\psql.exe" -h 127.0.0.1 -U postgres -d zack_runner -v ON_ERROR_STOP=1 -c "CREATE ROLE zack SUPERUSER LOGIN PASSWORD 'zack'"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Start-Process (Get-Command bun).Source -WorkingDirectory (Join-Path $PWD "apps/web") -ArgumentList @("run", "vite", "dev", "--port", "4348", "--strictPort") -RedirectStandardOutput "$env:RUNNER_TEMP\runner-web.log" -RedirectStandardError "$env:RUNNER_TEMP\runner-web-errors.log"
+      - run: bun scripts/smoke-runner.ts

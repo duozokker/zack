@@ -1,0 +1,25 @@
+{
+  "productName": "Zack",
+  "wordmarkRaster": "docs/brand/wordmark-chrome.png",
+  "wordmarkSvg": "docs/brand/wordmark.svg",
+  "appIconRaster": "docs/brand/app-icon-1024.png",
+  "appIconSvg": "docs/brand/app-icon.svg",
+  "demoOrigin": "https://zack.farnquadrat.example",
+  "urlLabel": "zack.example · self-hosted · open source",
+  "slogan": {
+    "en": "Plug in once. Never explain twice.",
+    "de": "Einmal andocken. Nie zweimal erklären."
+  },
+  "subline": {
+    "en": "Handovers, blockers, wiki, keys — one shared brain for your team and every agent.",
+    "de": "Übergaben, Blocker, Wiki, Schlüssel — ein gemeinsames Gehirn für Team und Agents."
+  },
+  "palette": {
+    "ink": "#04050b",
+    "text": "#f6f8fc",
+    "strom": "#6f9dff",
+    "glut": "#ff6f4a",
+    "bernstein": "#ffc45a",
+    "minze": "#62e6b4"
+  }
+}

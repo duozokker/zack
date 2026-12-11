@@ -1,0 +1,36 @@
+{
+  "name": "zack_brain_bed",
+  "says": "a quiet dark atmospheric metallic harmonic bed under a 3D visual",
+  "dur": 6.2,
+  "layers": [
+    {
+      "sound": "swell/gong",
+      "seed": 0,
+      "pitch": -5.0,
+      "cut": [0.2, 6.4],
+      "highpass": 45,
+      "lowpass": 750,
+      "gain": 0.0
+    },
+    {
+      "sound": "swell/air",
+      "seed": 0,
+      "pitch": -8.0,
+      "cut": [0.0, 2.75],
+      "highpass": 60,
+      "lowpass": 550,
+      "gain": -11.0,
+      "at": 0.8
+    },
+    {
+      "sound": "swell/air",
+      "seed": 1,
+      "pitch": -10.0,
+      "cut": [0.0, 2.75],
+      "highpass": 60,
+      "lowpass": 500,
+      "gain": -12.0,
+      "at": 2.8
+    }
+  ]
+}

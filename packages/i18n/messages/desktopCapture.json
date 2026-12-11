@@ -1,0 +1,258 @@
+{
+  "desktopCapture.addOption": {
+    "en": "Add option",
+    "de": "Option hinzufügen"
+  },
+  "desktopCapture.analyse": {
+    "en": "Analyse",
+    "de": "Auswerten"
+  },
+  "desktopCapture.analysed": {
+    "en": "Transcript analysed.",
+    "de": "Transkript ausgewertet."
+  },
+  "desktopCapture.analysingTranscript": {
+    "en": "Analysing transcript …",
+    "de": "Transkript wird ausgewertet …"
+  },
+  "desktopCapture.analysisFailed": {
+    "en": "Analysis failed.",
+    "de": "Auswertung fehlgeschlagen."
+  },
+  "desktopCapture.analysisInProgress": {
+    "en": "Analysing",
+    "de": "Wird ausgewertet"
+  },
+  "desktopCapture.answers": {
+    "en": "Answer options",
+    "de": "Antwortoptionen"
+  },
+  "desktopCapture.apply": {
+    "en": "Apply",
+    "de": "Übernehmen"
+  },
+  "desktopCapture.assignToMe": {
+    "en": "{name} (me)",
+    "de": "{name} (ich)"
+  },
+  "desktopCapture.assigneeHard": {
+    "en": "{label} · Hard: people only",
+    "de": "{label} · Schwer: nur Menschen"
+  },
+  "desktopCapture.audio": {
+    "en": "Audio",
+    "de": "Audio"
+  },
+  "desktopCapture.cannotOpenFile": {
+    "en": "Couldn’t open the file.",
+    "de": "Die Datei konnte nicht geöffnet werden."
+  },
+  "desktopCapture.cannotPlan": {
+    "en": "This task can’t be planned.",
+    "de": "Diese Aufgabe lässt sich nicht einplanen."
+  },
+  "desktopCapture.chooseTranscriptOrAudio": {
+    "en": "Choose a transcript or audio file",
+    "de": "Transkript oder Audio wählen"
+  },
+  "desktopCapture.closeTextInput": {
+    "en": "Close text input",
+    "de": "Texteingabe schließen"
+  },
+  "desktopCapture.dateHint": {
+    "en": "e.g. the day after tomorrow, Friday or 2026-12-18",
+    "de": "z. B. übermorgen, Freitag oder 2026-12-18"
+  },
+  "desktopCapture.dateNotRecognised": {
+    "en": "No date found in “{text}”. Try {hint}.",
+    "de": "Kein Datum erkannt in „{text}“. Versuch es mit {hint}."
+  },
+  "desktopCapture.dueOn": {
+    "en": "Due on",
+    "de": "Fällig am"
+  },
+  "desktopCapture.emptyFile": {
+    "en": "The file is empty.",
+    "de": "Die Datei ist leer."
+  },
+  "desktopCapture.emptyTranscript": {
+    "en": "Enter a transcript.",
+    "de": "Gib ein Transkript ein."
+  },
+  "desktopCapture.enterDate": {
+    "en": "Enter a date …",
+    "de": "Datum eingeben …"
+  },
+  "desktopCapture.failed": {
+    "en": "Failed",
+    "de": "Fehlgeschlagen"
+  },
+  "desktopCapture.fileFormats": {
+    "en": ".txt, .md, .vtt, .srt or audio file",
+    "de": ".txt, .md, .vtt, .srt oder Audiodatei"
+  },
+  "desktopCapture.fileTranscriptOrAudio": {
+    "en": "File transcript or audio",
+    "de": "Transkript oder Audio ablegen"
+  },
+  "desktopCapture.friday": {
+    "en": "Friday",
+    "de": "Freitag"
+  },
+  "desktopCapture.importCounts": {
+    "en": " · {created} created, {pending} open",
+    "de": " · {created} erstellt, {pending} offen"
+  },
+  "desktopCapture.importHint": {
+    "en": "Transcripts create drafts and a timeline entry. Audio files are attached to a task as voice notes.",
+    "de": "Transkripte liefern Entwürfe und einen Timeline-Eintrag. Audiodateien werden als Sprachnotiz an eine Aufgabe gehängt."
+  },
+  "desktopCapture.inboxDraftCount": {
+    "en": "{count, plural, one {# draft} other {# drafts}} in your Inbox",
+    "de": "{count, plural, one {# Entwurf} other {# Entwürfe}} in deiner Inbox"
+  },
+  "desktopCapture.invalidMeetingDate": {
+    "en": "Enter a valid date (YYYY-MM-DD).",
+    "de": "Gib ein gültiges Datum ein (JJJJ-MM-TT)."
+  },
+  "desktopCapture.isoDate": {
+    "en": "YYYY-MM-DD",
+    "de": "JJJJ-MM-TT"
+  },
+  "desktopCapture.meetingDate": {
+    "en": "Meeting date",
+    "de": "Datum des Treffens"
+  },
+  "desktopCapture.meetingImportHint": {
+    "en": "A transcript becomes a private meeting until you share it. Its suggestions arrive in one card. Audio files are attached to a task as voice notes.",
+    "de": "Ein Transkript wird dein Meeting: nur du siehst es, bis du es teilst, und seine Vorschläge kommen als eine Karte zu dir. Audiodateien werden als Sprachnotiz an eine Aufgabe gehängt."
+  },
+  "desktopCapture.missingAi": {
+    "en": "AI hasn’t been set up yet.",
+    "de": "KI ist noch nicht eingerichtet."
+  },
+  "desktopCapture.mockDesktopMeeting": {
+    "en": "Desktop meeting",
+    "de": "Besprechung zum Desktop"
+  },
+  "desktopCapture.mockTranscript": {
+    "en": "Toni: We’re testing audio recording.\nMara: I’ll review the transcript.",
+    "de": "Toni: Wir testen die Audioaufnahme.\nMara: Ich schaue mir das Transkript an."
+  },
+  "desktopCapture.nextMonday": {
+    "en": "Next Monday",
+    "de": "Nächsten Montag"
+  },
+  "desktopCapture.noProject": {
+    "en": "No project",
+    "de": "Kein Projekt"
+  },
+  "desktopCapture.noTasksFromMeeting": {
+    "en": "No new tasks were found. The meeting appears on the timeline.",
+    "de": "Keine neuen Aufgaben gefunden. Das Treffen steht in der Timeline."
+  },
+  "desktopCapture.nobody": {
+    "en": "Nobody",
+    "de": "Niemand"
+  },
+  "desktopCapture.optionNumber": {
+    "en": "Option {number}",
+    "de": "Option {number}"
+  },
+  "desktopCapture.optionalDetails": {
+    "en": "Details (optional)",
+    "de": "Details (optional)"
+  },
+  "desktopCapture.optionalMeetingDate": {
+    "en": "Meeting date (optional)",
+    "de": "Datum des Treffens (optional)"
+  },
+  "desktopCapture.optionalProject": {
+    "en": "Project (optional)",
+    "de": "Projekt (optional)"
+  },
+  "desktopCapture.optionalPrompt": {
+    "en": "Instructions for AI (optional)",
+    "de": "Hinweis an die KI (optional)"
+  },
+  "desktopCapture.otherFile": {
+    "en": "Another file",
+    "de": "Andere Datei"
+  },
+  "desktopCapture.pasteText": {
+    "en": "Paste text",
+    "de": "Text einfügen"
+  },
+  "desktopCapture.pickFile": {
+    "en": "Choose a file",
+    "de": "Datei wählen"
+  },
+  "desktopCapture.planFriday": {
+    "en": "Plan for Friday",
+    "de": "Für Freitag einplanen"
+  },
+  "desktopCapture.planMonday": {
+    "en": "Plan for Monday",
+    "de": "Für Montag einplanen"
+  },
+  "desktopCapture.prompt": {
+    "en": "Instructions for AI",
+    "de": "Hinweis an die KI"
+  },
+  "desktopCapture.promptExample": {
+    "en": "e.g. Tasks for Jonas only",
+    "de": "z. B. Nur Aufgaben für Jonas"
+  },
+  "desktopCapture.recentImports": {
+    "en": "Recently filed",
+    "de": "Zuletzt abgelegt"
+  },
+  "desktopCapture.removeAnswers": {
+    "en": "Remove answer options",
+    "de": "Antwortoptionen entfernen"
+  },
+  "desktopCapture.retry": {
+    "en": "Try again",
+    "de": "Nochmal"
+  },
+  "desktopCapture.sending": {
+    "en": "Sending …",
+    "de": "Wird gesendet …"
+  },
+  "desktopCapture.transcript": {
+    "en": "Transcript",
+    "de": "Transkript"
+  },
+  "desktopCapture.transcriptFileTooLarge": {
+    "en": "The file is too large (up to 2 million characters).",
+    "de": "Die Datei ist zu groß (höchstens 2 Millionen Zeichen)."
+  },
+  "desktopCapture.transcriptOrAudio": {
+    "en": "Transcript / audio",
+    "de": "Transkript / Audio"
+  },
+  "desktopCapture.transcriptTextTooLarge": {
+    "en": "The text is too large (up to 2 million characters).",
+    "de": "Der Text ist zu groß (höchstens 2 Millionen Zeichen)."
+  },
+  "desktopCapture.transcriptionNotSetUpShort": {
+    "en": "Transcription isn’t set up",
+    "de": "Transkription nicht eingerichtet"
+  },
+  "desktopCapture.unplan": {
+    "en": "No day (Backlog)",
+    "de": "Kein Tag (Backlog)"
+  },
+  "desktopCapture.unsupportedTranscript": {
+    "en": "Choose a .txt, .md, .vtt or .srt transcript file.",
+    "de": "Nur .txt, .md, .vtt oder .srt lassen sich als Transkript verarbeiten."
+  },
+  "desktopCapture.view": {
+    "en": "View",
+    "de": "Ansehen"
+  },
+  "desktopCapture.wordCount": {
+    "en": "{count, plural, one {# word} other {# words}}",
+    "de": "{count, plural, one {# Wörter} other {# Wörter}}"
+  }
+}

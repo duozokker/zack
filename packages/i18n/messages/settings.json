@@ -1,0 +1,258 @@
+{
+  "settings.pushOn": {
+    "en": "Notifications are on.",
+    "de": "Benachrichtigungen aktiviert."
+  },
+  "settings.testRequested": {
+    "en": "Test notification requested.",
+    "de": "Testbenachrichtigung angefordert."
+  },
+  "settings.permissionFailed": {
+    "en": "Could not ask for permission.",
+    "de": "Berechtigung konnte nicht abgefragt werden."
+  },
+  "settings.devicesFailed": {
+    "en": "Devices could not be loaded.",
+    "de": "Geräte konnten nicht geladen werden."
+  },
+  "settings.pushDisabled": {
+    "en": "Push is turned off on this server.",
+    "de": "Push ist auf diesem Server deaktiviert."
+  },
+  "settings.pushSafari": {
+    "en": "In Safari, choose “Add to Home Screen” and open Zack from there.",
+    "de": "Wähle in Safari „Zum Home-Bildschirm hinzufügen“ und öffne Zack dort."
+  },
+  "settings.pushUnsupported": {
+    "en": "This browser does not support push notifications.",
+    "de": "Dieser Browser unterstützt keine Push-Benachrichtigungen."
+  },
+  "settings.pushBlocked": {
+    "en": "Allow notifications in your browser's settings.",
+    "de": "Erlaube Benachrichtigungen in den Einstellungen deines Browsers."
+  },
+  "settings.pushActive": {
+    "en": "Active on this device.",
+    "de": "Auf diesem Gerät aktiv."
+  },
+  "settings.notifications": {
+    "en": "Notifications",
+    "de": "Benachrichtigungen"
+  },
+  "settings.enableHere": {
+    "en": "Turn on for this device",
+    "de": "Auf diesem Gerät aktivieren"
+  },
+  "settings.thisDevice": {
+    "en": "On this device",
+    "de": "Auf diesem Gerät"
+  },
+  "settings.sendTestTo": {
+    "en": "Send test to {device}",
+    "de": "Test senden an {device}"
+  },
+  "settings.sendTest": {
+    "en": "Send test",
+    "de": "Test senden"
+  },
+  "settings.turnOff": {
+    "en": "Turn off",
+    "de": "Ausschalten"
+  },
+  "settings.pushChangeFailed": {
+    "en": "Notifications could not be changed.",
+    "de": "Benachrichtigungen konnten nicht geändert werden."
+  },
+  "settings.handleRule": {
+    "en": "Only lowercase letters, digits and hyphens, no hyphen at the start.",
+    "de": "Nur Kleinbuchstaben, Ziffern und Bindestriche, ohne Bindestrich am Anfang."
+  },
+  "settings.title": {
+    "en": "Settings",
+    "de": "Einstellungen"
+  },
+  "settings.name": {
+    "en": "Name",
+    "de": "Name"
+  },
+  "settings.handle": {
+    "en": "Handle",
+    "de": "Kürzel"
+  },
+  "settings.handleHint": {
+    "en": "How others mention you and assign you tasks, agents included.",
+    "de": "Damit erwähnen und weisen dich andere zu, auch Agents."
+  },
+  "settings.saving": {
+    "en": "Saving …",
+    "de": "Speichert …"
+  },
+  "settings.save": {
+    "en": "Save",
+    "de": "Speichern"
+  },
+  "settings.soundDone": {
+    "en": "Sound when finishing",
+    "de": "Ton beim Erledigen"
+  },
+  "settings.soundDoneHint": {
+    "en": "A soft click when you tick off a task.",
+    "de": "Ein leiser Klick, wenn du eine Aufgabe abhakst."
+  },
+  "settings.soundCopy": {
+    "en": "Sound when copying a prompt",
+    "de": "Ton beim Prompt kopieren"
+  },
+  "settings.soundCopyHint": {
+    "en": "The short click on the Agents page.",
+    "de": "Der kurze Klick auf der Agents-Seite."
+  },
+  "settings.signedInAs": {
+    "en": "Signed in as @{handle}",
+    "de": "Angemeldet als @{handle}"
+  },
+  "settings.signOut": {
+    "en": "Sign out",
+    "de": "Abmelden"
+  },
+  "settings.language": {
+    "en": "Language",
+    "de": "Sprache"
+  },
+  "settings.languageHint": {
+    "en": "Menus, messages and e-mails to you. Agents always get English.",
+    "de": "Menüs, Meldungen und E-Mails an dich. Agents bekommen immer Englisch."
+  },
+  "settings.languageFollow": {
+    "en": "Workspace default",
+    "de": "Standard des Workspaces"
+  },
+  "settings.workspaceLanguage": {
+    "en": "Workspace default",
+    "de": "Standard für den Workspace"
+  },
+  "settings.workspaceLanguageHint": {
+    "en": "For everyone who has not chosen a language of their own.",
+    "de": "Für alle, die keine eigene Sprache gewählt haben."
+  },
+  "settings.languageAuto": {
+    "en": "Device",
+    "de": "Gerät"
+  },
+  "settings.english": {
+    "de": "English",
+    "en": "English"
+  },
+  "settings.german": {
+    "de": "Deutsch",
+    "en": "Deutsch"
+  },
+  "settings.workspace": {
+    "de": "Workspace",
+    "en": "Workspace"
+  },
+  "settings.meetings": {
+    "de": "Meetings",
+    "en": "Meetings"
+  },
+  "settings.meetingsHint": {
+    "de": "Google Meet und Slack-Huddles verbinden, Regeln.",
+    "en": "Connect Google Meet and Slack huddles. Manage rules."
+  },
+  "settings.areas": {
+    "de": "Bereiche",
+    "en": "Areas"
+  },
+  "settings.areasOwner": {
+    "de": "Gilt für alle im Workspace. Beim Ausschalten bleiben alle Daten erhalten.",
+    "en": "Applies to everyone in the workspace. Turning an area off keeps its data."
+  },
+  "settings.areasMember": {
+    "de": "Die Workspace-Leitung kann die Bereiche ändern.",
+    "en": "Workspace owners can change these areas."
+  },
+  "settings.areaOn": {
+    "de": "{name} eingeschaltet",
+    "en": "{name} turned on"
+  },
+  "settings.areaOff": {
+    "de": "{name} ausgeschaltet",
+    "en": "{name} turned off"
+  },
+  "settings.areaInRail": {
+    "de": "Steht jetzt in der Seitenleiste.",
+    "en": "It’s now in the sidebar."
+  },
+  "settings.areaOpen": {
+    "de": "{name} öffnen",
+    "en": "Open {name}"
+  },
+  "settings.areasDone": {
+    "de": "Fertig",
+    "en": "Done"
+  },
+  "settings.slackNever": {
+    "de": "Noch nie",
+    "en": "Never"
+  },
+  "settings.slackNotConnected": {
+    "de": "Nicht verbunden",
+    "en": "Not connected"
+  },
+  "settings.slackUnknown": {
+    "de": "Noch nicht erkannt",
+    "en": "Unknown"
+  },
+  "settings.slackLastEvent": {
+    "de": "Letztes Ereignis",
+    "en": "Last event"
+  },
+  "settings.slackLastReply": {
+    "de": "Letzte Antwort",
+    "en": "Last reply"
+  },
+  "settings.slackLastProblem": {
+    "de": "Letztes Problem",
+    "en": "Last problem"
+  },
+  "settings.slackNoProblem": {
+    "de": "Keines erfasst",
+    "en": "None recorded"
+  },
+  "settings.versionCopied": {
+    "de": "Version kopiert.",
+    "en": "Version copied."
+  },
+  "settings.versionCopyFailed": {
+    "de": "Kopieren nicht möglich.",
+    "en": "Couldn’t copy the version."
+  },
+  "settings.versionCopy": {
+    "de": "Version kopieren",
+    "en": "Copy version"
+  },
+  "settings.saved": {
+    "de": "Gespeichert.",
+    "en": "Saved."
+  },
+  "settings.look": {
+    "en": "Look",
+    "de": "Darstellung"
+  },
+  "settings.lookGlut": {
+    "en": "Glow",
+    "de": "Glut"
+  },
+  "settings.lookDark": {
+    "en": "Plain dark",
+    "de": "Schlicht dunkel"
+  },
+  "settings.lookLight": {
+    "en": "Plain light",
+    "de": "Schlicht hell"
+  },
+  "settings.lookHint": {
+    "en": "Glow is glass over coloured light. Plain is flat, without backgrounds or effects.",
+    "de": "Glut ist Glas über farbigem Licht. Schlicht ist flach, ohne Hintergründe und Effekte."
+  }
+}

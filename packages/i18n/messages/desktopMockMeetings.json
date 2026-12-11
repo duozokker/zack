@@ -1,0 +1,110 @@
+{
+  "desktopMockMeetings.aiUnavailable": {
+    "en": "AI is currently unavailable.",
+    "de": "Die KI ist gerade nicht verfügbar."
+  },
+  "desktopMockMeetings.askSupplier": {
+    "en": "Ask the manufacturer about measuring equipment",
+    "de": "Messgeräte beim Hersteller anfragen"
+  },
+  "desktopMockMeetings.contactKilnCrews": {
+    "en": "Contact the kiln crews",
+    "de": "Ofengruppen anschreiben"
+  },
+  "desktopMockMeetings.equipment": {
+    "en": "Who will provide the measuring equipment?",
+    "de": "Wer stellt die Messgeräte bereit?"
+  },
+  "desktopMockMeetings.googleFields": {
+    "en": "Google requires the key file and a Workspace administrator's email address.",
+    "de": "Google braucht die Schlüsseldatei und die E-Mail eines Workspace-Admins."
+  },
+  "desktopMockMeetings.gridDecision": {
+    "en": "We decided on a twelve-column grid.",
+    "de": "Das Raster ist entschieden: zwölf Spalten."
+  },
+  "desktopMockMeetings.gridQuote": {
+    "en": "Jonas: Let’s use the twelve-column grid for the homepage.",
+    "de": "Jonas: Für die Startseite nehmen wir das Raster mit zwölf Spalten."
+  },
+  "desktopMockMeetings.hafenblickMeeting": {
+    "en": "Planning with Hafenblick",
+    "de": "Abstimmung mit Hafenblick"
+  },
+  "desktopMockMeetings.invalidServiceFile": {
+    "en": "This is not a service account key file (JSON with type service_account).",
+    "de": "Das ist keine Schlüsseldatei eines Dienstkontos (JSON mit type service_account)."
+  },
+  "desktopMockMeetings.inventoryDecision": {
+    "en": "Move the inventory count from December to January.",
+    "de": "Inventur im Januar statt im Dezember."
+  },
+  "desktopMockMeetings.inventoryQuote": {
+    "en": "Lea: I’ll prepare the inventory list.",
+    "de": "Lea: Ich bereite die Inventurliste vor."
+  },
+  "desktopMockMeetings.measurementPlan": {
+    "en": "Write the pilot measurement plan",
+    "de": "Messplan für den Pilot schreiben"
+  },
+  "desktopMockMeetings.measurementPlanBody": {
+    "en": "One page covering what we measure, how often, and who reviews the results.",
+    "de": "Eine Seite: was wir messen, wie oft und wer es auswertet."
+  },
+  "desktopMockMeetings.measurementPlanQuote": {
+    "en": "Mara: I’ll write the measurement plan by Friday.",
+    "de": "Mara: Ich schreibe den Messplan bis Freitag."
+  },
+  "desktopMockMeetings.missingMeeting": {
+    "en": "This meeting no longer exists.",
+    "de": "Dieses Meeting gibt es nicht (mehr)."
+  },
+  "desktopMockMeetings.notWaiting": {
+    "en": "Zack is no longer asking about this meeting.",
+    "de": "Zack fragt nicht mehr nach diesem Meeting."
+  },
+  "desktopMockMeetings.ownerOnly": {
+    "en": "Only the meeting owner can decide.",
+    "de": "Nur wer das Meeting hat, entscheidet darüber."
+  },
+  "desktopMockMeetings.pilotQuote": {
+    "en": "Toni: It’s decided. We’ll start on 18 January.",
+    "de": "Toni: Dann ist entschieden, wir starten am 18. Januar."
+  },
+  "desktopMockMeetings.pilotStarts": {
+    "en": "The pilot starts on 18 January.",
+    "de": "Der Pilot startet am 18. Januar."
+  },
+  "desktopMockMeetings.prepareInventory": {
+    "en": "Prepare the inventory list",
+    "de": "Inventurliste vorbereiten"
+  },
+  "desktopMockMeetings.quarterPlanning": {
+    "en": "Workshop planning for Q1",
+    "de": "Planung Werkstatt Q1"
+  },
+  "desktopMockMeetings.rebuildHomepage": {
+    "en": "Rebuild the Lichtpunkt homepage",
+    "de": "Startseite für Lichtpunkt neu aufbauen"
+  },
+  "desktopMockMeetings.reviewAgreement": {
+    "en": "Review the pilot agreement",
+    "de": "Pilotvertrag gegenlesen"
+  },
+  "desktopMockMeetings.someResolved": {
+    "en": "Some of these suggestions have already been decided.",
+    "de": "Einige dieser Vorschläge sind schon entschieden."
+  },
+  "desktopMockMeetings.titleRequired": {
+    "en": "The title is empty. Enter a title or discard the suggestion.",
+    "de": "Der Titel ist leer: gib einen Titel ein oder verwirf den Vorschlag."
+  },
+  "desktopMockMeetings.workshop": {
+    "en": "Workshop",
+    "de": "Werkstatt"
+  },
+  "desktopMockMeetings.workshopReview": {
+    "en": "Workshop follow-up",
+    "de": "Workshop-Nachlese"
+  }
+}

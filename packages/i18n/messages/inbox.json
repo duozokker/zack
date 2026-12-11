@@ -1,0 +1,134 @@
+{
+  "inbox.title": {
+    "en": "Inbox",
+    "de": "Inbox"
+  },
+  "inbox.waiting": {
+    "en": "{count, plural, one {# card waits for you} other {# cards wait for you}}",
+    "de": "{count, plural, one {# Karte wartet auf dich} other {# Karten warten auf dich}}"
+  },
+  "inbox.none": {
+    "en": "What needs you, one card at a time",
+    "de": "Was dich braucht, eine Karte nach der anderen"
+  },
+  "inbox.takeoverDone": {
+    "en": "Done",
+    "de": "Erledigt"
+  },
+  "inbox.takeoverDoneHint": {
+    "en": "releases @{agent}",
+    "de": "gibt @{agent} frei"
+  },
+  "inbox.takeoverCannot": {
+    "en": "Can't do it",
+    "de": "Geht nicht"
+  },
+  "inbox.takeoverCannotPlaceholder": {
+    "en": "Why not? @{agent} reads it.",
+    "de": "Warum nicht? @{agent} liest es."
+  },
+  "inbox.takeoverCannotDone": {
+    "en": "Sent: can't do it",
+    "de": "Gesendet: geht nicht"
+  },
+  "inbox.takeoverWhere": {
+    "en": "Where: {where}",
+    "de": "Wo: {where}"
+  },
+  "inbox.linkedTask": {
+    "en": "For {task} · {title}",
+    "de": "Zu {task} · {title}"
+  },
+  "inbox.settledAnswered": {
+    "en": "Already answered on {at}. Nothing waits for you here.",
+    "de": "Schon beantwortet am {at}. Hier wartet nichts mehr auf dich."
+  },
+  "inbox.settledDone": {
+    "en": "Marked done on {at}. @{agent} has continued.",
+    "de": "Am {at} als erledigt markiert. @{agent} hat weitergemacht."
+  },
+  "inbox.settledCannot": {
+    "en": "Answered on {at}: can't do it · {reason}",
+    "de": "Am {at} beantwortet: geht nicht · {reason}"
+  },
+  "inbox.settledExpired": {
+    "en": "Expired on {at} without an answer. @{agent} did this instead: {fallback}",
+    "de": "Am {at} ohne Antwort abgelaufen. @{agent} hat stattdessen: {fallback}"
+  },
+  "inbox.settledWithdrawn": {
+    "en": "Withdrawn by @{by}: {reason}",
+    "de": "Zurückgezogen von @{by}: {reason}"
+  },
+  "inbox.settledClosed": {
+    "en": "Closed: its task is in the trash.",
+    "de": "Geschlossen: die Aufgabe liegt im Papierkorb."
+  },
+  "inbox.settledVerdict": {
+    "en": "{verdict, select, yes {Approved} change {Change requested} other {Declined}}",
+    "de": "{verdict, select, yes {Freigegeben} change {Änderung erbeten} other {Abgelehnt}}"
+  },
+  "inbox.settledReply": {
+    "en": "Answer · {answer}",
+    "de": "Antwort · {answer}"
+  },
+  "inbox.draftBundle": {
+    "en": "{count, plural, one {# draft from @{agent}} other {# drafts from @{agent}}}",
+    "de": "{count, plural, one {# Entwurf von @{agent}} other {# Entwürfe von @{agent}}}"
+  },
+  "inbox.draftBundleHint": {
+    "en": "Your agent's suggestions. Nothing here waits for you.",
+    "de": "Vorschläge deines Agents. Nichts davon wartet auf dich."
+  },
+  "inbox.nothing": {
+    "en": "Nothing waits for you.",
+    "de": "Nichts wartet auf dich."
+  },
+  "inbox.linkMissing": {
+    "en": "This request is gone or not yours to see.",
+    "de": "Diese Anfrage gibt es nicht mehr oder sie ist nicht für dich."
+  },
+  "inbox.linkReadOnly": {
+    "en": "Open, and not yours to answer: nothing to do here.",
+    "de": "Offen, aber nicht von dir zu beantworten: hier ist nichts zu tun."
+  },
+  "inbox.linkLoading": {
+    "en": "Loading the request …",
+    "de": "Die Anfrage wird geladen …"
+  },
+  "inbox.linkEyebrow": {
+    "en": "Request",
+    "de": "Anfrage"
+  },
+  "inbox.linkClose": {
+    "en": "Back to the stack",
+    "de": "Zurück zum Stapel"
+  },
+  "inbox.harvestBundle": {
+    "en": "{count, plural, one {# proposal from a harvest} other {# proposals from a harvest}}",
+    "de": "{count, plural, one {# Vorschlag aus der Ernte} other {# Vorschläge aus der Ernte}}"
+  },
+  "inbox.harvestHint": {
+    "en": "{agent} took them from a transcript",
+    "de": "{agent} hat sie aus einem Transkript gezogen"
+  },
+  "inbox.review": {
+    "en": "Review",
+    "de": "Durchsehen"
+  },
+  "inbox.fold": {
+    "en": "Fold",
+    "de": "Zuklappen"
+  },
+  "inbox.adoptAll": {
+    "en": "Accept all",
+    "de": "Alle übernehmen"
+  },
+  "inbox.forYou": {
+    "en": "For you · {count}",
+    "de": "Für dich · {count}"
+  },
+  "inbox.notedTab": {
+    "en": "Noted · {count}",
+    "de": "Notiert · {count}"
+  }
+}

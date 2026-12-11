@@ -1,0 +1,26 @@
+{
+  "wikiUpkeep.refreshTitle": {
+    "en": "Update the summary for “{title}”",
+    "de": "Stand von „{title}“ aktualisieren"
+  },
+  "wikiUpkeep.refreshBody": {
+    "en": "The page `{slug}` has new history entries. Read them with `doc.get {slug}` and suggest a short summary with `doc.update`.",
+    "de": "Seite `{slug}` hat neue Verlauf-Einträge. Lies sie mit `doc.get {slug}` und schlage per `doc.update` einen kurzen Stand vor."
+  },
+  "wikiUpkeep.duplicateTitle": {
+    "en": "Review duplicate pages “{first}” and “{second}”",
+    "de": "Doppelte Seiten „{first}“ und „{second}“ prüfen"
+  },
+  "wikiUpkeep.duplicateBody": {
+    "en": "`{first}` and `{second}` describe the same thing. Use `doc.update` to suggest a combined summary for `{first}`.",
+    "de": "`{first}` und `{second}` beschreiben dasselbe. Schlage für `{first}` per `doc.update` einen gemeinsamen Stand vor."
+  },
+  "wikiUpkeep.factsTitle": {
+    "en": "Check the facts on “{title}” against their sources",
+    "de": "Fakten von „{title}“ gegen ihre Quellen prüfen"
+  },
+  "wikiUpkeep.factsBody": {
+    "en": "Check the summary on `{slug}` against its sources: history, referenced tasks, meetings and comments. If a source says something different, use `doc.remember` with source, sourceRef pointing to the source, quote containing the relevant sentence, standMd and expectedUpdatedAt. Changes to a page owned by your person take effect immediately. Changes to any other page become suggestions for its owner. Add a comment to this task for anything you cannot verify.",
+    "de": "Prüfe den Stand von `{slug}` gegen seine Quellen: Verlauf, genannte Aufgaben, Meetings, Kommentare. Was eine Quelle anders sagt, schreibst du mit `doc.remember` zurück (source, sourceRef auf die Quelle, quote mit dem entscheidenden Satz, standMd, expectedUpdatedAt). Auf einer Seite deiner Person gilt die Änderung sofort; auf jeder anderen wird sie ein Vorschlag für deren Person. Was keine Quelle belegt, schreibst du als Kommentar an diese Aufgabe."
+  }
+}

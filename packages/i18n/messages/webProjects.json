@@ -1,0 +1,283 @@
+{
+  "webProjects.archivedPrefix": {
+    "en": "archived",
+    "de": "archiviert"
+  },
+  "webProjects.archive": {
+    "en": "Archive",
+    "de": "Archiv"
+  },
+  "webProjects.archiveHint": {
+    "en": "Archived projects are hidden everywhere else. Their tasks and history stay intact.",
+    "de": "Archivierte Projekte sind überall sonst ausgeblendet. Ihre Aufgaben und ihr Verlauf bleiben erhalten."
+  },
+  "webProjects.existsArchived": {
+    "en": "“{name}” is in the archive. Restoring it puts it back under {tier}.",
+    "de": "„{name}“ liegt im Archiv. Zurückgeholt steht es wieder unter {tier}."
+  },
+  "webProjects.existsActive": {
+    "en": "“{name}” already exists under {tier}.",
+    "de": "„{name}“ gibt es schon unter {tier}."
+  },
+  "webProjects.subprojectOf": {
+    "en": "Subproject of {name}",
+    "de": "Unterprojekt von {name}"
+  },
+  "webProjects.projectIn": {
+    "en": "Project in {tier}",
+    "de": "Projekt in {tier}"
+  },
+  "webProjects.subprojectNamePlaceholder": {
+    "en": "Subproject name",
+    "de": "Name des Unterprojekts"
+  },
+  "webProjects.projectNamePlaceholder": {
+    "en": "Project name",
+    "de": "Name des Projekts"
+  },
+  "webProjects.category": {
+    "en": "Category",
+    "de": "Kategorie"
+  },
+  "webProjects.restored": {
+    "en": "{name} restored",
+    "de": "{name} wiederhergestellt"
+  },
+  "webProjects.archivedToast": {
+    "en": "{name} moved to archive",
+    "de": "{name} liegt jetzt im Archiv"
+  },
+  "webProjects.timeSettingsTitle": {
+    "en": "Project time settings",
+    "de": "Zeiteinstellungen des Projekts"
+  },
+  "webProjects.timeSettingsHint": {
+    "en": "Set up time and billing for this project",
+    "de": "Zeit und Abrechnung dieses Projekts einstellen"
+  },
+  "webProjects.ofBudgetHours": {
+    "en": "of {duration} h",
+    "de": "von {duration} Std."
+  },
+  "webProjects.fromIdea": {
+    "en": "From idea",
+    "de": "Aus Idee"
+  },
+  "webProjects.retryError": {
+    "en": "{error} Try again.",
+    "de": "{error} Versuche es noch einmal."
+  },
+  "webProjects.statusLabel": {
+    "en": "Status",
+    "de": "Stand"
+  },
+  "webProjects.statusAria": {
+    "en": "Project status",
+    "de": "Stand des Projekts"
+  },
+  "webProjects.statusPlaceholderLong": {
+    "en": "What’s going on? A sentence or two, for people and agents.",
+    "de": "Was läuft gerade? Ein, zwei Sätze, für Menschen und Agents."
+  },
+  "webProjects.statusPlaceholderShort": {
+    "en": "What’s going on? A sentence or two.",
+    "de": "Was läuft gerade? Ein, zwei Sätze."
+  },
+  "webProjects.writeStatus": {
+    "en": "Write status",
+    "de": "Stand schreiben"
+  },
+  "webProjects.writeStatusEllipsis": {
+    "en": "Write status …",
+    "de": "Stand schreiben …"
+  },
+  "webProjects.writeStatusFor": {
+    "en": "Write status for {name}",
+    "de": "Stand von {name} schreiben"
+  },
+  "webProjects.statusFor": {
+    "en": "Status of {name}",
+    "de": "Stand von {name}"
+  },
+  "webProjects.staleSuffix": {
+    "en": " · outdated",
+    "de": " · veraltet"
+  },
+  "webProjects.focusOn": {
+    "en": "Focus on {side}",
+    "de": "Fokus auf {side}"
+  },
+  "webProjects.focusSide": {
+    "en": "Focus {side}",
+    "de": "Fokus {side}"
+  },
+  "webProjects.edit": {
+    "en": "Edit",
+    "de": "Bearbeiten"
+  },
+  "webProjects.timeAndBilling": {
+    "en": "Time and billing …",
+    "de": "Zeit und Abrechnung …"
+  },
+  "webProjects.noneOpen": {
+    "en": "Nothing open",
+    "de": "Nichts offen"
+  },
+  "webProjects.noneOpenLower": {
+    "en": "nothing open",
+    "de": "nichts offen"
+  },
+  "webProjects.openCount": {
+    "en": "{count} open",
+    "de": "{count} offen"
+  },
+  "webProjects.documentPrefix": {
+    "en": "Document:",
+    "de": "Dokument:"
+  },
+  "webProjects.documentsFor": {
+    "en": "Documents for {name}",
+    "de": "Dokumente zu {name}"
+  },
+  "webProjects.documentsCount": {
+    "en": "{count, plural, one {# document} other {# documents}}",
+    "de": "{count, plural, one {# Dokument} other {# Dokumente}}"
+  },
+  "webProjects.actionsFor": {
+    "en": "Actions for {name}",
+    "de": "Aktionen für {name}"
+  },
+  "webProjects.createSubproject": {
+    "en": "Add subproject",
+    "de": "Unterprojekt anlegen"
+  },
+  "webProjects.archiveAction": {
+    "en": "Archive",
+    "de": "Archivieren"
+  },
+  "webProjects.editTitle": {
+    "en": "Edit {name}",
+    "de": "{name} bearbeiten"
+  },
+  "webProjects.nameRequired": {
+    "en": "A project needs a name.",
+    "de": "Ein Projekt braucht einen Namen."
+  },
+  "webProjects.nameLabel": {
+    "en": "Name",
+    "de": "Name"
+  },
+  "webProjects.areaLabel": {
+    "en": "Area",
+    "de": "Bereich"
+  },
+  "webProjects.sameAsParent": {
+    "en": "· same as parent project",
+    "de": "· wie das übergeordnete Projekt"
+  },
+  "webProjects.colorLabel": {
+    "en": "Colour",
+    "de": "Farbe"
+  },
+  "webProjects.shadeOfParent": {
+    "en": "· currently a shade of the parent project",
+    "de": "· jetzt ein Ton des übergeordneten Projekts"
+  },
+  "webProjects.colorTaken": {
+    "en": "{color} · already in use",
+    "de": "{color} · schon vergeben"
+  },
+  "webProjects.colorTakenHint": {
+    "en": "A dot means another project already uses this colour.",
+    "de": "Ein Punkt heißt: Diese Farbe trägt schon ein anderes Projekt."
+  },
+  "webProjects.colorViolet": {
+    "en": "Violet",
+    "de": "Violett"
+  },
+  "webProjects.colorCyan": {
+    "en": "Cyan",
+    "de": "Cyan"
+  },
+  "webProjects.colorRose": {
+    "en": "Rose",
+    "de": "Rosa"
+  },
+  "webProjects.colorLime": {
+    "en": "Lime",
+    "de": "Limette"
+  },
+  "webProjects.colorPeriwinkle": {
+    "en": "Periwinkle",
+    "de": "Taubenblau"
+  },
+  "webProjects.colorMint": {
+    "en": "Mint",
+    "de": "Minze"
+  },
+  "webProjects.colorSand": {
+    "en": "Sand",
+    "de": "Sand"
+  },
+  "webProjects.colorOrchid": {
+    "en": "Orchid",
+    "de": "Orchidee"
+  },
+  "webProjects.colorSilver": {
+    "en": "Silver",
+    "de": "Silber"
+  },
+  "webProjects.spanWeeks": {
+    "en": "{count, plural, one {1 week} other {# weeks}}",
+    "de": "{count, plural, one {1 Woche} other {# Wochen}}"
+  },
+  "webProjects.spanMonths": {
+    "en": "{count, plural, one {1 month} other {# months}}",
+    "de": "{count, plural, one {1 Monat} other {# Monate}}"
+  },
+  "webProjects.spanYears": {
+    "en": "{count, plural, one {1 year} other {# years}}",
+    "de": "{count, plural, one {1 Jahr} other {# Jahre}}"
+  },
+  "webProjects.sinceMonths": {
+    "en": "{count, plural, one {1 month} other {# months}}",
+    "de": "{count, plural, one {1 Monat} other {# Monaten}}"
+  },
+  "webProjects.sinceYears": {
+    "en": "{count, plural, one {1 year} other {# years}}",
+    "de": "{count, plural, one {1 Jahr} other {# Jahren}}"
+  },
+  "webProjects.position": {
+    "en": "Position",
+    "de": "Position"
+  },
+  "webProjects.topLevel": { "en": "Top level", "de": "Oberste Ebene" },
+  "webProjects.move": {
+    "en": "Move project",
+    "de": "Projekt verschieben"
+  },
+  "webProjects.before": {
+    "en": "Before",
+    "de": "Vor"
+  },
+  "webProjects.after": {
+    "en": "After",
+    "de": "Nach"
+  },
+  "webProjects.inside": {
+    "en": "Inside",
+    "de": "Unter"
+  },
+  "webProjects.moveDepth": {
+    "en": "Projects can nest one level. Move subprojects out first.",
+    "de": "Projekte lassen sich eine Ebene verschachteln. Verschiebe zuerst die Unterprojekte."
+  },
+  "webProjects.moveHidden": {
+    "en": "The parent project is hidden.",
+    "de": "Das übergeordnete Projekt ist ausgeblendet."
+  },
+  "webProjects.moved": {
+    "en": "Moved {name}",
+    "de": "{name} verschoben"
+  }
+}

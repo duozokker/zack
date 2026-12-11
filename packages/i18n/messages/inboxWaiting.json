@@ -1,0 +1,54 @@
+{
+  "inboxWaiting.line": {
+    "en": "{who} is waiting for you: {title}",
+    "de": "{who} wartet auf dich: {title}"
+  },
+  "inboxWaiting.anAgent": {
+    "en": "An agent",
+    "de": "Ein Agent"
+  },
+  "inboxWaiting.forward": {
+    "en": "Bring forward",
+    "de": "Nach vorn"
+  },
+  "inboxWaiting.toInbox": {
+    "en": "In the Inbox",
+    "de": "In der Inbox"
+  },
+  "inboxWaiting.confirmAgain": {
+    "en": "Press again to confirm",
+    "de": "Nochmal zum Bestätigen"
+  },
+  "inboxWaiting.answered": {
+    "en": "Answered · {at}",
+    "de": "Beantwortet · {at}"
+  },
+  "inboxWaiting.answeredBy": {
+    "en": "Answered by @{who} · {at}",
+    "de": "Beantwortet von @{who} · {at}"
+  },
+  "inboxWaiting.denied": {
+    "en": "Denied · {at}",
+    "de": "Abgelehnt · {at}"
+  },
+  "inboxWaiting.deniedBy": {
+    "en": "Denied by @{who} · {at}",
+    "de": "Abgelehnt von @{who} · {at}"
+  },
+  "inboxWaiting.door": {
+    "en": "{door, select, ui {in the web app} desktop {in the desktop app} slack {in Slack} cli {via the CLI} mcp {via MCP} system {by Zack} other {via the API}}",
+    "de": "{door, select, ui {in der Web-App} desktop {in der Desktop-App} slack {in Slack} cli {über die CLI} mcp {über MCP} system {von Zack} other {über die API}}"
+  },
+  "inboxWaiting.keys": {
+    "en": "Keys · {keys}",
+    "de": "Schlüssel · {keys}"
+  },
+  "inboxWaiting.noAnswer": {
+    "en": "No answer by {at} · {fallback}",
+    "de": "Ohne Antwort bis {at} · {fallback}"
+  },
+  "inboxWaiting.keysWaiting": {
+    "en": "Waiting for @{handle} · {keys}",
+    "de": "Wartet auf @{handle} · {keys}"
+  }
+}

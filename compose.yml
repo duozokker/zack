@@ -1,0 +1,44 @@
+# Zack and Postgres on this computer, without any accounts.
+#
+#   export BETTER_AUTH_SECRET="$(openssl rand -base64 32)"
+#   docker compose up --build -d
+#   open http://localhost:3000 and sign in as you@example.test
+#   docker compose logs zack    # the sign-in mail with its code is printed here
+#
+# ZACK_MAIL_LOG=1 prints mails, sign-in codes included, to the log instead of
+# sending them. It works only while no RESEND_API_KEY is set and BETTER_AUTH_URL
+# is a loopback address. Keep the port bound to 127.0.0.1 as below and never put
+# this service behind a proxy or expose it to a network while the switch is on:
+# anyone who can reach it could sign in with a code only you see in the log.
+# For a server people reach over the network, remove ZACK_MAIL_LOG and set
+# RESEND_API_KEY and RESEND_FROM instead (see docs/deploy.md).
+name: zack
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: zack
+      POSTGRES_PASSWORD: zack
+      POSTGRES_DB: zack
+    volumes:
+      - zack-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zack -d zack"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  zack:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000" # this computer only; see ZACK_MAIL_LOG above
+    environment:
+      DATABASE_URL: postgres://zack:zack@db:5432/zack
+      BETTER_AUTH_URL: http://localhost:3000
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET, for example with openssl rand -base64 32}
+      ZACK_ALLOWED_EMAILS: ${ZACK_ALLOWED_EMAILS:-you@example.test}
+      ZACK_MAIL_LOG: "1"
+volumes:
+  zack-data:

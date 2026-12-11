@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Caption Strip Overlay</title>
+    <link rel="stylesheet" href="./shared.css" />
+    <style>
+      html,
+      body {
+        background: transparent;
+      }
+      .caption-bar {
+        position: fixed;
+        inset: 0;
+        padding: 72px 84px 36px;
+        display: flex;
+        flex-direction: row;
+        align-items: flex-end;
+        justify-content: center;
+        background: linear-gradient(
+          to top,
+          rgba(4, 5, 11, 0.94) 0%,
+          rgba(4, 5, 11, 0.72) 56%,
+          rgba(4, 5, 11, 0) 100%
+        );
+      }
+      .caption-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 14px 30px;
+        border-radius: 999px;
+        background: rgba(8, 10, 19, 0.86);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+      }
+      .caption-text {
+        font-size: 38px;
+        line-height: 1.18;
+        font-weight: 600;
+        letter-spacing: -0.024em;
+        text-shadow: none;
+      }
+      body[data-aspect="9x16"] .caption-bar {
+        padding: 58px 44px 34px;
+        align-items: center;
+        background: linear-gradient(
+          to bottom,
+          rgba(4, 5, 11, 0.95) 0%,
+          rgba(4, 5, 11, 0.6) 76%,
+          rgba(4, 5, 11, 0) 100%
+        );
+      }
+      body[data-aspect="9x16"] .caption-pill {
+        border-radius: 26px;
+        padding: 20px 28px;
+        max-width: 980px;
+      }
+      body[data-aspect="9x16"] .caption-text {
+        font-size: 46px;
+        line-height: 1.15;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="caption-bar">
+      <div class="caption-pill">
+        <span class="caption-text" id="text">Zack</span>
+      </div>
+    </div>
+    <script>
+      window.__setCaption = ({ text, aspect }) => {
+        document.body.dataset.aspect = aspect || "16x9";
+        document.getElementById("text").textContent = text || "";
+      };
+    </script>
+  </body>
+</html>

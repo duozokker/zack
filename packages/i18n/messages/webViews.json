@@ -1,0 +1,206 @@
+{
+  "webViews.sortPriority": {
+    "en": "Priority",
+    "de": "Wichtigkeit"
+  },
+  "webViews.sortDue": {
+    "en": "Due date",
+    "de": "Fälligkeit"
+  },
+  "webViews.sortChanged": {
+    "en": "Last updated",
+    "de": "Zuletzt geändert"
+  },
+  "webViews.originHuman": {
+    "en": "By people",
+    "de": "Von Menschen"
+  },
+  "webViews.originAgent": {
+    "en": "Noted by agents",
+    "de": "Von Agents notiert"
+  },
+  "webViews.viewList": {
+    "en": "List",
+    "de": "Liste"
+  },
+  "webViews.viewBoard": {
+    "en": "Board",
+    "de": "Board"
+  },
+  "webViews.viewTable": {
+    "en": "Table",
+    "de": "Tabelle"
+  },
+  "webViews.viewGraph": {
+    "en": "Graph",
+    "de": "Graph"
+  },
+  "webViews.movedTo": {
+    "en": "Moved to “{column}”",
+    "de": "Nach „{column}“ verschoben"
+  },
+  "webViews.statusColumn": {
+    "en": "Status column",
+    "de": "Statusspalte"
+  },
+  "webViews.emptyColumn": {
+    "en": "No tasks in “{column}”.",
+    "de": "Keine Aufgaben in „{column}“."
+  },
+  "webViews.showAllDone": {
+    "en": "Show all {count} done",
+    "de": "Alle {count} erledigten zeigen"
+  },
+  "webViews.moreCount": {
+    "en": "+{count} more",
+    "de": "+{count} weitere"
+  },
+  "webViews.planned": {
+    "en": "Scheduled {date}",
+    "de": "Geplant {date}"
+  },
+  "webViews.highPriority": {
+    "en": "High priority",
+    "de": "Hohe Priorität"
+  },
+  "webViews.blockedPrefix": {
+    "en": "Blocked: ",
+    "de": "Blockiert: "
+  },
+  "webViews.unassigned": {
+    "en": "No one assigned",
+    "de": "Niemand zugewiesen"
+  },
+  "webViews.mine": {
+    "en": "Mine",
+    "de": "Meine"
+  },
+  "webViews.sortAria": {
+    "en": "Sort, currently by {order}",
+    "de": "Sortieren, jetzt nach {order}"
+  },
+  "webViews.sortBy": {
+    "en": "By {order}",
+    "de": "Nach {order}"
+  },
+  "webViews.filter": {
+    "en": "Filter",
+    "de": "Filter"
+  },
+  "webViews.show": {
+    "en": "Show",
+    "de": "Zeigen"
+  },
+  "webViews.allOpen": {
+    "en": "All open",
+    "de": "Alles Offene"
+  },
+  "webViews.blocked": {
+    "en": "Blocked",
+    "de": "Blockiert"
+  },
+  "webViews.includeDone": {
+    "en": "Include done",
+    "de": "Auch erledigte"
+  },
+  "webViews.createdBy": {
+    "en": "Created by",
+    "de": "Gemacht von"
+  },
+  "webViews.anyone": {
+    "en": "Anyone",
+    "de": "Allen"
+  },
+  "webViews.assignee": {
+    "en": "Assignee",
+    "de": "Zuständig"
+  },
+  "webViews.nobody": {
+    "en": "Nobody",
+    "de": "Niemand"
+  },
+  "webViews.meSuffix": {
+    "en": "{name} (me)",
+    "de": "{name} (ich)"
+  },
+  "webViews.allInTier": {
+    "en": "All in {tier}",
+    "de": "Alle in {tier}"
+  },
+  "webViews.all": {
+    "en": "All",
+    "de": "Alle"
+  },
+  "webViews.priority": {
+    "en": "Priority",
+    "de": "Priorität"
+  },
+  "webViews.tag": {
+    "en": "Tag",
+    "de": "Tag"
+  },
+  "webViews.reset": {
+    "en": "Reset",
+    "de": "Zurücksetzen"
+  },
+  "webViews.colTitle": {
+    "en": "Title",
+    "de": "Titel"
+  },
+  "webViews.colStatus": {
+    "en": "Status",
+    "de": "Status"
+  },
+  "webViews.colDate": {
+    "en": "Date",
+    "de": "Termin"
+  },
+  "webViews.colUpdated": {
+    "en": "Updated",
+    "de": "Geändert"
+  },
+  "webViews.column": {
+    "en": "Column",
+    "de": "Spalte"
+  },
+  "webViews.compareColumn": {
+    "en": "Comparison column",
+    "de": "Vergleichsspalte"
+  },
+  "webViews.sortByColumn": {
+    "en": "Sort by column",
+    "de": "Nach Spalte sortieren"
+  },
+  "webViews.sort": {
+    "en": "Sort",
+    "de": "Sortieren"
+  },
+  "webViews.blockedSuffix": {
+    "en": " · blocked",
+    "de": " · blockiert"
+  },
+  "webViews.trashEmptyHint": {
+    "en": "Discarded and expired tasks land here and can be restored in one click.",
+    "de": "Verworfene und abgelaufene Aufgaben landen hier und lassen sich mit einem Klick zurückholen."
+  },
+  "webViews.trashEmpty": {
+    "en": "Trash is empty.",
+    "de": "Der Papierkorb ist leer."
+  },
+  "webViews.restore": {
+    "en": "Restore",
+    "de": "Zurückholen"
+  },
+  "webViews.toToday": {
+    "en": "To Today",
+    "de": "In Heute"
+  },
+  "webViews.trashedAgo": {
+    "en": "Trashed {ago}",
+    "de": "{ago} weggeworfen"
+  },
+  "webViews.trashed": {
+    "en": "Trashed",
+    "de": "Weggeworfen"
+  }
+}

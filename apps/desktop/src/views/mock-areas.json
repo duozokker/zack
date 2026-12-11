@@ -1,0 +1,72 @@
+[
+  {
+    "id": "time",
+    "name": "Zeit",
+    "description": "Erfasst Arbeitszeit und bereitet die Abrechnung vor.",
+    "hides": "Timer, Stundenzettel, Berichte und Abrechnung werden ausgeblendet.",
+    "enabled": true
+  },
+  {
+    "id": "ideas",
+    "name": "Ideen",
+    "description": "Sammelt, bewertet und erprobt Ideen im Team.",
+    "hides": "Ideen, Abstimmungen, Experimente und Erinnerungen werden ausgeblendet.",
+    "enabled": true
+  },
+  {
+    "id": "asse",
+    "name": "Asse",
+    "description": "Zeigt, was die Firma aufgebaut hat.",
+    "hides": "Landkarte, Asse und Wins werden ausgeblendet.",
+    "enabled": true
+  },
+  {
+    "id": "wiki",
+    "name": "Wiki",
+    "description": "Hält das Wissen des Teams in gemeinsamen Dokumenten fest.",
+    "hides": "Dokumente, Wiki-Suche und Projektverweise werden ausgeblendet.",
+    "enabled": true
+  },
+  {
+    "id": "runner",
+    "name": "Agent-Ausführung",
+    "description": "Lässt verbundene Agenten Aufgaben automatisch übernehmen.",
+    "hides": "Ausführungen werden ausgeblendet und neue Starts gesperrt.",
+    "enabled": true
+  },
+  {
+    "id": "slack",
+    "name": "Slack",
+    "description": "Verbindet Slack mit Aufgaben, Inbox und dem Zack-Agenten.",
+    "hides": "Der Slack-Agent, Slack-Nachrichten und Zusammenfassungen pausieren.",
+    "enabled": true
+  },
+  {
+    "id": "privat",
+    "name": "Privat",
+    "description": "Hält persönliche Arbeit im eigenen Bereich.",
+    "hides": "Persönliche Ansichten werden ausgeblendet.",
+    "enabled": false
+  },
+  {
+    "id": "meetings",
+    "name": "Meetings",
+    "description": "Übernimmt Besprechungen und ihre Ergebnisse.",
+    "hides": "Automatische Übernahme und Besprechungsansichten pausieren.",
+    "enabled": false
+  },
+  {
+    "id": "hub",
+    "name": "Hub",
+    "description": "Verbindet externe Dienste mit Zack.",
+    "hides": "Verbundene Dienste stehen in Zack nicht zur Verfügung.",
+    "enabled": false
+  },
+  {
+    "id": "profile",
+    "name": "Profil und Bibliothek",
+    "description": "Teilt Arbeitspräferenzen und Vorlagen mit Agents.",
+    "hides": "Profile und Vorlagen werden ausgeblendet.",
+    "enabled": false
+  }
+]

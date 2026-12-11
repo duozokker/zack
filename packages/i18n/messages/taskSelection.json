@@ -1,0 +1,31 @@
+{
+  "taskSelection.noChange": {
+    "en": "No tasks changed",
+    "de": "Keine Aufgaben geändert"
+  },
+  "taskSelection.count": {
+    "en": "{count} selected",
+    "de": "{count} ausgewählt"
+  },
+  "taskSelection.clear": { "en": "Clear selection", "de": "Auswahl aufheben" },
+  "taskSelection.all": {
+    "en": "Select all tasks",
+    "de": "Alle Aufgaben auswählen"
+  },
+  "taskSelection.extendDown": {
+    "en": "Extend selection down",
+    "de": "Auswahl nach unten erweitern"
+  },
+  "taskSelection.extendUp": {
+    "en": "Extend selection up",
+    "de": "Auswahl nach oben erweitern"
+  },
+  "taskSelection.applied": {
+    "en": "{count} tasks changed",
+    "de": "{count} Aufgaben geändert"
+  },
+  "taskSelection.failed": {
+    "en": "{changed} changed, {failed} failed ({reason})",
+    "de": "{changed} geändert, {failed} fehlgeschlagen ({reason})"
+  }
+}

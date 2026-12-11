@@ -1,0 +1,66 @@
+{
+  "desktopShell.approveDraft": {
+    "en": "Approve draft",
+    "de": "Entwurf freigeben"
+  },
+  "desktopShell.assign": {
+    "en": "Assign …",
+    "de": "Zuweisen …"
+  },
+  "desktopShell.backlog": {
+    "en": "Move to Backlog",
+    "de": "In den Backlog"
+  },
+  "desktopShell.block": {
+    "en": "Set blocker …",
+    "de": "Blocker setzen …"
+  },
+  "desktopShell.changePriority": {
+    "en": "Change priority …",
+    "de": "Priorität ändern …"
+  },
+  "desktopShell.details": {
+    "en": "Open details",
+    "de": "Details öffnen"
+  },
+  "desktopShell.discardDraft": {
+    "en": "Discard draft",
+    "de": "Entwurf verwerfen"
+  },
+  "desktopShell.done": {
+    "en": "Mark as done",
+    "de": "Als erledigt markieren"
+  },
+  "desktopShell.moveProject": {
+    "en": "Move to another project …",
+    "de": "In anderes Projekt …"
+  },
+  "desktopShell.pause": {
+    "en": "Pause",
+    "de": "Pausieren"
+  },
+  "desktopShell.plan": {
+    "en": "Plan for a day …",
+    "de": "Für Tag einplanen …"
+  },
+  "desktopShell.setDue": {
+    "en": "Set due date …",
+    "de": "Fällig setzen …"
+  },
+  "desktopShell.start": {
+    "en": "Start",
+    "de": "Starten"
+  },
+  "desktopShell.tomorrow": {
+    "en": "Move to tomorrow",
+    "de": "Auf morgen setzen"
+  },
+  "desktopShell.trash": {
+    "en": "Move to Trash",
+    "de": "In den Papierkorb"
+  },
+  "desktopShell.unblock": {
+    "en": "Clear blocker",
+    "de": "Blocker aufheben"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "zack_complete_1",
+  "says": "a warm damped glass tap settling on wood",
+  "dur": 0.064,
+  "layers": [
+    {
+      "sound": "tick/glass",
+      "seed": 0,
+      "pitch": -4.5,
+      "cut": [0, 0.064],
+      "fade_in": 0.0008,
+      "decay": 0.0544,
+      "highpass": 200,
+      "lowpass": 4600,
+      "gain": 0.0,
+      "at": 0.0
+    },
+    {
+      "sound": "tap/glass",
+      "seed": 0,
+      "pitch": 0.0,
+      "cut": [0, 0.052],
+      "fade_in": 0.0008,
+      "decay": 0.044199999999999996,
+      "highpass": 60,
+      "lowpass": 3200,
+      "gain": -9.0,
+      "at": 0.0
+    },
+    {
+      "sound": "tick/wood",
+      "seed": 0,
+      "pitch": -3.0,
+      "cut": [0, 0.045],
+      "fade_in": 0.0008,
+      "decay": 0.03825,
+      "highpass": 180,
+      "lowpass": 3400,
+      "gain": -6.5,
+      "at": 0.0
+    }
+  ]
+}

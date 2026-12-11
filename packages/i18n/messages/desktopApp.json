@@ -1,0 +1,134 @@
+{
+  "desktopApp.addingFileLinks": {
+    "en": "Adding file links …",
+    "de": "Dateilinks werden noch eingefügt."
+  },
+  "desktopApp.answersMinimum": {
+    "en": "Enter at least two answer options, or leave them empty.",
+    "de": "Mindestens zwei Antwortoptionen, oder keine."
+  },
+  "desktopApp.archivedProject": {
+    "en": "Archived “{name}”",
+    "de": "„{name}“ archiviert"
+  },
+  "desktopApp.browserFailed": {
+    "en": "Couldn’t open the browser.",
+    "de": "Der Browser konnte nicht geöffnet werden."
+  },
+  "desktopApp.connecting": {
+    "en": "Connecting to Zack …",
+    "de": "Zack wird verbunden …"
+  },
+  "desktopApp.connectionFailed": {
+    "en": "Couldn't connect to Zack. Retrying …",
+    "de": "Verbindung fehlgeschlagen. Zack versucht es weiter."
+  },
+  "desktopApp.continueWithoutLinks": {
+    "en": "Continue without file links",
+    "de": "Ohne Dateilinks fortfahren"
+  },
+  "desktopApp.credentialStorageFailure": {
+    "en": "Couldn't save or read the desktop sign-in in the credential store.",
+    "de": "Die Desktop-Anmeldung konnte nicht im Anmeldespeicher abgelegt oder gelesen werden."
+  },
+  "desktopApp.dictate": {
+    "en": "Dictate",
+    "de": "Diktieren"
+  },
+  "desktopApp.dismissedTask": {
+    "en": "Dismissed · {task}",
+    "de": "Weg damit · {task}"
+  },
+  "desktopApp.draftGroup": {
+    "en": "Drafts awaiting you",
+    "de": "Entwürfe, warten auf dich"
+  },
+  "desktopApp.dueGroup": {
+    "en": "Scheduled",
+    "de": "Mit Termin"
+  },
+  "desktopApp.handoff": {
+    "en": "Handover",
+    "de": "Übergabe"
+  },
+  "desktopApp.invalidServerAddress": {
+    "en": "Invalid server address.",
+    "de": "Ungültige Serveradresse."
+  },
+  "desktopApp.movedTask": {
+    "en": "Moved to “{status}” · {task}",
+    "de": "Nach „{status}“ verschoben · {task}"
+  },
+  "desktopApp.newTask": {
+    "en": "New task",
+    "de": "Neue Aufgabe"
+  },
+  "desktopApp.noServer": {
+    "en": "No Zack server configured.",
+    "de": "Kein Zack-Server eingestellt."
+  },
+  "desktopApp.openInBrowser": {
+    "en": "Open in browser",
+    "de": "Im Browser öffnen"
+  },
+  "desktopApp.pendingLink": {
+    "en": "The link will open once your changes are saved.",
+    "de": "Link wartet, bis deine Änderungen gespeichert sind."
+  },
+  "desktopApp.projectUpdated": {
+    "en": "Project updated",
+    "de": "Projekt geändert"
+  },
+  "desktopApp.removedTimelineEntry": {
+    "en": "Removed “{title}”",
+    "de": "„{title}“ entfernt"
+  },
+  "desktopApp.restoredProject": {
+    "en": "Restored “{name}”",
+    "de": "„{name}“ wiederhergestellt"
+  },
+  "desktopApp.saveBeforeQuitting": {
+    "en": "Save or discard your changes before quitting Zack.",
+    "de": "Speichere oder verwirf deine Änderungen, bevor du Zack schließt."
+  },
+  "desktopApp.serverAddressHelp": {
+    "en": "Enter the HTTPS address of your Zack server.",
+    "de": "Gib die HTTPS-Adresse deines Zack-Servers ein."
+  },
+  "desktopApp.snapshotUnreadable": {
+    "en": "Couldn't read Zack's response. Retrying …",
+    "de": "Zacks Antwort konnte nicht gelesen werden. Zack versucht es weiter."
+  },
+  "desktopApp.stopDictation": {
+    "en": "Stop dictation ({seconds} s)",
+    "de": "Diktat beenden ({seconds} s)"
+  },
+  "desktopApp.timerShortcut": {
+    "en": "Start or stop the Zack timer",
+    "de": "Zack-Timer starten oder stoppen"
+  },
+  "desktopApp.transcribing": {
+    "en": "Transcribing …",
+    "de": "Wird abgeschrieben …"
+  },
+  "desktopApp.undo": {
+    "en": "Undo",
+    "de": "Rückgängig"
+  },
+  "desktopApp.undone": {
+    "en": "Undone.",
+    "de": "Rückgängig gemacht."
+  },
+  "desktopApp.unsavedWiki": {
+    "en": "Couldn’t send the unsaved Wiki text or save a local copy.",
+    "de": "Ungespeicherter Wiki-Text konnte weder gesendet noch lokal gesichert werden."
+  },
+  "desktopApp.clipboardFailed": {
+    "en": "Couldn’t copy.",
+    "de": "Kopieren ging nicht."
+  },
+  "desktopApp.taskDropUndo": {
+    "en": "{action} · {task}",
+    "de": "{action} · {task}"
+  }
+}

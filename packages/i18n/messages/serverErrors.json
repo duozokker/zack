@@ -1,0 +1,498 @@
+{
+  "serverErrors.aiBudget": {
+    "en": "The AI budget for this month is used up. The owner can raise it on the Agents page.",
+    "de": "Das KI-Budget für diesen Monat ist aufgebraucht. Der Inhaber kann es auf der Agents-Seite erhöhen."
+  },
+  "serverErrors.aiNoKey": {
+    "en": "No AI key configured: ANTHROPIC_API_KEY is missing on the Zack server.",
+    "de": "Kein KI-Schlüssel hinterlegt: ANTHROPIC_API_KEY fehlt auf dem Zack-Server."
+  },
+  "serverErrors.aiInvalidKey": {
+    "en": "The AI key was rejected by Anthropic. Configure a valid ANTHROPIC_API_KEY.",
+    "de": "Der KI-Schlüssel wird von Anthropic abgelehnt. Hinterlege einen gültigen ANTHROPIC_API_KEY."
+  },
+  "serverErrors.aiNoCredit": {
+    "en": "Anthropic credit is used up. Top it up in the Anthropic Console.",
+    "de": "Das Anthropic-Guthaben ist aufgebraucht. Lade es in der Anthropic Console auf."
+  },
+  "serverErrors.aiOutage": {
+    "en": "Anthropic is unreachable right now. Try again later.",
+    "de": "Anthropic ist gerade nicht erreichbar. Versuch es später noch einmal."
+  },
+  "serverErrors.aiNoModel": {
+    "en": "Anthropic does not currently offer a model Zack can safely use. Updating Zack fixes this.",
+    "de": "Anthropic bietet gerade kein Modell an, das Zack sicher nutzen kann. Ein Update von Zack behebt das."
+  },
+  "serverErrors.aiRefused": {
+    "en": "The AI declined this analysis.",
+    "de": "Die KI hat diese Auswertung abgelehnt."
+  },
+  "serverErrors.aiInvalidOutput": {
+    "en": "The AI did not return a valid result.",
+    "de": "Die KI hat kein gültiges Ergebnis geliefert."
+  },
+  "serverErrors.aiFailed": {
+    "en": "The AI request failed. Try again later.",
+    "de": "Die KI-Anfrage ist fehlgeschlagen. Versuch es später noch einmal."
+  },
+  "serverErrors.googleDelegation": {
+    "en": "Google rejected delegation: authorise the client ID and all five scopes in the Admin console (step 4).",
+    "de": "Google lehnt die Delegation ab: Client-ID und alle fünf Bereiche in der Admin-Konsole freigeben (Schritt 4)."
+  },
+  "serverErrors.googleInvalidGrant": {
+    "en": "Google does not recognise the admin or key: check the admin email and key file (steps 3 and 6).",
+    "de": "Google kennt den Admin oder den Schlüssel nicht: Admin-E-Mail und Schlüsseldatei prüfen (Schritt 3 und 6)."
+  },
+  "serverErrors.googleForbidden": {
+    "en": "Google denied access: are the Meet, Drive, Calendar and Admin SDK APIs enabled in the project (step 2)?",
+    "de": "Google verweigert den Zugriff: Ist die Meet-, Drive-, Kalender- und Admin-SDK-API im Projekt aktiviert (Schritt 2)?"
+  },
+  "serverErrors.googleRateLimited": {
+    "en": "Google is rate-limiting requests right now. Zack will try again shortly.",
+    "de": "Google drosselt die Abfragen gerade. Zack versucht es gleich wieder."
+  },
+  "serverErrors.googleStatus": {
+    "en": "Google responded with error {status}. Zack will keep trying.",
+    "de": "Google antwortet mit Fehler {status}. Zack versucht es weiter."
+  },
+  "serverErrors.googleUnreachable": {
+    "en": "Google is unreachable right now. Zack will keep trying.",
+    "de": "Google ist gerade nicht erreichbar. Zack versucht es weiter."
+  },
+  "serverErrors.meetingAutoNotesGoogle": {
+    "en": "Admin console → Menu → Apps → Google Workspace → Google Meet → Meet video settings: turn on “Automatic transcription” and “Automatic notes” (step 5)",
+    "de": "Admin-Konsole → Menü → Apps → Google Workspace → Google Meet → Meet-Videoeinstellungen: „Automatische Transkription“ und „Automatische Notizen“ auf an (Schritt 5)"
+  },
+  "serverErrors.meetingAutoNotesSlack": {
+    "en": "in each channel with huddles: channel name → Settings → “Automatically start AI notes for every huddle” (step 4)",
+    "de": "in jedem Kanal mit Huddles: Kanalname → Einstellungen → „KI-Notizen für jedes Huddle automatisch starten“ (Schritt 4)"
+  },
+  "serverErrors.meetingHealthEmpty": {
+    "en": "{count} meetings without transcript and notes: {path}.",
+    "de": "{count} Meetings ohne Transkript und Notizen: {path}."
+  },
+  "serverErrors.meetingHealthNoneSinceConnect": {
+    "en": "{days, plural, one {No meeting with text has arrived since connecting # day ago. Check: {path}.} other {No meeting with text has arrived since connecting # days ago. Check: {path}.}}",
+    "de": "{days, plural, other {Seit der Verbindung vor # Tagen ist kein Meeting mit Text angekommen. Prüfe: {path}.}}"
+  },
+  "serverErrors.meetingHealthDaily": {
+    "en": "usually almost daily",
+    "de": "sonst fast täglich"
+  },
+  "serverErrors.meetingHealthEveryDays": {
+    "en": "usually about every {days} days",
+    "de": "sonst etwa alle {days} Tage"
+  },
+  "serverErrors.meetingHealthQuiet": {
+    "en": "{days, plural, one {No meeting has arrived for # day, {rhythm}. Check: {path}.} other {No meeting has arrived for # days, {rhythm}. Check: {path}.}}",
+    "de": "{days, plural, other {Seit # Tagen kein Meeting angekommen, {rhythm}. Prüfe: {path}.}}"
+  },
+  "serverErrors.slackUnmappedUser": {
+    "en": "A Slack account is not linked to an active Zack member. The person should sign in to Zack with the same verified email address as in Slack.",
+    "de": "Ein Slack-Konto ist keinem aktiven Zack-Mitglied zugeordnet. Die Person sollte sich in Zack mit derselben bestätigten E-Mail-Adresse wie in Slack anmelden."
+  },
+  "serverErrors.slackAiUnavailable": {
+    "en": "Zack could not reply without AI configured. Check the AI setup on the Zack server.",
+    "de": "Zack konnte ohne KI-Konfiguration nicht antworten. Prüfe die KI-Konfiguration auf dem Zack-Server."
+  },
+  "serverErrors.slackProcessingFailed": {
+    "en": "Zack could not process a Slack request. Check the Slack app setup and try again.",
+    "de": "Zack konnte eine Slack-Anfrage nicht verarbeiten. Prüfe die Slack-App-Konfiguration und versuche es erneut."
+  },
+  "serverErrors.slackAuth": {
+    "en": "Slack rejected the app’s authentication. Check the bot token and reinstall the Slack app if needed.",
+    "de": "Slack hat die Anmeldung der App abgelehnt. Prüfe den Bot-Token und installiere die Slack-App bei Bedarf erneut."
+  },
+  "serverErrors.slackPermissions": {
+    "en": "Slack denied access. Check the app’s permissions and whether it was added to the channel.",
+    "de": "Slack hat den Zugriff verweigert. Prüfe die Berechtigungen der App und ob sie zum Kanal hinzugefügt wurde."
+  },
+  "serverErrors.slackUnavailable": {
+    "en": "The Slack API was temporarily unreachable. Check Slack’s status and try again.",
+    "de": "Die Slack-API war vorübergehend nicht erreichbar. Prüfe den Slack-Status und versuche es erneut."
+  },
+  "serverErrors.slackApiFailed": {
+    "en": "The Slack API rejected an action. Check the app settings in Slack and try again.",
+    "de": "Die Slack-API hat eine Aktion abgelehnt. Prüfe die App-Einstellungen in Slack und versuche es erneut."
+  },
+  "serverErrors.slackAreaDisabled": {
+    "en": "Slack is turned off in Zack. Turn on Slack under Areas.",
+    "de": "Slack ist in Zack ausgeschaltet. Aktiviere Slack unter Bereiche."
+  },
+  "serverErrors.slackRateLimited": {
+    "en": "Slack rate-limited event delivery. Check the event volume in the Slack app.",
+    "de": "Slack hat die Zustellung von Ereignissen gedrosselt. Prüfe das Ereignisvolumen in der Slack-App."
+  },
+  "serverErrors.slackBodyTooLarge": {
+    "en": "A Slack request was too large. Try a shorter message or fewer attachments.",
+    "de": "Eine Slack-Anfrage war zu groß. Versuche es mit einer kürzeren Nachricht oder weniger Anhängen."
+  },
+  "serverErrors.slackUnexpected": {
+    "en": "Zack skipped a Slack request with unexpected fields. Check the Slack app’s events and settings.",
+    "de": "Zack hat eine Slack-Anfrage mit unerwarteten Feldern übersprungen. Prüfe die Ereignisse und Einstellungen der Slack-App."
+  },
+  "serverErrors.areaDisabledNamed": {
+    "en": "{area} is turned off in this workspace. The workspace owner can turn it on under Settings → Areas.",
+    "de": "{area} ist in diesem Workspace ausgeschaltet. Die Workspace-Leitung kann es unter Einstellungen → Bereiche einschalten."
+  },
+  "serverErrors.voiceUnavailable": {
+    "en": "Transcription is not configured.",
+    "de": "Transkription nicht eingerichtet."
+  },
+  "serverErrors.voiceFailed": {
+    "en": "Transcription failed. Try again.",
+    "de": "Transkription fehlgeschlagen. Bitte erneut versuchen."
+  },
+  "serverErrors.voiceSummaryFailed": {
+    "en": "Could not create task text. Try again.",
+    "de": "Aufgabentext konnte nicht erstellt werden. Bitte erneut versuchen."
+  },
+  "serverErrors.voiceMemoTitle": {
+    "en": "Voice memo on {date}",
+    "de": "Sprachnotiz vom {date}"
+  },
+  "serverErrors.sourceFurtherMentions": {
+    "en": "{count, plural, one {# more possible task: {titles}} other {# more possible tasks: {titles}}}",
+    "de": "{count, plural, one {# weitere mögliche Aufgabe: {titles}} other {# weitere mögliche Aufgaben: {titles}}}"
+  },
+  "serverErrors.taskDeclinedNote": {
+    "en": "Handed back: {note}",
+    "de": "Zurückgegeben: {note}"
+  },
+  "serverErrors.taskDeclined": {
+    "en": "Handed back.",
+    "de": "Zurückgegeben."
+  },
+  "serverErrors.meetingDocTranscript": {
+    "en": "Transcript",
+    "de": "Transkript"
+  },
+  "serverErrors.meetingDocNotes": {
+    "en": "Notes",
+    "de": "Notizen"
+  },
+  "serverErrors.meetingDocRevised": {
+    "en": " (revised)",
+    "de": " (überarbeitet)"
+  },
+  "serverErrors.meetingParticipants": {
+    "en": "Participants: {names}",
+    "de": "Teilnehmende: {names}"
+  },
+  "serverErrors.meetingParticipantExternal": {
+    "en": " (external)",
+    "de": " (extern)"
+  },
+  "serverErrors.meetingSlackNotConfiguredShort": {
+    "en": "Slack is not set up on this server.",
+    "de": "Slack ist auf diesem Server nicht eingerichtet."
+  },
+  "serverErrors.meetingNamed": {
+    "en": "Named in the meeting: @{handle}",
+    "de": "Im Meeting genannt: @{handle}"
+  },
+  "serverErrors.meetingDiscussedAgain": {
+    "en": "Discussed again in the meeting on {date}: “{quote}”",
+    "de": "Im Meeting am {date} erneut besprochen: „{quote}“"
+  },
+  "serverErrors.meetingDeletedTitle": {
+    "en": "Deleted meeting",
+    "de": "Gelöschtes Meeting"
+  },
+  "serverErrors.runLostConnection": {
+    "en": "Connection lost. Check the current state before starting a new run.",
+    "de": "Verbindung verloren. Prüfe den letzten Stand vor einem neuen Lauf."
+  },
+  "serverErrors.runScopeChanged": {
+    "en": "Run ended: the task’s project or assignee changed.",
+    "de": "Lauf beendet: Projekt oder Zuständigkeit der Aufgabe haben sich geändert."
+  },
+  "serverErrors.runTimedOut": {
+    "en": "Time limit reached. Check the result before starting a new run.",
+    "de": "Zeitlimit erreicht. Prüfe das Ergebnis vor einem neuen Lauf."
+  },
+  "serverErrors.runT3Timeout": {
+    "en": "The local wait timeout expired for {target}.",
+    "de": "Für {target} ist die Frist des lokalen Warteprozesses abgelaufen."
+  },
+  "serverErrors.runT3Thread": {
+    "en": "T3 thread {ref}",
+    "de": "T3-Thread {ref}"
+  },
+  "serverErrors.runT3Task": {
+    "en": "T3 task {name}",
+    "de": "T3-Aufgabe {name}"
+  },
+  "serverErrors.runStopUnconfirmed": {
+    "en": "Run lost: stop was not confirmed.",
+    "de": "Lauf verloren: Der Stopp wurde nicht bestätigt."
+  },
+  "serverErrors.runCancelledOffline": {
+    "en": "Run cancelled: the runner stopped responding.",
+    "de": "Lauf abgebrochen: Der Runner hat sich nicht mehr gemeldet."
+  },
+  "serverErrors.runLostOffline": {
+    "en": "Run lost: the runner stopped responding.",
+    "de": "Lauf verloren: Der Runner hat sich nicht mehr gemeldet."
+  },
+  "serverErrors.runCheckLastState": {
+    "en": "{reason} Check the current state.",
+    "de": "{reason} Prüfe den letzten Stand."
+  },
+  "serverErrors.runCancelledCheckState": {
+    "en": "Run cancelled. Check the current state.",
+    "de": "Lauf abgebrochen. Prüfe den letzten Stand."
+  },
+  "serverErrors.runHandoffBlocked": {
+    "en": "Check the run status for request {id}.",
+    "de": "Prüfe den Laufstatus zu Anfrage {id}."
+  },
+  "serverErrors.runHandoffCancelled": {
+    "en": "Run cancelled · Request {id}",
+    "de": "Lauf abgebrochen · Anfrage {id}"
+  },
+  "serverErrors.runHandoffStandDone": {
+    "en": "Run status recorded · Request {id}",
+    "de": "Laufstatus festgehalten · Anfrage {id}"
+  },
+  "serverErrors.runHandoffStandNext": {
+    "en": "Continue work in the request.",
+    "de": "In der Anfrage weiterarbeiten."
+  },
+  "serverErrors.runHandoffStandOpen": {
+    "en": "See open points in the request.",
+    "de": "Offene Punkte stehen in der Anfrage."
+  },
+  "serverErrors.runStandGoal": {
+    "en": "Work on task Z-{num}.",
+    "de": "Aufgabe Z-{num} bearbeiten."
+  },
+  "serverErrors.runStandNextDone": {
+    "en": "Review the result.",
+    "de": "Ergebnis prüfen."
+  },
+  "serverErrors.runStandNextBlocked": {
+    "en": "Review the blocker in the run.",
+    "de": "Hindernis im Lauf prüfen."
+  },
+  "serverErrors.runStandWhere": {
+    "en": "Run {id}",
+    "de": "Lauf {id}"
+  },
+  "serverErrors.runStandOpenDone": {
+    "en": "Sign-off.",
+    "de": "Abnahme."
+  },
+  "serverErrors.runStandOpenBlocked": {
+    "en": "See evidence in the run.",
+    "de": "Siehe Beleg im Lauf."
+  },
+  "serverErrors.exportPeriod": {
+    "en": "Service period: {from} – {to}",
+    "de": "Leistungszeitraum: {from} – {to}"
+  },
+  "serverErrors.exportDetailedTitle": {
+    "en": "Detailed time report",
+    "de": "Detaillierter Zeitbericht"
+  },
+  "serverErrors.exportSummaryTitle": {
+    "en": "Time summary",
+    "de": "Zeitübersicht"
+  },
+  "serverErrors.exportColGroup": {
+    "en": "Group",
+    "de": "Gruppe"
+  },
+  "serverErrors.exportColHours": {
+    "en": "Hours",
+    "de": "Stunden"
+  },
+  "serverErrors.exportColBillableHours": {
+    "en": "Billable hours",
+    "de": "Abrechenbare Stunden"
+  },
+  "serverErrors.exportColRoundedHours": {
+    "en": "Rounded hours",
+    "de": "Gerundete Stunden"
+  },
+  "serverErrors.exportColEntries": {
+    "en": "Entries",
+    "de": "Einträge"
+  },
+  "serverErrors.exportColAmount": {
+    "en": "Amount ({currency})",
+    "de": "Betrag ({currency})"
+  },
+  "serverErrors.exportColCost": {
+    "en": "Cost ({currency})",
+    "de": "Kosten ({currency})"
+  },
+  "serverErrors.exportGrandTotal": {
+    "en": "Grand total",
+    "de": "Gesamtsumme"
+  },
+  "serverErrors.exportColDate": {
+    "en": "Date",
+    "de": "Datum"
+  },
+  "serverErrors.exportColPerson": {
+    "en": "Member",
+    "de": "Mitarbeiter"
+  },
+  "serverErrors.exportColActivity": {
+    "en": "Activity",
+    "de": "Tätigkeit"
+  },
+  "serverErrors.exportColFromTo": {
+    "en": "From–To",
+    "de": "Von–Bis"
+  },
+  "serverErrors.exportColBilled": {
+    "en": "Billed",
+    "de": "Abgerechnet"
+  },
+  "serverErrors.exportColRate": {
+    "en": "Rate ({currency})",
+    "de": "Satz ({currency})"
+  },
+  "serverErrors.exportPersonSubtotal": {
+    "en": "Subtotal {name}",
+    "de": "Summe {name}"
+  },
+  "serverErrors.exportNoProject": {
+    "en": "No project",
+    "de": "Ohne Projekt"
+  },
+  "serverErrors.exportProofTitle": {
+    "en": "Timesheet",
+    "de": "Leistungsnachweis"
+  },
+  "serverErrors.exportClient": {
+    "en": "Client: {client}",
+    "de": "Auftraggeber: {client}"
+  },
+  "serverErrors.exportProjects": {
+    "en": "Projects: {projects}",
+    "de": "Projekte: {projects}"
+  },
+  "serverErrors.exportInvoiceRef": {
+    "en": "Invoice number: {ref}",
+    "de": "Rechnungsnummer: {ref}"
+  },
+  "serverErrors.exportSignatureNote": {
+    "en": "The work was delivered as described above.",
+    "de": "Die Leistung wurde wie oben beschrieben erbracht."
+  },
+  "serverErrors.exportSignatureDate": {
+    "en": "Place, date: __________________________",
+    "de": "Ort, Datum: __________________________"
+  },
+  "serverErrors.exportSignatureParties": {
+    "en": "Contractor                                          Client",
+    "de": "Auftragnehmer                                       Auftraggeber"
+  },
+  "serverErrors.invoiceTitleWithClient": {
+    "en": "Invoice for {client} · {period}",
+    "de": "Rechnung für {client} · {period}"
+  },
+  "serverErrors.invoiceTitleClientOnly": {
+    "en": "Invoice for {client}",
+    "de": "Rechnung für {client}"
+  },
+  "serverErrors.invoiceTitleNoClient": {
+    "en": "Invoice · {period}",
+    "de": "Rechnung · {period}"
+  },
+  "serverErrors.invoiceBodyIntro": {
+    "en": "{count, plural, one {Write invoice for {client}, service period {period}, # entry. It is reserved for this task.} other {Write invoice for {client}, service period {period}, # entries. They are reserved for this task.}}",
+    "de": "{count, plural, one {Rechnung für {client} schreiben, Leistungszeitraum {period}, # Eintrag. Sie sind für diese Aufgabe reserviert.} other {Rechnung für {client} schreiben, Leistungszeitraum {period}, # Einträge. Sie sind für diese Aufgabe reserviert.}}"
+  },
+  "serverErrors.invoiceBodyDraft": {
+    "en": "Get address, line items and amounts from `time.invoice_draft` with `client` {clientJson}, and the timesheet from `time.export` using its `export.input`.",
+    "de": "Adresse, Positionen und Beträge liefert `time.invoice_draft` mit `client` {clientJson}, den Leistungsnachweis `time.export` mit `export.input` daraus."
+  },
+  "serverErrors.invoiceBodyAfter": {
+    "en": "Then record the invoice number as shown in `afterwards` in the draft, with its `revision`. If something does not match, `time.uninvoice` with `claim` releases the entries again.",
+    "de": "Danach die Rechnungsnummer eintragen, wie `afterwards` im Entwurf es zeigt, mit seiner `revision`. Passt etwas nicht, gibt `time.uninvoice` mit `claim` die Einträge wieder frei."
+  },
+  "serverErrors.sourceIntakeTitle": {
+    "en": "File source: {title}",
+    "de": "Quelle einpflegen: {title}"
+  },
+  "serverErrors.sourceIntakeBody": {
+    "en": "- Read source `{id}` with `source.get {id} --text true`.\n- Submit timeline entries, state proposals and draft tasks together via `doc.import --source-id {id}`.",
+    "de": "- Quelle `{id}` mit `source.get {id} --text true` lesen.\n- Verlauf-Einträge, Stand-Vorschläge und Aufgaben-Entwürfe gebündelt über `doc.import --source-id {id}` einreichen."
+  },
+  "serverErrors.auditRunT3StopConfirm": {
+    "en": "T3 must confirm the stop.",
+    "de": "T3 muss den Stopp bestätigen."
+  },
+  "serverErrors.auditRunScopeChanged": {
+    "en": "Run ended: the task changed.",
+    "de": "Lauf beendet: Die Aufgabe hat sich geändert."
+  },
+  "serverErrors.auditRunAnswerWaiting": {
+    "en": "Answer waiting for the next launch.",
+    "de": "Antwort wartet auf den nächsten Start."
+  },
+  "serverErrors.auditVoiceTaskCreated": {
+    "en": "Task text created from voice memo.",
+    "de": "Aufgabentext aus Sprachnotiz erstellt."
+  },
+  "serverErrors.auditVoiceTranscribed": {
+    "en": "Voice memo transcribed.",
+    "de": "Sprachnotiz transkribiert."
+  },
+  "serverErrors.auditVoiceProcessed": {
+    "en": "Voice memo processed.",
+    "de": "Sprachnotiz ausgewertet."
+  },
+  "serverErrors.auditSourceProcessed": {
+    "en": "Source processed.",
+    "de": "Quelle ausgewertet."
+  },
+  "serverErrors.auditSourceFailed": {
+    "en": "Analysis failed.",
+    "de": "Auswertung fehlgeschlagen."
+  },
+  "serverErrors.auditSourceWinSuggested": {
+    "en": "Win suggested from transcript.",
+    "de": "Erfolg aus Transkript vorgeschlagen."
+  },
+  "serverErrors.auditSourceDraftCreated": {
+    "en": "Draft Z-{num} created.",
+    "de": "Entwurf Z-{num} erstellt."
+  },
+  "serverErrors.auditSourceTimelineCreated": {
+    "en": "Timeline entry created.",
+    "de": "Timeline-Eintrag erstellt."
+  },
+  "serverErrors.auditSourceInTimeline": {
+    "en": "Source recorded in timeline.",
+    "de": "Quelle in der Timeline erfasst."
+  },
+  "serverErrors.auditMeetingCompletedNoRow": {
+    "en": "Source completed without meeting.",
+    "de": "Quelle ohne Meeting abgeschlossen."
+  },
+  "serverErrors.auditMeetingWaitingNewer": {
+    "en": "Meeting is waiting for the newer document.",
+    "de": "Meeting wartet auf das neuere Dokument."
+  },
+  "serverErrors.auditMeetingHandedOff": {
+    "en": "Meeting handed off to an agent.",
+    "de": "Meeting an einen Agenten übergeben."
+  },
+  "serverErrors.auditMeetingProcessed": {
+    "en": "Meeting processed.",
+    "de": "Meeting ausgewertet."
+  },
+  "serverErrors.auditAiHandedOff": {
+    "en": "Analysis handed off to an agent.",
+    "de": "Auswertung an einen Agenten übergeben."
+  },
+  "serverErrors.sourceAiFailed": {
+    "en": "AI analysis failed. Please try again.",
+    "de": "KI-Auswertung fehlgeschlagen. Bitte erneut versuchen."
+  }
+}

@@ -1,0 +1,266 @@
+{
+  "desktopPalette.actions": {
+    "en": "Actions",
+    "de": "Aktionen"
+  },
+  "desktopPalette.allProjects": {
+    "en": "All projects",
+    "de": "Alle Projekte"
+  },
+  "desktopPalette.allStatuses": {
+    "en": "All statuses",
+    "de": "Alle Status"
+  },
+  "desktopPalette.allTiers": {
+    "en": "All tiers",
+    "de": "Alle Ebenen"
+  },
+  "desktopPalette.approval": {
+    "en": "Awaiting approval",
+    "de": "Freigabe"
+  },
+  "desktopPalette.assignPrompt": {
+    "en": "Who will do it?",
+    "de": "Wer macht es?"
+  },
+  "desktopPalette.assignTo": {
+    "en": "Assign to {name}",
+    "de": "Zuweisen an {name}"
+  },
+  "desktopPalette.browser": {
+    "en": "Open in browser",
+    "de": "Im Browser öffnen"
+  },
+  "desktopPalette.captureIdea": {
+    "en": "Capture idea",
+    "de": "Idee festhalten"
+  },
+  "desktopPalette.capturePrompt": {
+    "en": "What needs doing?",
+    "de": "Was steht an?"
+  },
+  "desktopPalette.create": {
+    "en": "Create",
+    "de": "Anlegen"
+  },
+  "desktopPalette.enterDate": {
+    "en": "Enter a date …",
+    "de": "Datum eingeben …"
+  },
+  "desktopPalette.filterComments": {
+    "en": "Filter comments",
+    "de": "Kommentare filtern"
+  },
+  "desktopPalette.filterDay": {
+    "en": "Filter by day",
+    "de": "Nach Tag filtern"
+  },
+  "desktopPalette.filterPerson": {
+    "en": "Filter by person",
+    "de": "Nach Person filtern"
+  },
+  "desktopPalette.filterPriority": {
+    "en": "Filter by priority",
+    "de": "Nach Priorität filtern"
+  },
+  "desktopPalette.filterProject": {
+    "en": "Filter by project",
+    "de": "Nach Projekt filtern"
+  },
+  "desktopPalette.filterStatus": {
+    "en": "Filter by status",
+    "de": "Nach Status filtern"
+  },
+  "desktopPalette.filterTier": {
+    "en": "Filter by tier",
+    "de": "Nach Ebene filtern"
+  },
+  "desktopPalette.filterWeight": {
+    "en": "Filter by weight",
+    "de": "Nach Gewicht filtern"
+  },
+  "desktopPalette.friday": {
+    "en": "Friday",
+    "de": "Freitag"
+  },
+  "desktopPalette.goTo": {
+    "en": "Go to",
+    "de": "Gehe zu"
+  },
+  "desktopPalette.handOverTo": {
+    "en": "Hand over to",
+    "de": "Weitergeben an"
+  },
+  "desktopPalette.hardHuman": {
+    "en": "{caption} · Hard: people only",
+    "de": "{caption} · Schwer: nur Menschen"
+  },
+  "desktopPalette.historyFor": {
+    "en": "History: {date}",
+    "de": "Verlauf: {date}"
+  },
+  "desktopPalette.inTwoWeeks": {
+    "en": "In two weeks",
+    "de": "In zwei Wochen"
+  },
+  "desktopPalette.layoutBoard": {
+    "en": "All: board",
+    "de": "Alle: Board"
+  },
+  "desktopPalette.layoutGraph": {
+    "en": "All: graph",
+    "de": "Alle: Graph"
+  },
+  "desktopPalette.layoutList": {
+    "en": "All: list",
+    "de": "Alle: Liste"
+  },
+  "desktopPalette.layoutTable": {
+    "en": "All: table",
+    "de": "Alle: Tabelle"
+  },
+  "desktopPalette.logTime": {
+    "en": "Log past time",
+    "de": "Zeit nachtragen"
+  },
+  "desktopPalette.moreTasks": {
+    "en": "Another task",
+    "de": "Weitere Aufgabe"
+  },
+  "desktopPalette.newAgent": {
+    "en": "New agent",
+    "de": "Neuer Agent"
+  },
+  "desktopPalette.newProject": {
+    "en": "New project",
+    "de": "Neues Projekt"
+  },
+  "desktopPalette.newProjectTask": {
+    "en": "New task in {project}",
+    "de": "Neue Aufgabe in {project}"
+  },
+  "desktopPalette.newTask": {
+    "en": "New task",
+    "de": "Neue Aufgabe"
+  },
+  "desktopPalette.newWikiPage": {
+    "en": "New Wiki page",
+    "de": "Neue Seite im Wiki"
+  },
+  "desktopPalette.nextMonday": {
+    "en": "Next Monday",
+    "de": "Nächsten Montag"
+  },
+  "desktopPalette.noDate": {
+    "en": "No date",
+    "de": "Kein Datum"
+  },
+  "desktopPalette.noProject": {
+    "en": "No project",
+    "de": "Kein Projekt"
+  },
+  "desktopPalette.noResults": {
+    "en": "No results.",
+    "de": "Nichts gefunden."
+  },
+  "desktopPalette.nobody": {
+    "en": "Nobody",
+    "de": "Niemand"
+  },
+  "desktopPalette.openTasks": {
+    "en": "Open tasks",
+    "de": "Offene Aufgaben"
+  },
+  "desktopPalette.openTasksCount": {
+    "en": "{count, plural, one {# open task} other {# open tasks}}",
+    "de": "{count, plural, one {# offene Aufgabe} other {# offene Aufgaben}}"
+  },
+  "desktopPalette.people": {
+    "en": "People",
+    "de": "Personen"
+  },
+  "desktopPalette.pinned": {
+    "en": "Pinned",
+    "de": "Angeheftet"
+  },
+  "desktopPalette.pinnedProject": {
+    "en": "Pinned · {project}",
+    "de": "Angeheftet · {project}"
+  },
+  "desktopPalette.planFor": {
+    "en": "Plan for",
+    "de": "Einplanen für"
+  },
+  "desktopPalette.priority": {
+    "en": "Priority",
+    "de": "Priorität"
+  },
+  "desktopPalette.projectTasks": {
+    "en": "{project}: all tasks",
+    "de": "{project}: Alle Aufgaben"
+  },
+  "desktopPalette.projectTimeline": {
+    "en": "{project}: timeline",
+    "de": "{project}: Timeline"
+  },
+  "desktopPalette.recordWin": {
+    "en": "Record a win",
+    "de": "Erfolg festhalten"
+  },
+  "desktopPalette.search": {
+    "en": "Search",
+    "de": "Suchen"
+  },
+  "desktopPalette.searchPrompt": {
+    "en": "Tasks, projects, Wiki or commands …",
+    "de": "Aufgaben, Projekte, Wiki oder Befehle …"
+  },
+  "desktopPalette.setDueTo": {
+    "en": "Set due date: {date}",
+    "de": "Fällig setzen: {date}"
+  },
+  "desktopPalette.showShortcuts": {
+    "en": "Show keyboard shortcuts",
+    "de": "Tastenkürzel anzeigen"
+  },
+  "desktopPalette.startTimer": {
+    "en": "Start timer",
+    "de": "Timer starten"
+  },
+  "desktopPalette.stopTimer": {
+    "en": "Stop timer",
+    "de": "Timer stoppen"
+  },
+  "desktopPalette.switchTimer": {
+    "en": "Switch timer",
+    "de": "Timer wechseln"
+  },
+  "desktopPalette.task": {
+    "en": "Task",
+    "de": "Aufgabe"
+  },
+  "desktopPalette.taskTitle": {
+    "en": "Task title",
+    "de": "Aufgabentitel"
+  },
+  "desktopPalette.tasks": {
+    "en": "Tasks",
+    "de": "Aufgaben"
+  },
+  "desktopPalette.toggleRail": {
+    "en": "Toggle sidebar",
+    "de": "Seitenleiste ein- oder ausklappen"
+  },
+  "desktopPalette.transcript": {
+    "en": "File a transcript",
+    "de": "Transkript hier ablegen"
+  },
+  "desktopPalette.unassignedPinboard": {
+    "en": "Nobody (to Pinboard)",
+    "de": "Niemand (auf die Pinnwand)"
+  },
+  "desktopPalette.uploading": {
+    "en": "Uploading …",
+    "de": "Wird hochgeladen …"
+  }
+}

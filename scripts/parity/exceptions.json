@@ -1,0 +1,82 @@
+[
+  {
+    "side": "web",
+    "reason": "Web Push uses browser subscriptions. Native notifications use OS permission and delivery.",
+    "items": [
+      "operation push.list",
+      "operation push.subscribe",
+      "operation push.test",
+      "operation push.unsubscribe"
+    ]
+  },
+  {
+    "side": "web",
+    "reason": "Unknown browser URLs need a fallback page.",
+    "items": ["route /$"]
+  },
+  {
+    "side": "web",
+    "reason": "The web component gallery documents the browser design system.",
+    "items": ["route /styleguide"]
+  },
+  {
+    "side": "web",
+    "reason": "The browser distributes the native installer.",
+    "items": ["route /desktop-app"]
+  },
+  {
+    "side": "web",
+    "reason": "The browser has a login URL. Desktop signs in through its native sheet.",
+    "items": ["route /login"]
+  },
+  {
+    "side": "web",
+    "reason": "Mailed sign-in and invitation links open in a browser. Desktop signs in with the code from the same mail, and an invited address signs in there as usual.",
+    "items": ["route /login/link", "route /willkommen"]
+  },
+  {
+    "side": "web",
+    "reason": "Agents open their consent link in a browser: the device link from zack connect, or an MCP client's authorization, which returns to the client by browser redirect. Desktop approves the same device code typed under Agents.",
+    "items": ["route /verbinden"]
+  },
+  {
+    "side": "desktop",
+    "reason": "The native client can hand off its current location to a browser.",
+    "items": [
+      "command Im Browser öffnen",
+      "shortcut browser.open @ mod+shift+o"
+    ]
+  },
+  {
+    "side": "web",
+    "reason": "Rune has no webview. By product decision the desktop app opens HTML artifacts in the browser; this exception covers only inline HTML artifact rendering in wiki documents.",
+    "items": ["platform HTML artifact"]
+  },
+  {
+    "side": "desktop",
+    "reason": "Browsers reserve these window and tab shortcuts. The native menu can bind them to task capture and navigation.",
+    "items": [
+      "shortcut newTask @ mod+n",
+      "shortcut newTask @ mod+t",
+      "shortcut nav.jump @ mod+1",
+      "shortcut nav.jump @ mod+2",
+      "shortcut nav.jump @ mod+3",
+      "shortcut nav.jump @ mod+4",
+      "shortcut nav.jump @ mod+5",
+      "shortcut nav.jump @ mod+6",
+      "shortcut nav.jump @ mod+7",
+      "shortcut nav.jump @ mod+8",
+      "shortcut nav.jump @ mod+9"
+    ]
+  },
+  {
+    "side": "desktop",
+    "reason": "A native app opens its settings with Mod+, (the macOS menu convention, which GTK and Windows apps follow). A browser tab has no app menu, so the web leaves the key alone and opens Einstellungen from the rail and the palette.",
+    "items": ["shortcut settings.open @ mod+,"]
+  },
+  {
+    "side": "desktop",
+    "reason": "Desktop Find opens the existing task search. On the web the browser handles Mod+F.",
+    "items": ["shortcut find @ mod+f"]
+  }
+]

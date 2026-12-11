@@ -1,0 +1,750 @@
+{
+  "webAsse.assImDetail": {
+    "de": "Ass im Detail",
+    "en": "Ace details"
+  },
+  "webAsse.dasAssKonnteNicht": {
+    "de": "Das Ass konnte nicht geladen werden. Lade die Seite neu.",
+    "en": "Couldn’t load the ace. Reload the page."
+  },
+  "webAsse.assWirdGeladen": {
+    "de": "Ass wird geladen …",
+    "en": "Loading ace …"
+  },
+  "webAsse.archiviert": {
+    "de": "Archiviert",
+    "en": "Archived"
+  },
+  "webAsse.bearbeiten": {
+    "de": "Bearbeiten",
+    "en": "Edit"
+  },
+  "webAsse.woherWirUnsKennen": {
+    "de": "Woher wir uns kennen",
+    "en": "How we know each other"
+  },
+  "webAsse.wofuer": {
+    "de": "Wofür",
+    "en": "Purpose"
+  },
+  "webAsse.zuletztGesprochen": {
+    "de": "Zuletzt gesprochen",
+    "en": "Last spoke"
+  },
+  "webAsse.erwarteterEffekt": {
+    "de": "Erwarteter Effekt",
+    "en": "Expected impact"
+  },
+  "webAsse.verbindenMit": {
+    "de": "Verbinden mit …",
+    "en": "Connect to …"
+  },
+  "webAsse.verbindungen": {
+    "de": "Verbindungen",
+    "en": "Connections"
+  },
+  "webAsse.zeigWelcheLeuteProdukte": {
+    "de": "Zeig, welche Leute, Produkte oder Projekte zusammengehören.",
+    "en": "Show which people, products or projects belong together."
+  },
+  "webAsse.festhalten": {
+    "de": "Festhalten",
+    "en": "Record"
+  },
+  "webAsse.erfolge": {
+    "de": "Erfolge",
+    "en": "Wins"
+  },
+  "webAsse.halteEinenKonkretenErfolg": {
+    "de": "Halte einen konkreten Erfolg für dieses Ass fest.",
+    "en": "Record a specific win for this ace."
+  },
+  "webAsse.zumProjekt": {
+    "de": "Zum Projekt",
+    "en": "Go to project"
+  },
+  "webAsse.offeneAufgaben": {
+    "de": "Offene Aufgaben",
+    "en": "Open tasks"
+  },
+  "webAsse.inIstGeradeNichts": {
+    "de": "In {name} ist gerade nichts offen.",
+    "en": "No open tasks in {name}."
+  },
+  "webAsse.zustand": {
+    "de": "Zustand",
+    "en": "State"
+  },
+  "webAsse.ohneProjekt": {
+    "de": "Ohne Projekt",
+    "en": "No project"
+  },
+  "webAsse.woherKenntIhrEuch": {
+    "de": "Woher kennt ihr euch?",
+    "en": "How do you know each other?"
+  },
+  "webAsse.wofuer2": {
+    "de": "Wofür?",
+    "en": "What’s it for?"
+  },
+  "webAsse.tagsDurchKommasGetrennt": {
+    "de": "Tags, durch Kommas getrennt",
+    "en": "Tags, separated by commas"
+  },
+  "webAsse.notizenMarkdown": {
+    "de": "Notizen (Markdown)",
+    "en": "Notes (Markdown)"
+  },
+  "webAsse.archivieren": {
+    "de": "Archivieren",
+    "en": "Archive"
+  },
+  "webAsse.abbrechen": {
+    "de": "Abbrechen",
+    "en": "Cancel"
+  },
+  "webAsse.zahlEintragen": {
+    "de": "Zahl eintragen",
+    "en": "Record a number"
+  },
+  "webAsse.kennzahlen": {
+    "de": "Kennzahlen",
+    "en": "Metrics"
+  },
+  "webAsse.kennzahl": {
+    "de": "Kennzahl",
+    "en": "Metric"
+  },
+  "webAsse.zBZahlendeKunden": {
+    "de": "z. B. Zahlende Kunden",
+    "en": "e.g. Paying customers"
+  },
+  "webAsse.wert": {
+    "de": "Wert",
+    "en": "Value"
+  },
+  "webAsse.datum": {
+    "de": "Datum",
+    "en": "Date"
+  },
+  "webAsse.eintragen": {
+    "de": "Eintragen",
+    "en": "Add"
+  },
+  "webAsse.tragEineZahlEin": {
+    "de": "Trag eine Zahl ein, die du im Verlauf sehen willst.",
+    "en": "Record a number you want to track over time."
+  },
+  "webAsse.produktAnlegen": {
+    "de": "Produkt anlegen",
+    "en": "Create product"
+  },
+  "webAsse.hierSammelstDuProdukte": {
+    "de": "Hier sammelst du Produkte und Bausteine, die du wieder einsetzen kannst.",
+    "en": "Keep products and reusable components here."
+  },
+  "webAsse.kontakte": {
+    "de": "Kontakte",
+    "en": "Contacts"
+  },
+  "webAsse.kontaktAnlegen": {
+    "de": "Kontakt anlegen",
+    "en": "Create contact"
+  },
+  "webAsse.halteFestWenDu": {
+    "de": "Halte fest, wen du kennst und wobei sie dir helfen können.",
+    "en": "Record who you know and what they can help with."
+  },
+  "webAsse.hebel": {
+    "de": "Hebel",
+    "en": "Levers"
+  },
+  "webAsse.hebelAnlegen": {
+    "de": "Hebel anlegen",
+    "en": "Create lever"
+  },
+  "webAsse.sammleWegeZuMehr": {
+    "de": "Sammle Wege zu mehr Reichweite oder Umsatz. Schätze Wert und Aufwand.",
+    "en": "Collect ways to increase reach or revenue. Estimate value and effort."
+  },
+  "webAsse.suchen": {
+    "de": "Suchen …",
+    "en": "Search …"
+  },
+  "webAsse.status": {
+    "de": "Status",
+    "en": "Status"
+  },
+  "webAsse.alleZustaende": {
+    "de": "Alle Zustände",
+    "en": "All states"
+  },
+  "webAsse.ansicht": {
+    "de": "Ansicht",
+    "en": "View"
+  },
+  "webAsse.liste": {
+    "de": "Liste",
+    "en": "List"
+  },
+  "webAsse.matrix": {
+    "de": "Matrix",
+    "en": "Matrix"
+  },
+  "webAsse.routinen": {
+    "de": "Routinen",
+    "en": "Routines"
+  },
+  "webAsse.dieListeKonnteNicht": {
+    "de": "Die Liste konnte nicht geladen werden. Lade die Seite neu.",
+    "en": "Couldn’t load the list. Reload the page."
+  },
+  "webAsse.listeWirdGeladen": {
+    "de": "Liste wird geladen …",
+    "en": "Loading list …"
+  },
+  "webAsse.filterZuruecksetzen": {
+    "de": "Filter zurücksetzen",
+    "en": "Clear filters"
+  },
+  "webAsse.zuDiesenFilternGibt": {
+    "de": "Zu diesen Filtern gibt es keine Einträge.",
+    "en": "No entries match these filters."
+  },
+  "webAsse.nameFuerDenEintrag": {
+    "de": "Name für den Eintrag {value}",
+    "en": "Name for entry {value}"
+  },
+  "webAsse.benennen": {
+    "de": "{value} benennen …",
+    "en": "Name {value} …"
+  },
+  "webAsse.anlegen": {
+    "de": "Anlegen",
+    "en": "Create"
+  },
+  "webAsse.aufwand": {
+    "de": "Aufwand",
+    "en": "Effort"
+  },
+  "webAsse.sicherheit": {
+    "de": "Sicherheit",
+    "en": "Confidence"
+  },
+  "webAsse.keinDatum": {
+    "de": "Kein Datum",
+    "en": "No date"
+  },
+  "webAsse.wertAufwand": {
+    "de": "{title} · Wert {value}, Aufwand {effort}{value2}",
+    "en": "{title} · value {value}, effort {effort}{value2}"
+  },
+  "webAsse.automatisiert": {
+    "de": "Automatisiert",
+    "en": "Automated"
+  },
+  "webAsse.enthaeltAutomatisierteHebel": {
+    "de": "Enthält automatisierte Hebel",
+    "en": "Includes automated levers"
+  },
+  "webAsse.hebel2": {
+    "de": "{length, plural, other {#}} Hebel",
+    "en": "{length, plural, one {# lever} other {# levers}}"
+  },
+  "webAsse.anzeigen": {
+    "de": "anzeigen",
+    "en": "show"
+  },
+  "webAsse.von": {
+    "de": "Von",
+    "en": "From"
+  },
+  "webAsse.ausgangWaehlen": {
+    "de": "Ausgang wählen",
+    "en": "Choose source"
+  },
+  "webAsse.mit": {
+    "de": "Mit",
+    "en": "To"
+  },
+  "webAsse.zielWaehlen": {
+    "de": "Ziel wählen",
+    "en": "Choose destination"
+  },
+  "webAsse.verbindung": {
+    "de": "Verbindung",
+    "en": "Connection"
+  },
+  "webAsse.zBOeffnetDie": {
+    "de": "z. B. öffnet die Tür zu",
+    "en": "e.g. opens the door to"
+  },
+  "webAsse.notiz": {
+    "de": "Notiz",
+    "en": "Note"
+  },
+  "webAsse.optional": {
+    "de": "Optional",
+    "en": "Optional"
+  },
+  "webAsse.verbinden": {
+    "de": "Verbinden",
+    "en": "Connect"
+  },
+  "webAsse.archivierterEintrag": {
+    "de": "Archivierter Eintrag",
+    "en": "Archived entry"
+  },
+  "webAsse.verbindungEntfernen": {
+    "de": "Verbindung entfernen",
+    "en": "Remove connection"
+  },
+  "webAsse.derUeberblickKonnteNicht": {
+    "de": "Der Überblick konnte nicht geladen werden. Lade die Seite neu.",
+    "en": "Couldn’t load the overview. Reload the page."
+  },
+  "webAsse.ueberblickWirdGeladen": {
+    "de": "Überblick wird geladen …",
+    "en": "Loading overview …"
+  },
+  "webAsse.alleErfolge": {
+    "de": "Alle Erfolge",
+    "en": "All wins"
+  },
+  "webAsse.wasSchonGeklapptHat": {
+    "de": "Was schon geklappt hat",
+    "en": "What went well"
+  },
+  "webAsse.erfolgFesthalten": {
+    "de": "Erfolg festhalten",
+    "en": "Record a win"
+  },
+  "webAsse.halteDenErstenErfolg": {
+    "de": "Halte den ersten Erfolg fest, auf den du später zurückblicken willst.",
+    "en": "Record your first win to look back on later."
+  },
+  "webAsse.wasWirGebautHaben": {
+    "de": "Was wir gebaut haben",
+    "en": "What we’ve built"
+  },
+  "webAsse.erstesProduktAnlegen": {
+    "de": "Erstes Produkt anlegen",
+    "en": "Create your first product"
+  },
+  "webAsse.hierStehenDeineProdukte": {
+    "de": "Hier stehen deine Produkte und wiederverwendbaren Bausteine.",
+    "en": "Find your products and reusable components here."
+  },
+  "webAsse.wasRegelmaessigLaeuft": {
+    "de": "Was regelmäßig läuft",
+    "en": "What runs regularly"
+  },
+  "webAsse.routineAnlegen": {
+    "de": "Routine anlegen",
+    "en": "Create routine"
+  },
+  "webAsse.planeEineAufgabeDie": {
+    "de": "Plane eine Aufgabe, die regelmäßig wiederkommen soll.",
+    "en": "Schedule a recurring task."
+  },
+  "webAsse.aufWenWirZaehlen": {
+    "de": "Auf wen wir zählen",
+    "en": "Who we count on"
+  },
+  "webAsse.kontaktEintragen": {
+    "de": "Kontakt eintragen",
+    "en": "Add contact"
+  },
+  "webAsse.hierStehenDieLeute": {
+    "de": "Hier stehen die Leute, mit denen du etwas bewegen kannst.",
+    "en": "Find the people you can work with here."
+  },
+  "webAsse.von5": {
+    "de": "{label} {value} von 5",
+    "en": "{label} {value} out of 5"
+  },
+  "webAsse.von52": {
+    "de": "{value} von 5",
+    "en": "{value} out of 5"
+  },
+  "webAsse.veraenderungZumVorherigenWert": {
+    "de": "Veränderung zum vorherigen Wert",
+    "en": "Change from the previous value"
+  },
+  "webAsse.rueckgaengigGemacht": {
+    "de": "Rückgängig gemacht",
+    "en": "Undone"
+  },
+  "webAsse.uebersprungenAufgabeNochOffen": {
+    "de": "Übersprungen · Aufgabe noch offen",
+    "en": "Skipped · task still open"
+  },
+  "webAsse.uebersprungenZielNichtVerfuegbar": {
+    "de": "Übersprungen · Ziel nicht verfügbar",
+    "en": "Skipped · target unavailable"
+  },
+  "webAsse.taeglich": {
+    "de": "Täglich",
+    "en": "Daily"
+  },
+  "webAsse.jedenTagDerStartwoche": {
+    "de": "Jeden Tag der Startwoche",
+    "en": "Every day of the first week"
+  },
+  "webAsse.pausiert": {
+    "de": "Pausiert",
+    "en": "Paused"
+  },
+  "webAsse.erstelltEntwuerfeZurFreigabe": {
+    "de": "Erstellt Entwürfe zur Freigabe.",
+    "en": "Creates drafts for approval."
+  },
+  "webAsse.vonErledigt": {
+    "de": "{completed} von {total} erledigt",
+    "en": "{completed} of {total} done"
+  },
+  "webAsse.seit": {
+    "de": "Seit",
+    "en": "Since"
+  },
+  "webAsse.wartetAufDenErsten": {
+    "de": "Wartet auf den ersten Lauf",
+    "en": "Waiting for the first run"
+  },
+  "webAsse.neueRoutine": {
+    "de": "Neue Routine",
+    "en": "New routine"
+  },
+  "webAsse.dieRoutinenKonntenNicht": {
+    "de": "Die Routinen konnten nicht geladen werden. Lade die Seite neu.",
+    "en": "Couldn’t load routines. Reload the page."
+  },
+  "webAsse.routinenWerdenGeladen": {
+    "de": "Routinen werden geladen …",
+    "en": "Loading routines …"
+  },
+  "webAsse.planeHierEineAufgabe": {
+    "de": "Plane hier eine Aufgabe, die regelmäßig wiederkommen soll.",
+    "en": "Schedule a recurring task."
+  },
+  "webAsse.jetztAusfuehren": {
+    "de": "Jetzt ausführen",
+    "en": "Run now"
+  },
+  "webAsse.fortsetzen": {
+    "de": "Fortsetzen",
+    "en": "Resume"
+  },
+  "webAsse.pausieren": {
+    "de": "Pausieren",
+    "en": "Pause"
+  },
+  "webAsse.alleLaeufe": {
+    "de": "Alle Läufe",
+    "en": "All runs"
+  },
+  "webAsse.dieLaeufeKonntenNicht": {
+    "de": "Die Läufe konnten nicht geladen werden. Lade die Seite neu.",
+    "en": "Couldn’t load runs. Reload the page."
+  },
+  "webAsse.laeufeWerdenGeladen": {
+    "de": "Läufe werden geladen …",
+    "en": "Loading runs …"
+  },
+  "webAsse.aufgabentitel": {
+    "de": "Aufgabentitel",
+    "en": "Task title"
+  },
+  "webAsse.wasSollRegelmaessigPassieren": {
+    "de": "Was soll regelmäßig passieren?",
+    "en": "What should happen regularly?"
+  },
+  "webAsse.wasGehoertDazu": {
+    "de": "Was gehört dazu?",
+    "en": "What’s involved?"
+  },
+  "webAsse.projektWaehlen": {
+    "de": "Projekt wählen",
+    "en": "Choose project"
+  },
+  "webAsse.zustaendig": {
+    "de": "Zuständig",
+    "en": "Assignee"
+  },
+  "webAsse.agent": {
+    "de": " · Agent",
+    "en": " · Agent"
+  },
+  "webAsse.ohneHebel": {
+    "de": "Ohne Hebel",
+    "en": "No lever"
+  },
+  "webAsse.uhrzeitBerlin": {
+    "de": "Uhrzeit (Berlin)",
+    "en": "Time (Berlin)"
+  },
+  "webAsse.abstandInWochen": {
+    "de": "Abstand in Wochen",
+    "en": "Weeks between runs"
+  },
+  "webAsse.wochentage": {
+    "de": "Wochentage",
+    "en": "Days of the week"
+  },
+  "webAsse.entfernen": {
+    "de": "Entfernen",
+    "en": "Remove"
+  },
+  "webAsse.wenigerAnzeigen": {
+    "de": "Weniger anzeigen",
+    "en": "Show less"
+  },
+  "webAsse.ganzesZitat": {
+    "de": "Ganzes Zitat",
+    "en": "Full quote"
+  },
+  "webAsse.belegAusDemTranskript": {
+    "de": "Beleg aus dem Transkript",
+    "en": "Evidence from the transcript"
+  },
+  "webAsse.erfolgBearbeiten": {
+    "de": "Erfolg bearbeiten",
+    "en": "Edit win"
+  },
+  "webAsse.wasHatGeklappt": {
+    "de": "Was hat geklappt?",
+    "en": "What went well?"
+  },
+  "webAsse.einSatzDerBleibt": {
+    "de": "Ein Satz, der bleibt",
+    "en": "One sentence worth keeping"
+  },
+  "webAsse.artZuordnungUndDatum": {
+    "de": "Art, Zuordnung und Datum",
+    "en": "Type, links and date"
+  },
+  "webAsse.art": {
+    "de": "Art",
+    "en": "Type"
+  },
+  "webAsse.gehoertZu": {
+    "de": "Gehört zu",
+    "en": "Linked to"
+  },
+  "webAsse.bisherigeZuordnung": {
+    "de": "Bisherige Zuordnung",
+    "en": "Previous link"
+  },
+  "webAsse.ohneZuordnung": {
+    "de": "Ohne Zuordnung",
+    "en": "No link"
+  },
+  "webAsse.vonWem": {
+    "de": "Von wem?",
+    "en": "From whom?"
+  },
+  "webAsse.bisherigerKontakt": {
+    "de": "Bisheriger Kontakt",
+    "en": "Previous contact"
+  },
+  "webAsse.ohneKontakt": {
+    "de": "Ohne Kontakt",
+    "en": "No contact"
+  },
+  "webAsse.artDesErfolgs": {
+    "de": "Art des Erfolgs",
+    "en": "Win type"
+  },
+  "webAsse.alleArten": {
+    "de": "Alle Arten",
+    "en": "All types"
+  },
+  "webAsse.erfolgeNachAssFiltern": {
+    "de": "Erfolge nach Ass filtern",
+    "en": "Filter wins by ace"
+  },
+  "webAsse.alleAsse": {
+    "de": "Alle Asse",
+    "en": "All aces"
+  },
+  "webAsse.dieErfolgeKonntenNicht": {
+    "de": "Die Erfolge konnten nicht geladen werden. Lade die Seite neu.",
+    "en": "Couldn’t load wins. Reload the page."
+  },
+  "webAsse.erfolgeWerdenGeladen": {
+    "de": "Erfolge werden geladen …",
+    "en": "Loading wins …"
+  },
+  "webAsse.zuDiesenFilternGibt2": {
+    "de": "Zu diesen Filtern gibt es keine Erfolge.",
+    "en": "No wins match these filters."
+  },
+  "webAsse.hierIstPlatzFuer": {
+    "de": "Hier ist Platz für Kunden, Zusagen und Sätze, die du behalten willst.",
+    "en": "Record customers, commitments and quotes worth keeping."
+  },
+  "webAsse.anheftungLoesen": {
+    "de": "Anheftung lösen",
+    "en": "Unpin win"
+  },
+  "webAsse.erfolgAnheften": {
+    "de": "Erfolg anheften",
+    "en": "Pin win"
+  },
+  "webAsse.zahlenderKunde": {
+    "de": "Zahlender Kunde",
+    "en": "Paying customer"
+  },
+  "webAsse.lobZitat": {
+    "de": "Lob / Zitat",
+    "en": "Praise / quote"
+  },
+  "webAsse.laeuftVonSelbst": {
+    "de": "Läuft von selbst",
+    "en": "Runs automatically"
+  },
+  "webAsse.alsVorschlagInDer": {
+    "de": "Als Vorschlag in der Inbox abgelegt.",
+    "en": "Added to the Inbox as a suggestion."
+  },
+  "webAsse.asseZack": {
+    "de": "Asse · Zack",
+    "en": "Aces · Zack"
+  },
+  "webAsse.contact": {
+    "de": "Kontakt",
+    "en": "Contact"
+  },
+  "webAsse.idea": {
+    "de": "Idee",
+    "en": "Idea"
+  },
+  "webAsse.launch": {
+    "de": "Launch",
+    "en": "Launch"
+  },
+  "webAsse.closedWin": {
+    "de": "Abschluss",
+    "en": "Closed deal"
+  },
+  "webAsse.numberWin": {
+    "de": "Zahl",
+    "en": "Number"
+  },
+  "webAsse.milestone": {
+    "de": "Meilenstein",
+    "en": "Milestone"
+  },
+  "webAsse.active": {
+    "de": "Aktiv",
+    "en": "Active"
+  },
+  "webAsse.parked": {
+    "de": "Geparkt",
+    "en": "Parked"
+  },
+  "webAsse.discontinued": {
+    "de": "Eingestellt",
+    "en": "Discontinued"
+  },
+  "webAsse.running": {
+    "de": "Läuft",
+    "en": "Running"
+  },
+  "webAsse.ended": {
+    "de": "Beendet",
+    "en": "Ended"
+  },
+  "webAsse.easy": {
+    "de": "Einfach",
+    "en": "Easy"
+  },
+  "webAsse.hard": {
+    "de": "Anspruchsvoll",
+    "en": "Hard"
+  },
+  "webAsse.routineInterval": {
+    "de": " · alle {weeks, plural, other {#}} Wochen",
+    "en": " · every {weeks, plural, one {# week} other {# weeks}}"
+  },
+  "webAsse.routineSchedule": {
+    "de": "{days}{interval} · {time} Uhr",
+    "en": "{days}{interval} · {time}"
+  },
+  "webAsse.tabHintUeberblick": {
+    "de": "Fortschritt der Produkte, neue Erfolge, starke Kontakte und laufende Routinen.",
+    "en": "See product progress, recent wins, strong contacts and running routines."
+  },
+  "webAsse.tabHintProdukte": {
+    "de": "Produkte und wiederverwendbare Bausteine mit Stand und letzter Messung.",
+    "en": "See products and reusable components with their status and latest reading."
+  },
+  "webAsse.tabHintKontakte": {
+    "de": "Menschen und Firmen: woher ihr euch kennt und wobei sie helfen können.",
+    "en": "See how you know people and companies and what they can help with."
+  },
+  "webAsse.tabHintHebel": {
+    "de": "Wege zu Reichweite oder Umsatz, nach Wert und Aufwand.",
+    "en": "See ways to increase reach or revenue by value and effort."
+  },
+  "webAsse.tabHintErfolge": {
+    "de": "Belege, dass etwas funktioniert: Kunden, Zusagen, Zahlen, Lob.",
+    "en": "Keep evidence of what works: customers, commitments, numbers and praise."
+  },
+  "webAsse.pageDescription": {
+    "de": "Was ihr schon habt: Produkte, Kontakte, Hebel und Erfolge, und wie sie zusammenhängen.",
+    "en": "See how your products, contacts, levers and wins fit together."
+  },
+  "webAsse.assetSaved": {
+    "de": "Änderungen gespeichert.",
+    "en": "Changes saved."
+  },
+  "webAsse.readingSaved": {
+    "de": "Zahl eingetragen.",
+    "en": "Reading recorded."
+  },
+  "webAsse.assetArchived": {
+    "de": "{kind} archiviert.",
+    "en": "Archived {kind}."
+  },
+  "webAsse.searchAssetKind": {
+    "de": "{kind} durchsuchen",
+    "en": "Search {kind}"
+  },
+  "webAsse.assetCreated": {
+    "de": "{kind} angelegt.",
+    "en": "Created {kind}."
+  },
+  "webAsse.connectionCreated": {
+    "de": "Verbindung angelegt.",
+    "en": "Connection created."
+  },
+  "webAsse.connectionRemoved": {
+    "de": "Verbindung entfernt.",
+    "en": "Connection removed."
+  },
+  "webAsse.weekdayRequired": {
+    "de": "Wähl mindestens einen Wochentag.",
+    "en": "Choose at least one weekday."
+  },
+  "webAsse.routineRemoved": {
+    "de": "Routine entfernt.",
+    "en": "Routine removed."
+  },
+  "webAsse.winRecorded": {
+    "de": "Erfolg festgehalten.",
+    "en": "Win recorded."
+  },
+  "webAsse.winRemoved": {
+    "de": "Erfolg entfernt.",
+    "en": "Win removed."
+  },
+  "webAsse.moreViews": {
+    "de": "Mehr Ansichten",
+    "en": "More views"
+  },
+  "webAsse.winQuote": {
+    "de": "„{quote}“",
+    "en": "“{quote}”"
+  }
+}

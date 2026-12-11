@@ -1,0 +1,1 @@
+ALTER TABLE "api_token" ADD COLUMN "app_session" boolean DEFAULT false NOT NULL;

@@ -1,0 +1,22 @@
+{
+  "rail.expand": {
+    "en": "Expand sidebar",
+    "de": "Seitenleiste ausklappen"
+  },
+  "rail.inboxWaiting": {
+    "en": "Inbox · {count} waiting for you",
+    "de": "Inbox · {count} warten auf dich"
+  },
+  "rail.allTasks": {
+    "en": "All tasks",
+    "de": "Alle Aufgaben"
+  },
+  "rail.project": {
+    "en": "Project",
+    "de": "Projekt"
+  },
+  "rail.collapse": {
+    "en": "Collapse sidebar",
+    "de": "Seitenleiste einklappen"
+  }
+}

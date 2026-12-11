@@ -1,0 +1,566 @@
+{
+  "webMeetings.notizZuEinerAufgabe": {
+    "de": "Notiz zu einer Aufgabe",
+    "en": "Note on a task"
+  },
+  "webMeetings.titelFuerDasTeam": {
+    "de": "Titel für das Team",
+    "en": "Title for the team"
+  },
+  "webMeetings.textFuerDasTeam": {
+    "de": "Text für das Team",
+    "en": "Text for the team"
+  },
+  "webMeetings.notizFuerDasTeam": {
+    "de": "Notiz für das Team",
+    "en": "Note for the team"
+  },
+  "webMeetings.entscheidungWieDasTeam": {
+    "de": "Entscheidung, wie das Team sie liest",
+    "en": "Decision as it will appear to the team"
+  },
+  "webMeetings.alleAnnehmen": {
+    "de": "Alle annehmen",
+    "en": "Accept all"
+  },
+  "webMeetings.alleVerwerfen": {
+    "de": "Alle verwerfen",
+    "en": "Discard all"
+  },
+  "webMeetings.googleMeet": {
+    "de": "Google Meet",
+    "en": "Google Meet"
+  },
+  "webMeetings.meetingZack": {
+    "de": "Meeting · Zack",
+    "en": "Meeting · Zack"
+  },
+  "webMeetings.meeting": {
+    "de": "Meeting",
+    "en": "Meeting"
+  },
+  "webMeetings.diesesMeetingGibtEs": {
+    "de": "Dieses Meeting gibt es nicht (mehr).",
+    "en": "This meeting is unavailable."
+  },
+  "webMeetings.externeWarenDabeiSoll": {
+    "de": "Externe waren dabei. Soll Zack dieses Meeting auswerten?",
+    "en": "Guests attended. Should Zack analyse this meeting?"
+  },
+  "webMeetings.sollZackDiesesMeeting": {
+    "de": "Soll Zack dieses Meeting auswerten?",
+    "en": "Should Zack analyse this meeting?"
+  },
+  "webMeetings.auswerten": {
+    "de": "Auswerten",
+    "en": "Analyse"
+  },
+  "webMeetings.nichtAuswerten": {
+    "de": "Nicht auswerten",
+    "en": "Skip analysis"
+  },
+  "webMeetings.zackWartetNochAuf": {
+    "de": "Zack wartet noch auf Transkript oder Notizen.",
+    "en": "Waiting for a transcript or notes."
+  },
+  "webMeetings.zackLiestDasMeeting": {
+    "de": "Zack liest das Meeting gerade.",
+    "en": "Zack is reading the meeting."
+  },
+  "webMeetings.wartetAufAuswertung": {
+    "de": "Wartet auf Auswertung:",
+    "en": "Waiting for analysis:"
+  },
+  "webMeetings.dieKiIstGerade": {
+    "de": "Die KI ist gerade nicht verfügbar.",
+    "en": "AI is unavailable right now."
+  },
+  "webMeetings.fuerDichZuEntscheiden": {
+    "de": "Für dich zu entscheiden ({length})",
+    "en": "Needs your decision ({length})"
+  },
+  "webMeetings.vonZackAusDem": {
+    "de": "Von Zack aus dem Gesagten gelesen. Was du annimmst, sieht das Team so, wie es hier steht; passe den Text vorher an.",
+    "en": "Zack drafted these from the conversation. The team sees what you accept, so edit the text first if needed."
+  },
+  "webMeetings.offen": {
+    "de": "Offen ({length})",
+    "en": "Open ({length})"
+  },
+  "webMeetings.darueberEntscheidetWemDas": {
+    "de": "Darüber entscheidet, wem das Meeting gehört.",
+    "en": "The meeting owner decides."
+  },
+  "webMeetings.besprochen": {
+    "de": "Besprochen",
+    "en": "Discussed"
+  },
+  "webMeetings.entschieden": {
+    "de": "Entschieden",
+    "en": "Decided"
+  },
+  "webMeetings.offen2": {
+    "de": "Offen",
+    "en": "Open"
+  },
+  "webMeetings.alleAufgabenAusDem": {
+    "de": "Alle Aufgaben aus dem Meeting",
+    "en": "All tasks from the meeting"
+  },
+  "webMeetings.schonVorhanden": {
+    "de": "Schon vorhanden",
+    "en": "Already exists"
+  },
+  "webMeetings.angenommeneNotizenZuAufgaben": {
+    "de": "Angenommene Notizen zu Aufgaben, die es schon gab.",
+    "en": "Accepted notes on existing tasks."
+  },
+  "webMeetings.vomLetztenMal": {
+    "de": "Vom letzten Mal",
+    "en": "From last time"
+  },
+  "webMeetings.projektDesMeetings": {
+    "de": "Projekt des Meetings",
+    "en": "Meeting project"
+  },
+  "webMeetings.keinProjekt": {
+    "de": "Kein Projekt",
+    "en": "No project"
+  },
+  "webMeetings.werEsSieht": {
+    "de": "Wer es sieht",
+    "en": "Who can see it"
+  },
+  "webMeetings.dasGanzeTeamDas": {
+    "de": "Das ganze Team: das Meeting, sein Text und die Vorschläge.",
+    "en": "The whole team can see the meeting, its text and its suggestions."
+  },
+  "webMeetings.abJetztSiehtDas": {
+    "de": "Ab jetzt sieht das ganze Team dieses Meeting, seinen Text und die Vorschläge, auch was später dazukommt. Das lässt sich nicht zurücknehmen. Entscheiden kannst weiter nur du.",
+    "en": "Sharing gives the whole team access to this meeting, its text and all current and future suggestions. Sharing is permanent. Only you can decide what to accept."
+  },
+  "webMeetings.nurDuWasDu": {
+    "de": "Nur du. Was du annimmst, sieht das Team; das Meeting selbst bleibt bei dir.",
+    "en": "Only you. The team sees what you accept, and the meeting stays private."
+  },
+  "webMeetings.abbrechen": {
+    "de": "Abbrechen",
+    "en": "Cancel"
+  },
+  "webMeetings.endgueltigTeilen": {
+    "de": "Endgültig teilen",
+    "en": "Share permanently"
+  },
+  "webMeetings.mitDemTeamTeilen": {
+    "de": "Mit dem Team teilen",
+    "en": "Share with the team"
+  },
+  "webMeetings.meetingsZack": {
+    "de": "Meetings · Zack",
+    "en": "Meetings · Zack"
+  },
+  "webMeetings.meetingZusammenfassenAufgabenFinden": {
+    "de": "Meeting zusammenfassen, Aufgaben finden und abgleichen",
+    "en": "Summarise the meeting and find and match tasks"
+  },
+  "webMeetings.ohneText": {
+    "de": "ohne Text",
+    "en": "no text"
+  },
+  "webMeetings.nichtVerbunden": {
+    "de": "Nicht verbunden.",
+    "en": "Not connected."
+  },
+  "webMeetings.verbundenNochKeinMeeting": {
+    "de": "Verbunden. Noch kein Meeting angekommen.",
+    "en": "Connected. No meetings received yet."
+  },
+  "webMeetings.verbundenZuletztAngekommenMeetings": {
+    "de": "Verbunden. Zuletzt angekommen: {when} · {meetings, plural, other {#}} Meetings.",
+    "en": "Connected. Last received: {when} · {meetings, plural, one {# meeting} other {# meetings}}."
+  },
+  "webMeetings.verbunden": {
+    "de": "Verbunden",
+    "en": "Connected"
+  },
+  "webMeetings.letzteMeetings": {
+    "de": "Letzte Meetings",
+    "en": "Recent meetings"
+  },
+  "webMeetings.einsZuEinsMeetings": {
+    "de": "Eins-zu-eins-Meetings siehst nur du und die andere Person.",
+    "en": "Only you and the other participant can see your one-to-one meetings."
+  },
+  "webMeetings.nochKeineMeetings": {
+    "de": "Noch keine Meetings.",
+    "en": "No meetings yet."
+  },
+  "webMeetings.admin": {
+    "de": "Admin:",
+    "en": "Admin:"
+  },
+  "webMeetings.googleWorkspaceVerbunden": {
+    "de": "Google Workspace verbunden.",
+    "en": "Google Workspace connected."
+  },
+  "webMeetings.schluesselErsetzen": {
+    "de": "Schlüssel ersetzen",
+    "en": "Replace key"
+  },
+  "webMeetings.verbinden": {
+    "de": "Verbinden",
+    "en": "Connect"
+  },
+  "webMeetings.jetztAbrufen": {
+    "de": "Jetzt abrufen",
+    "en": "Fetch now"
+  },
+  "webMeetings.getrenntDerSchluesselIst": {
+    "de": "Getrennt. Der Schlüssel ist gelöscht.",
+    "en": "Disconnected. Key deleted."
+  },
+  "webMeetings.trennen": {
+    "de": "Trennen",
+    "en": "Disconnect"
+  },
+  "webMeetings.googleWorkspace": {
+    "de": "Google Workspace",
+    "en": "Google Workspace"
+  },
+  "webMeetings.einAgentMitBrowser": {
+    "de": "Ein Agent mit Browser kann das übernehmen: gib ihm den Leitfaden",
+    "en": "Give the setup guide to an agent with a browser to set this up."
+  },
+  "webMeetings.meetingsEinrichten": {
+    "de": "Meetings einrichten",
+    "en": "Set up meetings"
+  },
+  "webMeetings.eMailEinesWorkspace": {
+    "de": "E-Mail eines Workspace-Admins",
+    "en": "Workspace admin email"
+  },
+  "webMeetings.schluesseldateiJson": {
+    "de": "Schlüsseldatei (JSON)",
+    "en": "Key file (JSON)"
+  },
+  "webMeetings.wirdVerschluesseltGespeichertUnd": {
+    "de": "Wird verschlüsselt gespeichert und nie wieder angezeigt.",
+    "en": "Stored encrypted. You’ll never see the key again."
+  },
+  "webMeetings.prueft": {
+    "de": "Prüft …",
+    "en": "Checking …"
+  },
+  "webMeetings.liestDieKiNotizen": {
+    "de": "Liest die KI-Notizen von Huddles in Kanälen, in denen Zack ist. Notizen aus einem DM-Huddle teilst du mit Zack per DM.",
+    "en": "Reads AI notes from huddles in channels Zack has joined. Forward notes from private huddles to Zack in a DM."
+  },
+  "webMeetings.einschalten": {
+    "de": "Einschalten",
+    "en": "Turn on"
+  },
+  "webMeetings.erstFragen": {
+    "de": "Erst fragen",
+    "en": "Ask first"
+  },
+  "webMeetings.ueberspringen": {
+    "de": "Überspringen",
+    "en": "Skip"
+  },
+  "webMeetings.regeln": {
+    "de": "Regeln",
+    "en": "Rules"
+  },
+  "webMeetings.giltFuerAlleNur": {
+    "de": "Gilt für alle. Nur Owner können sie ändern.",
+    "en": "Applies to everyone. Only owners can change these rules."
+  },
+  "webMeetings.giltFuerAlleOwner": {
+    "de": "Gilt für alle. Owner können sie ändern.",
+    "en": "Applies to everyone. Owners can change these rules."
+  },
+  "webMeetings.mitExternen": {
+    "de": "Mit Externen",
+    "en": "With guests"
+  },
+  "webMeetings.kundenOderGaesteWaren": {
+    "de": "Kunden oder Gäste waren dabei.",
+    "en": "Clients or guests attended."
+  },
+  "webMeetings.privatMarkiert": {
+    "de": "Privat markiert",
+    "en": "Marked private"
+  },
+  "webMeetings.imKalenderAlsPrivat": {
+    "de": "Im Kalender als privat markiert.",
+    "en": "Marked private in the calendar."
+  },
+  "webMeetings.transkripteBehalten": {
+    "de": "Transkripte behalten",
+    "en": "Keep transcripts"
+  },
+  "webMeetings.danachLoeschtZackDen": {
+    "de": "Danach löscht Zack den Rohtext; Aufgaben und Entscheidungen bleiben.",
+    "en": "Zack deletes the raw text after this period. Tasks and decisions remain."
+  },
+  "webMeetings.tage": {
+    "de": "{days, plural, other {#}} Tage",
+    "en": "{days, plural, one {# day} other {# days}}"
+  },
+  "webMeetings.ki": {
+    "de": "KI",
+    "en": "AI"
+  },
+  "webMeetings.budgetUndModellVerwaltet": {
+    "de": "Budget und Modell verwaltet Zack zentral für alle Hintergrund-Aufgaben. Ohne KI wertet ein verbundener Agent aus.",
+    "en": "Zack manages the budget and model for all background tasks. When AI is off, a connected agent handles analysis."
+  },
+  "webMeetings.bereitMeetingsWerdenAutomatisch": {
+    "de": "Bereit: Meetings werden automatisch ausgewertet.",
+    "en": "Ready. Meetings will be analysed automatically."
+  },
+  "webMeetings.aufgabe": {
+    "de": "Aufgabe:",
+    "en": "Task:"
+  },
+  "webMeetings.wartenAufAuswertung": {
+    "de": " · {waitingForAgent} warten auf Auswertung",
+    "en": " · {waitingForAgent} waiting for analysis"
+  },
+  "webMeetings.geteilt": {
+    "de": " · geteilt",
+    "en": " · shared"
+  },
+  "webMeetings.privatesMeetingEinerPerson": {
+    "de": "Privates Meeting einer Person, die nicht mehr dabei ist",
+    "en": "Private meeting of a former member"
+  },
+  "webMeetings.ueberallGeloeschtTextVorschlaege": {
+    "de": "Überall gelöscht: Text, Vorschläge und Karten. Angenommenes bleibt.",
+    "en": "Text, suggestions and cards were deleted everywhere. Accepted items remain."
+  },
+  "webMeetings.wirklichLoeschen": {
+    "de": "Wirklich löschen",
+    "en": "Confirm deletion"
+  },
+  "webMeetings.loeschen": {
+    "de": "Löschen",
+    "en": "Delete"
+  },
+  "webMeetings.task": {
+    "de": "Aufgabe",
+    "en": "Task"
+  },
+  "webMeetings.decision": {
+    "de": "Entscheidung",
+    "en": "Decision"
+  },
+  "webMeetings.accept": {
+    "de": "Annehmen",
+    "en": "Accept"
+  },
+  "webMeetings.discard": {
+    "de": "Verwerfen",
+    "en": "Discard"
+  },
+  "webMeetings.uploaded": {
+    "de": "Hinzugefügt",
+    "en": "Uploaded"
+  },
+  "webMeetings.slackHuddle": {
+    "de": "Slack-Huddle",
+    "en": "Slack huddle"
+  },
+  "webMeetings.proposal": {
+    "de": "Vorschlag",
+    "en": "Proposal"
+  },
+  "webMeetings.review": {
+    "de": "Prüfen",
+    "en": "Review"
+  },
+  "webMeetings.blocked": {
+    "de": "Blockiert",
+    "en": "Blocked"
+  },
+  "webMeetings.discarded": {
+    "de": "Verworfen",
+    "en": "Discarded"
+  },
+  "webMeetings.unassigned": {
+    "de": "noch niemand",
+    "en": "unassigned"
+  },
+  "webMeetings.dueBy": {
+    "de": "bis {date}",
+    "en": "due {date}"
+  },
+  "webMeetings.waitingForText": {
+    "de": "wartet auf Text",
+    "en": "waiting for text"
+  },
+  "webMeetings.question": {
+    "de": "Rückfrage",
+    "en": "Question"
+  },
+  "webMeetings.processing": {
+    "de": "wird gelesen",
+    "en": "reading"
+  },
+  "webMeetings.waitingForAnalysis": {
+    "de": "wartet auf Auswertung",
+    "en": "waiting for analysis"
+  },
+  "webMeetings.ready": {
+    "de": "fertig",
+    "en": "done"
+  },
+  "webMeetings.skipped": {
+    "de": "übersprungen",
+    "en": "skipped"
+  },
+  "webMeetings.pageDescription": {
+    "de": "Google Meet und Slack-Huddles kommen von selbst an. Ein Meeting gehört einer Person, meist der, die es angesetzt hat. Bis sie es teilt, bekommt niemand sonst seinen Inhalt: Text, Titel, Personen, Projekt, Vorschläge. Nur was sie annimmt, veröffentlicht Zack daraus.",
+    "en": "Google Meet and Slack huddles arrive automatically. A meeting belongs to one person, usually its organiser. The title, text, participants, project and suggestions stay private until they share it. Zack publishes only what they accept."
+  },
+  "webMeetings.acceptedToast": {
+    "de": "Angenommen.",
+    "en": "Accepted."
+  },
+  "webMeetings.discardedToast": {
+    "de": "Verworfen.",
+    "en": "Discarded."
+  },
+  "webMeetings.analysingToast": {
+    "de": "Wird ausgewertet.",
+    "en": "Analysing."
+  },
+  "webMeetings.skippedToast": {
+    "de": "Nicht ausgewertet, Text gelöscht.",
+    "en": "Analysis skipped. Text deleted."
+  },
+  "webMeetings.nothingRecorded": {
+    "de": "Nichts festgehalten.",
+    "en": "Nothing recorded."
+  },
+  "webMeetings.sharedToast": {
+    "de": "Mit dem Team geteilt.",
+    "en": "Shared with the team."
+  },
+  "webMeetings.projectSaved": {
+    "de": "Gemerkt, auch für die nächsten Meetings der Serie.",
+    "en": "Saved for this meeting and future meetings in the series."
+  },
+  "webMeetings.decidedOn": {
+    "de": "entschieden am {date}",
+    "en": "decided on {date}"
+  },
+  "webMeetings.assignedByHand": {
+    "de": "von Hand zugeordnet",
+    "en": "assigned manually"
+  },
+  "webMeetings.assignedFromSeries": {
+    "de": "wie die Serie",
+    "en": "from the series"
+  },
+  "webMeetings.assignedByZack": {
+    "de": "von Zack vermutet",
+    "en": "suggested by Zack"
+  },
+  "webMeetings.setupProject": {
+    "de": "Lege in der Google Cloud Console ein Projekt „zack-meetings“ an.",
+    "en": "Create a project called “zack-meetings” in the Google Cloud console."
+  },
+  "webMeetings.setupApis": {
+    "de": "Schalte Meet, Admin SDK, Drive und Kalender für das Projekt ein.",
+    "en": "Enable Meet, Admin SDK, Drive and Calendar for the project."
+  },
+  "webMeetings.setupServiceAccount": {
+    "de": "Lege ein Dienstkonto „zack-meetings“ an und lade einen JSON-Schlüssel herunter.",
+    "en": "Create a service account called “zack-meetings” and download a JSON key."
+  },
+  "webMeetings.setupDelegation": {
+    "de": "Gib der Client-ID in der Admin-Konsole fünf Bereiche frei.",
+    "en": "Grant the client ID access to five scopes in the Admin console."
+  },
+  "webMeetings.setupNotes": {
+    "de": "Schalte in der Admin-Konsole automatische Transkription und automatische Notizen für alle ein.",
+    "en": "Turn on automatic transcription and notes for everyone in the Admin console."
+  },
+  "webMeetings.setupZack": {
+    "de": "Trag die Admin-E-Mail und den Schlüssel in Zack unter Meetings ein.",
+    "en": "Enter the admin email and key on Zack’s Meetings page."
+  },
+  "webMeetings.aiBudget": {
+    "de": "Das KI-Budget für diesen Monat ist aufgebraucht. Der Inhaber kann es auf der Agents-Seite erhöhen.",
+    "en": "The AI budget for this month is spent. The owner can raise it on the Agents page."
+  },
+  "webMeetings.aiNoKey": {
+    "de": "Kein KI-Schlüssel hinterlegt: ANTHROPIC_API_KEY fehlt auf dem Zack-Server.",
+    "en": "No AI key configured. Set ANTHROPIC_API_KEY on the Zack server."
+  },
+  "webMeetings.aiInvalidKey": {
+    "de": "Der KI-Schlüssel wird von Anthropic abgelehnt. Hinterlege einen gültigen ANTHROPIC_API_KEY.",
+    "en": "Anthropic rejected the AI key. Set a valid ANTHROPIC_API_KEY."
+  },
+  "webMeetings.aiNoCredit": {
+    "de": "Das Anthropic-Guthaben ist aufgebraucht. Lade es in der Anthropic Console auf.",
+    "en": "Anthropic credits ran out. Add credit in the Anthropic Console."
+  },
+  "webMeetings.aiOutage": {
+    "de": "Anthropic ist gerade nicht erreichbar. Versuch es später noch einmal.",
+    "en": "Anthropic is unavailable. Try again later."
+  },
+  "webMeetings.aiNoModel": {
+    "de": "Anthropic bietet gerade kein Modell an, das Zack sicher nutzen kann. Ein Update von Zack behebt das.",
+    "en": "Anthropic has no compatible model. Update Zack."
+  },
+  "webMeetings.aiRefused": {
+    "de": "Die KI hat diese Auswertung abgelehnt.",
+    "en": "AI declined to analyse this meeting."
+  },
+  "webMeetings.aiInvalidOutput": {
+    "de": "Die KI hat kein gültiges Ergebnis geliefert.",
+    "en": "AI returned an invalid result."
+  },
+  "webMeetings.aiFailed": {
+    "de": "Die KI-Anfrage ist fehlgeschlagen. Versuch es später noch einmal.",
+    "en": "The AI request failed. Try again later."
+  },
+  "webMeetings.slackNotConfigured": {
+    "de": "Slack ist auf diesem Server nicht eingerichtet.",
+    "en": "Slack is not configured on this server."
+  },
+  "webMeetings.googleDelegation": {
+    "de": "Google lehnt die Delegation ab: Client-ID und alle fünf Bereiche in der Admin-Konsole freigeben (Schritt 4).",
+    "en": "Google rejected delegation. Authorise the client ID for all five scopes in the Admin console (step 4)."
+  },
+  "webMeetings.googleKey": {
+    "de": "Google kennt den Admin oder den Schlüssel nicht: Admin-E-Mail und Schlüsseldatei prüfen (Schritt 3 und 6).",
+    "en": "Google did not recognise the admin or the key. Check the email and key file (steps 3 and 6)."
+  },
+  "webMeetings.googleForbidden": {
+    "de": "Google verweigert den Zugriff: Ist die Meet-, Drive-, Kalender- und Admin-SDK-API im Projekt aktiviert (Schritt 2)?",
+    "en": "Google denied access. Check that the Meet, Drive, Calendar and Admin SDK APIs are enabled (step 2)."
+  },
+  "webMeetings.googleRateLimit": {
+    "de": "Google drosselt die Abfragen gerade. Zack versucht es gleich wieder.",
+    "en": "Google is rate limiting requests. Zack will retry shortly."
+  },
+  "webMeetings.googleUnavailable": {
+    "de": "Google ist gerade nicht erreichbar. Zack versucht es weiter.",
+    "en": "Google is unavailable. Zack will keep retrying."
+  },
+  "webMeetings.analysisFailed": {
+    "de": "Die KI-Auswertung ist fehlgeschlagen.",
+    "en": "AI analysis failed."
+  },
+  "webMeetings.googleError": {
+    "de": "Google antwortet mit Fehler {status}. Zack versucht es weiter.",
+    "en": "Google returned error {status}. Zack will keep retrying."
+  },
+  "webMeetings.connectionProblem": {
+    "de": "Ein Problem mit der Verbindung.",
+    "en": "There’s a problem with this connection."
+  }
+}

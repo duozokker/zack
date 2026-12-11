@@ -1,0 +1,994 @@
+{
+  "webHistory.beforePrefix": {
+    "en": "Before:",
+    "de": "Vorher:"
+  },
+  "webHistory.afterPrefix": {
+    "en": "After:",
+    "de": "Nachher:"
+  },
+  "webHistory.revertedToast": {
+    "en": "Undone.",
+    "de": "Rückgängig gemacht."
+  },
+  "webHistory.viaCli": {
+    "en": "via CLI",
+    "de": "über die CLI"
+  },
+  "webHistory.viaMcp": {
+    "en": "via MCP",
+    "de": "über MCP"
+  },
+  "webHistory.viaApi": {
+    "en": "via API",
+    "de": "über die API"
+  },
+  "webHistory.viaSlack": {
+    "en": "via Slack",
+    "de": "über Slack"
+  },
+  "webHistory.viaSystem": {
+    "en": "automatic",
+    "de": "automatisch"
+  },
+  "webHistory.someone": {
+    "en": "Someone",
+    "de": "Jemand"
+  },
+  "webHistory.revertedBadge": {
+    "en": "undone",
+    "de": "rückgängig gemacht"
+  },
+  "webHistory.hideChange": {
+    "en": "Hide change",
+    "de": "Änderung ausblenden"
+  },
+  "webHistory.showChange": {
+    "en": "Show change",
+    "de": "Änderung zeigen"
+  },
+  "webHistory.undoAction": {
+    "en": "Undo",
+    "de": "Rückgängig machen"
+  },
+  "webHistory.undoDialogTitle": {
+    "en": "Undo?",
+    "de": "Rückgängig machen?"
+  },
+  "webHistory.undoDialogBody": {
+    "en": "The previous state will be restored. That change will also appear in History.",
+    "de": "Der vorherige Zustand wird wiederhergestellt. Das steht danach selbst im Verlauf."
+  },
+  "webHistory.emptyHint": {
+    "en": "Every change, including from agents, lands here. Almost anything can be undone.",
+    "de": "Jede Änderung, auch von Agents, landet hier. Fast alles lässt sich zurücknehmen."
+  },
+  "webHistory.emptyFiltered": {
+    "en": "No matching changes. Change the search or time range.",
+    "de": "Keine passenden Änderungen. Ändere die Suche oder den Zeitraum."
+  },
+  "webHistory.emptyAgents": {
+    "en": "No changes by agents.",
+    "de": "Keine Änderungen von Agents."
+  },
+  "webHistory.emptyAll": {
+    "en": "Nothing has happened yet.",
+    "de": "Noch nichts passiert."
+  },
+  "webHistory.loadOlder": {
+    "en": "Load older",
+    "de": "Ältere laden"
+  },
+  "webHistory.filterByPerson": {
+    "en": "Filter by person",
+    "de": "Nach Person filtern"
+  },
+  "webHistory.allPeople": {
+    "en": "Everyone",
+    "de": "Alle Personen"
+  },
+  "webHistory.agentsOnly": {
+    "en": "Agents only",
+    "de": "Nur Agents"
+  },
+  "webHistory.quote": {
+    "en": "“{text}”",
+    "de": "„{text}“"
+  },
+  "webHistory.aTask": {
+    "en": "a task",
+    "de": "eine Aufgabe"
+  },
+  "webHistory.aTaskDative": {
+    "en": "a task",
+    "de": "einer Aufgabe"
+  },
+  "webHistory.anotherTask": {
+    "en": "another task",
+    "de": "eine andere"
+  },
+  "webHistory.aProject": {
+    "en": "a project",
+    "de": "ein Projekt"
+  },
+  "webHistory.something": {
+    "en": "something",
+    "de": "etwas"
+  },
+  "webHistory.someoneAccusative": {
+    "en": "someone",
+    "de": "jemanden"
+  },
+  "webHistory.someoneDative": {
+    "en": "someone",
+    "de": "jemandem"
+  },
+  "webHistory.noSide": {
+    "en": "no side",
+    "de": "keiner Seite"
+  },
+  "webHistory.entityTask": {
+    "en": "a task",
+    "de": "eine Aufgabe"
+  },
+  "webHistory.entityComment": {
+    "en": "a comment",
+    "de": "einen Kommentar"
+  },
+  "webHistory.entityProject": {
+    "en": "a project",
+    "de": "ein Projekt"
+  },
+  "webHistory.entityDoc": {
+    "en": "a wiki page",
+    "de": "eine Wiki-Seite"
+  },
+  "webHistory.entityTimeline": {
+    "en": "a timeline entry",
+    "de": "einen Timeline-Eintrag"
+  },
+  "webHistory.entityActor": {
+    "en": "a profile",
+    "de": "ein Profil"
+  },
+  "webHistory.entitySource": {
+    "en": "a source",
+    "de": "eine Quelle"
+  },
+  "webHistory.entityTaskLink": {
+    "en": "a link",
+    "de": "eine Verknüpfung"
+  },
+  "webHistory.entityInboxItem": {
+    "en": "an Inbox item",
+    "de": "einen Inbox-Eintrag"
+  },
+  "webHistory.entityApiToken": {
+    "en": "a token",
+    "de": "einen Token"
+  },
+  "webHistory.entityAgentRun": {
+    "en": "an agent run",
+    "de": "einen Agent-Lauf"
+  },
+  "webHistory.entityFile": {
+    "en": "a file",
+    "de": "eine Datei"
+  },
+  "webHistory.entityIdea": {
+    "en": "an idea",
+    "de": "eine Idee"
+  },
+  "webHistory.entityAssumption": {
+    "en": "an assumption",
+    "de": "eine Annahme"
+  },
+  "webHistory.entityExperiment": {
+    "en": "an experiment",
+    "de": "ein Experiment"
+  },
+  "webHistory.entityEvidence": {
+    "en": "a piece of evidence",
+    "de": "einen Beleg"
+  },
+  "webHistory.entityPlaybook": {
+    "en": "a playbook",
+    "de": "eine Vorlage"
+  },
+  "webHistory.entityIdeaVote": {
+    "en": "a vote",
+    "de": "eine Stimme"
+  },
+  "webHistory.entityIdeaRating": {
+    "en": "a rating",
+    "de": "eine Bewertung"
+  },
+  "webHistory.entityIdeaRound": {
+    "en": "a voting round",
+    "de": "eine Abstimmung"
+  },
+  "webHistory.entityIdeaRoundVote": {
+    "en": "a blind vote",
+    "de": "eine verdeckte Stimme"
+  },
+  "webHistory.entityIdeaComment": {
+    "en": "an idea comment",
+    "de": "einen Ideen-Kommentar"
+  },
+  "webHistory.entityAsset": {
+    "en": "an ace",
+    "de": "ein Ass"
+  },
+  "webHistory.entityAssetMetric": {
+    "en": "a metric",
+    "de": "eine Kennzahl"
+  },
+  "webHistory.entityPortfolioLink": {
+    "en": "a connection",
+    "de": "eine Verbindung"
+  },
+  "webHistory.entityPortfolioSuggestion": {
+    "en": "an Aces suggestion",
+    "de": "einen Asse-Vorschlag"
+  },
+  "webHistory.entityWin": {
+    "en": "a win",
+    "de": "einen Erfolg"
+  },
+  "webHistory.entityRoutine": {
+    "en": "a routine",
+    "de": "eine Routine"
+  },
+  "webHistory.entityRoutineRun": {
+    "en": "a routine run",
+    "de": "einen Routinendurchlauf"
+  },
+  "webHistory.entityInvitation": {
+    "en": "an invitation",
+    "de": "eine Einladung"
+  },
+  "webHistory.entityMeeting": {
+    "en": "a meeting",
+    "de": "ein Meeting"
+  },
+  "webHistory.entityMeetingProposal": {
+    "en": "a meeting proposal",
+    "de": "einen Meeting-Vorschlag"
+  },
+  "webHistory.entityMeetingSeries": {
+    "en": "a meeting series",
+    "de": "eine Meeting-Reihe"
+  },
+  "webHistory.entityMeetingConnection": {
+    "en": "a meeting connection",
+    "de": "eine Meeting-Verbindung"
+  },
+  "webHistory.workspaceLanguageChanged": {
+    "en": "changed the workspace language",
+    "de": "hat die Sprache des Workspaces geändert"
+  },
+  "webHistory.areaEnabled": {
+    "en": "turned on {area}",
+    "de": "hat {area} eingeschaltet"
+  },
+  "webHistory.areaDisabled": {
+    "en": "turned off {area}",
+    "de": "hat {area} ausgeschaltet"
+  },
+  "webHistory.taskCreateDraft": {
+    "en": "proposed {ref} as a draft",
+    "de": "hat {ref} als Entwurf vorgeschlagen"
+  },
+  "webHistory.taskCreate": {
+    "en": "created {ref}",
+    "de": "hat {ref} angelegt"
+  },
+  "webHistory.taskStatusDone": {
+    "en": "completed {ref}",
+    "de": "hat {ref} erledigt"
+  },
+  "webHistory.taskStatusDoing": {
+    "en": "started {ref}",
+    "de": "hat {ref} gestartet"
+  },
+  "webHistory.taskStatusTodo": {
+    "en": "set {ref} to To do",
+    "de": "hat {ref} auf Offen gesetzt"
+  },
+  "webHistory.taskStatusBacklog": {
+    "en": "moved {ref} to Backlog",
+    "de": "hat {ref} in den Backlog gelegt"
+  },
+  "webHistory.taskStatusReview": {
+    "en": "sent {ref} for approval",
+    "de": "hat {ref} zur Freigabe geschickt"
+  },
+  "webHistory.taskStatusTrash": {
+    "en": "moved {ref} to trash",
+    "de": "hat {ref} in den Papierkorb gelegt"
+  },
+  "webHistory.taskStatusDraft": {
+    "en": "turned {ref} into a draft",
+    "de": "hat {ref} zum Entwurf gemacht"
+  },
+  "webHistory.taskStatusOther": {
+    "en": "changed {ref}",
+    "de": "hat {ref} geändert"
+  },
+  "webHistory.meetingAcceptTask": {
+    "en": "created {ref} from a meeting",
+    "de": "hat {ref} aus einem Meeting angelegt"
+  },
+  "webHistory.meetingAcceptProposal": {
+    "en": "accepted proposals from a meeting",
+    "de": "hat Vorschläge aus einem Meeting angenommen"
+  },
+  "webHistory.meetingAcceptOther": {
+    "en": "took over something from a meeting",
+    "de": "hat etwas aus einem Meeting übernommen"
+  },
+  "webHistory.meetingShare": {
+    "en": "shared a meeting with the team",
+    "de": "hat ein Meeting mit dem Team geteilt"
+  },
+  "webHistory.meetingAssignProject": {
+    "en": "assigned a meeting to a project",
+    "de": "hat ein Meeting einem Projekt zugeordnet"
+  },
+  "webHistory.taskClaim": {
+    "en": "took over {ref}",
+    "de": "hat {ref} übernommen"
+  },
+  "webHistory.sweepBacklog": {
+    "en": "{ref} moved to Backlog automatically",
+    "de": "{ref} ist von selbst in den Backlog gerutscht"
+  },
+  "webHistory.sweepTodo": {
+    "en": "{ref} is due again and back in Today",
+    "de": "{ref} ist wieder fällig und zurück in Heute"
+  },
+  "webHistory.sweepTrash": {
+    "en": "{ref} moved to trash automatically",
+    "de": "{ref} ist von selbst im Papierkorb gelandet"
+  },
+  "webHistory.sweepOther": {
+    "en": "{ref} was cleaned up",
+    "de": "{ref} wurde aufgeräumt"
+  },
+  "webHistory.taskSuggestChange": {
+    "en": "suggested a change to {ref}",
+    "de": "hat eine Änderung an {ref} vorgeschlagen"
+  },
+  "webHistory.taskUpdatePriority": {
+    "en": "set priority of {ref} to {value}",
+    "de": "hat die Priorität von {ref} auf {value} gesetzt"
+  },
+  "webHistory.taskUpdateWeight": {
+    "en": "set weight of {ref} to {value}",
+    "de": "hat das Gewicht von {ref} auf {value} gesetzt"
+  },
+  "webHistory.taskUpdateTitle": {
+    "en": "renamed {ref}",
+    "de": "hat {ref} umbenannt"
+  },
+  "webHistory.taskUpdateBody": {
+    "en": "changed the description of {ref}",
+    "de": "hat die Beschreibung von {ref} geändert"
+  },
+  "webHistory.taskUpdateProject": {
+    "en": "moved {ref} to another project",
+    "de": "hat {ref} in ein anderes Projekt verschoben"
+  },
+  "webHistory.taskUpdateSide": {
+    "en": "moved {ref} to {side}",
+    "de": "hat {ref} zu {side} verschoben"
+  },
+  "webHistory.taskUpdateDue": {
+    "en": "changed the due date of {ref}",
+    "de": "hat die Fälligkeit von {ref} geändert"
+  },
+  "webHistory.taskUpdateOptions": {
+    "en": "changed the answer options of {ref}",
+    "de": "hat die Antwortoptionen von {ref} geändert"
+  },
+  "webHistory.taskUpdateOther": {
+    "en": "edited {ref}",
+    "de": "hat {ref} bearbeitet"
+  },
+  "webHistory.taskAssign": {
+    "en": "assigned {ref} to {who}",
+    "de": "hat {ref} an {who} gegeben"
+  },
+  "webHistory.taskUnassign": {
+    "en": "unassigned {ref}",
+    "de": "hat die Zuweisung von {ref} entfernt"
+  },
+  "webHistory.todoPlan": {
+    "en": "scheduled {ref} for {date}",
+    "de": "hat {ref} für den {date} eingeplant"
+  },
+  "webHistory.todoUnplan": {
+    "en": "removed {ref} from the day plan",
+    "de": "hat {ref} aus der Tagesplanung genommen"
+  },
+  "webHistory.taskBlock": {
+    "en": "blocked {ref}",
+    "de": "hat {ref} blockiert"
+  },
+  "webHistory.taskUnblock": {
+    "en": "cleared the blocker on {ref}",
+    "de": "hat den Blocker von {ref} aufgehoben"
+  },
+  "webHistory.taskAnswer": {
+    "en": "answered {ref}",
+    "de": "hat {ref} beantwortet"
+  },
+  "webHistory.taskApprove": {
+    "en": "approved {ref}",
+    "de": "hat {ref} freigegeben"
+  },
+  "webHistory.taskRejectDraft": {
+    "en": "discarded draft {ref}",
+    "de": "hat den Entwurf {ref} verworfen"
+  },
+  "webHistory.taskReturn": {
+    "en": "handed back {ref}",
+    "de": "hat {ref} zurückgegeben"
+  },
+  "webHistory.taskExtend": {
+    "en": "extended {ref} by 7 days",
+    "de": "hat {ref} um 7 Tage verlängert"
+  },
+  "webHistory.taskRestore": {
+    "en": "restored {ref} from trash",
+    "de": "hat {ref} aus dem Papierkorb geholt"
+  },
+  "webHistory.taskUnblockLink": {
+    "en": "removed that {a} blocks {b}",
+    "de": "hat aufgehoben, dass {a} {b} blockiert"
+  },
+  "webHistory.taskBlockLink": {
+    "en": "recorded that {a} blocks {b}",
+    "de": "hat festgehalten, dass {a} {b} blockiert"
+  },
+  "webHistory.taskUnlink": {
+    "en": "unlinked {a} and {b}",
+    "de": "hat die Verknüpfung von {a} und {b} entfernt"
+  },
+  "webHistory.taskLink": {
+    "en": "linked {a} with {b}",
+    "de": "hat {a} mit {b} verknüpft"
+  },
+  "webHistory.commentAdd": {
+    "en": "commented on {ref}",
+    "de": "hat {ref} kommentiert"
+  },
+  "webHistory.suggestionApplyWin": {
+    "en": "accepted a suggested win",
+    "de": "hat einen vorgeschlagenen Erfolg übernommen"
+  },
+  "webHistory.suggestionApplyPortfolio": {
+    "en": "accepted an Aces suggestion",
+    "de": "hat einen Asse-Vorschlag übernommen"
+  },
+  "webHistory.suggestionApplyTask": {
+    "en": "accepted a suggestion on {ref}",
+    "de": "hat einen Vorschlag zu {ref} übernommen"
+  },
+  "webHistory.suggestionDismissPortfolio": {
+    "en": "dismissed an Aces suggestion",
+    "de": "hat einen Asse-Vorschlag verworfen"
+  },
+  "webHistory.suggestionDismissTask": {
+    "en": "dismissed a suggestion on {ref}",
+    "de": "hat einen Vorschlag zu {ref} verworfen"
+  },
+  "webHistory.assetCreate": {
+    "en": "created an ace",
+    "de": "hat ein Ass angelegt"
+  },
+  "webHistory.assetArchive": {
+    "en": "archived an ace",
+    "de": "hat ein Ass archiviert"
+  },
+  "webHistory.assetRate": {
+    "en": "rated an ace",
+    "de": "hat ein Ass bewertet"
+  },
+  "webHistory.assetMetric": {
+    "en": "recorded a metric",
+    "de": "hat eine Kennzahl eingetragen"
+  },
+  "webHistory.portfolioSuggestChange": {
+    "en": "suggested a change",
+    "de": "hat eine Änderung vorgeschlagen"
+  },
+  "webHistory.entityEdited": {
+    "en": "edited {entity}",
+    "de": "hat {entity} bearbeitet"
+  },
+  "webHistory.linkAdd": {
+    "en": "added a connection",
+    "de": "hat eine Verbindung angelegt"
+  },
+  "webHistory.linkRemove": {
+    "en": "removed a connection",
+    "de": "hat eine Verbindung entfernt"
+  },
+  "webHistory.winAdd": {
+    "en": "recorded a win",
+    "de": "hat einen Erfolg festgehalten"
+  },
+  "webHistory.winRemove": {
+    "en": "removed a win",
+    "de": "hat einen Erfolg entfernt"
+  },
+  "webHistory.routineCreate": {
+    "en": "created a routine",
+    "de": "hat eine Routine angelegt"
+  },
+  "webHistory.routinePause": {
+    "en": "paused a routine",
+    "de": "hat eine Routine pausiert"
+  },
+  "webHistory.routineResume": {
+    "en": "resumed a routine",
+    "de": "hat eine Routine fortgesetzt"
+  },
+  "webHistory.routineRemove": {
+    "en": "removed a routine",
+    "de": "hat eine Routine entfernt"
+  },
+  "webHistory.routineRunTask": {
+    "en": "created {ref} from a routine",
+    "de": "hat {ref} aus einer Routine erstellt"
+  },
+  "webHistory.routineRunSkip": {
+    "en": "skipped a routine run",
+    "de": "hat einen Routinenlauf übersprungen"
+  },
+  "webHistory.runStart": {
+    "en": "started working on {ref}",
+    "de": "hat die Arbeit an {ref} begonnen"
+  },
+  "webHistory.runHeartbeat": {
+    "en": "continues working on {ref}",
+    "de": "arbeitet weiter an {ref}"
+  },
+  "webHistory.runFinish": {
+    "en": "finished working on {ref}",
+    "de": "hat die Arbeit an {ref} beendet"
+  },
+  "webHistory.runCancel": {
+    "en": "requested cancellation of work on {ref}",
+    "de": "hat den Abbruch der Arbeit an {ref} angefordert"
+  },
+  "webHistory.pushSubscribe": {
+    "en": "turned on notifications for a device",
+    "de": "hat Benachrichtigungen für ein Gerät aktiviert"
+  },
+  "webHistory.pushUnsubscribe": {
+    "en": "turned off notifications for a device",
+    "de": "hat Benachrichtigungen für ein Gerät ausgeschaltet"
+  },
+  "webHistory.inboxClear": {
+    "en": "cleared {ref} in Inbox",
+    "de": "hat {ref} in der Inbox erledigt"
+  },
+  "webHistory.projectCreate": {
+    "en": "created project {name}",
+    "de": "hat das Projekt {name} angelegt"
+  },
+  "webHistory.projectArchive": {
+    "en": "archived project {name}",
+    "de": "hat das Projekt {name} archiviert"
+  },
+  "webHistory.projectStatus": {
+    "en": "updated status of {name}",
+    "de": "hat den Stand von {name} aktualisiert"
+  },
+  "webHistory.projectFocusSet": {
+    "en": "set focus of {name} to {side}",
+    "de": "hat den Fokus von {name} auf {side} gesetzt"
+  },
+  "webHistory.projectFocusClear": {
+    "en": "cleared focus of {name}",
+    "de": "hat den Fokus von {name} aufgehoben"
+  },
+  "webHistory.projectRename": {
+    "en": "renamed {from} to {to}",
+    "de": "hat {from} in {to} umbenannt"
+  },
+  "webHistory.projectUpdate": {
+    "en": "changed project {name}",
+    "de": "hat das Projekt {name} geändert"
+  },
+  "webHistory.docPin": {
+    "en": "pinned a wiki page",
+    "de": "hat eine Wiki-Seite angeheftet"
+  },
+  "webHistory.docUnpin": {
+    "en": "unpinned a wiki page",
+    "de": "hat eine Wiki-Seite vom Anheften gelöst"
+  },
+  "webHistory.timelineAdd": {
+    "en": "added {title} to timeline",
+    "de": "hat {title} in die Timeline eingetragen"
+  },
+  "webHistory.timelineAddProject": {
+    "en": "added {title} to timeline of {project}",
+    "de": "hat {title} in die Timeline von {project} eingetragen"
+  },
+  "webHistory.timelineRemove": {
+    "en": "removed {title} from timeline",
+    "de": "hat {title} aus der Timeline entfernt"
+  },
+  "webHistory.timelineRemoveProject": {
+    "en": "removed {title} from timeline of {project}",
+    "de": "hat {title} aus der Timeline von {project} entfernt"
+  },
+  "webHistory.docCreate": {
+    "en": "created page {title}",
+    "de": "hat die Seite {title} angelegt"
+  },
+  "webHistory.docEdit": {
+    "en": "edited {title}",
+    "de": "hat {title} bearbeitet"
+  },
+  "webHistory.docMove": {
+    "en": "moved {title}",
+    "de": "hat {title} verschoben"
+  },
+  "webHistory.docArchive": {
+    "en": "archived {title}",
+    "de": "hat {title} archiviert"
+  },
+  "webHistory.docRestore": {
+    "en": "restored an earlier version of {title}",
+    "de": "hat eine frühere Fassung von {title} wiederhergestellt"
+  },
+  "webHistory.docOther": {
+    "en": "changed {title}",
+    "de": "hat {title} geändert"
+  },
+  "webHistory.sourceIngest": {
+    "en": "captured {title} as a source",
+    "de": "hat {title} als Quelle erfasst"
+  },
+  "webHistory.sourceRetry": {
+    "en": "re-ran analysis for {title}",
+    "de": "hat {title} noch einmal auswerten lassen"
+  },
+  "webHistory.ideaCreate": {
+    "en": "{numbered, select, yes {captured idea {ref}} other {captured an idea}}",
+    "de": "{numbered, select, yes {hat Idee {ref} festgehalten} other {hat eine Idee festgehalten}}"
+  },
+  "webHistory.ideaUpdate": {
+    "en": "{numbered, select, yes {edited idea {ref}} other {edited an idea}}",
+    "de": "{numbered, select, yes {hat Idee {ref} bearbeitet} other {hat eine Idee bearbeitet}}"
+  },
+  "webHistory.ideaStage": {
+    "en": "{numbered, select, yes {moved idea {ref}} other {moved an idea}}",
+    "de": "{numbered, select, yes {hat Idee {ref} verschoben} other {hat eine Idee verschoben}}"
+  },
+  "webHistory.ideaDecide": {
+    "en": "{numbered, select, yes {decided on idea {ref}} other {decided on an idea}}",
+    "de": "{numbered, select, yes {hat Idee {ref} entschieden} other {hat über eine Idee entschieden}}"
+  },
+  "webHistory.ideaReopen": {
+    "en": "{numbered, select, yes {reopened idea {ref}} other {reopened an idea}}",
+    "de": "{numbered, select, yes {hat Idee {ref} wieder geöffnet} other {hat eine Idee wieder geöffnet}}"
+  },
+  "webHistory.ideaArchive": {
+    "en": "{numbered, select, yes {archived idea {ref}} other {archived an idea}}",
+    "de": "{numbered, select, yes {hat Idee {ref} archiviert} other {hat eine Idee archiviert}}"
+  },
+  "webHistory.ideaApprove": {
+    "en": "{numbered, select, yes {approved idea {ref}} other {approved an idea}}",
+    "de": "{numbered, select, yes {hat Idee {ref} freigegeben} other {hat eine Idee freigegeben}}"
+  },
+  "webHistory.ideaReject": {
+    "en": "{numbered, select, yes {discarded idea suggestion {ref}} other {discarded an idea suggestion}}",
+    "de": "{numbered, select, yes {hat Ideen-Vorschlag {ref} verworfen} other {hat einen Ideen-Vorschlag verworfen}}"
+  },
+  "webHistory.ideaPromote": {
+    "en": "{numbered, select, yes {promoted idea {ref}} other {promoted an idea}}",
+    "de": "{numbered, select, yes {hat Idee {ref} übernommen} other {hat eine Idee übernommen}}"
+  },
+  "webHistory.ideaOther": {
+    "en": "changed {ref}",
+    "de": "hat {ref} geändert"
+  },
+  "webHistory.experimentStart": {
+    "en": "started experiment {title}",
+    "de": "hat Experiment {title} gestartet"
+  },
+  "webHistory.experimentConclude": {
+    "en": "evaluated experiment {title}",
+    "de": "hat Experiment {title} ausgewertet"
+  },
+  "webHistory.experimentEdit": {
+    "en": "edited experiment {title}",
+    "de": "hat Experiment {title} bearbeitet"
+  },
+  "webHistory.strengthCommitment": {
+    "en": "Commitment",
+    "de": "Einsatz"
+  },
+  "webHistory.strengthOpinion": {
+    "en": "Opinion",
+    "de": "Meinung"
+  },
+  "webHistory.evidenceUpdateFor": {
+    "en": "updated evidence for {ref}",
+    "de": "hat einen Beleg zu {ref} aktualisiert"
+  },
+  "webHistory.evidenceUpdate": {
+    "en": "updated evidence",
+    "de": "hat einen Beleg aktualisiert"
+  },
+  "webHistory.evidenceRemoveFor": {
+    "en": "removed evidence for {ref}",
+    "de": "hat einen Beleg zu {ref} entfernt"
+  },
+  "webHistory.evidenceRemove": {
+    "en": "removed evidence",
+    "de": "hat einen Beleg entfernt"
+  },
+  "webHistory.evidenceAddFor": {
+    "en": "recorded evidence ({strength}) for {ref}",
+    "de": "hat einen Beleg ({strength}) zu {ref} festgehalten"
+  },
+  "webHistory.evidenceAddFrom": {
+    "en": "recorded evidence ({strength}) from {source}",
+    "de": "hat einen Beleg ({strength}) aus {source} festgehalten"
+  },
+  "webHistory.evidenceAdd": {
+    "en": "recorded evidence ({strength})",
+    "de": "hat einen Beleg ({strength}) festgehalten"
+  },
+  "webHistory.assumptionAddFor": {
+    "en": "added an assumption for {ref}",
+    "de": "hat eine Annahme zu {ref} hinzugefügt"
+  },
+  "webHistory.assumptionAdd": {
+    "en": "added an assumption",
+    "de": "hat eine Annahme hinzugefügt"
+  },
+  "webHistory.actorProvision": {
+    "en": "joined",
+    "de": "ist dazugekommen"
+  },
+  "webHistory.actorUpdate": {
+    "en": "changed profile of {name}",
+    "de": "hat das Profil von {name} geändert"
+  },
+  "webHistory.agentCreate": {
+    "en": "created agent {handle}",
+    "de": "hat den Agent {handle} angelegt"
+  },
+  "webHistory.tokenCreate": {
+    "en": "created a token",
+    "de": "hat einen Token erstellt"
+  },
+  "webHistory.tokenCreateFor": {
+    "en": "created a token for {who}",
+    "de": "hat einen Token für {who} erstellt"
+  },
+  "webHistory.tokenRevoke": {
+    "en": "revoked token {name}",
+    "de": "hat den Token {name} widerrufen"
+  },
+  "webHistory.inviteCreate": {
+    "en": "invited {who}",
+    "de": "hat {who} eingeladen"
+  },
+  "webHistory.inviteResendTo": {
+    "en": "resent the invitation to {name}",
+    "de": "hat die Einladung an {name} erneut gesendet"
+  },
+  "webHistory.inviteResend": {
+    "en": "resent an invitation",
+    "de": "hat eine Einladung erneut gesendet"
+  },
+  "webHistory.inviteWithdrawTo": {
+    "en": "withdrew the invitation to {name}",
+    "de": "hat die Einladung an {name} zurückgezogen"
+  },
+  "webHistory.inviteWithdraw": {
+    "en": "withdrew an invitation",
+    "de": "hat eine Einladung zurückgezogen"
+  },
+  "webHistory.historyRevert": {
+    "en": "undid a change",
+    "de": "hat eine Änderung rückgängig gemacht"
+  },
+  "webHistory.entityChanged": {
+    "en": "changed {entity}",
+    "de": "hat {entity} geändert"
+  },
+  "webHistory.fieldNobody": {
+    "en": "Nobody",
+    "de": "Niemand"
+  },
+  "webHistory.fieldNoProject": {
+    "en": "No project",
+    "de": "Kein Projekt"
+  },
+  "webHistory.fieldNoDate": {
+    "en": "No date",
+    "de": "Kein Datum"
+  },
+  "webHistory.fieldNoDay": {
+    "en": "No day",
+    "de": "Kein Tag"
+  },
+  "webHistory.fieldNoDescription": {
+    "en": "No description",
+    "de": "Keine Beschreibung"
+  },
+  "webHistory.fieldNoBlocker": {
+    "en": "No blocker",
+    "de": "Kein Blocker"
+  },
+  "webHistory.keyAKey": {
+    "en": "a key",
+    "de": "einen Schlüssel"
+  },
+  "webHistory.listAnd": {
+    "en": "{head} and {tail}",
+    "de": "{head} und {tail}"
+  },
+  "webHistory.keyFromOwn": {
+    "en": "your own keys",
+    "de": "deinen eigenen Schlüsseln"
+  },
+  "webHistory.keyFromOtherOwn": {
+    "en": "{name}’s own keys",
+    "de": "den eigenen Schlüsseln von {name}"
+  },
+  "webHistory.keyFromCollection": {
+    "en": "{keys} from {collection}",
+    "de": "{keys} aus {collection}"
+  },
+  "webHistory.keyBundleOwn": {
+    "en": "your own keys",
+    "de": "deine eigenen Schlüssel"
+  },
+  "webHistory.keyBundleOtherOwn": {
+    "en": "{name}’s own keys",
+    "de": "die eigenen Schlüssel von {name}"
+  },
+  "webHistory.keyBundleGeneric": {
+    "en": "a collection",
+    "de": "eine Sammlung"
+  },
+  "webHistory.keySubjectMembers": {
+    "en": "all members",
+    "de": "allen Mitgliedern"
+  },
+  "webHistory.keySubjectOwners": {
+    "en": "workspace owners",
+    "de": "der Workspace-Leitung"
+  },
+  "webHistory.keySubjectGroup": {
+    "en": "group {name}",
+    "de": "der Gruppe {name}"
+  },
+  "webHistory.keyUntil": {
+    "en": " until {time}",
+    "de": " bis {time}"
+  },
+  "webHistory.keyAttempt": {
+    "en": "tried to fetch a key",
+    "de": "hat versucht, einen Schlüssel abzurufen"
+  },
+  "webHistory.keyCreate": {
+    "en": "created collection {bundle}",
+    "de": "hat die Sammlung {bundle} angelegt"
+  },
+  "webHistory.keyUpdate": {
+    "en": "changed collection {bundle}",
+    "de": "hat die Sammlung {bundle} geändert"
+  },
+  "webHistory.keyArchive": {
+    "en": "archived collection {bundle}",
+    "de": "hat die Sammlung {bundle} archiviert"
+  },
+  "webHistory.keySetNew": {
+    "en": "saved a new value for {keys}",
+    "de": "hat einen neuen Wert für {keys} gespeichert"
+  },
+  "webHistory.keySet": {
+    "en": "saved {keys}",
+    "de": "hat {keys} gespeichert"
+  },
+  "webHistory.keyRestore": {
+    "en": "restored an earlier value of {keys}",
+    "de": "hat einen früheren Wert von {keys} zurückgeholt"
+  },
+  "webHistory.keyErase": {
+    "en": "deleted {keys}",
+    "de": "hat {keys} gelöscht"
+  },
+  "webHistory.keyMove": {
+    "en": "moved {keys}",
+    "de": "hat {keys} verschoben"
+  },
+  "webHistory.keyGrant": {
+    "en": "granted {who} access to {bundle}",
+    "de": "hat {who} Zugriff auf {bundle} gegeben"
+  },
+  "webHistory.keyRevoke": {
+    "en": "revoked {who}’s access to {bundle}",
+    "de": "hat {who} den Zugriff auf {bundle} entzogen"
+  },
+  "webHistory.keyRule": {
+    "en": "set a rule for {bundle}",
+    "de": "hat eine Regel für {bundle} gesetzt"
+  },
+  "webHistory.keyGroup": {
+    "en": "changed a key group",
+    "de": "hat eine Schlüssel-Gruppe geändert"
+  },
+  "webHistory.keyRequest": {
+    "en": "requested {keys}",
+    "de": "hat {keys} angefragt"
+  },
+  "webHistory.keyEnd": {
+    "en": "ended access to {keys}",
+    "de": "hat die Freigabe von {keys} beendet"
+  },
+  "webHistory.keyEndFor": {
+    "en": "ended access to {keys} for {whom}",
+    "de": "hat die Freigabe von {keys} für {whom} beendet"
+  },
+  "webHistory.keyCopy": {
+    "en": "copied {keys}",
+    "de": "hat {keys} kopiert"
+  },
+  "webHistory.keyReveal": {
+    "en": "viewed {keys}",
+    "de": "hat {keys} angezeigt"
+  },
+  "webHistory.keyFetch": {
+    "en": "fetched {keys}",
+    "de": "hat {keys} abgerufen"
+  },
+  "webHistory.keyRewrap": {
+    "en": "re-encrypted the keys",
+    "de": "hat die Schlüssel neu verschlüsselt"
+  },
+  "webHistory.keySshRegister": {
+    "en": "registered an SSH key",
+    "de": "hat einen SSH-Schlüssel hinterlegt"
+  },
+  "webHistory.keyDecline": {
+    "en": "declined the request for {keys}",
+    "de": "hat die Anfrage nach {keys} abgelehnt"
+  },
+  "webHistory.keyDeclineFrom": {
+    "en": "declined the request from {whom} for {keys}",
+    "de": "hat die Anfrage von {whom} nach {keys} abgelehnt"
+  },
+  "webHistory.keyApprove": {
+    "en": "approved {refs}{until}",
+    "de": "hat {refs}{until} freigegeben"
+  },
+  "webHistory.keyApproveFor": {
+    "en": "approved {refs} for {whom}{until}",
+    "de": "hat {refs} für {whom}{until} freigegeben"
+  },
+  "webHistory.keyExpired": {
+    "en": "Access to {keys} expired",
+    "de": "Die Freigabe von {keys} ist abgelaufen"
+  },
+  "webHistory.keyExpiredFor": {
+    "en": "Access to {keys} for {whom} expired",
+    "de": "Die Freigabe von {keys} für {whom} ist abgelaufen"
+  },
+  "webHistory.keyOther": {
+    "en": "changed {keys}",
+    "de": "hat {keys} geändert"
+  }
+}

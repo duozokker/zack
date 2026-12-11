@@ -1,0 +1,446 @@
+{
+  "desktopWikiMemory.accept": {
+    "en": "Accept",
+    "de": "Übernehmen"
+  },
+  "desktopWikiMemory.acceptForPage": {
+    "en": "Accept all for this page",
+    "de": "Alle für diese Seite übernehmen"
+  },
+  "desktopWikiMemory.accepted": {
+    "en": "Accepted",
+    "de": "Übernommen"
+  },
+  "desktopWikiMemory.addEntry": {
+    "en": "Add entry",
+    "de": "Eintrag hinzufügen"
+  },
+  "desktopWikiMemory.agentNotes": {
+    "en": "Agent notes",
+    "de": "Agenten-Notizen"
+  },
+  "desktopWikiMemory.agentNotesPlaceholder": {
+    "en": "IDs, paths, commands, pitfalls, failed attempts …",
+    "de": "IDs, Pfade, Befehle, Fallstricke, fehlgeschlagene Versuche …"
+  },
+  "desktopWikiMemory.aliases": {
+    "en": "Aliases: {aliases}",
+    "de": "Alias: {aliases}"
+  },
+  "desktopWikiMemory.allPagesCurrent": {
+    "en": "All Wiki pages are current.",
+    "de": "Alle Wiki-Seiten sind aktuell."
+  },
+  "desktopWikiMemory.approve": {
+    "en": "Approve",
+    "de": "Freigeben"
+  },
+  "desktopWikiMemory.archived": {
+    "en": "Archived",
+    "de": "Archiviert"
+  },
+  "desktopWikiMemory.archivedProjectCount": {
+    "en": "Archived projects ({count})",
+    "de": "Archivierte Projekte ({count})"
+  },
+  "desktopWikiMemory.backToPages": {
+    "en": "← All pages",
+    "de": "← Alle Seiten"
+  },
+  "desktopWikiMemory.batchOpenCount": {
+    "en": "{batch} ({count} open)",
+    "de": "{batch} ({count} offen)"
+  },
+  "desktopWikiMemory.batchStats": {
+    "en": "By @{actor} · {when} · {filed} filed · {duplicates} duplicates skipped · {uncertain} uncertain",
+    "de": "Von @{actor} · {when} · {filed} einsortiert · {duplicates} Duplikate übersprungen · {uncertain} unsicher im Beiboot"
+  },
+  "desktopWikiMemory.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopWikiMemory.characters": {
+    "en": "{count, plural, one {# character} other {# characters}}",
+    "de": "{count, plural, one {#} other {#}} Zeichen"
+  },
+  "desktopWikiMemory.choosePlaybookProject": {
+    "en": "Choose a project for the playbook",
+    "de": "Zielprojekt für Playbook"
+  },
+  "desktopWikiMemory.collapse": {
+    "en": "Collapse",
+    "de": "Zuklappen"
+  },
+  "desktopWikiMemory.confidenceSuffix": {
+    "en": " · {value}% confidence",
+    "de": " · Sicherheit {value} %"
+  },
+  "desktopWikiMemory.currentStatus": {
+    "en": "Current summary",
+    "de": "Aktueller Stand"
+  },
+  "desktopWikiMemory.currentStatusPlaceholder": {
+    "en": "Summarise the current status for people.",
+    "de": "Kurz und klar für Menschen: Was ist der aktuelle Stand?"
+  },
+  "desktopWikiMemory.discard": {
+    "en": "Discard",
+    "de": "Verwerfen"
+  },
+  "desktopWikiMemory.discardAll": {
+    "en": "Discard all",
+    "de": "Alle verwerfen"
+  },
+  "desktopWikiMemory.discarded": {
+    "en": "Discarded",
+    "de": "Verworfen"
+  },
+  "desktopWikiMemory.dormant": {
+    "en": "Dormant",
+    "de": "Ruhend"
+  },
+  "desktopWikiMemory.dormantFaded": {
+    "en": "Dormant and faded",
+    "de": "Ruhend & Verblasst"
+  },
+  "desktopWikiMemory.dormantHint": {
+    "en": "Goes dormant after inactivity · click to wake",
+    "de": "Automatisch still nach Inaktivität · ein Klick weckt auf"
+  },
+  "desktopWikiMemory.dormantProjectCount": {
+    "en": "Dormant projects ({count})",
+    "de": "Ruhende Projekte ({count})"
+  },
+  "desktopWikiMemory.dormantProjects": {
+    "en": "Dormant projects",
+    "de": "Ruhende Projekte"
+  },
+  "desktopWikiMemory.dormantSince": {
+    "en": "Dormant since {since}",
+    "de": "Ruhend seit {since}"
+  },
+  "desktopWikiMemory.draftHint": {
+    "en": "Draft — appears in briefings and search after you approve it.",
+    "de": "Entwurf — erscheint erst nach deiner Freigabe in Briefings und der Suche."
+  },
+  "desktopWikiMemory.edit": {
+    "en": "Edit",
+    "de": "Bearbeiten"
+  },
+  "desktopWikiMemory.empty": {
+    "en": "empty",
+    "de": "leer"
+  },
+  "desktopWikiMemory.entry": {
+    "en": "Entry",
+    "de": "Eintrag"
+  },
+  "desktopWikiMemory.entryBy": {
+    "en": "· by {author}",
+    "de": "· von {author}"
+  },
+  "desktopWikiMemory.entryByAgent": {
+    "en": "· by {author} (agent)",
+    "de": "· von {author} (Agent)"
+  },
+  "desktopWikiMemory.entryPrompt": {
+    "en": "What came out of it?",
+    "de": "Was hat sich ergeben?"
+  },
+  "desktopWikiMemory.entryType": {
+    "en": "Entry type",
+    "de": "Art des Eintrags"
+  },
+  "desktopWikiMemory.expand": {
+    "en": "Expand",
+    "de": "Aufklappen"
+  },
+  "desktopWikiMemory.fadingPageCount": {
+    "en": "Faded, stale and draft pages ({count})",
+    "de": "Verblasste, veraltete & Entwurfsseiten ({count})"
+  },
+  "desktopWikiMemory.fadingPages": {
+    "en": "Faded, stale and draft pages",
+    "de": "Verblasste, veraltete & Entwurfsseiten"
+  },
+  "desktopWikiMemory.general": {
+    "en": "General",
+    "de": "Allgemein"
+  },
+  "desktopWikiMemory.hidden": {
+    "en": "Hidden",
+    "de": "Ausgeblendet"
+  },
+  "desktopWikiMemory.hiddenHint": {
+    "en": "This page is hidden from standard briefings. Nothing was deleted.",
+    "de": "Diese Seite ist ausgeblendet und fehlt in Standard-Briefings. Nichts wurde gelöscht."
+  },
+  "desktopWikiMemory.historyCount": {
+    "en": "History ({count})",
+    "de": "Verlauf ({count})"
+  },
+  "desktopWikiMemory.importReview": {
+    "en": "Import review",
+    "de": "Import-Prüfung"
+  },
+  "desktopWikiMemory.importReviewCount": {
+    "en": "Import review ({count})",
+    "de": "Import-Prüfung ({count})"
+  },
+  "desktopWikiMemory.lastChanged": {
+    "en": "{project} · last changed {when}",
+    "de": "{project} · zuletzt geändert {when}"
+  },
+  "desktopWikiMemory.loading": {
+    "en": "Loading …",
+    "de": "Wird geladen …"
+  },
+  "desktopWikiMemory.loadingImports": {
+    "en": "Loading import runs …",
+    "de": "Lädt Import-Läufe …"
+  },
+  "desktopWikiMemory.loadingShort": {
+    "en": "Loading …",
+    "de": "Lädt …"
+  },
+  "desktopWikiMemory.lock": {
+    "en": "Lock",
+    "de": "Festhalten"
+  },
+  "desktopWikiMemory.lockHint": {
+    "en": "Agents can only suggest changes.",
+    "de": "Agenten schlagen Änderungen nur noch vor."
+  },
+  "desktopWikiMemory.lockStatus": {
+    "en": "Locked: agents can only suggest changes",
+    "de": "Fest: Agenten schlagen nur vor"
+  },
+  "desktopWikiMemory.needsApproval": {
+    "en": "Needs approval",
+    "de": "Braucht Freigabe"
+  },
+  "desktopWikiMemory.newDraft": {
+    "en": "New draft",
+    "de": "Neuer Entwurf"
+  },
+  "desktopWikiMemory.noAgentNotes": {
+    "en": "No technical notes for agents yet.",
+    "de": "Noch keine technischen Hinweise für Agents hinterlegt."
+  },
+  "desktopWikiMemory.noDormantProjects": {
+    "en": "No dormant projects.",
+    "de": "Keine ruhenden Projekte."
+  },
+  "desktopWikiMemory.noHistoryEntries": {
+    "en": "No history entries yet.",
+    "de": "Noch keine Verlaufseinträge."
+  },
+  "desktopWikiMemory.noImports": {
+    "en": "No pending knowledge imports. Facts and meetings submitted via doc.import appear here for review by page.",
+    "de": "Noch keine Wissens-Importe offen. Über doc.import eingereichte Fakten und Meetings erscheinen hier seitenweise zur Prüfung."
+  },
+  "desktopWikiMemory.noPage": {
+    "en": "No page",
+    "de": "Ohne Seite"
+  },
+  "desktopWikiMemory.noStatus": {
+    "en": "No status summary yet.",
+    "de": "Noch kein kurzer Stand hinterlegt."
+  },
+  "desktopWikiMemory.noTextChange": {
+    "en": "The text stays the same.",
+    "de": "Der Text bleibt gleich."
+  },
+  "desktopWikiMemory.nothingDormant": {
+    "en": "No projects are dormant and no pages are faded or archived.",
+    "de": "Gerade ruht nichts und keine Seite ist verblasst oder archiviert."
+  },
+  "desktopWikiMemory.offsetDay": {
+    "en": "Day +{day}",
+    "de": "Tag +{day}"
+  },
+  "desktopWikiMemory.openCount": {
+    "en": "{count} open",
+    "de": "{count} offen"
+  },
+  "desktopWikiMemory.otherWikiViews": {
+    "en": "More Wiki views",
+    "de": "Weitere Wiki-Ansichten"
+  },
+  "desktopWikiMemory.pageReviewDays": {
+    "en": "Page review (days)",
+    "de": "Seiten prüfen (Tage)"
+  },
+  "desktopWikiMemory.pendingSourceCount": {
+    "en": "{pending} / {total} open",
+    "de": "{pending} / {total} offen"
+  },
+  "desktopWikiMemory.pendingSuggestions": {
+    "en": "Open suggestions",
+    "de": "Offene Vorschläge"
+  },
+  "desktopWikiMemory.playbook": {
+    "en": "Playbook",
+    "de": "Playbook"
+  },
+  "desktopWikiMemory.playbookFlow": {
+    "en": "Playbook · Procedure",
+    "de": "Playbook · Ablauf"
+  },
+  "desktopWikiMemory.playbookProposed": {
+    "en": "Playbook suggestion: {purpose} ({steps, plural, one {# step} other {# steps}})",
+    "de": "Playbook-Vorschlag: {purpose} ({steps, plural, one {#} other {#}} Schritte)"
+  },
+  "desktopWikiMemory.playbookReviewDays": {
+    "en": "Playbook review (days)",
+    "de": "Playbooks prüfen (Tage)"
+  },
+  "desktopWikiMemory.playbookStart": {
+    "en": "Run playbook",
+    "de": "Playbook starten"
+  },
+  "desktopWikiMemory.projectDormantDays": {
+    "en": "Dormant project (days)",
+    "de": "Projekt ruhend (Tage)"
+  },
+  "desktopWikiMemory.proposedAgentNotes": {
+    "en": "Suggested agent notes",
+    "de": "Vorgeschlagene Agenten-Notizen"
+  },
+  "desktopWikiMemory.proposedStatus": {
+    "en": "Suggested summary",
+    "de": "Vorgeschlagener Stand"
+  },
+  "desktopWikiMemory.proposedText": {
+    "en": "Suggested text",
+    "de": "Vorgeschlagener Text"
+  },
+  "desktopWikiMemory.proposedTitle": {
+    "en": "Suggested title",
+    "de": "Vorgeschlagener Titel"
+  },
+  "desktopWikiMemory.requirements": {
+    "de": "Voraussetzungen:",
+    "en": "Requirements:"
+  },
+  "desktopWikiMemory.review": {
+    "en": "Review",
+    "de": "Prüfen"
+  },
+  "desktopWikiMemory.reviewExpired": {
+    "en": "Is this still current? Review is overdue.",
+    "de": "Stimmt dieser Stand noch? Die Prüfzeit ist abgelaufen."
+  },
+  "desktopWikiMemory.saveAndAccept": {
+    "en": "Save and accept",
+    "de": "Speichern & übernehmen"
+  },
+  "desktopWikiMemory.saveIntervals": {
+    "en": "Save intervals",
+    "de": "Fristen speichern"
+  },
+  "desktopWikiMemory.showOlder": {
+    "en": "Show {count, plural, one {# older entry} other {# older entries}}",
+    "de": "{count, plural, one {# ältere Eintrag} other {# ältere Einträge}} anzeigen"
+  },
+  "desktopWikiMemory.someTime": {
+    "en": "some time ago",
+    "de": "einiger Zeit"
+  },
+  "desktopWikiMemory.source": {
+    "de": "Quelle",
+    "en": "Source"
+  },
+  "desktopWikiMemory.sourceCount": {
+    "en": "· {count, plural, one {# source} other {# sources}}",
+    "de": "· {count, plural, one {# Quelle} other {# Quellen}}"
+  },
+  "desktopWikiMemory.sourceExample": {
+    "en": "Source (e.g. meeting on 08/12, email from …)",
+    "de": "Quelle (z. B. Meeting 08.12., Mail von …)"
+  },
+  "desktopWikiMemory.sourceName": {
+    "en": "Source: {name}",
+    "de": "Quelle: {name}"
+  },
+  "desktopWikiMemory.standSuggestion": {
+    "en": "Suggested summary",
+    "de": "Stand-Vorschlag"
+  },
+  "desktopWikiMemory.standSuggestionReason": {
+    "en": "Status suggestion · {reason}",
+    "de": "Stand-Vorschlag · {reason}"
+  },
+  "desktopWikiMemory.status": {
+    "en": "Summary",
+    "de": "Stand"
+  },
+  "desktopWikiMemory.stillSearchable": {
+    "en": "Nothing is deleted. You can still find it in search.",
+    "de": "Nichts wird gelöscht — bleibt über die Suche erreichbar"
+  },
+  "desktopWikiMemory.suggestedBy": {
+    "en": "Suggestion from {author}",
+    "de": "Vorschlag von {author}"
+  },
+  "desktopWikiMemory.suggestedTaskCount": {
+    "en": "Suggested tasks ({count})",
+    "de": "Vorgeschlagene Aufgaben ({count})"
+  },
+  "desktopWikiMemory.technicalContext": {
+    "en": "(technical context · {size})",
+    "de": "(technischer Kontext · {size})"
+  },
+  "desktopWikiMemory.uncertainMatchCount": {
+    "en": "Uncertain matches ({count}) — not filed automatically",
+    "de": "Beiboot für unsichere Treffer ({count}) — nicht automatisch einsortiert"
+  },
+  "desktopWikiMemory.uncertainMatches": {
+    "en": "Uncertain matches",
+    "de": "Beiboot für unsichere Treffer"
+  },
+  "desktopWikiMemory.undoImport": {
+    "en": "Undo entire import",
+    "de": "Ganzen Import rückgängig machen"
+  },
+  "desktopWikiMemory.unhide": {
+    "en": "Show again",
+    "de": "Wieder einblenden"
+  },
+  "desktopWikiMemory.unlock": {
+    "en": "Unlock",
+    "de": "Lösen"
+  },
+  "desktopWikiMemory.unlockHint": {
+    "en": "Agents can edit the page directly again and cite their source.",
+    "de": "Agenten ändern die Seite wieder selbst, mit Quelle."
+  },
+  "desktopWikiMemory.updatedAt": {
+    "en": "updated {date}",
+    "de": "aktualisiert {date}"
+  },
+  "desktopWikiMemory.verifiedOn": {
+    "en": "Verified on {date}",
+    "de": "Geprüft am {date}"
+  },
+  "desktopWikiMemory.verify": {
+    "en": "Still current",
+    "de": "Stimmt noch"
+  },
+  "desktopWikiMemory.wake": {
+    "en": "Wake up",
+    "de": "Aufwecken"
+  },
+  "desktopWikiMemory.whenToUse": {
+    "en": "When: {description}",
+    "de": "Wann: {description}"
+  },
+  "desktopWikiMemory.workspaceIntervals": {
+    "en": "Workspace-wide review intervals",
+    "de": "Fristen für den ganzen Arbeitsbereich"
+  },
+  "desktopWikiMemory.suggestionsWaitingFor": {
+    "en": "{count, plural, one {# open suggestion waits for @{recipient}} other {# open suggestions wait for @{recipient}}}",
+    "de": "{count, plural, one {# offener Vorschlag wartet auf @{recipient}} other {# offene Vorschläge warten auf @{recipient}}}"
+  }
+}

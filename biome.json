@@ -1,0 +1,28 @@
+{
+  "files": {
+    "includes": [
+      "**",
+      "!!docs",
+      "!!apps/desktop",
+      "!!out",
+      "!**/routeTree.gen.ts",
+      "!packages/client/src/api.ts",
+      "!packages/client/src/signatures.ts",
+      "!packages/client/src/responses.ts",
+      "!**/db/migrations",
+      "!**/dist",
+      "!**/.output",
+      "!**/.tanstack",
+      "!bun.lock",
+      "!packages/i18n/src/generated.ts"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space"
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  }
+}

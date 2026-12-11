@@ -1,0 +1,346 @@
+/* Zack — "Glut im Glas": shared tokens, materials and components.
+   Glass = structure. Chrome = what you press and what you finished.
+   Schimmer = an agent. Licht = project hue and urgency. */
+
+:root {
+  /* ink + text */
+  --ink: #04050b;
+  --text: #f6f8fc;
+  --text-2: rgba(230, 236, 255, .74);
+  --text-3: rgba(230, 236, 255, .58);
+  --on-chrome: #090b13;
+
+  /* light */
+  --strom: #6f9dff;      /* in progress, focus */
+  --glut: #ff6f4a;       /* urgent */
+  --bernstein: #ffc45a;  /* blocked */
+  --minze: #62e6b4;      /* approve */
+  --silber: #dfe6f5;
+  /* project hues (beads) */
+  --p-ice: #dfe6f5;
+  --p-blue: #6f9dff;
+  --p-rose: #ff8fb1;
+  --p-mint: #62e6b4;
+  --p-violet: #a78bfa;
+  --p-sky: #5fd4f5;
+  --p-lime: #c8e870;
+
+  /* glass */
+  --glass-clear: rgba(9, 11, 24, .5);
+  --glass-smoke: rgba(7, 8, 17, .62);
+  --glass-sheet: rgba(17, 20, 34, .72);
+  --glass-float: rgba(28, 32, 52, .46);
+  --fill-1: rgba(255, 255, 255, .055);
+  --fill-2: rgba(255, 255, 255, .09);
+  --fill-3: rgba(255, 255, 255, .14);
+  --hair: rgba(255, 255, 255, .08);
+  --blur-window: blur(44px) saturate(175%);
+  --blur-sheet: blur(30px) saturate(180%);
+  --blur-float: blur(18px) saturate(190%);
+
+  --schimmer: conic-gradient(from 210deg, #7fe7ff, #8f8bff, #ff8fc4, #ffb86b, #b6f5c8, #7fe7ff);
+  --schimmer-line: linear-gradient(90deg, #7fe7ff, #8f8bff 35%, #ff8fc4 65%, #ffb86b);
+
+  --r-key: 6px;
+  --r-ctl: 12px;
+  --r-sheet: 18px;
+  --r-card: 26px;
+  --r-win: 22px;
+
+  --shadow-float: 0 18px 40px -14px rgba(0, 0, 8, .7), 0 2px 6px rgba(0, 0, 8, .35);
+  --shadow-sheet: 0 40px 90px -24px rgba(0, 0, 8, .8), 0 6px 18px rgba(0, 0, 8, .35);
+
+  --font: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --pop: cubic-bezier(.34, 1.5, .64, 1);
+  --fast: 140ms;
+  --move: 320ms;
+}
+
+/* The light theme keeps every rule and swaps tokens: milk glass, graphite text. */
+[data-theme="light"] {
+  --text: #0b0e1a;
+  --text-2: rgba(14, 18, 40, .74);
+  --text-3: rgba(14, 18, 40, .6);
+  --glass-clear: rgba(255, 255, 255, .42);
+  --glass-smoke: rgba(248, 250, 255, .74);
+  --glass-sheet: rgba(250, 251, 255, .8);
+  --glass-float: rgba(255, 255, 255, .6);
+  --fill-1: rgba(10, 16, 50, .045);
+  --fill-2: rgba(10, 16, 50, .075);
+  --fill-3: rgba(10, 16, 50, .12);
+  --hair: rgba(10, 16, 50, .1);
+  --strom: #2456e6;
+  --glut: #d8401c;
+  --bernstein: #a86400;
+  --minze: #0b8a5c;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  word-spacing: .04em;
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "ss01", "cv11";
+  text-rendering: optimizeLegibility;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+ul { list-style: none; margin: 0; padding: 0; }
+:focus-visible { outline: 2px solid var(--strom); outline-offset: 2px; border-radius: 8px; }
+.mono { font-family: var(--mono); font-size: .86em; letter-spacing: -.01em; }
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ic.solid { fill: currentColor; stroke: none; }
+
+/* ── Materials ─────────────────────────────────────────────────────────── */
+
+/* Specular rim: light catches the top-left and bottom-right edge of every glass body. */
+.rim { position: relative; }
+.rim::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 3;
+  background: linear-gradient(145deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.14) 18%, rgba(255,255,255,.03) 45%, rgba(255,255,255,.05) 70%, rgba(255,255,255,.3) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+[data-theme="light"] .rim::before {
+  background: linear-gradient(145deg, #fff 0%, rgba(255,255,255,.7) 30%, rgba(10,16,50,.08) 60%, rgba(10,16,50,.16) 100%);
+}
+.glass-sheet { background: var(--glass-sheet); -webkit-backdrop-filter: var(--blur-sheet); backdrop-filter: var(--blur-sheet); box-shadow: var(--shadow-sheet); }
+.glass-float { background: var(--glass-float); -webkit-backdrop-filter: var(--blur-float); backdrop-filter: var(--blur-float); box-shadow: var(--shadow-float), inset 0 1px 0 rgba(255,255,255,.1), inset 0 -10px 18px -12px rgba(255,255,255,.12); }
+
+/* Liquid chrome: one texture, used at different scales. */
+.chrome {
+  background-color: #cfd8ea;
+  background-image: url(assets/chrome.jpg);
+  background-size: 260% auto; background-position: 30% 40%;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 1px rgba(255,255,255,.22), inset 0 -2px 3px rgba(0,0,12,.55), 0 1px 1px rgba(0,0,10,.6), 0 10px 24px -8px rgba(60,110,255,.55);
+}
+/* Polished face: the same metal, calmed down so dark text sits on it at > 9:1. */
+.chrome-face {
+  color: var(--on-chrome);
+  background-image: linear-gradient(180deg, rgba(255,255,255,.8), rgba(232,238,250,.62) 55%, rgba(255,255,255,.78)), url(assets/chrome.jpg);
+  background-size: auto, 220% auto; background-position: 0 0, 40% 55%;
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255,255,255,.5), inset 0 -2px 3px rgba(20,30,70,.35), 0 1px 1px rgba(0,0,10,.5), 0 10px 26px -8px rgba(70,120,255,.6);
+}
+
+/* ── Keycap, chip, bead, avatar ───────────────────────────────────────── */
+.key {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
+  font-family: var(--mono); font-size: 11px; font-weight: 500; line-height: 1; color: var(--text-2);
+  border-radius: var(--r-key); background: var(--fill-2);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.3);
+}
+.chrome-face .key, .key.on-chrome { color: #1a2038; background: rgba(10,16,50,.12); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(10,16,50,.18); }
+
+.bead {
+  --h: var(--silber);
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none;
+  background: radial-gradient(circle at 32% 28%, #fff 0 12%, color-mix(in oklab, var(--h) 85%, #fff) 30%, var(--h) 60%, color-mix(in oklab, var(--h) 60%, #000) 100%);
+  box-shadow: 0 0 10px color-mix(in oklab, var(--h) 70%, transparent);
+}
+
+.chip {
+  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 10px;
+  font-size: 13.5px; font-weight: 500; color: var(--text); white-space: nowrap;
+  border-radius: 999px; background: var(--fill-1);
+  box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 rgba(255,255,255,.08);
+  transition: background var(--fast) ease-out, transform var(--fast) ease-out;
+}
+.chip .ic { width: 15px; height: 15px; color: var(--text-2); }
+button.chip:hover, .chip.is-hover { background: var(--fill-3); }
+button.chip:active, .chip.is-press { transform: scale(.96); }
+.chip.is-on { background: color-mix(in oklab, var(--strom) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--strom) 60%, transparent); }
+.chip.glut { color: #ffd9cd; background: color-mix(in oklab, var(--glut) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glut) 40%, transparent); }
+.chip.glut .ic { color: var(--glut); }
+[data-theme="light"] .chip.glut { color: #8c2409; }
+.chip.dashed { background: none; box-shadow: none; border: 1px dashed rgba(255,255,255,.34); color: var(--text-2); }
+
+.av {
+  --c: #3b4a7a;
+  display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex: none;
+  font-size: 11px; font-weight: 600; letter-spacing: .02em; color: #fff;
+  background: radial-gradient(circle at 30% 22%, color-mix(in oklab, var(--c) 70%, #fff), var(--c) 55%, color-mix(in oklab, var(--c) 70%, #000));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 0 1px rgba(0,0,10,.3);
+}
+.av.lg { width: 34px; height: 34px; font-size: 13px; }
+/* An agent is never a circle and always carries the schimmer. */
+.av.agent {
+  border-radius: 9px; color: #fff; background: #0c0e1a; position: relative; isolation: isolate;
+  box-shadow: none;
+}
+.av.agent::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; background: var(--schimmer);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.av.agent .ic { width: 13px; height: 13px; }
+.av.agent.lg { border-radius: 11px; } .av.agent.lg .ic { width: 16px; height: 16px; }
+.me { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 0 1.5px #0a0c16, 0 0 0 3px #dfe7f7; }
+
+/* ── Buttons ──────────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 16px;
+  font-size: 14.5px; font-weight: 600; white-space: nowrap; border-radius: 999px; position: relative;
+  transition: transform var(--fast) ease-out, filter var(--fast) ease-out, background var(--fast) ease-out, box-shadow var(--fast) ease-out;
+}
+.btn:active, .btn.is-press { transform: scale(.965); }
+.btn-chrome:hover, .btn-chrome.is-hover { filter: brightness(1.06) saturate(1.1); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255,255,255,.6), inset 0 -2px 3px rgba(20,30,70,.35), 0 1px 1px rgba(0,0,10,.5), 0 14px 34px -8px rgba(90,140,255,.85); }
+.btn-chrome:active, .btn-chrome.is-press { filter: brightness(.92); box-shadow: inset 0 2px 5px rgba(10,16,50,.45), inset 0 0 0 1px rgba(255,255,255,.3), 0 1px 1px rgba(0,0,10,.5); }
+.btn-glass { color: var(--text); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 rgba(255,255,255,.16); }
+.btn-glass:hover, .btn-glass.is-hover { background: var(--fill-3); }
+.btn-glass:active, .btn-glass.is-press { background: var(--fill-1); }
+.btn-ghost { color: var(--text-2); font-weight: 500; }
+.btn-ghost:hover, .btn-ghost.is-hover { color: var(--text); background: var(--fill-1); }
+.btn-danger { color: #ffd2c6; background: color-mix(in oklab, var(--glut) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glut) 42%, transparent); }
+.btn-danger:hover, .btn-danger.is-hover { background: color-mix(in oklab, var(--glut) 26%, transparent); }
+[data-theme="light"] .btn-danger { color: #8c2409; }
+.btn[disabled], .btn.is-disabled { opacity: .42; filter: saturate(.4); cursor: default; pointer-events: none; }
+.btn.is-focus { outline: 2px solid var(--strom); outline-offset: 3px; }
+.btn.sm { height: 30px; padding: 0 12px; font-size: 13.5px; }
+.btn.lg { height: 52px; padding: 0 24px; font-size: 16.5px; }
+
+/* The orb: a drop of chrome. Used for "new" and for the voice memo. */
+.orb { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--on-chrome); flex: none; position: relative;
+  transition: transform var(--fast) ease-out, filter var(--fast) ease-out; }
+.orb.chrome {
+  background-image: radial-gradient(120% 70% at 50% 0%, rgba(255,255,255,.95) 0 30%, rgba(255,255,255,0) 62%), linear-gradient(180deg, rgba(255,255,255,.55), rgba(226,233,248,.5)), url(assets/chrome.jpg);
+  background-size: auto, auto, 520% auto; background-position: 0 0, 0 0, 62% 30%;
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255,255,255,.55), inset 0 -3px 5px rgba(12,20,60,.5), 0 1px 1px rgba(0,0,10,.6), 0 10px 26px -6px rgba(70,120,255,.75);
+}
+.orb .ic { position: relative; z-index: 1; stroke-width: 2.2; }
+.orb:hover { filter: brightness(1.08); } .orb:active { transform: scale(.93); }
+
+/* ── Input ────────────────────────────────────────────────────────────── */
+.field {
+  display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; border-radius: 14px;
+  background: rgba(0, 0, 10, .28); box-shadow: inset 0 0 0 1px var(--hair), inset 0 2px 6px rgba(0,0,10,.35);
+  transition: box-shadow var(--fast) ease-out, background var(--fast) ease-out;
+}
+[data-theme="light"] .field { background: rgba(255,255,255,.7); box-shadow: inset 0 0 0 1px var(--hair), inset 0 2px 5px rgba(10,16,50,.08); }
+.field input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; font-size: 15.5px; }
+.field input::placeholder { color: var(--text-3); }
+.field:focus-within, .field.is-focus { background: rgba(0,0,10,.4); box-shadow: inset 0 0 0 1.5px var(--strom), 0 0 0 4px color-mix(in oklab, var(--strom) 22%, transparent), inset 0 2px 6px rgba(0,0,10,.35); }
+[data-theme="light"] .field.is-focus { background: #fff; }
+.field.is-error { box-shadow: inset 0 0 0 1.5px var(--glut), 0 0 0 4px color-mix(in oklab, var(--glut) 18%, transparent); }
+.field-note { font-size: 13px; margin-top: 6px; color: #ffb7a3; }
+
+/* ── Task row: a headline, not a form ─────────────────────────────────── */
+.task {
+  position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; column-gap: 14px;
+  min-height: 52px; padding: 6px 14px 6px 16px; border-radius: 14px; cursor: default;
+  transition: background var(--fast) ease-out;
+}
+.task:hover, .task.is-hover { background: var(--fill-1); }
+.task.is-open, .task.is-sel {
+  background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.07));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2), inset 0 0 0 1px rgba(255,255,255,.07), 0 10px 30px -14px rgba(0,0,10,.7);
+}
+[data-theme="light"] .task.is-sel { background: rgba(255,255,255,.75); box-shadow: inset 0 0 0 1px rgba(10,16,50,.08), 0 8px 24px -12px rgba(10,16,50,.3); }
+.t-title { font-size: 16.5px; font-weight: 550; letter-spacing: -.004em; word-spacing: .07em; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-sub { display: flex; align-items: center; gap: 7px; margin-top: 3px; font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; }
+.t-sub .sep { width: 10px; flex: none; }
+.t-meta { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--text-2); }
+.due.today { color: var(--text); font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--fill-3); box-shadow: inset 0 1px 0 rgba(255,255,255,.14); }
+
+/* urgency is a light at the edge of the row, never a badge */
+.task[data-prio="high"]::after {
+  content: ""; position: absolute; left: 0; top: 50%; width: 3px; height: 26px; margin-top: -13px; border-radius: 3px;
+  background: linear-gradient(180deg, #ffd0b0, var(--glut) 45%, #ff3d6e);
+  box-shadow: 0 0 14px 1px color-mix(in oklab, var(--glut) 80%, transparent), 0 0 34px 6px color-mix(in oklab, var(--glut) 35%, transparent);
+}
+.task[data-prio="high"] { background-image: linear-gradient(90deg, color-mix(in oklab, var(--glut) 13%, transparent), transparent 34%); }
+
+/* the ring carries the state */
+.ring {
+  width: 22px; height: 22px; border-radius: 50%; position: relative; display: grid; place-items: center; flex: none;
+  box-shadow: inset 0 0 0 1.6px rgba(235,240,255,.5); color: transparent;
+  transition: box-shadow var(--fast) ease-out, transform var(--fast) ease-out, background var(--fast) ease-out;
+}
+[data-theme="light"] .ring { box-shadow: inset 0 0 0 1.6px rgba(14,18,40,.5); }
+.ring .ic { width: 13px; height: 13px; stroke-width: 2.6; }
+button.ring:hover { box-shadow: inset 0 0 0 1.6px #fff; background: rgba(255,255,255,.1); color: rgba(255,255,255,.7); }
+button.ring:active { transform: scale(.88); }
+.task[data-state="doing"] .ring { box-shadow: inset 0 0 0 1.6px var(--strom), 0 0 12px color-mix(in oklab, var(--strom) 55%, transparent); }
+.task[data-state="doing"] .ring::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: conic-gradient(var(--strom) 0 50%, transparent 0); transform: rotate(0deg); }
+.task[data-state="blocked"] .ring { box-shadow: inset 0 0 0 1.6px var(--bernstein); }
+.task[data-state="blocked"] .ring::before { content: ""; width: 7px; height: 8px; background: linear-gradient(90deg, var(--bernstein) 0 2px, transparent 2px 5px, var(--bernstein) 5px 7px); }
+.task[data-state="blocked"] .t-sub .why { color: var(--bernstein); }
+.task[data-state="agent"] .ring { box-shadow: none; color: #fff; }
+.task[data-state="agent"] .ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; padding: 2px; background: var(--schimmer);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: spin 2.8s linear infinite; }
+.task[data-state="agent"] .ring .ic { width: 10px; height: 10px; }
+.task[data-state="agent"] .t-sub .live { color: #cfe0ff; }
+.livebar { width: 44px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; position: relative; flex: none; }
+.livebar::before { content: ""; position: absolute; inset: 0; width: 60%; border-radius: inherit; background: var(--schimmer-line); }
+.livebar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.9), transparent); width: 40%; animation: sweep 1.8s ease-in-out infinite; }
+
+/* a draft is not yet real: dashed, quieter, with the decision right on the row */
+.task[data-state="draft"] { background: none; }
+.task[data-state="draft"]::before { content: ""; position: absolute; inset: 2px 0; border-radius: 14px; border: 1px dashed rgba(190,200,255,.4); pointer-events: none; }
+.task[data-state="draft"] .ring { box-shadow: none; border: 1.6px dashed rgba(235,240,255,.55); }
+.task[data-state="draft"] .t-title { color: rgba(240,244,255,.86); font-weight: 500; }
+.task[data-state="draft"] .t-meta { gap: 6px; }
+
+/* done: the ring turns to chrome, the title is struck by a line that travels */
+.task[data-state="done"] .ring, .ring.is-done {
+  color: var(--on-chrome); background: url(assets/chrome.jpg) 42% 30% / 900% auto;
+  box-shadow: inset 0 1px 0 #fff, inset 0 -1px 2px rgba(0,0,12,.5), 0 0 16px rgba(140,175,255,.7);
+}
+.task[data-state="done"] .ring::before { display: none; }
+.task[data-state="done"] .ring::after, .ring.is-done::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.8) 0 40%, transparent 70%); z-index: 0; }
+.task[data-state="done"] .ring .ic, .ring.is-done .ic { position: relative; z-index: 1; width: 13px; height: 13px; }
+.task[data-state="done"] .t-title { width: fit-content; max-width: 100%; color: var(--text-3); background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 100% 1.5px; }
+.task.just-done .ring { animation: ringpop 420ms var(--pop); }
+.task.just-done .t-title { animation: strike 380ms var(--ease) both; }
+.task.leaving { animation: leave 420ms var(--ease) 520ms forwards; }
+.task.entering { animation: enter 420ms var(--ease) both; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes sweep { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
+@keyframes ringpop { 0% { transform: scale(.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes strike { from { background-size: 0 1.5px; color: var(--text); } to { background-size: 100% 1.5px; color: var(--text-3); } }
+@keyframes leave { to { opacity: 0; transform: translateX(14px); } }
+@keyframes enter { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+
+/* ── Tagesleiste: one block per task of the day; a finished task turns to chrome ── */
+.day { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--text-2); }
+.day-blocks { display: flex; gap: 4px; }
+.day-blocks i {
+  width: 13px; height: 13px; border-radius: 3.5px; display: block;
+  background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.13), inset 0 1px 0 rgba(255,255,255,.14);
+  transition: transform var(--fast) ease-out;
+}
+.day-blocks i.done { background: url(assets/chrome.jpg) var(--bx, 40%) var(--by, 40%) / 1100% auto; box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1.5px 1.5px rgba(0,0,12,.6), 0 0 10px rgba(130,165,255,.45); }
+.day-blocks i.doing { background: color-mix(in oklab, var(--strom) 70%, #fff 0%); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 10px color-mix(in oklab, var(--strom) 70%, transparent); }
+.day-blocks i.agent { background: var(--schimmer); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 10px rgba(160,140,255,.6); }
+.day-blocks i.blocked { background: color-mix(in oklab, var(--bernstein) 45%, transparent); box-shadow: inset 0 0 0 1px var(--bernstein); }
+.day-blocks i.flash { animation: blockflash 620ms var(--pop); }
+@keyframes blockflash { 0% { transform: scale(.4); filter: brightness(3); } 55% { transform: scale(1.5); filter: brightness(1.8); } 100% { transform: none; filter: none; } }
+.day b { color: var(--text); font-weight: 600; }
+[data-theme="light"] .day-blocks i { background: rgba(10,16,50,.07); box-shadow: inset 0 0 0 1px rgba(10,16,50,.14); }
+
+/* ── Pixel-block wordmark ─────────────────────────────────────────────── */
+.zk { position: relative; display: block; }
+.zk i {
+  position: absolute; width: var(--s); height: var(--s); border-radius: calc(var(--s) * .17);
+  /* a bright room for the whole word, and a small, sharper reflection inside every block */
+  background-image: url(assets/chrome.jpg), url(assets/chrome-hi.jpg); background-blend-mode: overlay;
+  box-shadow:
+    inset 0 calc(var(--s) * .07) calc(var(--s) * .05) rgba(255,255,255,.85),
+    inset calc(var(--s) * .06) 0 calc(var(--s) * .05) rgba(255,255,255,.3),
+    inset 0 calc(var(--s) * -.1) calc(var(--s) * .08) rgba(0,0,14,.7),
+    inset calc(var(--s) * -.06) 0 calc(var(--s) * .06) rgba(0,0,14,.4),
+    0 calc(var(--s) * .05) calc(var(--s) * .08) rgba(0,0,8,.7);
+}
+.zk.flat i { border-radius: 0; background: linear-gradient(165deg, #fff 10%, #c3cfea 90%) !important; box-shadow: inset 0 0 0 .5px rgba(8,12,40,.22); }
+.zk.drop i { animation: blockdrop 620ms var(--ease) both; animation-delay: calc(var(--i) * 9ms); }
+@keyframes blockdrop { from { opacity: 0; transform: translateY(calc(var(--s) * -.9)) scale(.7); filter: brightness(2.4); } to { opacity: 1; transform: none; filter: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  .task[data-state="agent"] .ring::before, .livebar::after { animation: none !important; }
+}

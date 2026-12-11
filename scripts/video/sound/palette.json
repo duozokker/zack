@@ -1,0 +1,137 @@
+{
+  "version": 2,
+  "sampleRate": 48000,
+  "uiSource": {
+    "palette": "Glut im Glas (smoked glass and warm wood/felt)",
+    "videoGainOffsetDb": 5.0,
+    "lowpassHz": 5500
+  },
+  "mixTargets": {
+    "withVoice": {
+      "narrationLufs": -16,
+      "uiBusTrimDb": -2,
+      "filmBusTrimDb": -8,
+      "filmDuckDb": -8,
+      "truePeakDbtp": -1.5
+    },
+    "withoutVoice": {
+      "uiBusTrimDb": 0,
+      "filmBusTrimDb": -4,
+      "truePeakDbtp": -3.0
+    }
+  },
+  "cues": {
+    "ui_press": {
+      "bus": "ui",
+      "files": ["ui/press_1.wav", "ui/press_2.wav"],
+      "gainDb": -17.4,
+      "lowpassHz": 5500,
+      "durMs": 45.0,
+      "role": "product-ui:press",
+      "says": "a soft damped tap on smoked glass"
+    },
+    "ui_toggle": {
+      "bus": "ui",
+      "files": ["ui/toggle.wav"],
+      "gainDb": -18.2,
+      "lowpassHz": 5500,
+      "durMs": 44.0,
+      "role": "product-ui:toggle",
+      "says": "a quiet soft switch detent on glass and wood"
+    },
+    "ui_complete": {
+      "bus": "ui",
+      "files": ["ui/complete_1.wav", "ui/complete_2.wav"],
+      "gainDb": -15.6,
+      "lowpassHz": 5500,
+      "durMs": 64.0,
+      "role": "product-ui:complete",
+      "says": "a warm damped glass tap settling on wood"
+    },
+    "ui_clear": {
+      "bus": "ui",
+      "files": ["ui/clear_1.wav", "ui/clear_2.wav"],
+      "gainDb": -16.5,
+      "lowpassHz": 5500,
+      "durMs": 52.0,
+      "role": "product-ui:clear",
+      "says": "a light dry glass and wood tap clearing a card"
+    },
+    "ui_drop": {
+      "bus": "ui",
+      "files": ["ui/drop.wav"],
+      "gainDb": -16.8,
+      "lowpassHz": 5500,
+      "durMs": 55.0,
+      "role": "product-ui:drop",
+      "says": "a glass piece set softly onto a wooden desk"
+    },
+    "ui_copy": {
+      "bus": "ui",
+      "files": ["ui/copy.wav"],
+      "gainDb": -13.1,
+      "lowpassHz": 5500,
+      "durMs": 102.0,
+      "role": "product-ui:copy",
+      "says": "two tiny soft taps on smoked glass"
+    },
+    "ui_success": {
+      "bus": "ui",
+      "files": ["ui/success.wav"],
+      "gainDb": -12.7,
+      "lowpassHz": 5500,
+      "durMs": 128.0,
+      "role": "product-ui:success",
+      "says": "a warm tap on thick glass followed by its soft damped settle"
+    },
+    "ui_error": {
+      "bus": "ui",
+      "files": ["ui/error.wav"],
+      "gainDb": -13.7,
+      "lowpassHz": 5500,
+      "durMs": 112.0,
+      "role": "product-ui:error",
+      "says": "two muted low wooden knocks"
+    },
+    "cut": {
+      "bus": "film",
+      "files": ["cues/cut.wav"],
+      "gainDb": 0,
+      "durMs": 240.8,
+      "role": "film:scene-transition",
+      "says": "a soft low breathy air whoosh on a video cut"
+    },
+    "arrive": {
+      "bus": "film",
+      "files": ["cues/arrive.wav"],
+      "gainDb": 0,
+      "durMs": 340.0,
+      "role": "film:handover-arrival",
+      "says": "two soft rising notes signaling a handover arriving"
+    },
+    "wake": {
+      "bus": "film",
+      "files": ["cues/wake.wav"],
+      "gainDb": 0,
+      "durMs": 280.0,
+      "role": "film:agent-wake",
+      "says": "two gentle ascending notes as an agent wakes up"
+    },
+    "brain_bed": {
+      "bus": "film",
+      "files": ["cues/brain_bed.wav"],
+      "gainDb": 0,
+      "durMs": 6107.3,
+      "role": "film:3d-shot-bed",
+      "says": "a quiet dark atmospheric metallic harmonic bed under a 3D visual"
+    },
+    "end_resolve": {
+      "bus": "film",
+      "files": ["cues/end_resolve.wav"],
+      "gainDb": 0,
+      "durMs": 704.7,
+      "role": "film:endcard-resolve",
+      "says": "a calm low harmonic tone settling on an end card"
+    }
+  }
+}

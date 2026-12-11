@@ -1,0 +1,418 @@
+{
+  "desktopRequests.actionType": {
+    "en": "Action type",
+    "de": "Art der Aktion"
+  },
+  "desktopRequests.agentOf": {
+    "en": "{owner}’s agent",
+    "de": "Agent von {owner}"
+  },
+  "desktopRequests.agentRecipient": {
+    "en": "the agent",
+    "de": "den Agent"
+  },
+  "desktopRequests.agentWantsKeys": {
+    "en": "@{agent} wants to use {keys}.",
+    "de": "@{agent} möchte {keys} nutzen."
+  },
+  "desktopRequests.allowOnce": {
+    "en": "Allow once",
+    "de": "Einmal erlauben"
+  },
+  "desktopRequests.allowUntilMidnight": {
+    "en": "Allow until midnight",
+    "de": "Bis Mitternacht erlauben"
+  },
+  "desktopRequests.allowed": {
+    "en": "Allowed",
+    "de": "Erlaubt"
+  },
+  "desktopRequests.alreadyDecided": {
+    "en": "Already decided",
+    "de": "Schon entschieden"
+  },
+  "desktopRequests.anAgent": {
+    "en": "An agent",
+    "de": "Ein Agent"
+  },
+  "desktopRequests.andSeparator": {
+    "en": " and ",
+    "de": " und "
+  },
+  "desktopRequests.answerAgent": {
+    "en": "“{answer}” · {who} is continuing",
+    "de": "„{answer}“ · {who} arbeitet weiter"
+  },
+  "desktopRequests.answerPerson": {
+    "en": "“{answer}” · Reply sent to {who}",
+    "de": "„{answer}“ · Antwort ist bei {who}"
+  },
+  "desktopRequests.answered": {
+    "en": "“{answer}” · Answered",
+    "de": "„{answer}“ · Beantwortet"
+  },
+  "desktopRequests.appliesAfter": {
+    "en": "{keys} once {name} also approves",
+    "de": "{keys} erst, wenn auch {name} freigibt"
+  },
+  "desktopRequests.appliesFor": {
+    "en": "Applies for {time} from your approval.",
+    "de": "Gilt {time} ab deiner Freigabe."
+  },
+  "desktopRequests.appliesOnApproval": {
+    "en": "{count, plural, one {{keys} applies from your approval} other {{keys} apply from your approval}}",
+    "de": "{count, plural, one {{keys} gilt ab deiner Freigabe} other {{keys} gelten ab deiner Freigabe}}"
+  },
+  "desktopRequests.appliesOwner": {
+    "en": "Applies for {time} once {name} also approves, because it’s {name}’s collection.",
+    "de": "Gilt {time}, sobald auch {name} freigibt, denn es ist die Sammlung von {name}."
+  },
+  "desktopRequests.appliesSeparately": {
+    "en": "For {time} each: {parts}.",
+    "de": "Je {time}: {parts}."
+  },
+  "desktopRequests.approval": {
+    "en": "Approval",
+    "de": "Freigabe"
+  },
+  "desktopRequests.approvalPassedOn": {
+    "en": "Approved. {person} still needs to decide on {keys}.",
+    "de": "Zugestimmt. Über {keys} entscheidet jetzt noch {person}."
+  },
+  "desktopRequests.approve": {
+    "en": "Approve",
+    "de": "Freigeben"
+  },
+  "desktopRequests.approveAll": {
+    "en": "Approve all",
+    "de": "Alle freigeben"
+  },
+  "desktopRequests.approveCount": {
+    "en": "Approve {count} of {total}",
+    "de": "{count} von {total} freigeben"
+  },
+  "desktopRequests.approved": {
+    "en": "Approved",
+    "de": "Freigegeben"
+  },
+  "desktopRequests.approvedBy": {
+    "en": "{person} approved{removed}.",
+    "de": "{person} hat zugestimmt{removed}."
+  },
+  "desktopRequests.approvedForAgent": {
+    "en": "Approved {keys} for {agent}",
+    "de": "{keys} für {agent} freigegeben"
+  },
+  "desktopRequests.approvedUntil": {
+    "en": ", until {time}",
+    "de": ", bis {time}"
+  },
+  "desktopRequests.change": {
+    "en": "Change",
+    "de": "Ändern"
+  },
+  "desktopRequests.changeRequested": {
+    "en": "Change requested",
+    "de": "Änderung erbeten"
+  },
+  "desktopRequests.clarifyTask": {
+    "en": "Clarify the task",
+    "de": "Auftrag klären"
+  },
+  "desktopRequests.collection": {
+    "en": "Collection {name}",
+    "de": "Sammlung {name}"
+  },
+  "desktopRequests.countFrom": {
+    "en": "{count} keys from {collection}",
+    "de": "{count} Schlüssel aus {collection}"
+  },
+  "desktopRequests.credentialDeliveredStatus": {
+    "de": "Zugangsdaten übergeben",
+    "en": "Credentials delivered"
+  },
+  "desktopRequests.credentials": {
+    "en": "Credentials",
+    "de": "Zugangsdaten"
+  },
+  "desktopRequests.credentialsDelivered": {
+    "en": "Hand over credentials",
+    "de": "Zugangsdaten übergeben"
+  },
+  "desktopRequests.credentialsToSlot": {
+    "en": "Credentials delivered to “{slot}”",
+    "de": "Zugangsdaten an „{slot}“ übergeben"
+  },
+  "desktopRequests.days": {
+    "en": "{count, plural, one {# day} other {# days}}",
+    "de": "{count, plural, one {# Tag} other {# Tage}}"
+  },
+  "desktopRequests.decline": {
+    "en": "Decline",
+    "de": "Ablehnen"
+  },
+  "desktopRequests.declineWithMessage": {
+    "en": "Decline with a message",
+    "de": "Mit Nachricht ablehnen"
+  },
+  "desktopRequests.declined": {
+    "en": "Declined",
+    "de": "Abgelehnt"
+  },
+  "desktopRequests.declinedAgent": {
+    "en": "Declined request from {agent}",
+    "de": "Anfrage von {agent} abgelehnt"
+  },
+  "desktopRequests.delete": {
+    "en": "Delete",
+    "de": "Löschen"
+  },
+  "desktopRequests.expired": {
+    "en": "Approval expired. The step is still paused.",
+    "de": "Freigabe abgelaufen. Der Schritt bleibt angehalten."
+  },
+  "desktopRequests.fallbackApplied": {
+    "en": "Fallback used · {fallback} You can still reply.",
+    "de": "Ersatz angewendet · {fallback} Du kannst noch antworten."
+  },
+  "desktopRequests.handsOver": {
+    "en": "{who} is handing this task over to you for review.",
+    "de": "{who} übergibt dir diese Aufgabe zur Prüfung."
+  },
+  "desktopRequests.hours": {
+    "en": "{count, plural, one {# hour} other {# hours}}",
+    "de": "{count, plural, one {# Stunde} other {# Stunden}}"
+  },
+  "desktopRequests.irreversible": {
+    "en": "{who} is waiting for you before taking an irreversible step.",
+    "de": "{who} will einen Schritt tun, der sich nicht zurücknehmen lässt, und wartet auf dich."
+  },
+  "desktopRequests.keyApproved": {
+    "en": "Approved {keys} for {agent}{until}.",
+    "de": "{keys} für {agent} freigegeben{until}."
+  },
+  "desktopRequests.keyCount": {
+    "en": "{count} keys",
+    "de": "{count} Schlüssel"
+  },
+  "desktopRequests.keyRequest": {
+    "en": "Key request",
+    "de": "Schlüssel-Anfrage"
+  },
+  "desktopRequests.keysFrom": {
+    "en": "{keys} from {collection}",
+    "de": "{keys} aus {collection}"
+  },
+  "desktopRequests.lostRun": {
+    "en": "Lost run",
+    "de": "Verlorener Lauf"
+  },
+  "desktopRequests.machine": {
+    "en": "Machine",
+    "de": "Rechner"
+  },
+  "desktopRequests.messageToAgent": {
+    "en": "Message to the agent",
+    "de": "Nachricht an den Agent"
+  },
+  "desktopRequests.minutes": {
+    "en": "{count, plural, one {# minute} other {# minutes}}",
+    "de": "{count, plural, one {# Minute} other {# Minuten}}"
+  },
+  "desktopRequests.moveMoney": {
+    "en": "Move money",
+    "de": "Geld bewegen"
+  },
+  "desktopRequests.needsApproval": {
+    "en": "Approval required",
+    "de": "Freigabe erforderlich"
+  },
+  "desktopRequests.needsDecision": {
+    "en": "{who} needs a decision to continue.",
+    "de": "{who} braucht eine Entscheidung, bevor es weitergeht."
+  },
+  "desktopRequests.needsHand": {
+    "en": "{who} needs your help for a moment.",
+    "de": "{who} braucht kurz deine Hände."
+  },
+  "desktopRequests.newInInbox": {
+    "en": "New in your Inbox",
+    "de": "Neu in deiner Inbox"
+  },
+  "desktopRequests.newItem": {
+    "en": "New item",
+    "de": "Neuer Eintrag"
+  },
+  "desktopRequests.nextApprover": {
+    "en": "then {person}",
+    "de": "danach {person}"
+  },
+  "desktopRequests.no": {
+    "en": "No",
+    "de": "Nein"
+  },
+  "desktopRequests.notificationTitle": {
+    "en": "{title} · {who}",
+    "de": "{title} · {who}"
+  },
+  "desktopRequests.other": {
+    "en": "Other",
+    "de": "Weitere"
+  },
+  "desktopRequests.otherAction": {
+    "en": "Other action",
+    "de": "Sonstige Aktion"
+  },
+  "desktopRequests.ownReply": {
+    "en": "Your reply",
+    "de": "Eigene Antwort"
+  },
+  "desktopRequests.personWantsKeys": {
+    "en": "{person} wants to use {keys}.",
+    "de": "{person} möchte {keys} nutzen."
+  },
+  "desktopRequests.personalCollection": {
+    "en": "{person}’s own keys",
+    "de": "den eigenen von {person}"
+  },
+  "desktopRequests.personalKeys": {
+    "en": "{person}’s own keys",
+    "de": "{person}s eigene Schlüssel"
+  },
+  "desktopRequests.purpose": {
+    "en": "Purpose: {reason}",
+    "de": "Wofür: {reason}"
+  },
+  "desktopRequests.questionForYou": {
+    "en": "Question for you",
+    "de": "Frage an dich"
+  },
+  "desktopRequests.recommended": {
+    "en": "Recommended",
+    "de": "Empfohlen"
+  },
+  "desktopRequests.removedKeys": {
+    "en": " and removed {keys}",
+    "de": " und {keys} herausgenommen"
+  },
+  "desktopRequests.reply": {
+    "en": "Reply",
+    "de": "Antworten"
+  },
+  "desktopRequests.replyBy": {
+    "en": "Reply by {time}",
+    "de": "Antwort bis {time}"
+  },
+  "desktopRequests.request": {
+    "en": "Request",
+    "de": "Anfrage"
+  },
+  "desktopRequests.requestDeclined": {
+    "en": "Declined the request from {agent}.",
+    "de": "Anfrage von {agent} abgelehnt."
+  },
+  "desktopRequests.resolveOnPage": {
+    "en": "Decide this item on its own page.",
+    "de": "Diese Zeile wird auf ihrer Seite entschieden."
+  },
+  "desktopRequests.responsiblePerson": {
+    "en": "the person responsible",
+    "de": "die zuständige Person"
+  },
+  "desktopRequests.returnReason": {
+    "en": "Reason for handing back",
+    "de": "Grund für die Rückgabe"
+  },
+  "desktopRequests.returned": {
+    "en": "Handed back",
+    "de": "Zurückgegeben"
+  },
+  "desktopRequests.reviewHandoff": {
+    "en": "Review handover",
+    "de": "Übergabe prüfen"
+  },
+  "desktopRequests.runTask": {
+    "en": "Start task with a runner",
+    "de": "Aufgabe per Runner starten"
+  },
+  "desktopRequests.seen": {
+    "en": "Seen",
+    "de": "Gesehen"
+  },
+  "desktopRequests.sendBack": {
+    "en": "Hand back",
+    "de": "Zurückgeben"
+  },
+  "desktopRequests.sendExternal": {
+    "en": "Send externally",
+    "de": "Extern senden"
+  },
+  "desktopRequests.sessionRunning": {
+    "en": "{who}: a session is running. Nothing is waiting for you.",
+    "de": "{who}: eine Sitzung läuft. Nichts wartet auf dich."
+  },
+  "desktopRequests.sessionWaiting": {
+    "en": "Session waiting",
+    "de": "Sitzung wartet"
+  },
+  "desktopRequests.sessionWaitingForYou": {
+    "en": "Session waiting for you",
+    "de": "Sitzung wartet auf dich"
+  },
+  "desktopRequests.someoneElse": {
+    "en": "someone else",
+    "de": "jemand anderem"
+  },
+  "desktopRequests.stepIn": {
+    "en": "Step in",
+    "de": "Kurz übernehmen"
+  },
+  "desktopRequests.takenOver": {
+    "en": "Handover taken over",
+    "de": "Übergabe übernommen"
+  },
+  "desktopRequests.task": {
+    "en": "Task",
+    "de": "Aufgabe"
+  },
+  "desktopRequests.theAgent": {
+    "en": "The agent",
+    "de": "Der Agent"
+  },
+  "desktopRequests.waiting": {
+    "en": "{who} is waiting for your reply.",
+    "de": "{who} wartet auf deine Antwort."
+  },
+  "desktopRequests.waitingMeanwhile": {
+    "en": "{who} is waiting for your reply. Meanwhile: {meanwhile}",
+    "de": "{who} wartet auf deine Antwort. Währenddessen: {meanwhile}"
+  },
+  "desktopRequests.whatToChange": {
+    "en": "What should change?",
+    "de": "Was soll sich ändern?"
+  },
+  "desktopRequests.withdrawn": {
+    "en": "Withdrawn",
+    "de": "Zurückgezogen"
+  },
+  "desktopRequests.withoutReply": {
+    "en": "Without a reply by {time} · {fallback}",
+    "de": "Ohne Antwort bis {time} · {fallback}"
+  },
+  "desktopRequests.workingOn": {
+    "en": "{what} · {who} is continuing",
+    "de": "{what} · {who} arbeitet weiter"
+  },
+  "desktopRequests.youTookOver": {
+    "en": "You took over this handover.",
+    "de": "Du hast diese Übergabe übernommen."
+  },
+  "desktopRequests.youWantKeys": {
+    "en": "You want to use {keys}.",
+    "de": "Du möchtest {keys} nutzen."
+  },
+  "desktopRequests.yourAgent": {
+    "en": "Your agent",
+    "de": "Dein Agent"
+  }
+}

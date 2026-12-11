@@ -1,0 +1,38 @@
+{
+  "webUi.agentName": {
+    "en": "Agent {name}",
+    "de": "Agent {name}"
+  },
+  "webUi.agentTitle": {
+    "en": "{name} (Agent)",
+    "de": "{name} (Agent)"
+  },
+  "webUi.closeEsc": {
+    "en": "Close (Esc)",
+    "de": "Schließen (Esc)"
+  },
+  "webUi.multipleAnswers": {
+    "en": "Multiple answers allowed",
+    "de": "Mehrere Antworten möglich"
+  },
+  "webUi.confirmSelection": {
+    "en": "Confirm selection",
+    "de": "Auswahl bestätigen"
+  },
+  "webUi.undo": {
+    "en": "Undo",
+    "de": "Rückgängig"
+  },
+  "webUi.moreViews": {
+    "en": "More views",
+    "de": "Mehr Ansichten"
+  },
+  "webUi.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "webUi.view": {
+    "en": "View",
+    "de": "Ansicht"
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "agentsConnect.nothingConnected": {
+    "en": "Nothing connected yet. Copy the prompt above for your agent.",
+    "de": "Noch nichts verbunden. Kopier oben den Prompt für deinen Agent."
+  },
+  "agentsConnect.title": {
+    "en": "Connect an agent",
+    "de": "Einen Agent verbinden"
+  },
+  "agentsConnect.instructions": {
+    "en": "Paste the prompt into your agent and approve it in the browser. The agent finishes setup after you click.",
+    "de": "Füge den Prompt bei deinem Agent ein und bestätige ihn im Browser. Er richtet sich nach deinem Klick selbst ein."
+  },
+  "agentsConnect.copy": {
+    "en": "Copy prompt",
+    "de": "Prompt kopieren"
+  },
+  "agentsConnect.copied": {
+    "en": "Copied",
+    "de": "Kopiert"
+  },
+  "agentsConnect.copyError": {
+    "en": "Could not copy the prompt. Try again.",
+    "de": "Kopieren nicht möglich. Versuch es noch einmal."
+  },
+  "agentsConnect.shareLink": {
+    "en": "You can also share the setup link.",
+    "de": "Du kannst auch den Einrichtungslink weitergeben."
+  },
+  "agentsConnect.codeQuestion": {
+    "en": "Did your agent show you a code?",
+    "de": "Dein Agent zeigt dir einen Code?"
+  },
+  "agentsConnect.enterCode": {
+    "en": "Enter code",
+    "de": "Code eingeben"
+  },
+  "agentsConnect.signInAgain": {
+    "en": "Sign in again",
+    "de": "Neu anmelden"
+  },
+  "agentsConnect.prompt": {
+    "en": "Connect to Zack ({origin}). I’ll approve once in my browser.\nWith a Unix shell, run `curl -fsS {origin}/install.sh | sh && ~/.local/bin/zack connect --url {origin} --begin --wait 0`.\nIf Zack prints an approval link, show it to me immediately in a progress message. Stay in the same turn and run the continuation Zack prints using `~/.local/bin/zack`. Keep its profile, URL and approval code. Follow each new command Zack prints. For short shell timeouts, add `--wait 0` to the approval check and leave five seconds between checks. After I click, run the printed setup command.\nOn Windows or without a shell, read {origin}/setup.md. On my computer, set up the runner too. Never ask me for a password, token or code. Tell me whether you connected. If the link expires, tell me once how to get a new link and stop.",
+    "de": "Verbinde dich mit Zack ({origin}). Ich bestätige dich einmal im Browser.\nMit einer Unix-Shell führ `curl -fsS {origin}/install.sh | sh && ~/.local/bin/zack connect --url {origin} --begin --wait 0` aus.\nWenn Zack einen Bestätigungslink ausgibt, zeig ihn mir sofort in einer Fortschrittsnachricht. Bleib im selben Turn und führ den ausgegebenen Folgebefehl mit `~/.local/bin/zack` aus. Übernimm Profil, URL und Bestätigungscode. Führ jeden neuen Folgebefehl aus, den Zack ausgibt. Bei kurzen Shell-Zeitlimits ergänze `--wait 0` bei der Bestätigungsabfrage und lass fünf Sekunden zwischen Abfragen. Führ nach meinem Klick den ausgegebenen Einrichtungsbefehl aus.\nUnter Windows oder ohne Shell lies {origin}/setup.md. Richte auf meinem Rechner auch den Runner ein. Frag nie nach einem Passwort, Token oder Code. Sag mir am Ende, ob die Verbindung steht. Wenn der Link abläuft, sag mir einmal, wie ich einen neuen bekomme, und hör auf."
+  },
+  "agentsConnect.wrongAccount": {
+    "en": "Not you?",
+    "de": "Nicht du?"
+  },
+  "agentsConnect.restartWrongAccount": {
+    "en": "This link belongs to the account that opened it first. Ask your agent for a new approval link and open it in a browser signed in as you.",
+    "de": "Dieser Link gehört dem Konto, das ihn zuerst geöffnet hat. Bitte deinen Agent um einen neuen Bestätigungslink und öffne ihn in einem Browser, in dem du angemeldet bist."
+  },
+  "agentsConnect.replacesConnection": {
+    "en": "This replaces the agent’s existing connection when it finishes connecting.",
+    "de": "Diese Freigabe ersetzt die bestehende Verbindung, sobald der Agent sich verbindet."
+  },
+  "agentsConnect.session": {
+    "en": "{harness} on {machine} · {state, select, busy {busy} idle {idle} replacing {awaiting reconnection} other {ended}} · {seen}",
+    "de": "{harness} auf {machine} · {state, select, busy {beschäftigt} idle {bereit} replacing {wartet auf erneute Verbindung} other {beendet}} · {seen}"
+  },
+  "agentsConnect.machineWakes": {
+    "en": "Wake sessions on this machine",
+    "de": "Sitzungen auf diesem Rechner wecken"
+  },
+  "agentsConnect.agentWakes": {
+    "en": "Wake this agent",
+    "de": "Diesen Agent wecken"
+  },
+  "agentsConnect.wake": {
+    "en": "{at} · {kind, select, outcome {answer} handoff {handover} assignment {assignment} request_follow_up {follow-up} withdrawn {withdrawal} task {task update} takeover {takeover} mention {mention} blocker {blocker resolved} key {key stored} settled {thread settled} update {update} other {{kind}}} · {status, select, disabled {waking paused} daily {daily wake limit} interval {one wake per minute} closed {closed without a wake} released {reservation released} recovered {recovery started} queueing {queue submission unconfirmed} claimed {reserved} handed {awaiting harness acceptance} queued {queued} uncertain {possibly seen} delivered {delivered} deferred {deferred} failed_before_input {failed before input} other {failed}}",
+    "de": "{at} · {kind, select, outcome {Antwort} handoff {Übergabe} assignment {Zuweisung} request_follow_up {Rückfrage} withdrawn {Rücknahme} task {Aufgabenänderung} takeover {Übernahme} mention {Erwähnung} blocker {Blockierung aufgehoben} key {Schlüssel gespeichert} settled {Gespräch abgeschlossen} update {Aktualisierung} other {{kind}}} · {status, select, disabled {Wecken pausiert} daily {Tageslimit erreicht} interval {eine Aktivierung pro Minute} closed {ohne Wecken abgeschlossen} released {Reservierung freigegeben} recovered {Wiederaufnahme begonnen} queueing {Einreihung unbestätigt} claimed {reserviert} handed {Annahme durch Sitzung ausstehend} queued {eingereiht} uncertain {möglicherweise gesehen} delivered {zugestellt} deferred {zurückgestellt} failed_before_input {vor der Übergabe fehlgeschlagen} other {fehlgeschlagen}}"
+  },
+  "agentsConnect.wakeMode": {
+    "en": "{state, select, refresh_failed {Hook refresh attempts exhausted · run zack update} hooks_missing {Listener mode · no harness ready to resume} active {Waker active} cli_outdated {Listener mode · CLI outdated} runner_stopped {Listener mode · runner not running} hooks_untrusted {Listener mode · hooks awaiting trust} codex_daemon_stopped {Background wakes · Codex daemon not running} paused {Listener mode · waking paused} other {Listener mode · no runner requested}}",
+    "de": "{state, select, refresh_failed {Hook-Aktualisierung nach drei Versuchen beendet · zack update ausführen} hooks_missing {Listener-Modus · kein Agentenprogramm zum Fortsetzen bereit} active {Wecker aktiv} cli_outdated {Listener-Modus · CLI veraltet} runner_stopped {Listener-Modus · Runner läuft nicht} hooks_untrusted {Listener-Modus · Hooks warten auf Freigabe} codex_daemon_stopped {Wecken im Hintergrund · Codex-Daemon läuft nicht} paused {Listener-Modus · Wecken pausiert} other {Listener-Modus · kein Runner angefordert}}"
+  }
+}

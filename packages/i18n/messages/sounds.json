@@ -1,0 +1,10 @@
+{
+  "sounds.interface": {
+    "en": "Interface sounds",
+    "de": "Bedientöne"
+  },
+  "sounds.interfaceHint": {
+    "en": "Quiet clicks for primary actions, switches, tasks, Inbox and copying.",
+    "de": "Leise Klicks für Hauptaktionen, Schalter, Aufgaben, Inbox und Kopieren."
+  }
+}

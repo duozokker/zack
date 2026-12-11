@@ -1,0 +1,34 @@
+{
+  "projectTaskSide.moveProduct": {
+    "en": "Move to Product",
+    "de": "Nach Produkt verschieben"
+  },
+  "projectTaskSide.moveSales": {
+    "en": "Move to Sales",
+    "de": "Nach Sales verschieben"
+  },
+  "projectTaskSide.movedProduct": {
+    "en": "Moved to Product",
+    "de": "Nach Produkt verschoben"
+  },
+  "projectTaskSide.movedSales": {
+    "en": "Moved to Sales",
+    "de": "Nach Sales verschoben"
+  },
+  "projectTaskSide.moveFailed": {
+    "en": "Could not move the task.",
+    "de": "Die Aufgabe konnte nicht verschoben werden."
+  },
+  "projectTaskSide.product": {
+    "en": "Product",
+    "de": "Produkt"
+  },
+  "projectTaskSide.sales": {
+    "en": "Sales",
+    "de": "Sales"
+  },
+  "projectTaskSide.sides": {
+    "en": "Project sides",
+    "de": "Projektseiten"
+  }
+}

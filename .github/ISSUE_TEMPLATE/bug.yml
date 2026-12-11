@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a reproducible problem in Zack.
+title: "[Bug] "
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+      description: Use fictional data. Include what you expected and what happened.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and platform
+      placeholder: Desktop version and OS, or Zack commit and browser
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Logs or screenshots
+      description: Remove credentials and personal information. Report security issues privately.

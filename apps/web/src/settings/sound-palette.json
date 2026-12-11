@@ -1,0 +1,37 @@
+{
+  "sprite": "zack-ui.wav",
+  "sampleRate": 24000,
+  "map": {
+    "press_1": [0, 45],
+    "press_2": [65, 45],
+    "toggle": [130, 44],
+    "complete_1": [194, 64],
+    "complete_2": [278, 64],
+    "clear_1": [362, 52],
+    "clear_2": [434, 52],
+    "drop": [506, 55],
+    "copy": [581, 102],
+    "success": [703, 128],
+    "error": [851, 112]
+  },
+  "gains": {
+    "press": 0.0762,
+    "toggle": 0.0694,
+    "complete": 0.093,
+    "clear": 0.0838,
+    "drop": 0.0813,
+    "copy": 0.1244,
+    "success": 0.1303,
+    "error": 0.1158
+  },
+  "detuneCents": {
+    "press": 12,
+    "toggle": 10,
+    "complete": 12,
+    "clear": 12,
+    "drop": 14,
+    "copy": 0,
+    "success": 0,
+    "error": 0
+  }
+}

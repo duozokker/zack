@@ -1,0 +1,86 @@
+{
+  "slackThread.sent": {
+    "en": "Zack recorded your reply as the answer.",
+    "de": "Zack hat deine Nachricht als Antwort erfasst."
+  },
+  "slackThread.followUp": {
+    "en": "Zack passed on your reply. The request is still open.",
+    "de": "Zack hat deine Nachricht weitergeleitet. Die Anfrage bleibt offen."
+  },
+  "slackThread.answered": {
+    "en": "This request has been answered.",
+    "de": "Diese Anfrage ist beantwortet."
+  },
+  "slackThread.closed": {
+    "en": "This request is closed. Check your Zack Inbox for the current card.",
+    "de": "Diese Anfrage ist geschlossen. Die aktuelle Karte findest du im Zack-Eingang."
+  },
+  "slackThread.expired": {
+    "en": "The deadline has passed. Check your Zack Inbox for the current card.",
+    "de": "Die Frist ist abgelaufen. Die aktuelle Karte findest du im Zack-Eingang."
+  },
+  "slackThread.recipient": {
+    "en": "Only the person this card is addressed to can answer it.",
+    "de": "Nur die Person, an die diese Karte gerichtet ist, kann darauf antworten."
+  },
+  "slackThread.buttons": {
+    "en": "Use the buttons on the original message to make your choice.",
+    "de": "Nutze die Schaltflächen in der ursprünglichen Nachricht, um deine Auswahl zu treffen."
+  },
+  "slackThread.inbox": {
+    "en": "Open the card in your Zack Inbox and use its buttons or private delivery field.",
+    "de": "Öffne die Karte im Zack-Eingang und nutze dort die Schaltflächen oder das private Übergabefeld."
+  },
+  "slackThread.approval": {
+    "en": "Open the card in Zack and use its approval buttons to make an explicit decision.",
+    "de": "Öffne die Karte in Zack und entscheide ausdrücklich über die Freigabe mit den Schaltflächen."
+  },
+  "slackThread.terminal": {
+    "en": "Use the button to acknowledge the alert. Answer the prompt in the original terminal.",
+    "de": "Bestätige den Hinweis mit der Schaltfläche. Antworte auf die Frage im ursprünglichen Terminal."
+  },
+  "slackThread.clarify": {
+    "en": "Choose the answers in Zack, or reply here to send the agent a follow-up.",
+    "de": "Wähle die Antworten in Zack oder antworte hier, um dem Agenten eine Rückfrage zu senden."
+  },
+  "slackThread.invalid": {
+    "en": "Send a short answer on one line. Use your Zack Inbox for private delivery.",
+    "de": "Sende eine kurze Antwort in einer Zeile. Nutze den Zack-Eingang für eine private Übergabe."
+  },
+  "slackThread.hint": {
+    "en": "Pick an option or reply in this thread. You can also ask the agent a question here.",
+    "de": "Wähle eine Option oder antworte im Thread. Hier kannst du auch beim Agenten nachfragen."
+  },
+  "slackThread.recommended": {
+    "en": "Recommended: {option}",
+    "de": "Empfohlen: {option}"
+  },
+  "slackThread.chatRefusal": {
+    "en": "Tell me what you want to do in Zack and include the task or wiki page if you have it.",
+    "de": "Sag mir, was du in Zack tun möchtest, und nenne die Aufgabe oder Wiki-Seite, falls du sie kennst."
+  },
+  "slackThread.movedOn": {
+    "en": "The thread has moved on in the meantime. Please ask again.",
+    "de": "Inzwischen ging es im Thread weiter. Frag bitte noch einmal."
+  },
+  "slackThread.tooLong": {
+    "en": "That was too long. Please ask something narrower.",
+    "de": "Das war zu lang. Frag bitte enger."
+  },
+  "slackThread.sentLate": {
+    "en": "The deadline had passed. Zack recorded your reply as the answer.",
+    "de": "Die Frist war abgelaufen. Zack hat deine Nachricht als Antwort erfasst."
+  },
+  "slackThread.followUpLate": {
+    "en": "The deadline had passed. Zack passed on your reply.",
+    "de": "Die Frist war abgelaufen. Zack hat deine Nachricht weitergeleitet."
+  },
+  "slackThread.approvalFollowUp": {
+    "en": "Zack passed on your reply. Use the approval buttons on the card in Zack to decide.",
+    "de": "Zack hat deine Nachricht weitergeleitet. Entscheide mit den Schaltflächen auf der Karte in Zack."
+  },
+  "slackThread.taskApprovalFollowUp": {
+    "en": "Zack added your reply to the task. Use the buttons on the card to decide.",
+    "de": "Zack hat deine Nachricht zur Aufgabe hinzugefügt. Entscheide mit den Schaltflächen auf der Karte."
+  }
+}

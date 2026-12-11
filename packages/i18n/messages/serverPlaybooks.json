@@ -1,0 +1,598 @@
+{
+  "serverPlaybooks.copyName": {
+    "en": "{name} (copy)",
+    "de": "{name} (Kopie)"
+  },
+  "serverPlaybooks.defaultDurationDays": {
+    "en": "{days, plural, one {# day} other {# days}}",
+    "de": "{days, plural, other {# Tage}}"
+  },
+  "serverPlaybooks.defaultExperimentTitle": {
+    "en": "Experiment",
+    "de": "Experiment"
+  },
+  "serverPlaybooks.thresholdChangedDefault": {
+    "en": "Threshold adjusted after start",
+    "de": "Schwelle nach Start angepasst"
+  },
+  "serverPlaybooks.prototypeDemandWarning": {
+    "en": "Check whether anyone wants it first? This idea has no supporting evidence for “Do they want it?” yet and the riskiest assumption is not technical. Pass overrideWarning: true to start anyway.",
+    "de": "Erst prüfen, ob es jemand will? Für diese Idee gibt es noch keinen stützenden Beleg zu „Wollen sie es?“ und die riskanteste Annahme ist nicht technisch. Mit overrideWarning: true kannst du trotzdem starten."
+  },
+  "serverPlaybooks.ideaReopened": {
+    "en": "Reopened: {reason}",
+    "de": "Wieder geöffnet: {reason}"
+  },
+  "serverPlaybooks.ideaPromoteSolution": {
+    "en": "Solution: {solution}",
+    "de": "Lösung: {solution}"
+  },
+  "serverPlaybooks.ideaPromoteSource": {
+    "en": "From idea I-{num}",
+    "de": "Aus Idee I-{num}"
+  },
+  "serverPlaybooks.ideaSuggestionBody": {
+    "en": "Suggested edit for {fields}",
+    "de": "Änderungsvorschlag für {fields}"
+  },
+  "serverPlaybooks.grundausstattung.name": {
+    "en": "Launch essentials",
+    "de": "Grundausstattung"
+  },
+  "serverPlaybooks.grundausstattung.whenToUse": {
+    "en": "Use when an idea needs a public presence: domain, landing page, contact, analytics, waitlist and legal pages.",
+    "de": "Wenn eine Idee eine echte Außenfläche braucht: Domain, Landingpage, Kontakt, Analyse, Warteliste und Rechtstexte."
+  },
+  "serverPlaybooks.grundausstattung.hypothesisTemplate": {
+    "en": "The basic site, including pricing, waitlist and legal pages, will be live within two days.",
+    "de": "Mindestens 100 % der Basisseite inklusive Preis, Warteliste und Rechtstexten sind innerhalb von 2 Tagen live."
+  },
+  "serverPlaybooks.grundausstattung.metric": {
+    "en": "Completed launch checklist and a successful double opt-in test",
+    "de": "Vollständige Checkliste und funktionierender Double-Opt-in-Test"
+  },
+  "serverPlaybooks.grundausstattung.defaultThreshold": {
+    "en": "All six components live and tested end to end",
+    "de": "Alle 6 Bausteine live und Ende-zu-Ende getestet"
+  },
+  "serverPlaybooks.grundausstattung.durationLabel": {
+    "en": "2–3 days",
+    "de": "2–3 Tage"
+  },
+  "serverPlaybooks.grundausstattung.step1.title": {
+    "en": "Check domain ideas and list available .de and .com options",
+    "de": "Domain-Vorschläge prüfen und freie .de/.com-Optionen listen"
+  },
+  "serverPlaybooks.grundausstattung.step1.body": {
+    "en": "Check 5–8 short, pronounceable domains for obvious trademark conflicts and flag the best options.",
+    "de": "5–8 kurze, aussprechbare Domains prüfen, Markenkonflikte grob abklopfen und Favoriten markieren."
+  },
+  "serverPlaybooks.grundausstattung.step2.title": {
+    "en": "Buy a domain and point DNS to the site",
+    "de": "Domain kaufen und DNS auf die Zielseite schalten"
+  },
+  "serverPlaybooks.grundausstattung.step2.body": {
+    "en": "Register the preferred domain and configure DNS and TLS.",
+    "de": "Favorisierte Domain registrieren und DNS-Einträge inklusive TLS aktivieren."
+  },
+  "serverPlaybooks.grundausstattung.step3.title": {
+    "en": "Build a landing page with a clear headline, pricing and one call to action",
+    "de": "Landingpage mit klarer Headline, Preis und einem CTA bauen"
+  },
+  "serverPlaybooks.grundausstattung.step3.body": {
+    "en": "Write the value proposition, give a specific price and use a single call to action.",
+    "de": "Nutzenversprechen, konkreten Preis und genau eine Handlungsaufforderung umsetzen."
+  },
+  "serverPlaybooks.grundausstattung.step4.title": {
+    "en": "Set up a contact address and cookieless analytics",
+    "de": "Kontaktadresse und cookiefreie Analyse einrichten"
+  },
+  "serverPlaybooks.grundausstattung.step4.body": {
+    "en": "Set up email forwarding and add privacy-friendly analytics without a cookie banner.",
+    "de": "E-Mail-Weiterleitung einrichten und datenschutzfreundliche Seitenmessung ohne Cookie-Banner einbinden."
+  },
+  "serverPlaybooks.grundausstattung.step5.title": {
+    "en": "Connect a waitlist with double opt-in",
+    "de": "Warteliste mit Double-Opt-in anschließen"
+  },
+  "serverPlaybooks.grundausstattung.step5.body": {
+    "en": "Set up registration and confirmation email, then test the full flow yourself.",
+    "de": "Anmeldeformular mit Bestätigungsmail einrichten und einmal selbst komplett durchtesten."
+  },
+  "serverPlaybooks.grundausstattung.step6.title": {
+    "en": "Add the legal notice and privacy policy from the company templates",
+    "de": "Impressum und Datenschutzerklärung aus Firmenvorlagen einfügen"
+  },
+  "serverPlaybooks.grundausstattung.step6.body": {
+    "en": "Add the standard legal text, check the contact details and link to it from the site.",
+    "de": "Standard-Rechtstexte einsetzen, Kontaktdaten prüfen und auf der Seite verlinken."
+  },
+  "serverPlaybooks.grundausstattung.step7.title": {
+    "en": "Approve the copy, pricing and legal pages",
+    "de": "Texte, Preis und Rechtstexte final freigeben"
+  },
+  "serverPlaybooks.grundausstattung.step7.body": {
+    "en": "Review the headline, pricing, call to action and required notices before approving the test.",
+    "de": "Headline, Preisangabe, CTA und Pflichtangaben gegenlesen und für den Test freigeben."
+  },
+  "serverPlaybooks.marktWettbewerbscheck.name": {
+    "en": "Market and competitor check",
+    "de": "Markt- und Wettbewerbscheck"
+  },
+  "serverPlaybooks.marktWettbewerbscheck.whenToUse": {
+    "en": "Use at the start of an idea, before investing time in interviews, landing pages or prototypes.",
+    "de": "Ganz am Anfang einer Idee, bevor Zeit in Gespräche, Seiten oder Prototypen fließt."
+  },
+  "serverPlaybooks.marktWettbewerbscheck.hypothesisTemplate": {
+    "en": "At least five paid solutions or workarounds show clear demand, and reviews reveal a recurring problem.",
+    "de": "Mindestens 5 zahlende Lösungen oder Workarounds zeigen klaren Bedarf und mindestens einen wiederkehrenden Schmerzpunkt in Bewertungen."
+  },
+  "serverPlaybooks.marktWettbewerbscheck.metric": {
+    "en": "Number of competitors with documented prices and recurring complaints",
+    "de": "Anzahl belegter Wettbewerber mit Preisen und wiederkehrenden Beschwerden"
+  },
+  "serverPlaybooks.marktWettbewerbscheck.defaultThreshold": {
+    "en": "Evidence of existing spend or time invested, and at least one pressing unsolved problem",
+    "de": "Belege für bestehende Ausgaben oder Zeitaufwand plus mindestens ein scharfer ungelöster Schmerzpunkt"
+  },
+  "serverPlaybooks.marktWettbewerbscheck.durationLabel": {
+    "en": "2–4 hours",
+    "de": "2–4 Stunden"
+  },
+  "serverPlaybooks.marktWettbewerbscheck.step1.title": {
+    "en": "Document 5–10 competitors and workarounds with their prices",
+    "de": "5–10 Wettbewerber und Workarounds mit Preisen erfassen"
+  },
+  "serverPlaybooks.marktWettbewerbscheck.step1.body": {
+    "en": "Record direct tools, spreadsheet workarounds and service providers with their pricing models.",
+    "de": "Direkte Tools, Excel-Workarounds und Dienstleister samt Preismodell als Belege festhalten."
+  },
+  "serverPlaybooks.marktWettbewerbscheck.step2.title": {
+    "en": "Collect recurring complaints from reviews and forums",
+    "de": "Wiederkehrende Beschwerden in Reviews und Foren sammeln"
+  },
+  "serverPlaybooks.marktWettbewerbscheck.step2.body": {
+    "en": "Review negative feedback on G2, OMR, forums and app stores for specific problems.",
+    "de": "Negative Bewertungen (G2, OMR, Foren, App-Stores) nach konkreten Schmerzpunkten auswerten."
+  },
+  "serverPlaybooks.marktWettbewerbscheck.step3.title": {
+    "en": "Check search demand and obvious legal or platform barriers",
+    "de": "Suchnachfrage und offensichtliche Rechts- oder Plattformhürden prüfen"
+  },
+  "serverPlaybooks.marktWettbewerbscheck.step3.body": {
+    "en": "Check common search terms, regulatory requirements such as GDPR and industry rules, and API dependencies.",
+    "de": "Typische Suchbegriffe, regulatorische Auflagen (DSGVO, Branchenrecht) und API-Abhängigkeiten prüfen."
+  },
+  "serverPlaybooks.marktWettbewerbscheck.step4.title": {
+    "en": "Take 15 minutes to name the opportunity and the riskiest assumption",
+    "de": "15-Minuten-Review: Keil und riskanteste Annahme benennen"
+  },
+  "serverPlaybooks.marktWettbewerbscheck.step4.body": {
+    "en": "Review the research, identify our strongest entry point and choose the riskiest assumption.",
+    "de": "Recherche durchgehen, unseren schärfsten Einstiegspunkt formulieren und die riskanteste Annahme festlegen."
+  },
+  "serverPlaybooks.bekannteFragen.name": {
+    "en": "Ask your network",
+    "de": "Bekannte fragen"
+  },
+  "serverPlaybooks.bekannteFragen.whenToUse": {
+    "en": "Find out whether the target audience really has this problem and already spends time or money on it.",
+    "de": "Um schnell herauszufinden, ob die Zielgruppe das Problem im Alltag wirklich hat und schon Zeit oder Geld investiert."
+  },
+  "serverPlaybooks.bekannteFragen.hypothesisTemplate": {
+    "en": "At least 6 of 10 suitable contacts describe a recurring problem with a workaround, and at least 3 commit to a next step.",
+    "de": "Mindestens 6 von 10 passenden Kontakten schildern ein wiederkehrendes Problem mit Workaround und mindestens 3 machen einen konkreten nächsten Schritt fest."
+  },
+  "serverPlaybooks.bekannteFragen.metric": {
+    "en": "Share of confirmed problems and concrete commitments",
+    "de": "Anteil bestätigter Problemfälle und konkreter Zusagen (Einsatz)"
+  },
+  "serverPlaybooks.bekannteFragen.defaultThreshold": {
+    "en": "At least 6 of 10 with a recurring problem and workaround, and at least 3 commitments",
+    "de": "Mindestens 6 von 10 mit wiederkehrendem Problem/Workaround und mindestens 3 echte Zusagen"
+  },
+  "serverPlaybooks.bekannteFragen.durationLabel": {
+    "en": "5–10 days",
+    "de": "5–10 Tage"
+  },
+  "serverPlaybooks.bekannteFragen.step1.title": {
+    "en": "List 20 suitable contacts in your network",
+    "de": "20 passende Kontakte aus dem eigenen Netzwerk zusammenstellen"
+  },
+  "serverPlaybooks.bekannteFragen.step1.body": {
+    "en": "List people who face the problem themselves. Leave out friends outside the target audience.",
+    "de": "Personen auflisten, die das Problem selbst haben – keine höflichen Freunde außerhalb der Zielgruppe."
+  },
+  "serverPlaybooks.bekannteFragen.step2.title": {
+    "en": "Prepare a short interview guide without a pitch",
+    "de": "Kurzen Gesprächsleitfaden ohne Pitch vorbereiten"
+  },
+  "serverPlaybooks.bekannteFragen.step2.body": {
+    "en": "Ask five questions about the last specific incident, including what happened, how they solved it and what it cost.",
+    "de": "5 Fragen zum letzten konkreten Vorfall: Was ist passiert? Wie wurde es gelöst? Was hat es gekostet?"
+  },
+  "serverPlaybooks.bekannteFragen.step3.title": {
+    "en": "Hold 8–10 short interviews without pitching",
+    "de": "8–10 kurze Gespräche führen (nicht pitchen)"
+  },
+  "serverPlaybooks.bekannteFragen.step3.body": {
+    "en": "Spend 15 minutes listening to how they last solved the problem. Ask for a concrete next step at the end.",
+    "de": "15 Minuten zuhören, wie sie das Problem zuletzt gelöst haben. Am Ende um einen konkreten nächsten Schritt bitten."
+  },
+  "serverPlaybooks.bekannteFragen.step4.title": {
+    "en": "Record each interview as evidence and review its strength",
+    "de": "Jedes Gespräch als Beleg mit Stärke erfassen und auswerten"
+  },
+  "serverPlaybooks.bekannteFragen.step4.body": {
+    "en": "Separate polite opinions from real commitments such as a meeting, data, an introduction or a pilot agreement.",
+    "de": "Klare Trennung zwischen netter Meinung und echtem Einsatz (Termin, Daten, Intro, Pilot-Zusage)."
+  },
+  "serverPlaybooks.landingpageTest.name": {
+    "en": "Landing page test",
+    "de": "Landingpage-Test"
+  },
+  "serverPlaybooks.landingpageTest.whenToUse": {
+    "en": "Use when the problem is understood and you want to see whether strangers act on a real price.",
+    "de": "Wenn das Problem verstanden ist und geprüft werden soll, ob Fremde beim echten Preis aktiv reagieren."
+  },
+  "serverPlaybooks.landingpageTest.hypothesisTemplate": {
+    "en": "At least 5% of 250 targeted cold visitors (15% warm) confirm their signup, and at least 20% reply to a personal follow-up.",
+    "de": "Mindestens 5 % von 250 gezielten Kalt-Besuchern (15 % warm) bestätigen die Anmeldung und mindestens 20 % antworten auf die persönliche Rückfrage."
+  },
+  "serverPlaybooks.landingpageTest.metric": {
+    "en": "Confirmed signup rate and response rate to a follow-up within 24 hours",
+    "de": "Double-Opt-in-Anmelderate und Antwortrate auf 24h-Rückfrage"
+  },
+  "serverPlaybooks.landingpageTest.defaultThreshold": {
+    "en": "At least 5% confirmed signups from cold visitors or 15% from warm visitors, and at least 20% replies",
+    "de": "Mindestens 5 % bestätigte Anmeldungen (kalt) bzw. 15 % (warm) und >= 20 % Antworten"
+  },
+  "serverPlaybooks.landingpageTest.durationLabel": {
+    "en": "7–14 days",
+    "de": "7–14 Tage"
+  },
+  "serverPlaybooks.landingpageTest.step1.title": {
+    "en": "Record the hypothesis, reference price and target audience up front",
+    "de": "Hypothese, Preisanker und Zielgruppe vorab festschreiben"
+  },
+  "serverPlaybooks.landingpageTest.step1.body": {
+    "en": "Set a visible price and a single call to action before building the page.",
+    "de": "Sichtbaren Preis und genau einen Call-to-Action festlegen, bevor die Seite gebaut wird."
+  },
+  "serverPlaybooks.landingpageTest.step2.title": {
+    "en": "Set up the essentials for the test landing page",
+    "de": "Grundausstattung für die Test-Landingpage aufsetzen"
+  },
+  "serverPlaybooks.landingpageTest.step2.body": {
+    "en": "Publish the domain and page with pricing, a double opt-in waitlist, cookieless analytics and legal text.",
+    "de": "Domain, Seite mit Preis, Double-Opt-in-Warteliste, cookiefreie Messung und Rechtstexte live stellen."
+  },
+  "serverPlaybooks.landingpageTest.step3.title": {
+    "en": "Bring at least 250 targeted visitors to the page",
+    "de": "Mindestens 250 gezielte Besucher auf die Seite bringen"
+  },
+  "serverPlaybooks.landingpageTest.step3.body": {
+    "en": "Bring in targeted visitors through relevant channels such as search ads, specialist groups and your network.",
+    "de": "Über passende Kanäle (Suchanzeigen, Fachgruppen, Netzwerk) gezielten Traffic steuern."
+  },
+  "serverPlaybooks.landingpageTest.step4.title": {
+    "en": "Send a personal message within 24 hours of each confirmed signup",
+    "de": "Jeder bestätigten Anmeldung innerhalb von 24 Stunden persönlich schreiben"
+  },
+  "serverPlaybooks.landingpageTest.step4.body": {
+    "en": "Ask one short question about what triggered the need and record the answers as evidence of commitment.",
+    "de": "Eine kurze Frage zum konkreten Auslöser stellen und Antworten als Belege (Einsatz) festhalten."
+  },
+  "serverPlaybooks.landingpageTest.step5.title": {
+    "en": "Compare visits, confirmations and replies with the threshold",
+    "de": "Besucher, Bestätigungen und Antworten gegen Schwelle auswerten"
+  },
+  "serverPlaybooks.landingpageTest.step5.body": {
+    "en": "Record the numbers as evidence and close the experiment.",
+    "de": "Zahlen als Beleg eintragen und Experiment abschließen."
+  },
+  "serverPlaybooks.anzeigenPreistest.name": {
+    "en": "Ads and pricing test",
+    "de": "Anzeigen- und Preistest"
+  },
+  "serverPlaybooks.anzeigenPreistest.whenToUse": {
+    "en": "Compare willingness to pay and message variants within a small fixed budget.",
+    "de": "Um Zahlungsbereitschaft und verschiedene Botschaften mit festem kleinem Budget messbar zu vergleichen."
+  },
+  "serverPlaybooks.anzeigenPreistest.hypothesisTemplate": {
+    "en": "At least 3.5% search ad CTR (0.45% on professional networks), at least 3% click “Request a pilot” at the real price, and 20% answer the three questions.",
+    "de": "Mindestens 3,5 % CTR bei Suchanzeigen (0,45 % LinkedIn), mindestens 3 % klicken auf „Pilot anfragen“ am echten Preis und 20 % füllen die 3 Fragen aus."
+  },
+  "serverPlaybooks.anzeigenPreistest.metric": {
+    "en": "Ad click-through rate, price CTA click rate and share of visitors who answer all three questions",
+    "de": "Anzeigen-CTR, Preis-CTA-Klickrate und ausgefüllte 3-Fragen-Quote"
+  },
+  "serverPlaybooks.anzeigenPreistest.defaultThreshold": {
+    "en": "Search CTR ≥ 3.5% (professional network CTR ≥ 0.45%), CTA clicks ≥ 3%, completed questions ≥ 20%",
+    "de": "Suche CTR >= 3,5 % (LinkedIn >= 0,45 %), CTA >= 3 %, Fragen >= 20 %"
+  },
+  "serverPlaybooks.anzeigenPreistest.durationLabel": {
+    "en": "7–14 days",
+    "de": "7–14 Tage"
+  },
+  "serverPlaybooks.anzeigenPreistest.step1.title": {
+    "en": "Choose two or three ad approaches and set a fixed test budget",
+    "de": "2–3 Anzeigen-Winkel und festes Testbudget festlegen"
+  },
+  "serverPlaybooks.anzeigenPreistest.step1.body": {
+    "en": "Write down the different problems to test and set a firm budget cap in advance.",
+    "de": "Unterschiedliche Schmerzpunkte formulieren und ein hartes Budgetlimit vorab definieren."
+  },
+  "serverPlaybooks.anzeigenPreistest.step2.title": {
+    "en": "Build a price page with a pilot request, a clear explanation and three questions",
+    "de": "Preisseite mit „Pilot anfragen“, ehrlicher Auflösung und 3 Fragen bauen"
+  },
+  "serverPlaybooks.anzeigenPreistest.step2.body": {
+    "en": "After people click on the real price, explain that the pilot is in development and ask three short questions.",
+    "de": "Nach Klick auf den echten Preis offen sagen, dass wir im Pilotaufbau sind, und 3 kurze Fragen stellen."
+  },
+  "serverPlaybooks.anzeigenPreistest.step3.title": {
+    "en": "Start the campaign with a spending cap and verify tracking",
+    "de": "Kampagne mit Budgetdeckel starten und Tracking prüfen"
+  },
+  "serverPlaybooks.anzeigenPreistest.step3.body": {
+    "en": "Run the ads and verify that clicks and events are recorded correctly.",
+    "de": "Anzeigen live schalten, Klicks und Ereignisse sauber verifizieren."
+  },
+  "serverPlaybooks.anzeigenPreistest.step4.title": {
+    "en": "Stop the campaign at the deadline and record the results as evidence",
+    "de": "Kampagne nach Ablauf stoppen und Kennzahlen als Belege eintragen"
+  },
+  "serverPlaybooks.anzeigenPreistest.step4.body": {
+    "en": "Compare click-through rates, call-to-action response rates and replies for each angle, then assess the result.",
+    "de": "CTR, CTA-Rate und Antworten je Winkel vergleichen und Ergebnis bewerten."
+  },
+  "serverPlaybooks.emailOutreach.name": {
+    "en": "Email outreach",
+    "de": "E-Mail-Outreach"
+  },
+  "serverPlaybooks.emailOutreach.whenToUse": {
+    "en": "Use for targeted outreach to contacts who opted in, existing customers, your network or markets where it is permitted.",
+    "de": "Für präzise Ansprache von Kontakten mit Einwilligung, Bestandskunden, warmem Netzwerk oder zulässigen Märkten."
+  },
+  "serverPlaybooks.emailOutreach.hypothesisTemplate": {
+    "en": "At least 5% of contacts respond positively to the short plain-text email.",
+    "de": "Mindestens 5 % der angeschriebenen Kontakte antworten positiv auf unsere kurze Klartext-Mail."
+  },
+  "serverPlaybooks.emailOutreach.metric": {
+    "en": "Positive reply rate per batch",
+    "de": "Anteil positiver Antworten je Versandwelle"
+  },
+  "serverPlaybooks.emailOutreach.defaultThreshold": {
+    "en": "At least 5% positive replies",
+    "de": "Mindestens 5 % positive Antworten"
+  },
+  "serverPlaybooks.emailOutreach.durationLabel": {
+    "en": "10–14 days",
+    "de": "10–14 Tage"
+  },
+  "serverPlaybooks.emailOutreach.notice": {
+    "en": "In Germany, marketing email without prior consent is prohibited, including B2B (UWG § 7). The same applies to direct messages on professional networks. Use this template only with consenting contacts, existing customers, your warm network or in markets where outreach is permitted. General information only.",
+    "de": "Hinweis: In Deutschland ist Werbe-E-Mail ohne vorherige Einwilligung unzulässig, auch im B2B (UWG § 7); Direktnachrichten auf LinkedIn oder XING gelten ebenso. Nutze diese Vorlage nur für Personen mit Einwilligung, Bestandskunden, dein warmes Netzwerk oder Märkte, in denen es zulässig ist. Allgemeine Information, keine Rechtsberatung."
+  },
+  "serverPlaybooks.emailOutreach.step1.title": {
+    "en": "Create a short, targeted list of recipients with a lawful basis for contact",
+    "de": "Kleine, präzise Empfängerliste mit zulässiger Grundlage zusammenstellen"
+  },
+  "serverPlaybooks.emailOutreach.step1.body": {
+    "en": "Check 25–60 contacts for consent, an existing customer relationship, a warm introduction or a permitted market.",
+    "de": "25–60 Kontakte (Einwilligung, Bestandskunden, warmes Netzwerk oder zulässiger Markt) sauber prüfen."
+  },
+  "serverPlaybooks.emailOutreach.step2.title": {
+    "en": "Draft a short plain-text email with one question and two follow-ups",
+    "de": "Eine kurze Klartext-Mail mit genau einer Frage und zwei Follow-ups entwerfen"
+  },
+  "serverPlaybooks.emailOutreach.step2.body": {
+    "en": "Keep the message plain and short. Give one specific reason for reaching out and ask one easy question.",
+    "de": "Kein HTML-Newsletter, kein Pitch-Roman – ein konkreter Anlass und eine leicht beantwortbare Frage."
+  },
+  "serverPlaybooks.emailOutreach.step3.title": {
+    "en": "Approve and send the first email",
+    "de": "Erstversand freigeben und abschicken"
+  },
+  "serverPlaybooks.emailOutreach.step3.body": {
+    "en": "Review each message, send it personally and record when you sent it.",
+    "de": "Nachricht prüfen, persönlich versenden und Versandzeitpunkt festhalten."
+  },
+  "serverPlaybooks.emailOutreach.step4.title": {
+    "en": "Send two follow-ups three to four days apart",
+    "de": "Zwei Follow-ups im Abstand von 3–4 Tagen senden"
+  },
+  "serverPlaybooks.emailOutreach.step4.body": {
+    "en": "Send a short follow-up to everyone who has yet to reply.",
+    "de": "Kurz nachfassen bei allen, die noch nicht geantwortet haben."
+  },
+  "serverPlaybooks.emailOutreach.step5.title": {
+    "en": "Categorise replies and document them as evidence",
+    "de": "Antworten kategorisieren und als Belege dokumentieren"
+  },
+  "serverPlaybooks.emailOutreach.step5.body": {
+    "en": "Record positive replies, objections and booked meetings with the strength of the evidence.",
+    "de": "Positive Rückmeldungen, Einwände und gebuchte Termine mit Stärke erfassen."
+  },
+  "serverPlaybooks.coldCallingB2b.name": {
+    "en": "B2B cold calling",
+    "de": "Cold Calling (B2B)"
+  },
+  "serverPlaybooks.coldCallingB2b.whenToUse": {
+    "en": "Get direct feedback from business decision-makers in a few days.",
+    "de": "Um im B2B innerhalb weniger Tage direktes, ungefiltertes Feedback von Entscheidern zu bekommen."
+  },
+  "serverPlaybooks.coldCallingB2b.hypothesisTemplate": {
+    "en": "At least 10 conversations and 3 booked follow-ups per 100–150 call attempts.",
+    "de": "Mindestens 10 echte Gespräche und 3 gebuchte Folgetermine je 100–150 Wählversuche."
+  },
+  "serverPlaybooks.coldCallingB2b.metric": {
+    "en": "Conversations and booked follow-ups per 100–150 calls",
+    "de": "Echte Gespräche und gebuchte Folgetermine je 100–150 Anrufe"
+  },
+  "serverPlaybooks.coldCallingB2b.defaultThreshold": {
+    "en": "At least 10 conversations and 3 booked follow-ups per 100–150 call attempts",
+    "de": "Mindestens 10 echte Gespräche und 3 gebuchte Folgetermine je 100–150 Wählversuche"
+  },
+  "serverPlaybooks.coldCallingB2b.durationLabel": {
+    "en": "3–5 days",
+    "de": "3–5 Tage"
+  },
+  "serverPlaybooks.coldCallingB2b.notice": {
+    "en": "In Germany, consumer calls require consent. B2B calls require a specific, documented reason to presume interest (UWG § 7). General information only.",
+    "de": "Hinweis: Anrufe bei Verbrauchern erfordern eine Einwilligung; Anrufe im B2B erfordern einen konkreten, dokumentierten Anlass für ein mutmaßliches Interesse (UWG § 7). Allgemeine Information, keine Rechtsberatung."
+  },
+  "serverPlaybooks.coldCallingB2b.step1.title": {
+    "en": "Research 50–100 target companies and document the reason for contact",
+    "de": "50–100 Zielunternehmen mit dokumentiertem Anlass recherchieren"
+  },
+  "serverPlaybooks.coldCallingB2b.step1.body": {
+    "en": "For each company, note the specific reason they might be interested.",
+    "de": "Für jedes Unternehmen konkret notieren, warum gerade dort ein mutmaßliches Interesse besteht."
+  },
+  "serverPlaybooks.coldCallingB2b.step2.title": {
+    "en": "Prepare an opening focused on the problem and notes for common objections",
+    "de": "Problem-first-Opener und Einwand-Notizen vorbereiten"
+  },
+  "serverPlaybooks.coldCallingB2b.step2.body": {
+    "en": "Open with a brief description of the specific problem and avoid a product pitch.",
+    "de": "Kurzer Gesprächseinstieg über das konkrete Problem statt Produktpitch."
+  },
+  "serverPlaybooks.coldCallingB2b.step3.title": {
+    "en": "Run two or three focused calling sessions and log each conversation",
+    "de": "2–3 fokussierte Anrufblöcke durchführen und jedes Gespräch loggen"
+  },
+  "serverPlaybooks.coldCallingB2b.step3.body": {
+    "en": "Make calls in fixed 90-minute blocks. Record the outcome, a quote and the next step right away.",
+    "de": "Feste 90-Minuten-Blöcke telefonieren; Ergebnis, Zitat und Folgeschritt direkt notieren."
+  },
+  "serverPlaybooks.coldCallingB2b.step4.title": {
+    "en": "Review conversation totals and follow-ups as evidence",
+    "de": "Gesprächszahlen und Folgetermine als Belege auswerten"
+  },
+  "serverPlaybooks.coldCallingB2b.step4.body": {
+    "en": "Compare calls attempted, actual conversations and booked meetings with the threshold.",
+    "de": "Wählversuche, echte Gespräche und gebuchte Termine gegen die Schwelle legen."
+  },
+  "serverPlaybooks.prototyp48h.name": {
+    "en": "48-hour prototype",
+    "de": "Prototyp in 48 Stunden"
+  },
+  "serverPlaybooks.prototyp48h.whenToUse": {
+    "en": "Use when demand is established or the biggest risk is technical feasibility.",
+    "de": "Wenn die Nachfrage belegt ist oder eine riskante technische Machbarkeitsfrage im Mittelpunkt steht."
+  },
+  "serverPlaybooks.prototyp48h.hypothesisTemplate": {
+    "en": "The prototype runs within 48 hours and at least 2 of 5 live demos lead to a paid pilot, signed letter of intent or real customer data.",
+    "de": "Der Prototyp läuft innerhalb von 48 Stunden und mindestens 2 von 5 Live-Demos führen zu bezahltem Pilot, unterschriebenem LOI oder echten Kundendaten."
+  },
+  "serverPlaybooks.prototyp48h.metric": {
+    "en": "Feasibility within the timebox and commitments after live demos",
+    "de": "Machbarkeit in der Zeitbox und verbindliche Zusagen nach Live-Demos"
+  },
+  "serverPlaybooks.prototyp48h.defaultThreshold": {
+    "en": "Working in 48 hours, with at least 2 of 5 demos leading to a paid pilot, letter of intent or real data",
+    "de": "Läuft in 48 h und >= 2 von 5 Demos führen zu bezahltem Pilot, LOI oder echten Daten"
+  },
+  "serverPlaybooks.prototyp48h.durationLabel": {
+    "en": "3–5 days (up to 2 days of coding)",
+    "de": "3–5 Tage (max. 2 Tage Code)"
+  },
+  "serverPlaybooks.prototyp48h.step1.title": {
+    "en": "Scope one screen or the riskiest technical part",
+    "de": "Genau einen Screen oder das riskanteste Technikstück abgrenzen"
+  },
+  "serverPlaybooks.prototyp48h.step1.body": {
+    "en": "Leave out anything that fails to test the core assumption, including auth, billing and polish.",
+    "de": "Alles weglassen, was nicht direkt die Kernannahme testet (kein Auth, kein Billing, kein Feinschliff)."
+  },
+  "serverPlaybooks.prototyp48h.step2.title": {
+    "en": "Build the prototype within 48 hours",
+    "de": "Prototyp innerhalb der 48-Stunden-Zeitbox bauen"
+  },
+  "serverPlaybooks.prototyp48h.step2.body": {
+    "en": "Build with agent support and stop after 48 hours.",
+    "de": "Fokussierte Umsetzung mit Agent-Unterstützung; nach 48 Stunden harter Baustopp."
+  },
+  "serverPlaybooks.prototyp48h.step3.title": {
+    "en": "Run live demos with five to eight suitable people",
+    "de": "Live-Demos mit 5–8 passenden Personen durchführen"
+  },
+  "serverPlaybooks.prototyp48h.step3.body": {
+    "en": "Run through the actual experience and end each demo with a concrete request.",
+    "de": "Echt durchspielen statt Folien zeigen und jede Demo mit einer konkreten Bitte beenden."
+  },
+  "serverPlaybooks.prototyp48h.step4.title": {
+    "en": "Record commitments and technical findings as evidence",
+    "de": "Demo-Zusagen und technische Befunde als Belege festhalten"
+  },
+  "serverPlaybooks.prototyp48h.step4.body": {
+    "en": "Separate praise from commitments such as a pilot, a letter of intent or real data.",
+    "de": "Trennen zwischen Lob (Meinung) und echtem Einsatz (Pilot, LOI, echte Daten)."
+  },
+  "serverPlaybooks.vorverkaufPilot.name": {
+    "en": "Presales and pilot",
+    "de": "Vorverkauf / Pilot"
+  },
+  "serverPlaybooks.vorverkaufPilot.whenToUse": {
+    "en": "The strongest test before building: will real customers pay and use the solution more than once?",
+    "de": "Der härteste Test vor dem vollen Produktbau: zahlen echte Kunden und nutzen sie die Lösung wiederholt?"
+  },
+  "serverPlaybooks.vorverkaufPilot.hypothesisTemplate": {
+    "en": "At least three paying pilot customers use the solution in both rounds and want to continue at full price.",
+    "de": "Mindestens 3 zahlende Pilotkunden nutzen die Lösung aktiv über zwei Runden und wollen zum vollen Preis weitermachen."
+  },
+  "serverPlaybooks.vorverkaufPilot.metric": {
+    "en": "Paying pilot customers active over two rounds",
+    "de": "Zahlende Pilotkunden mit Nutzung über zwei Runden"
+  },
+  "serverPlaybooks.vorverkaufPilot.defaultThreshold": {
+    "en": "At least three paying customers active over two rounds",
+    "de": "Mindestens 3 zahlende Kunden, die es über zwei Runden aktiv nutzen"
+  },
+  "serverPlaybooks.vorverkaufPilot.durationLabel": {
+    "en": "2–4 weeks",
+    "de": "2–4 Wochen"
+  },
+  "serverPlaybooks.vorverkaufPilot.step1.title": {
+    "en": "Write a one-page pilot offer with a clear price and scope",
+    "de": "Einseitiges Pilotangebot mit klarem Preis und Lieferumfang schreiben"
+  },
+  "serverPlaybooks.vorverkaufPilot.step1.body": {
+    "en": "Put the offer, term, price and success criterion on one page.",
+    "de": "Leistung, Laufzeit, Preis und Erfolgskriterium auf eine Seite bringen."
+  },
+  "serverPlaybooks.vorverkaufPilot.step2.title": {
+    "en": "Get commitments from three to five pilot customers",
+    "de": "3–5 Pilotkunden verbindlich abschließen"
+  },
+  "serverPlaybooks.vorverkaufPilot.step2.body": {
+    "en": "Present the offer and collect a written commitment or deposit as evidence.",
+    "de": "Angebot vorlegen und schriftliche Zusage oder Anzahlung einsammeln (Beleg: Einsatz)."
+  },
+  "serverPlaybooks.vorverkaufPilot.step3.title": {
+    "en": "Deliver the first round manually or with scripts",
+    "de": "Runde 1 von Hand oder mit Skripten liefern"
+  },
+  "serverPlaybooks.vorverkaufPilot.step3.body": {
+    "en": "Deliver the agreed result and record actual usage and points of friction.",
+    "de": "Ergebnis sauber ausliefern und tatsächliche Nutzung sowie Reibungspunkte protokollieren."
+  },
+  "serverPlaybooks.vorverkaufPilot.step4.title": {
+    "en": "Deliver the second round and ask customers to renew at full price",
+    "de": "Runde 2 liefern und nach Verlängerung zum vollen Preis fragen"
+  },
+  "serverPlaybooks.vorverkaufPilot.step4.body": {
+    "en": "After the second use, ask directly whether they will continue at the standard price.",
+    "de": "Nach der zweiten Nutzung aktiv um Fortsetzung zum regulären Preis bitten."
+  },
+  "serverPlaybooks.vorverkaufPilot.step5.title": {
+    "en": "Record the pilot results and decide whether to build",
+    "de": "Pilot-Zahlen als Belege sichern und Bau-Entscheidung treffen"
+  },
+  "serverPlaybooks.vorverkaufPilot.step5.body": {
+    "en": "Record paying customers, repeat usage and willingness to continue, then decide what to do with the idea.",
+    "de": "Zahlende Kunden, Wiedernutzung und Weiterführung festhalten und Idee entscheiden."
+  }
+}

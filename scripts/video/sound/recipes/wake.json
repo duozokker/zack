@@ -1,0 +1,27 @@
+{
+  "name": "zack_wake",
+  "says": "two gentle ascending notes as an agent wakes up",
+  "dur": 0.28,
+  "layers": [
+    {
+      "sound": "notify/lift",
+      "seed": 0,
+      "pitch": 1.0,
+      "cut": [0, 0.28],
+      "decay": 0.25,
+      "highpass": 160,
+      "lowpass": 4400,
+      "gain": 0.0
+    },
+    {
+      "sound": "tick/glass",
+      "seed": 2,
+      "pitch": 2.0,
+      "cut": [0, 0.04],
+      "decay": 0.035,
+      "lowpass": 5000,
+      "gain": -12.0,
+      "highpass": 40
+    }
+  ]
+}

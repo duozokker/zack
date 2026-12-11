@@ -1,0 +1,582 @@
+{
+  "desktopTaskDetail.entryGone": {
+    "en": "This entry is no longer in this list.",
+    "de": "Dieser Eintrag ist nicht mehr in dieser Liste."
+  },
+  "desktopTaskDetail.accept": {
+    "en": "Accept",
+    "de": "Übernehmen"
+  },
+  "desktopTaskDetail.activeRuns": {
+    "en": "Active agent runs",
+    "de": "Aktive Agent-Läufe"
+  },
+  "desktopTaskDetail.addDescription": {
+    "en": "Add a description …",
+    "de": "Beschreibung hinzufügen …"
+  },
+  "desktopTaskDetail.addOption": {
+    "en": "Add option",
+    "de": "Option hinzufügen"
+  },
+  "desktopTaskDetail.agentRuns": {
+    "en": "Agent runs",
+    "de": "Agent-Läufe"
+  },
+  "desktopTaskDetail.answerLabel": {
+    "de": "Antwort:",
+    "en": "Answer:"
+  },
+  "desktopTaskDetail.answers": {
+    "en": "Answer options",
+    "de": "Antwortoptionen"
+  },
+  "desktopTaskDetail.answersMinimum": {
+    "en": "Enter at least two answer options, or leave them empty.",
+    "de": "Mindestens zwei Antwortoptionen, oder keine."
+  },
+  "desktopTaskDetail.approve": {
+    "en": "Approve",
+    "de": "Freigeben"
+  },
+  "desktopTaskDetail.assignAgent": {
+    "en": "Assign an agent",
+    "de": "Agent zuweisen"
+  },
+  "desktopTaskDetail.assignee": {
+    "en": "Assignee",
+    "de": "Zuständig"
+  },
+  "desktopTaskDetail.awaitingApproval": {
+    "en": "is awaiting approval",
+    "de": "wartet auf Freigabe"
+  },
+  "desktopTaskDetail.bigApproval": {
+    "en": "Big tasks need approval.",
+    "de": "Große Aufgaben gehen zur Freigabe."
+  },
+  "desktopTaskDetail.block": {
+    "en": "Block",
+    "de": "Blockieren"
+  },
+  "desktopTaskDetail.blockAction": {
+    "en": "Block …",
+    "de": "Blockieren …"
+  },
+  "desktopTaskDetail.blocked": {
+    "en": "Blocked",
+    "de": "Blockiert"
+  },
+  "desktopTaskDetail.blockedBy": {
+    "en": "is blocked by",
+    "de": "wird blockiert von"
+  },
+  "desktopTaskDetail.blocker": {
+    "en": "Blocker",
+    "de": "Blocker"
+  },
+  "desktopTaskDetail.blockerExample": {
+    "en": "For example, a reply from the client",
+    "de": "Zum Beispiel: Antwort vom Kunden"
+  },
+  "desktopTaskDetail.blockerPrompt": {
+    "en": "What are you waiting for?",
+    "de": "Worauf wartest du?"
+  },
+  "desktopTaskDetail.blocks": {
+    "en": "blocks",
+    "de": "blockiert"
+  },
+  "desktopTaskDetail.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopTaskDetail.cancelInT3": {
+    "en": "Cancellation requested – stop in T3",
+    "de": "Abbruch angefordert – in T3 stoppen"
+  },
+  "desktopTaskDetail.cancelRequested": {
+    "en": "Cancellation requested",
+    "de": "Abbruch angefragt"
+  },
+  "desktopTaskDetail.cancelled": {
+    "en": "Cancelled",
+    "de": "Abgebrochen"
+  },
+  "desktopTaskDetail.changeAnswers": {
+    "en": "Edit answer options",
+    "de": "Antwortoptionen ändern"
+  },
+  "desktopTaskDetail.changeBlocker": {
+    "en": "Edit blocker",
+    "de": "Blocker ändern"
+  },
+  "desktopTaskDetail.changeSuggested": {
+    "en": "Change suggested.",
+    "de": "Änderung vorgeschlagen."
+  },
+  "desktopTaskDetail.claim": {
+    "en": "I’ll take it",
+    "de": "Nehme ich"
+  },
+  "desktopTaskDetail.commentAnswerHint": {
+    "en": "as a comment, press Enter to send",
+    "de": "als Kommentar, Enter sendet"
+  },
+  "desktopTaskDetail.commentPlaceholder": {
+    "en": "Write a comment …",
+    "de": "Kommentar schreiben …"
+  },
+  "desktopTaskDetail.comments": {
+    "en": "Comments",
+    "de": "Kommentare"
+  },
+  "desktopTaskDetail.commentsLoading": {
+    "en": "Loading comments …",
+    "de": "Kommentare werden geladen …"
+  },
+  "desktopTaskDetail.complete": {
+    "en": "Done …",
+    "de": "Erledigt …"
+  },
+  "desktopTaskDetail.completeTask": {
+    "en": "Complete",
+    "de": "Erledigen"
+  },
+  "desktopTaskDetail.conflict": {
+    "en": "The text has changed. Your draft is still here.",
+    "de": "Der Text wurde inzwischen geändert. Dein Entwurf bleibt hier erhalten."
+  },
+  "desktopTaskDetail.connectionLost": {
+    "en": "Connection lost",
+    "de": "Verbindung verloren"
+  },
+  "desktopTaskDetail.contextMenu": {
+    "en": "Context menu",
+    "de": "Kontextmenü"
+  },
+  "desktopTaskDetail.copyId": {
+    "en": "Copy ID",
+    "de": "ID kopieren"
+  },
+  "desktopTaskDetail.copyLink": {
+    "en": "Copy link",
+    "de": "Link kopieren"
+  },
+  "desktopTaskDetail.createdBy": {
+    "en": "Created by {name}",
+    "de": "Angelegt von {name}"
+  },
+  "desktopTaskDetail.differentAnswer": {
+    "en": "Something else",
+    "de": "Etwas anderes"
+  },
+  "desktopTaskDetail.differentAnswerPlaceholder": {
+    "en": "Something else …",
+    "de": "Etwas anderes …"
+  },
+  "desktopTaskDetail.discard": {
+    "en": "Discard",
+    "de": "Verwerfen"
+  },
+  "desktopTaskDetail.discardDraft": {
+    "en": "Discard draft",
+    "de": "Entwurf verwerfen"
+  },
+  "desktopTaskDetail.doingRole": {
+    "en": "is working on it",
+    "de": "macht es"
+  },
+  "desktopTaskDetail.donePrompt": {
+    "en": "What’s already done?",
+    "de": "Was ist schon fertig?"
+  },
+  "desktopTaskDetail.dueOn": {
+    "en": "Due on",
+    "de": "Fällig am"
+  },
+  "desktopTaskDetail.duplicates": {
+    "en": "duplicates",
+    "de": "doppelt mit"
+  },
+  "desktopTaskDetail.emptyHistory": {
+    "en": "No history yet.",
+    "de": "Noch kein Verlauf."
+  },
+  "desktopTaskDetail.evidence": {
+    "en": "Evidence",
+    "de": "Nachweis"
+  },
+  "desktopTaskDetail.evidenceHistory": {
+    "en": "The evidence appears in History.",
+    "de": "Der Nachweis landet im Verlauf."
+  },
+  "desktopTaskDetail.evidencePlaceholder": {
+    "en": "Link or one sentence, optional",
+    "de": "Link oder ein Satz, optional"
+  },
+  "desktopTaskDetail.evidencePrompt": {
+    "en": "How was it completed?",
+    "de": "Wie ist es erledigt?"
+  },
+  "desktopTaskDetail.extendSevenDays": {
+    "en": "Extend by seven days",
+    "de": "Um sieben Tage verlängern"
+  },
+  "desktopTaskDetail.findTask": {
+    "en": "Find a task or enter a Z-number",
+    "de": "Aufgabe suchen oder Z-Nummer"
+  },
+  "desktopTaskDetail.forApproval": {
+    "en": "Awaiting approval",
+    "de": "Zur Freigabe"
+  },
+  "desktopTaskDetail.goal": {
+    "en": "Goal",
+    "de": "Ziel"
+  },
+  "desktopTaskDetail.goalPrompt": {
+    "en": "What’s the goal?",
+    "de": "Wozu das Ganze?"
+  },
+  "desktopTaskDetail.handBack": {
+    "en": "Hand back",
+    "de": "Zurückgeben"
+  },
+  "desktopTaskDetail.leaseExpired": {
+    "en": "Lease expired",
+    "de": "Lease abgelaufen"
+  },
+  "desktopTaskDetail.linkRelated": {
+    "en": "Related",
+    "de": "Verbunden"
+  },
+  "desktopTaskDetail.linkTask": {
+    "en": "Link",
+    "de": "Verknüpfen"
+  },
+  "desktopTaskDetail.linked": {
+    "en": "Linked",
+    "de": "Verknüpft"
+  },
+  "desktopTaskDetail.loading": {
+    "en": "Loading …",
+    "de": "Lädt …"
+  },
+  "desktopTaskDetail.location": {
+    "en": "Location",
+    "de": "Ablage"
+  },
+  "desktopTaskDetail.locationPrompt": {
+    "en": "Where is it? Link or folder",
+    "de": "Wo liegt es? Link oder Ordner"
+  },
+  "desktopTaskDetail.missedDispatch": {
+    "en": "Missed · {name} still has the task open",
+    "de": "Verpasst · {name} hat die Aufgabe noch offen"
+  },
+  "desktopTaskDetail.moreActions": {
+    "en": "More actions",
+    "de": "Weitere Aktionen"
+  },
+  "desktopTaskDetail.moveToBacklog": {
+    "en": "Move to Backlog",
+    "de": "In den Backlog"
+  },
+  "desktopTaskDetail.moveToToday": {
+    "en": "Move to Today",
+    "de": "In Heute holen"
+  },
+  "desktopTaskDetail.moveToTrash": {
+    "en": "Move to Trash",
+    "de": "In den Papierkorb"
+  },
+  "desktopTaskDetail.needsReply": {
+    "en": "Waiting for a reply",
+    "de": "Wartet auf eine Antwort"
+  },
+  "desktopTaskDetail.nextStep": {
+    "en": "Next step",
+    "de": "Nächster Schritt"
+  },
+  "desktopTaskDetail.nextStepPrompt": {
+    "en": "What’s next?",
+    "de": "Was kommt als Nächstes?"
+  },
+  "desktopTaskDetail.nextToAct": {
+    "en": "is up next",
+    "de": "ist dran"
+  },
+  "desktopTaskDetail.noComments": {
+    "en": "No comments yet.",
+    "de": "Noch keine Kommentare."
+  },
+  "desktopTaskDetail.noComputerOnline": {
+    "en": "No machine is online. Set a default in Agents.",
+    "de": "Kein Rechner online. Lege unter Agents einen Standard fest."
+  },
+  "desktopTaskDetail.noDueDate": {
+    "en": "No date",
+    "de": "Kein Datum"
+  },
+  "desktopTaskDetail.noLinks": {
+    "en": "No links.",
+    "de": "Keine Verknüpfungen."
+  },
+  "desktopTaskDetail.noProject": {
+    "en": "No project",
+    "de": "Kein Projekt"
+  },
+  "desktopTaskDetail.noRunningAgent": {
+    "en": "No agent is running right now.",
+    "de": "Gerade läuft kein Agent."
+  },
+  "desktopTaskDetail.notifiedVia": {
+    "en": "Notified {name} via {channel}",
+    "de": "Benachrichtigung für {name} per {channel}"
+  },
+  "desktopTaskDetail.onMachine": {
+    "en": " on {machine}",
+    "de": " auf {machine}"
+  },
+  "desktopTaskDetail.openBrowser": {
+    "en": "Open in browser",
+    "de": "Im Browser öffnen"
+  },
+  "desktopTaskDetail.openQuestions": {
+    "en": "Open",
+    "de": "Offen"
+  },
+  "desktopTaskDetail.openQuestionsPrompt": {
+    "en": "What’s still unclear?",
+    "de": "Was ist noch unklar?"
+  },
+  "desktopTaskDetail.openTask": {
+    "en": "Open task",
+    "de": "Aufgabe öffnen"
+  },
+  "desktopTaskDetail.optionNumber": {
+    "en": "Option {number}",
+    "de": "Option {number}"
+  },
+  "desktopTaskDetail.origin": {
+    "en": "Original idea",
+    "de": "Herkunftsidee"
+  },
+  "desktopTaskDetail.originatingIdea": {
+    "en": "Idea I-{number}",
+    "de": "Idee I-{number}"
+  },
+  "desktopTaskDetail.pause": {
+    "en": "Pause",
+    "de": "Pausieren"
+  },
+  "desktopTaskDetail.pickComputer": {
+    "en": "Choose a machine",
+    "de": "Rechner wählen"
+  },
+  "desktopTaskDetail.planDay": {
+    "en": "Plan for a day …",
+    "de": "Für Tag einplanen …"
+  },
+  "desktopTaskDetail.planDayMenu": {
+    "en": "Plan for a day …",
+    "de": "Tag planen …"
+  },
+  "desktopTaskDetail.planFor": {
+    "en": "Plan for",
+    "de": "Einplanen für"
+  },
+  "desktopTaskDetail.planned": {
+    "en": "Planned",
+    "de": "Geplant"
+  },
+  "desktopTaskDetail.plannedDay": {
+    "en": "Planned · {day}",
+    "de": "Geplant · {day}"
+  },
+  "desktopTaskDetail.previousRunWarning": {
+    "en": "The previous run may have left changes. Review its latest state.",
+    "de": "Der vorige Lauf könnte Änderungen hinterlassen haben. Prüfe den letzten Stand."
+  },
+  "desktopTaskDetail.priority": {
+    "en": "Priority",
+    "de": "Priorität"
+  },
+  "desktopTaskDetail.pullRequest": {
+    "en": "Pull request",
+    "de": "Pull Request"
+  },
+  "desktopTaskDetail.question": {
+    "en": "Question for you",
+    "de": "Frage an dich"
+  },
+  "desktopTaskDetail.recentOutput": {
+    "en": "Recent output",
+    "de": "Letzte Ausgaben"
+  },
+  "desktopTaskDetail.recordStatus": {
+    "en": "Record status",
+    "de": "Stand festhalten"
+  },
+  "desktopTaskDetail.related": {
+    "en": "related to",
+    "de": "verbunden mit"
+  },
+  "desktopTaskDetail.release": {
+    "en": "Release",
+    "de": "Abgeben"
+  },
+  "desktopTaskDetail.reopen": {
+    "en": "Reopen",
+    "de": "Wieder öffnen"
+  },
+  "desktopTaskDetail.restore": {
+    "en": "Restore …",
+    "de": "Zurückholen …"
+  },
+  "desktopTaskDetail.resumeRuns": {
+    "en": "Reviewed – allow more runs",
+    "de": "Geprüft – weitere Läufe erlauben"
+  },
+  "desktopTaskDetail.resumeSession": {
+    "en": "Resume session",
+    "de": "Sitzung fortsetzen"
+  },
+  "desktopTaskDetail.returnToPinboard": {
+    "en": "Back to Pinboard",
+    "de": "Zurück an die Pinnwand"
+  },
+  "desktopTaskDetail.revise": {
+    "en": "Revise",
+    "de": "Überarbeiten"
+  },
+  "desktopTaskDetail.running": {
+    "en": "Running",
+    "de": "Läuft"
+  },
+  "desktopTaskDetail.runningNow": {
+    "en": "Running now",
+    "de": "Läuft jetzt"
+  },
+  "desktopTaskDetail.saveStatus": {
+    "en": "Save status",
+    "de": "Stand speichern"
+  },
+  "desktopTaskDetail.scheduledWorker": {
+    "en": "Scheduled on {name}",
+    "de": "Eingeplant auf {name}"
+  },
+  "desktopTaskDetail.send": {
+    "en": "Send",
+    "de": "Senden"
+  },
+  "desktopTaskDetail.sessionReply": {
+    "en": "Reply for this session",
+    "de": "Antwort für diese Sitzung"
+  },
+  "desktopTaskDetail.sessionReplyPlaceholder": {
+    "en": "Reply without credentials",
+    "de": "Antwort ohne Zugangsdaten"
+  },
+  "desktopTaskDetail.setBlocker": {
+    "en": "Set blocker",
+    "de": "Blocker setzen"
+  },
+  "desktopTaskDetail.shouldAgentDoThis": {
+    "en": "Should an agent take this on?",
+    "de": "Soll es ein Agent lösen?"
+  },
+  "desktopTaskDetail.shouldDecide": {
+    "en": "needs to decide",
+    "de": "soll entscheiden"
+  },
+  "desktopTaskDetail.sideProduct": {
+    "en": "Side · Product",
+    "de": "Seite · Produkt"
+  },
+  "desktopTaskDetail.sideSales": {
+    "en": "Side · Sales",
+    "de": "Seite · Sales"
+  },
+  "desktopTaskDetail.slack": {
+    "en": "Slack",
+    "de": "Slack"
+  },
+  "desktopTaskDetail.start": {
+    "en": "Start",
+    "de": "Starten"
+  },
+  "desktopTaskDetail.status": {
+    "en": "Status",
+    "de": "Stand"
+  },
+  "desktopTaskDetail.statusAccepted": {
+    "en": "Status · accepted",
+    "de": "Stand · übernommen"
+  },
+  "desktopTaskDetail.statusPrompt": {
+    "en": "Current status for whoever picks this up",
+    "de": "Wo steht das, für wen weitermacht"
+  },
+  "desktopTaskDetail.suggestion": {
+    "en": "Suggestion",
+    "de": "Vorschlag"
+  },
+  "desktopTaskDetail.suggestionResolved": {
+    "en": "Suggestion · done",
+    "de": "Vorschlag · erledigt"
+  },
+  "desktopTaskDetail.system": {
+    "en": "System",
+    "de": "System"
+  },
+  "desktopTaskDetail.taskChange": {
+    "en": "Task change",
+    "de": "Änderung an der Aufgabe"
+  },
+  "desktopTaskDetail.title": {
+    "en": "Task details",
+    "de": "Aufgabendetails"
+  },
+  "desktopTaskDetail.unassigned": {
+    "en": "Unassigned",
+    "de": "Frei"
+  },
+  "desktopTaskDetail.unassignedPrompt": {
+    "en": "No one yet. Take it on.",
+    "de": "Noch niemand. Nimm sie dir."
+  },
+  "desktopTaskDetail.unblock": {
+    "en": "Clear",
+    "de": "Lösen"
+  },
+  "desktopTaskDetail.undo": {
+    "en": "Undo",
+    "de": "Rückgängig machen"
+  },
+  "desktopTaskDetail.undone": {
+    "en": "Undone.",
+    "de": "Rückgängig gemacht."
+  },
+  "desktopTaskDetail.unknown": {
+    "en": "Unknown",
+    "de": "Unbekannt"
+  },
+  "desktopTaskDetail.unlink": {
+    "en": "Remove link",
+    "de": "Verknüpfung entfernen"
+  },
+  "desktopTaskDetail.waitingForReply": {
+    "en": "Waiting for a reply",
+    "de": "Wartet auf Antwort"
+  },
+  "desktopTaskDetail.waitingForWorker": {
+    "en": "Waiting for {name} to come online",
+    "de": "Wartet, bis {name} online ist"
+  },
+  "desktopTaskDetail.webhook": {
+    "en": "Webhook",
+    "de": "Webhook"
+  }
+}

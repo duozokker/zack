@@ -1,0 +1,174 @@
+{
+  "desktopMockKeys.analytics": {
+    "en": "Analysis and metrics for all projects",
+    "de": "Auswertung und Metriken für alle Projekte"
+  },
+  "desktopMockKeys.breweryShifts": {
+    "en": "Brewery shift plan",
+    "de": "Brauhaus-Schichtplan"
+  },
+  "desktopMockKeys.brickworksWarehouse": {
+    "en": "Brickworks warehouse",
+    "de": "Ziegelei-Lager"
+  },
+  "desktopMockKeys.cableCarTickets": {
+    "en": "Cable car ticketing",
+    "de": "Seilbahn-Ticketing"
+  },
+  "desktopMockKeys.cityMaps": {
+    "en": "City maps",
+    "de": "Stadtplan-Karten"
+  },
+  "desktopMockKeys.collectionExists": {
+    "en": "Collection {bundle} already exists.",
+    "de": "Die Sammlung {bundle} gibt es schon."
+  },
+  "desktopMockKeys.glazeCatalogue": {
+    "en": "Glaze shelf catalogue",
+    "de": "Glasurregal-Katalog"
+  },
+  "desktopMockKeys.granaryInventory": {
+    "en": "Granary inventory",
+    "de": "Kornkammer-Inventar"
+  },
+  "desktopMockKeys.greenhouseClimate": {
+    "en": "Greenhouse climate control",
+    "de": "Glashaus-Klimasteuerung"
+  },
+  "desktopMockKeys.hafenblickPurchasing": {
+    "en": "Hafenblick purchasing",
+    "de": "Hafenblick-Einkauf"
+  },
+  "desktopMockKeys.keyExists": {
+    "en": "{name} already exists in {bundle}.",
+    "de": "{name} gibt es schon in {bundle}."
+  },
+  "desktopMockKeys.lanternEnvironment": {
+    "en": "Lantern Chat test environment",
+    "de": "Testumgebung von Lantern Chat"
+  },
+  "desktopMockKeys.libraryCatalogue": {
+    "en": "Library catalogue",
+    "de": "Bücherei-Katalog"
+  },
+  "desktopMockKeys.lichtpunktWebsite": {
+    "en": "Lichtpunkt website",
+    "de": "Lichtpunkt-Webseite"
+  },
+  "desktopMockKeys.lighthouseMonitoring": {
+    "en": "Lighthouse monitoring",
+    "de": "Leuchtturm-Monitoring"
+  },
+  "desktopMockKeys.localDev": {
+    "en": "Local development",
+    "de": "Entwicklung lokal"
+  },
+  "desktopMockKeys.maps": {
+    "en": "maps",
+    "de": "karten"
+  },
+  "desktopMockKeys.metrics": {
+    "en": "metrics",
+    "de": "metriken"
+  },
+  "desktopMockKeys.millOrders": {
+    "en": "Oil mill ordering",
+    "de": "Ölmühle-Bestellsystem"
+  },
+  "desktopMockKeys.noCollection": {
+    "en": "Collection {name} doesn't exist.",
+    "de": "Die Sammlung {name} gibt es nicht."
+  },
+  "desktopMockKeys.noKey": {
+    "en": "{name} doesn't exist in {bundle}.",
+    "de": "{name} gibt es in {bundle} nicht."
+  },
+  "desktopMockKeys.noValue": {
+    "en": "There are no values to show in the demo.",
+    "de": "In der Demo gibt es keine Werte zum Anzeigen."
+  },
+  "desktopMockKeys.observatoryData": {
+    "en": "Observatory measurements",
+    "de": "Sternwarte-Messdaten"
+  },
+  "desktopMockKeys.payment": {
+    "en": "payment",
+    "de": "zahlung"
+  },
+  "desktopMockKeys.postage": {
+    "en": "Post office shipping",
+    "de": "Postamt-Versand"
+  },
+  "desktopMockKeys.printerOrders": {
+    "en": "Print shop orders",
+    "de": "Druckerei-Aufträge"
+  },
+  "desktopMockKeys.production": {
+    "en": "Production",
+    "de": "Produktion"
+  },
+  "desktopMockKeys.propInventory": {
+    "en": "Theatre prop inventory",
+    "de": "Requisitenbestand der Bühne"
+  },
+  "desktopMockKeys.railwayMaintenance": {
+    "en": "Mountain railway maintenance",
+    "de": "Bergbahn-Wartung"
+  },
+  "desktopMockKeys.routePlanner": {
+    "en": "Feldweg route planner",
+    "de": "Feldweg-Routenplaner"
+  },
+  "desktopMockKeys.search": {
+    "en": "search",
+    "de": "suche"
+  },
+  "desktopMockKeys.seewindTelemetry": {
+    "en": "Seewind telemetry",
+    "de": "Seewind-Telemetrie"
+  },
+  "desktopMockKeys.shippingLog": {
+    "en": "Shipping log",
+    "de": "Seefahrt-Logbuch"
+  },
+  "desktopMockKeys.sonnendeckCheckout": {
+    "en": "Sonnendeck checkout",
+    "de": "Sonnendeck-Kasse"
+  },
+  "desktopMockKeys.speech": {
+    "en": "speech",
+    "de": "sprache"
+  },
+  "desktopMockKeys.staging": {
+    "en": "Staging environment",
+    "de": "Staging-Umgebung"
+  },
+  "desktopMockKeys.waldrandBookings": {
+    "en": "Waldrand bookings",
+    "de": "Waldrand-Buchungen"
+  },
+  "desktopMockKeys.watchRepairs": {
+    "en": "Watch repairs",
+    "de": "Uhrmacher-Reparaturen"
+  },
+  "desktopMockKeys.waterSensors": {
+    "en": "Waterworks sensors",
+    "de": "Wasserwerk-Sensoren"
+  },
+  "desktopMockKeys.woodwork": {
+    "en": "Carpentry cutting list",
+    "de": "Tischlerei-Zuschnitt"
+  },
+  "desktopMockKeys.workshopPlanning": {
+    "en": "Workshop planning",
+    "de": "Werkstatt-Planung"
+  },
+  "desktopMockKeys.workshopStaging": {
+    "en": "Workshop staging server",
+    "de": "Staging-Server der Werkstatt"
+  },
+  "desktopMockKeys.zwirbelkisteBilling": {
+    "en": "Zwirbelkiste billing",
+    "de": "Zwirbelkiste-Abrechnung"
+  }
+}

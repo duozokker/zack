@@ -1,0 +1,230 @@
+{
+  "desktopAgentsConnect.agentAccess": {
+    "en": "What can the agent do?",
+    "de": "Was darf er?"
+  },
+  "desktopAgentsConnect.agentDisconnected": {
+    "en": "Disconnected @{agent}",
+    "de": "@{agent} getrennt"
+  },
+  "desktopAgentsConnect.agentName": {
+    "en": "Agent name",
+    "de": "Name des Agents"
+  },
+  "desktopAgentsConnect.agentNowWorking": {
+    "en": "The agent is now working as @{handle} and will continue on its own.",
+    "de": "Der Agent arbeitet jetzt als @{handle}. Er macht von selbst weiter."
+  },
+  "desktopAgentsConnect.alreadyDecided": {
+    "en": "Already decided",
+    "de": "Schon entschieden"
+  },
+  "desktopAgentsConnect.anAgent": {
+    "en": "An agent",
+    "de": "Ein Agent"
+  },
+  "desktopAgentsConnect.approvalWarning": {
+    "en": "If you didn’t start this request, decline it. Zack never asks for a password or code in chat.",
+    "de": "Nicht von dir gestartet? Dann Ablehnen. Zack fragt nie nach Passwort oder Code im Chat."
+  },
+  "desktopAgentsConnect.browserExplanation": {
+    "en": "{who} is connecting in the browser. Confirm there so the browser can return approval to the agent.",
+    "de": "{who} verbindet sich über den Browser. Die Freigabe geht dort an ihn zurück, darum bestätigst du sie im Browser."
+  },
+  "desktopAgentsConnect.byAgent": {
+    "en": "by @{owner}",
+    "de": "von @{owner}"
+  },
+  "desktopAgentsConnect.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopAgentsConnect.cannotConnect": {
+    "en": "Could not connect",
+    "de": "Das klappt so nicht"
+  },
+  "desktopAgentsConnect.capability": {
+    "en": "What else can it do?",
+    "de": "Was kann er noch?"
+  },
+  "desktopAgentsConnect.code": {
+    "en": "Code {code}",
+    "de": "Code {code}"
+  },
+  "desktopAgentsConnect.codeOrLink": {
+    "en": "Code or link",
+    "de": "Code oder Link"
+  },
+  "desktopAgentsConnect.confirmBrowser": {
+    "en": "Confirm in browser",
+    "de": "Im Browser bestätigen"
+  },
+  "desktopAgentsConnect.confirmDisconnectAll": {
+    "en": "Disconnect all {count}?",
+    "de": "Wirklich alle {count} trennen?"
+  },
+  "desktopAgentsConnect.connect": {
+    "en": "Connect",
+    "de": "Verbinden"
+  },
+  "desktopAgentsConnect.connectAgent": {
+    "en": "Connect agent",
+    "de": "Agent verbinden"
+  },
+  "desktopAgentsConnect.connectQuestion": {
+    "en": "Connect this agent?",
+    "de": "Agent verbinden?"
+  },
+  "desktopAgentsConnect.connected": {
+    "en": "Connected",
+    "de": "Verbunden"
+  },
+  "desktopAgentsConnect.connectedWhen": {
+    "en": "connected {when}",
+    "de": "verbunden {when}"
+  },
+  "desktopAgentsConnect.decline": {
+    "en": "Decline",
+    "de": "Ablehnen"
+  },
+  "desktopAgentsConnect.declined": {
+    "en": "Declined",
+    "de": "Abgelehnt"
+  },
+  "desktopAgentsConnect.disconnect": {
+    "en": "Disconnect",
+    "de": "Trennen"
+  },
+  "desktopAgentsConnect.disconnectAll": {
+    "en": "Disconnect all",
+    "de": "Alle trennen"
+  },
+  "desktopAgentsConnect.disconnectedAll": {
+    "en": "All your agents disconnected",
+    "de": "Alle deine Agents getrennt"
+  },
+  "desktopAgentsConnect.edit": {
+    "en": "Edit",
+    "de": "Bearbeiten"
+  },
+  "desktopAgentsConnect.editCapabilities": {
+    "en": "Edit @{agent}’s capabilities",
+    "de": "Was @{agent} kann, bearbeiten"
+  },
+  "desktopAgentsConnect.enterAgentCode": {
+    "en": "Enter the code your agent sent you.",
+    "de": "Gib den Code ein, den dein Agent dir geschickt hat."
+  },
+  "desktopAgentsConnect.enterAgentCodeOrLink": {
+    "en": "Enter the code or link your agent sent you.",
+    "de": "Gib den Code oder den Link ein, den dein Agent dir geschickt hat."
+  },
+  "desktopAgentsConnect.expires": {
+    "en": "until {date}",
+    "de": "bis {date}"
+  },
+  "desktopAgentsConnect.forPerson": {
+    "en": "For: {person}",
+    "de": "Für: {person}"
+  },
+  "desktopAgentsConnect.howLong": {
+    "en": "For how long?",
+    "de": "Wie lange?"
+  },
+  "desktopAgentsConnect.lastUsed": {
+    "en": "last used {when}",
+    "de": "zuletzt {when}"
+  },
+  "desktopAgentsConnect.loadConnections": {
+    "en": "Loading connections …",
+    "de": "Verbindungen werden geladen …"
+  },
+  "desktopAgentsConnect.manageHelp": {
+    "en": "Change or disconnect it any time in Agents.",
+    "de": "Jederzeit änderbar oder trennbar unter Agents."
+  },
+  "desktopAgentsConnect.neverUsed": {
+    "en": "not used yet",
+    "de": "noch nicht benutzt"
+  },
+  "desktopAgentsConnect.newAgent": {
+    "en": "New agent",
+    "de": "Neuer Agent"
+  },
+  "desktopAgentsConnect.next": {
+    "en": "Next",
+    "de": "Weiter"
+  },
+  "desktopAgentsConnect.noAccess": {
+    "en": "The agent will have no access.",
+    "de": "Der Agent bekommt keinen Zugang."
+  },
+  "desktopAgentsConnect.noCapabilities": {
+    "en": "No capabilities listed",
+    "de": "Kann: nichts angegeben"
+  },
+  "desktopAgentsConnect.noConnections": {
+    "en": "No connections yet. Copy the prompt above for your agent.",
+    "de": "Noch nichts verbunden. Kopier oben den Prompt für deinen Agent."
+  },
+  "desktopAgentsConnect.reauth": {
+    "en": "This sign-in is too old to connect agents. Sign in again to continue.",
+    "de": "Diese Anmeldung ist älter und darf keine Agents verbinden. Melde dich einmal neu an, dann geht es."
+  },
+  "desktopAgentsConnect.requestDecided": {
+    "en": "{status, select, approved {This request has already been approved.} other {This request has already been declined.}}",
+    "de": "{status, select, approved {Diese Anfrage wurde bereits bestätigt.} other {Diese Anfrage wurde bereits abgelehnt.}}"
+  },
+  "desktopAgentsConnect.requested": {
+    "en": "Requested: {when}",
+    "de": "Angefragt: {when}"
+  },
+  "desktopAgentsConnect.requestedFrom": {
+    "en": "Requested: {when} · from {ip}",
+    "de": "Angefragt: {when} · von {ip}"
+  },
+  "desktopAgentsConnect.sender": {
+    "en": "Sender: {sender}",
+    "de": "Absender: {sender}"
+  },
+  "desktopAgentsConnect.septShort": {
+    "en": "Sept",
+    "de": "Sept."
+  },
+  "desktopAgentsConnect.shownCode": {
+    "en": "Code: {code}",
+    "de": "Code: {code}"
+  },
+  "desktopAgentsConnect.startOnlyYours": {
+    "en": "@{agent} now starts only your tasks",
+    "de": "@{agent} startet nur deine Aufgaben"
+  },
+  "desktopAgentsConnect.startOthersToo": {
+    "en": "@{agent} now starts tasks from others too",
+    "de": "@{agent} startet auch Aufgaben von anderen"
+  },
+  "desktopAgentsConnect.startsOthers": {
+    "en": "Also starts tasks assigned by others",
+    "de": "Startet auch Aufgaben, die andere ihm zuweisen"
+  },
+  "desktopAgentsConnect.unnamedAgent": {
+    "en": "An unnamed agent",
+    "de": "Ein unbenannter Agent"
+  },
+  "desktopAgentsConnect.unverifiedSender": {
+    "en": "Provided by the agent, unverified",
+    "de": "Angabe des Agents, nicht geprüft"
+  },
+  "desktopAgentsConnect.verifiedSender": {
+    "en": "verified: {host}",
+    "de": "geprüft: {host}"
+  },
+  "desktopAgentsConnect.wantsAccess": {
+    "en": "{client} wants to work with your Zack workspace.",
+    "de": "{client} möchte mit deinem Zack arbeiten."
+  },
+  "desktopAgentsConnect.who": {
+    "en": "Who is it?",
+    "de": "Wer ist das?"
+  }
+}

@@ -1,0 +1,558 @@
+{
+  "errors.tooMuchProseParagraphs": {
+    "en": "Too much prose: {count}/{limit} paragraphs. Write bullet points.",
+    "de": "Zu viel Fließtext: {count}/{limit} Absätze. Als Stichpunkte schreiben."
+  },
+  "errors.tooMuchProseSentences": {
+    "en": "Too much prose: {count}/{limit} sentences. Write bullet points.",
+    "de": "Zu viel Fließtext: {count}/{limit} Sätze. Als Stichpunkte schreiben."
+  },
+  "errors.projectArchived": {
+    "en": "“{name}” is in the archive. Restore it under Projects → Archive.",
+    "de": "„{name}“ liegt im Archiv. Unter Projekte → Archiv holst du es zurück."
+  },
+  "errors.projectNameTaken": {
+    "en": "“{name}” already exists. Pick another name.",
+    "de": "„{name}“ gibt es schon. Wähl einen anderen Namen."
+  },
+  "errors.identifierTaken": {
+    "en": "That exists already. Use another name or handle.",
+    "de": "Das gibt es schon. Nimm einen anderen Namen oder ein anderes Kürzel."
+  },
+  "errors.dependents": {
+    "en": "Something else depends on this. Clear that up first.",
+    "de": "Daran hängt noch etwas anderes. Räum das zuerst auf."
+  },
+  "errors.focusProductsOnly": {
+    "en": "Only products have a focus.",
+    "de": "Einen Fokus haben nur Produkte."
+  },
+  "errors.sideProductsOnly": {
+    "en": "Sales and Product exist only for products.",
+    "de": "Sales und Produkt gibt es nur bei Produkten."
+  },
+  "errors.nestOneLevel": {
+    "en": "Projects nest only one level deep.",
+    "de": "Projekte lassen sich nur eine Ebene tief einordnen."
+  },
+  "errors.moveSubprojects": {
+    "en": "This project has subprojects. Move them first, then you can nest it.",
+    "de": "Dieses Projekt hat Unterprojekte. Verschieb die zuerst, dann kannst du es einordnen."
+  },
+  "errors.pageChanged": {
+    "en": "The page has changed in the meantime. Reload it and enter your change again.",
+    "de": "Die Seite wurde inzwischen geändert. Lade sie neu und trag deine Änderung noch mal ein."
+  },
+  "errors.moveSubpages": {
+    "en": "Move the subpages first, then change the project.",
+    "de": "Erst die Unterseiten verschieben, dann das Projekt wechseln."
+  },
+  "errors.pageUnderItself": {
+    "en": "A page cannot sit under itself.",
+    "de": "Eine Seite kann nicht unter sich selbst liegen."
+  },
+  "errors.hardNeedsHuman": {
+    "en": "Hard tasks are done by a person. Assign it to someone.",
+    "de": "Schwere Aufgaben macht ein Mensch. Weise sie einer Person zu."
+  },
+  "errors.notInTrash": {
+    "en": "The task is no longer in the trash.",
+    "de": "Die Aufgabe liegt nicht mehr im Papierkorb."
+  },
+  "errors.restoreNeedsReason": {
+    "en": "Restoring from the trash needs a reason.",
+    "de": "Zum Zurückholen aus dem Papierkorb brauchst du einen Grund."
+  },
+  "errors.restoreHumansOnly": {
+    "en": "Only people can restore tasks from the trash.",
+    "de": "Nur Menschen holen Aufgaben aus dem Papierkorb."
+  },
+  "errors.notAwaitingApproval": {
+    "en": "The task is no longer waiting for approval.",
+    "de": "Die Aufgabe wartet nicht mehr auf Freigabe."
+  },
+  "errors.notAwaitingApprovalReject": {
+    "en": "The task is no longer waiting for approval.",
+    "de": "Die Aufgabe wartet nicht mehr auf Freigabe."
+  },
+  "errors.useApproval": {
+    "en": "The task is waiting for approval. Approve or reject it.",
+    "de": "Die Aufgabe wartet auf Freigabe. Gib sie frei oder lehne sie ab."
+  },
+  "errors.reopenBeforeBig": {
+    "en": "Reopen the task before you make it big.",
+    "de": "Öffne die Aufgabe wieder, bevor du sie auf groß setzt."
+  },
+  "errors.ownerLowersBig": {
+    "en": "Only the owner can make a big task smaller.",
+    "de": "Nur der Inhaber kann eine große Aufgabe kleiner machen."
+  },
+  "errors.assigneeAnswers": {
+    "en": "Only whoever has the task can answer.",
+    "de": "Antworten kann nur, wer die Aufgabe hat."
+  },
+  "errors.assigneeDeclines": {
+    "en": "Only whoever has the task can hand it back.",
+    "de": "Zurückgeben kann nur, wer die Aufgabe hat."
+  },
+  "errors.chooseAnswer": {
+    "en": "Choose one of the answers.",
+    "de": "Wähl eine der Antworten."
+  },
+  "errors.taskTaken": {
+    "en": "Someone else has already taken the task.",
+    "de": "Die Aufgabe hat schon jemand anderes genommen."
+  },
+  "errors.cannotClaim": {
+    "en": "This task cannot be taken right now.",
+    "de": "Diese Aufgabe kann man gerade nicht nehmen."
+  },
+  "errors.extendBacklogOnly": {
+    "en": "Extending works only in the backlog and without a due date.",
+    "de": "Verlängern geht nur im Backlog und ohne Termin."
+  },
+  "errors.restoreFirst": {
+    "en": "Restore the task from the trash first.",
+    "de": "Hol die Aufgabe erst aus dem Papierkorb."
+  },
+  "errors.suggestionResolved": {
+    "en": "The suggestion is already dealt with.",
+    "de": "Der Vorschlag ist schon erledigt."
+  },
+  "errors.suggestionStale": {
+    "en": "The task has changed in the meantime. The suggestion no longer fits.",
+    "de": "Die Aufgabe wurde inzwischen geändert. Der Vorschlag passt nicht mehr."
+  },
+  "errors.alreadyReverted": {
+    "en": "That is already undone.",
+    "de": "Das ist schon rückgängig gemacht."
+  },
+  "errors.changedSince": {
+    "en": "That changed again afterwards. Undo the newer changes first.",
+    "de": "Das wurde danach noch einmal geändert. Mach zuerst die neueren Änderungen rückgängig."
+  },
+  "errors.agentsRevertAgents": {
+    "en": "Agents may only undo changes made by agents.",
+    "de": "Agents dürfen nur Änderungen von Agents rückgängig machen."
+  },
+  "errors.sourceNotRevertible": {
+    "en": "An analysis cannot be undone. Reject the drafts one by one.",
+    "de": "Eine Auswertung lässt sich nicht rückgängig machen. Lehne die Entwürfe einzeln ab."
+  },
+  "errors.linkSelf": {
+    "en": "A task cannot be linked to itself.",
+    "de": "Eine Aufgabe kann nicht mit sich selbst verknüpft werden."
+  },
+  "errors.otherProject": {
+    "en": "The task belongs to another project.",
+    "de": "Die Aufgabe gehört zu einem anderen Projekt."
+  },
+  "errors.timelineNeedsProject": {
+    "en": "A timeline entry needs a project.",
+    "de": "Ein Eintrag im Verlauf braucht ein Projekt."
+  },
+  "errors.noEmoji": {
+    "en": "No emoji in the title, please.",
+    "de": "Bitte keine Emoji im Titel."
+  },
+  "errors.tooManyBullets": {
+    "en": "Too many bullet points. Keep the five that matter.",
+    "de": "Zu viele Stichpunkte. Behalte die fünf wichtigsten."
+  },
+  "errors.tooMuchProse": {
+    "en": "Too much prose. Write at most 4 bullet points.",
+    "de": "Zu viel Fließtext. Als höchstens 4 Stichpunkte schreiben."
+  },
+  "errors.fileTooLarge": {
+    "en": "Files can be 10 MB at most.",
+    "de": "Dateien dürfen höchstens 10 MB groß sein."
+  },
+  "errors.uploadFailed": {
+    "en": "Upload failed. Check your connection and try again.",
+    "de": "Hochladen fehlgeschlagen. Prüf die Verbindung und versuch es noch mal."
+  },
+  "errors.ownerOnly": {
+    "en": "Only the owner of the workspace can do that.",
+    "de": "Das kann nur der Inhaber des Workspaces."
+  },
+  "errors.ownerNotDisabled": {
+    "en": "The owner cannot be disabled.",
+    "de": "Der Inhaber kann nicht deaktiviert werden."
+  },
+  "errors.humansOnly": {
+    "en": "Only a person can do that.",
+    "de": "Das kann nur ein Mensch."
+  },
+  "errors.pushDisabled": {
+    "en": "Notifications are not set up on this server.",
+    "de": "Benachrichtigungen sind auf diesem Server nicht eingerichtet."
+  },
+  "errors.accountDisabled": {
+    "en": "Your access is disabled. Ask the owner.",
+    "de": "Dein Zugang ist deaktiviert. Frag den Inhaber."
+  },
+  "errors.gone": {
+    "en": "That no longer exists. It may have just been deleted or archived.",
+    "de": "Das gibt es nicht mehr. Vielleicht wurde es gerade gelöscht oder archiviert."
+  },
+  "errors.offline": {
+    "en": "No connection to the server.",
+    "de": "Keine Verbindung zum Server."
+  },
+  "errors.unreadable": {
+    "en": "The server's answer could not be read.",
+    "de": "Die Serverantwort konnte nicht gelesen werden."
+  },
+  "errors.loginNotAllowed": {
+    "en": "This email address is not allowed.",
+    "de": "Diese E-Mail-Adresse ist nicht zugelassen."
+  },
+  "errors.loginCodesOnly": {
+    "en": "Only sign-in codes are available.",
+    "de": "Nur Anmeldecodes sind verfügbar."
+  },
+  "errors.mailNotSetUp": {
+    "en": "Email sending is not set up.",
+    "de": "E-Mail-Versand ist nicht eingerichtet."
+  },
+  "errors.codeNotSent": {
+    "en": "The sign-in code could not be sent.",
+    "de": "Anmeldecode konnte nicht gesendet werden."
+  },
+  "errors.tooLong": {
+    "en": "Too long: {count}/{limit} characters. Please shorten it.",
+    "de": "Zu lang: {count}/{limit} Zeichen. Bitte kürzen."
+  },
+  "errors.tooLongBullets": {
+    "en": "Too long: {count}/{limit} characters. Write at most 4 bullet points.",
+    "de": "Zu lang: {count}/{limit} Zeichen. Als höchstens 4 Stichpunkte schreiben."
+  },
+  "errors.tooManyAttempts": {
+    "en": "Too many attempts. Wait a minute and try again.",
+    "de": "Zu viele Versuche. Warte eine Minute und versuch es dann noch mal."
+  },
+  "errors.checkEmail": {
+    "en": "Check the email address.",
+    "de": "Prüf die E-Mail-Adresse."
+  },
+  "errors.codeUnauthorized": {
+    "en": "Please sign in again.",
+    "de": "Bitte neu anmelden."
+  },
+  "errors.codeForbidden": {
+    "en": "You are not allowed to do that here.",
+    "de": "Das darfst du hier nicht."
+  },
+  "errors.codeNotFound": {
+    "en": "That no longer exists. It may have just been deleted or archived.",
+    "de": "Das gibt es nicht mehr. Vielleicht wurde es gerade gelöscht oder archiviert."
+  },
+  "errors.codeConflict": {
+    "en": "That has just changed. Reload and try again.",
+    "de": "Das hat sich gerade geändert. Lade neu und versuch es noch mal."
+  },
+  "errors.codeValidation": {
+    "en": "That does not fit. Check your input.",
+    "de": "Das passt so nicht. Prüf deine Eingabe."
+  },
+  "errors.codeInternal": {
+    "en": "Something went wrong. Try again in a moment.",
+    "de": "Etwas ist schiefgelaufen. Versuch es gleich noch mal."
+  },
+  "errors.tooLongLimit": {
+    "de": "Zu lang: höchstens {limit} Zeichen. Bitte kürzen.",
+    "en": "Too long. Use at most {limit} characters."
+  },
+  "errors.keyUndo": {
+    "de": "Schlüsselaktionen lassen sich im Verlauf nicht zurücknehmen. Ändere den Schlüssel auf der Seite Schlüssel.",
+    "en": "Key changes can’t be undone from history. Change the key on the Keys page."
+  },
+  "errors.keyExists": {
+    "de": "{name} gibt es schon in {bundle}.",
+    "en": "{name} already exists in {bundle}."
+  },
+  "errors.ownKeys": {
+    "de": "deinen eigenen Schlüsseln",
+    "en": "your own keys"
+  },
+  "errors.keyHeld": {
+    "de": "In {bundle} liegt schon ein {name}.",
+    "en": "{bundle} already holds {name}."
+  },
+  "errors.keyAccess": {
+    "de": "Du hast keinen Zugriff auf {name}. Frag @{handle}.",
+    "en": "You don’t have access to {name}. Ask @{handle}."
+  },
+  "errors.keyBundleGone": {
+    "de": "Die Sammlung {bundle} gibt es nicht mehr.",
+    "en": "The bundle {bundle} is gone."
+  },
+  "errors.keyReserved": {
+    "de": "Diesen Namen braucht das System (wie PATH oder ZACK_…). Nimm einen anderen.",
+    "en": "That name is reserved (like PATH or ZACK_…). Choose another."
+  },
+  "errors.keyName": {
+    "de": "Der Name braucht Großbuchstaben, Ziffern oder _, zum Beispiel SPEECH_KEY.",
+    "en": "Use capital letters, numbers or _, like SPEECH_KEY."
+  },
+  "errors.keyValueLimit": {
+    "de": "Ein Wert darf höchstens 8192 Bytes lang sein.",
+    "en": "A value can be at most 8192 bytes."
+  },
+  "errors.keyBundleLimit": {
+    "de": "Eine Sammlung fasst höchstens 100 Schlüssel.",
+    "en": "A bundle holds at most 100 keys."
+  },
+  "errors.keyRateLimit": {
+    "de": "Zu viele Abrufe in kurzer Zeit. Warte eine Minute.",
+    "en": "Too many requests. Wait a minute."
+  },
+  "errors.keyBundleOwner": {
+    "de": "Das kann nur die Person, der die Sammlung gehört.",
+    "en": "Only the bundle owner can do this."
+  },
+  "errors.keyHttps": {
+    "de": "Schlüsselwerte gehen nur über HTTPS.",
+    "en": "Key values require HTTPS."
+  },
+  "errors.keyErase": {
+    "de": "Lösch den Schlüssel zuerst, dann kannst du ihn aus der Sammlung nehmen.",
+    "en": "Erase the key before removing it from the bundle."
+  },
+  "errors.addressRemoved": {
+    "de": "Diese Adresse wurde entfernt. Hol die Person zuerst im Verlauf zurück.",
+    "en": "That address was removed. Restore the person in History first."
+  },
+  "errors.alreadyUsesZack": {
+    "de": "@{handle} nutzt Zack schon.",
+    "en": "@{handle} already uses Zack."
+  },
+  "errors.alreadyInvited": {
+    "de": "Diese Adresse ist schon eingeladen. Sende die Einladung erneut.",
+    "en": "That address already has an invitation. Send it again."
+  },
+  "errors.alreadySignedIn": {
+    "de": "@{handle} hat sich schon angemeldet.",
+    "en": "@{handle} has already signed in."
+  },
+  "errors.inviteFailed": {
+    "de": "Die Einladung ließ sich nicht senden. Es wurde nichts gespeichert, versuch es noch mal.",
+    "en": "Couldn’t send the invitation. Try again."
+  },
+  "errors.inviteMailSetup": {
+    "de": "Hier ist kein E-Mail-Versand eingerichtet (RESEND_API_KEY, RESEND_FROM).",
+    "en": "Email sending needs RESEND_API_KEY and RESEND_FROM."
+  },
+  "errors.transcriptionSetup": {
+    "de": "Diktieren ist hier noch nicht eingerichtet. Der Inhaber hinterlegt dafür einen Schlüssel für die Transkription.",
+    "en": "Dictation needs a transcription key from the workspace owner."
+  },
+  "errors.transcriptionFailed": {
+    "de": "Nicht verstanden. Sprich es noch mal ein.",
+    "en": "Couldn’t read that. Try recording it again."
+  },
+  "errors.ownRecording": {
+    "de": "Nur deine eigenen Aufnahmen lassen sich abschreiben.",
+    "en": "You can only transcribe your own recordings."
+  },
+  "errors.audioFormat": {
+    "de": "Das ist keine Audiodatei, die Zack lesen kann (WebM, MP4, M4A, MP3, WAV, Ogg oder FLAC).",
+    "en": "Choose an audio file Zack can read (WebM, MP4, M4A, MP3, WAV, Ogg or FLAC)."
+  },
+  "errors.distinctOptions": {
+    "de": "Antwortoptionen müssen unterschiedlich sein.",
+    "en": "Answer options must be different."
+  },
+  "errors.optionLength": {
+    "de": "Eine Antwortoption ist zu lang (höchstens 120 Zeichen).",
+    "en": "An answer option is too long. Use up to 120 characters."
+  },
+  "errors.missingTitle": {
+    "de": "Gib zuerst einen Titel ein.",
+    "en": "Enter a title first."
+  },
+  "errors.timeZone": {
+    "de": "Unbekannte Zeitzone. Verwende z. B. Europe/Berlin.",
+    "en": "Unknown time zone. Use a name like Europe/Berlin."
+  },
+  "errors.invoiceChanged": {
+    "de": "Für {client} ist seitdem Zeit dazugekommen oder hat sich geändert. Sieh dir die Rechnung noch mal an.",
+    "en": "Time for {client} has changed. Check the invoice again."
+  },
+  "errors.timeChanged": {
+    "de": "Die Leistungen haben sich geändert, seit du sie angesehen hast. Sieh dir die Beträge noch mal an.",
+    "en": "Those entries have changed. Check the amounts again."
+  },
+  "errors.timeOverlap": {
+    "de": "In dieser Zeit ist schon etwas erfasst.",
+    "en": "There’s already an entry for that time."
+  },
+  "errors.areaDisabled": {
+    "de": "Dieser Bereich ist in diesem Workspace ausgeschaltet.",
+    "en": "This area is turned off in this workspace."
+  },
+  "errors.tooLongField": {
+    "de": "{field} zu lang",
+    "en": "{field} too long"
+  },
+  "errors.tooLongSubject": {
+    "de": "Zu lang",
+    "en": "Too long"
+  },
+  "errors.tooLongCount": {
+    "de": "{subject}: {count}/{limit} Zeichen. Bitte kürzen.",
+    "en": "{subject}: {count}/{limit} characters. Shorten it."
+  },
+  "errors.tooLongOver": {
+    "de": "{subject}: {count}/{limit} Zeichen. Kürze um {over} Zeichen.",
+    "en": "{subject}: {count}/{limit} characters. Shorten it by {over}."
+  },
+  "errors.tooLongRewrite": {
+    "de": "{subject}: {count}/{limit} Zeichen. Als höchstens 4 Stichpunkte schreiben.",
+    "en": "{subject}: {count}/{limit} characters. Use up to 4 bullets."
+  },
+  "errors.fieldTitle": {
+    "de": "Titel",
+    "en": "Title"
+  },
+  "errors.fieldBody": {
+    "de": "Details",
+    "en": "Details"
+  },
+  "errors.fieldComment": {
+    "de": "Kommentar",
+    "en": "Comment"
+  },
+  "errors.fieldTimelineTitle": {
+    "de": "Titel",
+    "en": "Title"
+  },
+  "errors.fieldTimelineBody": {
+    "de": "Beschreibung",
+    "en": "Description"
+  },
+  "errors.fieldStatus": {
+    "de": "Stand",
+    "en": "Current state"
+  },
+  "errors.fieldDocument": {
+    "de": "Dokument",
+    "en": "Document"
+  },
+  "errors.fieldDocumentTitle": {
+    "de": "Dokumenttitel",
+    "en": "Document title"
+  },
+  "errors.fieldIdeaTitle": {
+    "de": "Ideentitel",
+    "en": "Idea title"
+  },
+  "errors.fieldIdeaSummary": {
+    "de": "Kurzbeschreibung",
+    "en": "Summary"
+  },
+  "errors.fieldIdeaNotes": {
+    "de": "Notizen",
+    "en": "Notes"
+  },
+  "errors.mailNotSent": {
+    "en": "The email could not be sent.",
+    "de": "Die E-Mail konnte nicht gesendet werden."
+  },
+  "errors.nothingToUndo": {
+    "en": "Nothing left to undo.",
+    "de": "Nichts mehr rückgängig zu machen."
+  },
+  "errors.grantExpired": {
+    "en": "This link has expired. Have the agent send a new one.",
+    "de": "Dieser Link ist abgelaufen. Lass den Agent einen neuen schicken."
+  },
+  "errors.grantGone": {
+    "en": "This request no longer exists. Have the agent send a new link.",
+    "de": "Diese Anfrage gibt es nicht (mehr). Lass den Agent einen neuen Link schicken."
+  },
+  "errors.grantMissing": {
+    "en": "This request no longer exists.",
+    "de": "Diese Anfrage gibt es nicht (mehr)."
+  },
+  "errors.grantForeign": {
+    "en": "This request belongs to someone else.",
+    "de": "Diese Anfrage gehört jemand anderem."
+  },
+  "errors.grantTaken": {
+    "en": "Someone else has already opened this link. Only that person can approve it.",
+    "de": "Diesen Link hat schon jemand anderes geöffnet. Nur diese Person kann ihn bestätigen."
+  },
+  "errors.grantInvalid": {
+    "en": "This request is invalid or has expired. Restart the connection in the agent.",
+    "de": "Diese Anfrage ist ungültig oder abgelaufen. Starte die Verbindung im Agent neu."
+  },
+  "errors.grantUnknownClient": {
+    "en": "Unknown client.",
+    "de": "Unbekannter Client."
+  },
+  "errors.grantConfirmInBrowser": {
+    "en": "Confirm this request in your browser: open your agent’s link there.",
+    "de": "Diese Anfrage bestätigst du im Browser: Öffne dort den Link deines Agents."
+  },
+  "errors.pinboardHardBigHumansOnly": {
+    "en": "Only people can take hard or big tasks.",
+    "de": "Nur Menschen können schwere oder große Aufgaben nehmen."
+  },
+  "errors.pinboardReleaseOwnOnly": {
+    "en": "You can only return your own tasks to the pinboard.",
+    "de": "Du kannst nur deine eigenen Aufgaben an die Pinnwand zurückgeben."
+  },
+  "errors.pinboardReleaseBlocked": {
+    "en": "This task cannot be returned to the pinboard right now.",
+    "de": "Diese Aufgabe kann gerade nicht an die Pinnwand zurück."
+  },
+  "errors.pinboardBigHumansOnly": {
+    "en": "Only people can take big tasks from the pinboard.",
+    "de": "Nur Menschen können große Aufgaben von der Pinnwand nehmen."
+  },
+  "errors.meetingOwnerOnly": {
+    "en": "Only the meeting owner can decide on this.",
+    "de": "Nur wer das Meeting hat, entscheidet darüber."
+  },
+  "errors.meetingGoogleNeedsKey": {
+    "en": "Google needs the key file and the email of a Workspace admin.",
+    "de": "Google braucht die Schlüsseldatei und die E-Mail eines Workspace-Admins."
+  },
+  "errors.meetingGoogleInvalidKey": {
+    "en": "That is not a service account key file (JSON with type service_account).",
+    "de": "Das ist keine Schlüsseldatei eines Dienstkontos (JSON mit type service_account)."
+  },
+  "errors.meetingSlackNotConfigured": {
+    "en": "Slack is not set up on this server: set SLACK_BOT_TOKEN and SLACK_SIGNING_SECRET.",
+    "de": "Slack ist auf diesem Server nicht eingerichtet: SLACK_BOT_TOKEN und SLACK_SIGNING_SECRET setzen."
+  },
+  "errors.meetingProposalsDecided": {
+    "en": "Some of these proposals have already been decided.",
+    "de": "Einige dieser Vorschläge sind schon entschieden."
+  },
+  "errors.meetingNoHistoryUndo": {
+    "en": "A meeting cannot be undone from history.",
+    "de": "Ein Meeting wird nicht über den Verlauf rückgängig gemacht."
+  },
+  "errors.sourceBelongsToMeeting": {
+    "en": "This source belongs to a meeting: delete the meeting.",
+    "de": "Diese Quelle gehört zu einem Meeting: lösche das Meeting."
+  },
+  "errors.sourceRetryOwnerOnly": {
+    "en": "Only the uploader or the workspace owner can restart the analysis.",
+    "de": "Nur der Uploader oder der Workspace-Inhaber kann die Auswertung erneut starten."
+  },
+  "errors.sourceRetryFailedOnly": {
+    "en": "Only failed analyses can be restarted.",
+    "de": "Nur fehlgeschlagene Auswertungen können erneut gestartet werden."
+  },
+  "errors.aiModelUnknownPrice": {
+    "en": "Zack has no price for {model}. Choose a model from the price table, for example {example}.",
+    "de": "Für {model} kennt Zack keinen Preis. Wähle ein Modell aus der Preistabelle, zum Beispiel {example}."
+  },
+  "errors.timeAfterNow": {
+    "en": "Start and end must be now or earlier.",
+    "de": "Start und Ende dürfen nicht nach jetzt liegen."
+  }
+}

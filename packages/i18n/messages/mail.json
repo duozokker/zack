@@ -1,0 +1,98 @@
+{
+  "mail.codeSubject": {
+    "de": "{code} ist dein Zack-Code",
+    "en": "{code} is your Zack code"
+  },
+  "mail.codeBody": {
+    "en": "Your Zack sign-in code is {code}. It expires in five minutes.",
+    "de": "Dein Zack-Anmeldecode lautet {code}. Er läuft in fünf Minuten ab."
+  },
+  "mail.signInSubject": {
+    "de": "Bei Zack anmelden",
+    "en": "Sign in to Zack"
+  },
+  "mail.signInPreview": {
+    "de": "Dein Link zum Anmelden, oder der Code {code}.",
+    "en": "Your link to sign in, or the code {code}."
+  },
+  "mail.signInHeading": {
+    "de": "Bei Zack anmelden",
+    "en": "Sign in to Zack"
+  },
+  "mail.signInLede": {
+    "de": "Der Link gilt fünf Minuten, in dem Browser, in dem du ihn angefordert hast.",
+    "en": "The link works for five minutes, in the browser where you asked for it."
+  },
+  "mail.signInAction": {
+    "de": "Anmelden",
+    "en": "Sign in"
+  },
+  "mail.signInCodeLabel": {
+    "de": "Oder gib diesen Code ein",
+    "en": "Or enter this code"
+  },
+  "mail.signInCodeHint": {
+    "de": "Für die Desktop-App oder ein anderes Gerät.",
+    "en": "For the desktop app, or when you’re on another device."
+  },
+  "mail.signInIgnore": {
+    "de": "Das warst du nicht? Dann ignoriere die Mail einfach, es passiert nichts.",
+    "en": "Didn’t ask for this? Then just ignore it, nothing happens."
+  },
+  "mail.codePreview": {
+    "de": "Gib ihn in Zack ein. Er gilt fünf Minuten.",
+    "en": "Enter it in Zack. It works for five minutes."
+  },
+  "mail.codeHeading": {
+    "de": "Dein Anmeldecode",
+    "en": "Your sign-in code"
+  },
+  "mail.codeLede": {
+    "de": "Gib ihn in Zack ein. Er gilt fünf Minuten.",
+    "en": "Enter it in Zack. It works for five minutes."
+  },
+  "mail.invitationSubject": {
+    "de": "{inviter} lädt dich zu Zack ein",
+    "en": "{inviter} invited you to Zack"
+  },
+  "mail.invitationPreview": {
+    "de": "Deine Aufgaben, das Wissen deines Teams und deine Zeit, an einem ruhigen Ort.",
+    "en": "Your tasks, your team’s knowledge and your hours, in one calm place."
+  },
+  "mail.invitationHeading": {
+    "de": "{inviter} hat dich zu Zack eingeladen",
+    "en": "{inviter} invited you to Zack"
+  },
+  "mail.invitationLede": {
+    "de": "Hier siehst du, was heute für dich ansteht, findest, was das Team weiß, und behältst deine Zeit im Blick.",
+    "en": "It’s where you see what’s on your plate today, find what the team knows and keep track of your time."
+  },
+  "mail.invitationAction": {
+    "de": "Loslegen",
+    "en": "Get started"
+  },
+  "mail.invitationExpiry": {
+    "de": "Der Link gilt einmal und sieben Tage lang. Danach meldest du dich einfach mit dieser Adresse an.",
+    "en": "The link works once, for seven days. After that, sign in with this address as usual."
+  },
+  "mail.invitationDesktop": {
+    "de": "Zack gibt es auch als App für Mac, Windows und Linux.",
+    "en": "Zack also comes as an app for Mac, Windows and Linux."
+  },
+  "mail.invitationDesktopLink": {
+    "de": "Desktop-App laden",
+    "en": "Get the desktop app"
+  },
+  "mail.invitationIgnore": {
+    "de": "Nicht erwartet? Dann ignoriere die Mail einfach.",
+    "en": "Not expecting this? Just ignore it."
+  },
+  "mail.sharedSentFrom": {
+    "de": "Gesendet von Zack auf {host}",
+    "en": "Sent by Zack at {host}"
+  },
+  "mail.sharedMarkAlt": {
+    "de": "Zack",
+    "en": "Zack"
+  }
+}

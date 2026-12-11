@@ -1,0 +1,122 @@
+{
+  "desktopAgentsApi.admin": {
+    "en": "Everything, including delete",
+    "de": "Alles, auch Löschen"
+  },
+  "desktopAgentsApi.adminDetail": {
+    "en": "Also trash, archive, remove and undo changes.",
+    "de": "Zusätzlich Papierkorb, archivieren, entfernen und Änderungen zurücknehmen."
+  },
+  "desktopAgentsApi.adminShort": {
+    "en": "Full access",
+    "de": "Alles"
+  },
+  "desktopAgentsApi.autonomyAll": {
+    "en": "Everything independently",
+    "de": "Alles selbst"
+  },
+  "desktopAgentsApi.autonomyApproval": {
+    "en": "Approval for everything",
+    "de": "Alles mit Freigabe"
+  },
+  "desktopAgentsApi.autonomySafe": {
+    "en": "Independently, except moving money and permanently deleting",
+    "de": "Selbst, außer Geld bewegen und endgültig löschen"
+  },
+  "desktopAgentsApi.browserCapability": {
+    "en": "Use the browser with your sign-ins",
+    "de": "Browser mit deinen Logins"
+  },
+  "desktopAgentsApi.codingCapability": {
+    "en": "Write and test code",
+    "de": "Code schreiben und testen"
+  },
+  "desktopAgentsApi.computerCapability": {
+    "en": "Use the computer",
+    "de": "Computer bedienen"
+  },
+  "desktopAgentsApi.delete": {
+    "en": "Delete",
+    "de": "Löschen"
+  },
+  "desktopAgentsApi.emailCapability": {
+    "en": "Send emails",
+    "de": "E-Mails senden"
+  },
+  "desktopAgentsApi.handleRule": {
+    "en": "Use lowercase letters, digits and hyphens, with no leading hyphen.",
+    "de": "Nur Kleinbuchstaben, Ziffern und Bindestriche, ohne Bindestrich am Anfang."
+  },
+  "desktopAgentsApi.hooksReview": {
+    "en": "Hooks still need approval. Choose “Trust all and continue” there, or enter /hooks and press t.",
+    "de": "Hooks noch nicht freigegeben. Wähle dort „Trust all and continue“ oder tippe /hooks und drück t."
+  },
+  "desktopAgentsApi.hooksUnknown": {
+    "en": "Could not check whether hooks are running. Check /hooks there.",
+    "de": "Ob die Hooks laufen, ließ sich nicht prüfen. Sieh dort unter /hooks nach."
+  },
+  "desktopAgentsApi.loadGuideFailed": {
+    "en": "Could not load the guide.",
+    "de": "Die Anleitung konnte nicht geladen werden."
+  },
+  "desktopAgentsApi.loadPromptFailed": {
+    "en": "Could not load the prompt.",
+    "de": "Der Prompt konnte nicht geladen werden."
+  },
+  "desktopAgentsApi.moveMoney": {
+    "en": "Move money",
+    "de": "Geld bewegen"
+  },
+  "desktopAgentsApi.ninetyDays": {
+    "en": "90 days",
+    "de": "90 Tage"
+  },
+  "desktopAgentsApi.noExpiry": {
+    "en": "No expiry",
+    "de": "Ohne Ende"
+  },
+  "desktopAgentsApi.oneDay": {
+    "en": "1 day",
+    "de": "1 Tag"
+  },
+  "desktopAgentsApi.otherIrreversible": {
+    "en": "Other irreversible actions",
+    "de": "Sonstige irreversible Schritte"
+  },
+  "desktopAgentsApi.readOnly": {
+    "en": "Read only",
+    "de": "Nur lesen"
+  },
+  "desktopAgentsApi.readOnlyDetail": {
+    "en": "Sees tasks, wiki and time. Changes nothing.",
+    "de": "Sieht Aufgaben, Wiki und Zeiten. Ändert nichts."
+  },
+  "desktopAgentsApi.readShort": {
+    "en": "Read",
+    "de": "Lesen"
+  },
+  "desktopAgentsApi.runnerTasks": {
+    "en": "Start tasks through the runner",
+    "de": "Aufgaben per Runner starten"
+  },
+  "desktopAgentsApi.sendExternal": {
+    "en": "Send externally",
+    "de": "Extern senden"
+  },
+  "desktopAgentsApi.shellCapability": {
+    "en": "Shell",
+    "de": "Shell"
+  },
+  "desktopAgentsApi.thirtyDays": {
+    "en": "30 days",
+    "de": "30 Tage"
+  },
+  "desktopAgentsApi.work": {
+    "en": "Collaborate",
+    "de": "Mitarbeiten"
+  },
+  "desktopAgentsApi.workDetail": {
+    "en": "Writes drafts, comments, status, wiki and time. Deletes nothing.",
+    "de": "Schreibt Entwürfe, Kommentare, Status, Wiki und Zeiten. Löscht nichts."
+  }
+}

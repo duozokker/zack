@@ -1,0 +1,2054 @@
+{
+  "desktopTime.absence": {
+    "en": "Absence",
+    "de": "Abwesenheit"
+  },
+  "desktopTime.absenceRemoved": {
+    "en": "Absence removed",
+    "de": "Abwesenheit entfernt"
+  },
+  "desktopTime.absenceSaved": {
+    "en": "Absence saved",
+    "de": "Abwesenheit gespeichert"
+  },
+  "desktopTime.absent": {
+    "en": "Away",
+    "de": "Abwesend"
+  },
+  "desktopTime.accept": {
+    "en": "Accept",
+    "de": "Übernehmen"
+  },
+  "desktopTime.acceptAllSuggestions": {
+    "en": "Accept all {count}",
+    "de": "Alle {count} übernehmen"
+  },
+  "desktopTime.acceptedLower": {
+    "en": "accepted",
+    "de": "übernommen"
+  },
+  "desktopTime.acceptedResult": {
+    "en": "Accepted",
+    "de": "Übernommen"
+  },
+  "desktopTime.actions": {
+    "en": "Actions",
+    "de": "Aktionen"
+  },
+  "desktopTime.actorWeekNumber": {
+    "en": "Week {week} by {actor}",
+    "de": "KW {week} von {actor}"
+  },
+  "desktopTime.addAbsence": {
+    "en": "Log absence",
+    "de": "Abwesenheit eintragen"
+  },
+  "desktopTime.addAddressAndRate": {
+    "en": "Add the address and hourly rate first",
+    "de": "Erst Adresse und Stundensatz ergänzen"
+  },
+  "desktopTime.addClient": {
+    "en": "Add client",
+    "de": "Kunde hinzufügen"
+  },
+  "desktopTime.addRow": {
+    "en": "Add row",
+    "de": "Zeile hinzufügen"
+  },
+  "desktopTime.allClients": {
+    "en": "All clients",
+    "de": "Alle Kunden"
+  },
+  "desktopTime.allEntries": {
+    "en": "All entries",
+    "de": "Alle Einträge"
+  },
+  "desktopTime.allInvoiced": {
+    "en": "All time invoiced.",
+    "de": "Alles abgerechnet."
+  },
+  "desktopTime.allOpen": {
+    "en": "All uninvoiced",
+    "de": "Alle offenen"
+  },
+  "desktopTime.allPeople": {
+    "en": "All people",
+    "de": "Alle Personen"
+  },
+  "desktopTime.allProjects": {
+    "en": "All projects",
+    "de": "Alle Projekte"
+  },
+  "desktopTime.allTasks": {
+    "en": "All tasks",
+    "de": "Alle Aufgaben"
+  },
+  "desktopTime.amount": {
+    "en": "Amount",
+    "de": "Betrag"
+  },
+  "desktopTime.apply": {
+    "en": "Apply",
+    "de": "Anwenden"
+  },
+  "desktopTime.approvals": {
+    "en": "Approvals",
+    "de": "Freigaben"
+  },
+  "desktopTime.approve": {
+    "en": "Approve",
+    "de": "Freigeben"
+  },
+  "desktopTime.approveActorWeek": {
+    "en": "Approved week {week} by {actor}",
+    "de": "KW {week} von {actor} freigegeben"
+  },
+  "desktopTime.approveArrow": {
+    "en": "Approve →",
+    "de": "Freigeben →"
+  },
+  "desktopTime.approveCleanWeeks": {
+    "en": "Approve all without flags ({count})",
+    "de": "Alle ohne Auffälligkeiten freigeben ({count})"
+  },
+  "desktopTime.approveWeek": {
+    "en": "Approve week",
+    "de": "Woche freigeben"
+  },
+  "desktopTime.approvedLower": {
+    "en": "approved",
+    "de": "freigegeben"
+  },
+  "desktopTime.archive": {
+    "en": "Archive",
+    "de": "Archivieren"
+  },
+  "desktopTime.archived": {
+    "en": "Archived",
+    "de": "Archiviert"
+  },
+  "desktopTime.askPerson": {
+    "en": "Ask @{person}",
+    "de": "Bei @{person} nachfragen"
+  },
+  "desktopTime.askStartTimer": {
+    "en": "Start timer?",
+    "de": "Timer starten?"
+  },
+  "desktopTime.back": {
+    "en": "Back",
+    "de": "Zurück"
+  },
+  "desktopTime.badenWuerttemberg": {
+    "en": "Baden-Württemberg",
+    "de": "Baden-Württemberg"
+  },
+  "desktopTime.balanceNegative": {
+    "en": "Balance −{duration}",
+    "de": "Saldo −{duration}"
+  },
+  "desktopTime.balancePositive": {
+    "en": "Balance +{duration}",
+    "de": "Saldo +{duration}"
+  },
+  "desktopTime.batchEmpty": {
+    "en": "Nothing {verb}",
+    "de": "Nichts {verb}"
+  },
+  "desktopTime.batchNotSent": {
+    "en": "Not sent: {items}",
+    "de": "Nicht gesendet: {items}"
+  },
+  "desktopTime.batchRefused": {
+    "en": "Not {verb}: {label} – {reason}",
+    "de": "Nicht {verb}: {label} – {reason}"
+  },
+  "desktopTime.batchUnknown": {
+    "en": "Couldn’t confirm whether {verb}: {label} – Zack didn’t respond, reloading",
+    "de": "Unklar, ob {verb}: {label} – keine Antwort von Zack, wird neu geladen"
+  },
+  "desktopTime.bavaria": {
+    "en": "Bavaria",
+    "de": "Bayern"
+  },
+  "desktopTime.berlin": {
+    "en": "Berlin",
+    "de": "Berlin"
+  },
+  "desktopTime.billable": {
+    "en": "Billable",
+    "de": "Abrechenbar"
+  },
+  "desktopTime.billableShare": {
+    "en": "{share}% billable",
+    "de": "{share} % abrechenbar"
+  },
+  "desktopTime.billing": {
+    "en": "Billing",
+    "de": "Abrechnung"
+  },
+  "desktopTime.billingAddress": {
+    "en": "Billing address",
+    "de": "Rechnungsadresse"
+  },
+  "desktopTime.billingAddressRequired": {
+    "en": "Enter the billing address.",
+    "de": "Rechnungsadresse eingeben."
+  },
+  "desktopTime.billingAddressSaved": {
+    "en": "Billing address saved",
+    "de": "Rechnungsadresse gespeichert"
+  },
+  "desktopTime.billingDraftChanged": {
+    "en": "The open time entries changed. Review the refreshed draft and try again.",
+    "de": "Die offenen Zeiten haben sich geändert. Der Entwurf ist neu geladen; prüfe ihn und versuche es noch einmal."
+  },
+  "desktopTime.billingEntriesChanged": {
+    "en": "The entries changed. Zack is recalculating them. Check the hours and amount.",
+    "de": "Die Einträge haben sich geändert. Zack rechnet sie neu; prüfe Stunden und Betrag."
+  },
+  "desktopTime.billingItemsLoading": {
+    "en": "Loading entries …",
+    "de": "Leistungen werden geladen …"
+  },
+  "desktopTime.billingOverview": {
+    "en": "{hours} h across {count, plural, one {# client} other {# clients}}",
+    "de": "{hours} Std. bei {count, plural, one {# Kunde} other {# Kunden}}"
+  },
+  "desktopTime.billingPageSummary": {
+    "en": "Page {pages} · {count, plural, one {# item} other {# items}}",
+    "de": "Seite {pages} · {count, plural, one {# Leistung} other {# Leistungen}}"
+  },
+  "desktopTime.brandenburg": {
+    "en": "Brandenburg",
+    "de": "Brandenburg"
+  },
+  "desktopTime.bremen": {
+    "en": "Bremen",
+    "de": "Bremen"
+  },
+  "desktopTime.budgetHoursUsed": {
+    "en": "{used} of {budget} h",
+    "de": "{used} von {budget} Std."
+  },
+  "desktopTime.budgetRequired": {
+    "en": "Enter the budget in hours.",
+    "de": "Gib das Budget in Stunden ein."
+  },
+  "desktopTime.budgetUsed": {
+    "en": "{used} of {budget}",
+    "de": "{used} von {budget}"
+  },
+  "desktopTime.budgets": {
+    "en": "Budgets",
+    "de": "Budgets"
+  },
+  "desktopTime.bulkDescription": {
+    "en": "New description for all selected entries …",
+    "de": "Neuer Text für alle ausgewählten Einträge …"
+  },
+  "desktopTime.calendar": {
+    "en": "Calendar",
+    "de": "Kalender"
+  },
+  "desktopTime.calendarHelp": {
+    "en": "Click an empty space to log time · Drag the edge to change it",
+    "de": "Klick auf freie Fläche trägt Zeit ein · Ziehen an der Kante ändert sie"
+  },
+  "desktopTime.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopTime.capacity": {
+    "en": "Capacity",
+    "de": "Kapazität"
+  },
+  "desktopTime.capacityBounds": {
+    "en": "Enter a capacity of 0–1,440 minutes.",
+    "de": "Kapazität muss zwischen 0 und 1440 Minuten liegen."
+  },
+  "desktopTime.capacityMinutes": {
+    "en": "Capacity in minutes",
+    "de": "Kapazität in Minuten"
+  },
+  "desktopTime.capacityPerDay": {
+    "en": "Capacity per workday",
+    "de": "Kapazität pro Arbeitstag"
+  },
+  "desktopTime.capacityPerDayMinutes": {
+    "en": "Capacity per workday in minutes",
+    "de": "Kapazität pro Arbeitstag in Minuten"
+  },
+  "desktopTime.change": {
+    "en": "Change",
+    "de": "Ändern"
+  },
+  "desktopTime.checking": {
+    "en": "Checking …",
+    "de": "Wird geprüft …"
+  },
+  "desktopTime.checkingSaved": {
+    "en": "Zack hasn’t responded · Checking status …",
+    "de": "Keine Antwort von Zack · Stand wird geprüft …"
+  },
+  "desktopTime.checkingTimer": {
+    "en": "The timer’s status is still being checked. Try again in a moment.",
+    "de": "Der Timer-Stand wird noch geprüft. Gleich noch einmal."
+  },
+  "desktopTime.chooseBillingItems": {
+    "en": "Select individual entries",
+    "de": "Einzelne Leistungen auswählen"
+  },
+  "desktopTime.clearSelection": {
+    "en": "Clear selection",
+    "de": "Auswahl aufheben"
+  },
+  "desktopTime.client": {
+    "en": "Client",
+    "de": "Kunde"
+  },
+  "desktopTime.clientAdded": {
+    "en": "Client added",
+    "de": "Kunde hinzugefügt"
+  },
+  "desktopTime.clientAddressMissing": {
+    "en": "Missing billing address for {client}",
+    "de": "Rechnungsadresse für {client} fehlt"
+  },
+  "desktopTime.clientAllInvoiced": {
+    "en": "All of {client}’s time has been invoiced.",
+    "de": "Für {client} ist alles abgerechnet."
+  },
+  "desktopTime.clientArchived": {
+    "en": "Client archived",
+    "de": "Kunde archiviert"
+  },
+  "desktopTime.clientName": {
+    "en": "Client name",
+    "de": "Kundenname"
+  },
+  "desktopTime.clientNameRequired": {
+    "en": "Enter a client name.",
+    "de": "Gib einen Kundennamen ein."
+  },
+  "desktopTime.clientRestored": {
+    "en": "Client restored",
+    "de": "Kunde wiederhergestellt"
+  },
+  "desktopTime.clientUpdated": {
+    "en": "Client updated",
+    "de": "Kunde aktualisiert"
+  },
+  "desktopTime.clients": {
+    "en": "Clients",
+    "de": "Kunden"
+  },
+  "desktopTime.clock": {
+    "en": "Time",
+    "de": "Uhrzeit"
+  },
+  "desktopTime.clockRequired": {
+    "en": "Enter a time such as 09:00.",
+    "de": "Gib eine Uhrzeit wie 09:00 ein."
+  },
+  "desktopTime.collapseFindings": {
+    "en": "Flags ({count}) · Collapse",
+    "de": "Auffälligkeiten ({count}) · Einklappen"
+  },
+  "desktopTime.commentAdded": {
+    "en": "Comment added",
+    "de": "Kommentar hinzugefügt"
+  },
+  "desktopTime.commentOnTask": {
+    "en": "Comment on Z-{task}",
+    "de": "Kommentar zu Z-{task}"
+  },
+  "desktopTime.companyAddress": {
+    "en": "Company address",
+    "de": "Firmenadresse"
+  },
+  "desktopTime.companyAddressExample": {
+    "en": "Street, town and postcode",
+    "de": "Straße, PLZ Ort"
+  },
+  "desktopTime.companyExample": {
+    "en": "Example Ltd",
+    "de": "Firma GmbH"
+  },
+  "desktopTime.confirmNewSelection": {
+    "en": "The selection changed. Confirm it again.",
+    "de": "Die Auswahl hat sich geändert. Bitte bestätige erneut."
+  },
+  "desktopTime.confirmStillRunning": {
+    "en": "Still running",
+    "de": "Läuft wirklich noch"
+  },
+  "desktopTime.connectAgentFirst": {
+    "en": "Connect an agent in Settings first",
+    "de": "Verbinde zuerst einen Agenten unter Einstellungen"
+  },
+  "desktopTime.copiedWeekday": {
+    "en": "Logged the same as last {weekday}",
+    "de": "Wie letzten {weekday} erfasst"
+  },
+  "desktopTime.copy": {
+    "en": "Copy",
+    "de": "Kopieren"
+  },
+  "desktopTime.copyEntry": {
+    "en": "Copy “{name}” to a different day",
+    "de": "„{name}“ auf einen anderen Tag kopieren"
+  },
+  "desktopTime.copyLastWeekday": {
+    "en": "Same as last {weekday} · {duration} h",
+    "de": "Wie letzten {weekday} · {duration} Std."
+  },
+  "desktopTime.copyPreviousWeek": {
+    "en": "Copy last week",
+    "de": "Letzte Woche übernehmen"
+  },
+  "desktopTime.copyToAnotherDay": {
+    "en": "Copy to another day",
+    "de": "Auf anderen Tag kopieren"
+  },
+  "desktopTime.cost": {
+    "en": "Cost",
+    "de": "Kosten"
+  },
+  "desktopTime.currency": {
+    "en": "Currency",
+    "de": "Währung"
+  },
+  "desktopTime.currencyInvalid": {
+    "en": "Enter a three-letter uppercase currency code (e.g. EUR).",
+    "de": "Währung muss aus drei Großbuchstaben bestehen (z. B. EUR)."
+  },
+  "desktopTime.customRange": {
+    "en": "Custom range",
+    "de": "Freier Zeitraum"
+  },
+  "desktopTime.dailyLimit": {
+    "en": "Daily limit",
+    "de": "Tagesgrenze"
+  },
+  "desktopTime.dailyTarget": {
+    "en": "Daily target",
+    "de": "Tagesziel"
+  },
+  "desktopTime.dailyTargetHours": {
+    "en": "Daily target (h, optional)",
+    "de": "Tagesziel (Std., optional)"
+  },
+  "desktopTime.date": {
+    "en": "Date",
+    "de": "Datum"
+  },
+  "desktopTime.dateAndTimeRequired": {
+    "en": "Enter a date and time.",
+    "de": "Gib ein Datum mit Uhrzeit ein."
+  },
+  "desktopTime.dateWithWeekday": {
+    "en": "{weekday}, {day} {month}",
+    "de": "{weekday}, {day}. {month}"
+  },
+  "desktopTime.dateWithYear": {
+    "en": "{day} {month} {year}",
+    "de": "{day}. {month} {year}"
+  },
+  "desktopTime.day": {
+    "en": "Day",
+    "de": "Tag"
+  },
+  "desktopTime.daySaveUnknown": {
+    "en": "Zack didn’t respond. Reloading the day to see what was saved.",
+    "de": "Keine Antwort von Zack: unklar, was gespeichert wurde. Der Tag wird neu geladen."
+  },
+  "desktopTime.daylightSavingTimeUnavailable": {
+    "en": "This time doesn’t exist because the clocks change.",
+    "de": "Diese Uhrzeit gibt es wegen der Zeitumstellung nicht."
+  },
+  "desktopTime.defaultBillable": {
+    "en": "New entries are billable",
+    "de": "Neue Einträge sind abrechenbar"
+  },
+  "desktopTime.defaultHolidayRegion": {
+    "en": "German state (default for public holidays)",
+    "de": "Bundesland (Standard für Feiertage)"
+  },
+  "desktopTime.defaultRate": {
+    "en": "Default hourly rate",
+    "de": "Standardstundensatz"
+  },
+  "desktopTime.defaultRateCurrency": {
+    "en": "Default hourly rate ({currency})",
+    "de": "Standardstundensatz ({currency})"
+  },
+  "desktopTime.delete": {
+    "en": "Delete",
+    "de": "Löschen"
+  },
+  "desktopTime.descriptionPrompt": {
+    "en": "What did you work on?",
+    "de": "Was hast du gemacht?"
+  },
+  "desktopTime.descriptionRequired": {
+    "en": "Enter a description.",
+    "de": "Gib eine Beschreibung ein."
+  },
+  "desktopTime.discard": {
+    "en": "Discard",
+    "de": "Verwerfen"
+  },
+  "desktopTime.dismissHelp": {
+    "en": "Got it",
+    "de": "Verstanden"
+  },
+  "desktopTime.downloadFailed": {
+    "en": "Download failed (HTTP {status}).",
+    "de": "Download fehlgeschlagen (HTTP {status})."
+  },
+  "desktopTime.downloadUnavailable": {
+    "en": "Couldn’t download the file.",
+    "de": "Datei konnte nicht heruntergeladen werden."
+  },
+  "desktopTime.downloadUnreadable": {
+    "en": "Couldn’t read the file.",
+    "de": "Datei konnte nicht gelesen werden."
+  },
+  "desktopTime.dragHere": {
+    "en": "Drag here",
+    "de": "Hier ziehen"
+  },
+  "desktopTime.duration": {
+    "en": "Duration",
+    "de": "Dauer"
+  },
+  "desktopTime.durationExample": {
+    "en": "1:30 or 90m",
+    "de": "1:30 oder 90m"
+  },
+  "desktopTime.durationRequired": {
+    "en": "Enter a duration, such as 1:30, 1.5 or 90m.",
+    "de": "Gib eine Dauer wie 1:30, 1,5 oder 90m ein."
+  },
+  "desktopTime.edit": {
+    "en": "Edit",
+    "de": "Bearbeiten"
+  },
+  "desktopTime.editEntry": {
+    "en": "Edit entry",
+    "de": "Eintrag bearbeiten"
+  },
+  "desktopTime.editTimeEntry": {
+    "en": "Edit time entry",
+    "de": "Zeiteintrag bearbeiten"
+  },
+  "desktopTime.emptyDays": {
+    "en": "{count, plural, one {# day with no time logged} other {# days with no time logged}}",
+    "de": "{count, plural, one {#} other {#}} Tage leer"
+  },
+  "desktopTime.end": {
+    "en": "End",
+    "de": "Beenden"
+  },
+  "desktopTime.endBeforeStart": {
+    "en": "The end time must be after the start time.",
+    "de": "Das Ende muss nach dem Start liegen."
+  },
+  "desktopTime.endDateBeforeStart": {
+    "en": "The end date must be on or after the start date.",
+    "de": "Enddatum muss am oder nach dem Startdatum liegen."
+  },
+  "desktopTime.endDateRequired": {
+    "en": "Choose an end date after the start date.",
+    "de": "Wähle ein Enddatum nach dem Startdatum."
+  },
+  "desktopTime.endTime": {
+    "en": "End at",
+    "de": "Beenden um"
+  },
+  "desktopTime.endTimeLabel": {
+    "en": "End",
+    "de": "Ende"
+  },
+  "desktopTime.entriesDeleted": {
+    "en": "Entries deleted",
+    "de": "Einträge gelöscht"
+  },
+  "desktopTime.entriesLoading": {
+    "en": "Loading entries …",
+    "de": "Einträge werden geladen …"
+  },
+  "desktopTime.entriesReclaimed": {
+    "en": "Entries reclaimed",
+    "de": "Einträge zurückgeholt"
+  },
+  "desktopTime.entriesUnavailable": {
+    "en": "The entries are no longer available.",
+    "de": "Die Einträge sind nicht mehr verfügbar."
+  },
+  "desktopTime.entriesUpdated": {
+    "en": "Entries updated",
+    "de": "Einträge aktualisiert"
+  },
+  "desktopTime.entryActions": {
+    "en": "Entry actions",
+    "de": "Eintragaktionen"
+  },
+  "desktopTime.entryDescription": {
+    "en": "Description for {name}",
+    "de": "Beschreibung für {name}"
+  },
+  "desktopTime.entryList": {
+    "en": "Entries · {label}",
+    "de": "Einträge · {label}"
+  },
+  "desktopTime.entrySince": {
+    "en": "since {date} {time}",
+    "de": "seit {date} {time}"
+  },
+  "desktopTime.euroRateRequired": {
+    "en": "Enter the hourly rate in euros (e.g. 140).",
+    "de": "Stundensatz in Euro angeben (z. B. 140)."
+  },
+  "desktopTime.exact": {
+    "en": "Exact",
+    "de": "Exakt"
+  },
+  "desktopTime.expandFindings": {
+    "en": "Flags ({count}) · Expand",
+    "de": "Auffälligkeiten ({count}) · Aufklappen"
+  },
+  "desktopTime.export": {
+    "en": "Export",
+    "de": "Export"
+  },
+  "desktopTime.exportExcel": {
+    "en": "Excel",
+    "de": "Excel"
+  },
+  "desktopTime.exportOffline": {
+    "en": "Connect to the network to download.",
+    "de": "Keine Verbindung zum Herunterladen."
+  },
+  "desktopTime.exportSaved": {
+    "en": "Saved: {file}",
+    "de": "Gespeichert: {file}"
+  },
+  "desktopTime.exportWriteFailed": {
+    "en": "Couldn’t write the export file.",
+    "de": "Exportdatei konnte nicht geschrieben werden."
+  },
+  "desktopTime.favorite": {
+    "en": "Favourite",
+    "de": "Favorit"
+  },
+  "desktopTime.fill": {
+    "en": "Fill",
+    "de": "Füllen"
+  },
+  "desktopTime.filterPeriod": {
+    "en": "Filter date range",
+    "de": "Zeitraum filtern"
+  },
+  "desktopTime.findingAfterDone": {
+    "en": "{time} h logged after the task was completed",
+    "de": "{time} Std. nach Erledigung der Aufgabe erfasst"
+  },
+  "desktopTime.findingAgentWritten": {
+    "en": "Time logged by an agent",
+    "de": "Zeit von einem Agenten erfasst"
+  },
+  "desktopTime.findingArchivedProject": {
+    "en": "Time logged against an archived project",
+    "de": "Zeit auf einem archivierten Projekt"
+  },
+  "desktopTime.findingBillableNoDescription": {
+    "en": "Billable time without a description",
+    "de": "Abrechenbare Zeit ohne Beschreibung"
+  },
+  "desktopTime.findingChangedAfterApproval": {
+    "en": "Entry changed after the week was approved",
+    "de": "Eintrag nach der Wochenfreigabe geändert"
+  },
+  "desktopTime.findingChangedAfterInvoice": {
+    "en": "Entry changed after invoice {invoice}",
+    "de": "Eintrag nach Rechnung {invoice} geändert"
+  },
+  "desktopTime.findingDuplicate": {
+    "en": "{count, plural, one {{formatted} identical entry} other {{formatted} identical entries}}",
+    "de": "{count, plural, one {{formatted}} other {{formatted}}} identische Einträge"
+  },
+  "desktopTime.findingLateChange": {
+    "en": "Entry logged or changed {days, plural, one {{formatted} day} other {{formatted} days}} later",
+    "de": "Eintrag {days, plural, one {{formatted} Tag} other {{formatted} Tage}} später erfasst oder geändert"
+  },
+  "desktopTime.findingLongDay": {
+    "en": "{time} h in one day (over 10 h)",
+    "de": "{time} Std. an einem Tag (über 10 Std.)"
+  },
+  "desktopTime.findingLongEntry": {
+    "en": "Entry lasted {time} h (over 10 h)",
+    "de": "Ein Eintrag dauert {time} Std. (über 10 Std.)"
+  },
+  "desktopTime.findingLongTimer": {
+    "en": "Timer has been running for {time} h (over 12 h)",
+    "de": "Der Timer läuft seit {time} Std. (über 12 Std.)"
+  },
+  "desktopTime.findingLowCapacity": {
+    "en": "{time} of {target} h on a workday",
+    "de": "{time} von {target} Std. an einem Arbeitstag"
+  },
+  "desktopTime.findingMissingDay": {
+    "en": "No time logged on {date}",
+    "de": "Keine Zeit erfasst am {date}"
+  },
+  "desktopTime.findingOverWeight": {
+    "en": "{time} h on one task (guideline {target} h)",
+    "de": "{time} Std. auf einer Aufgabe (Richtwert {target} Std.)"
+  },
+  "desktopTime.findingOverlapHours": {
+    "en": "Two entries overlap by {time} h.",
+    "de": "Zwei Einträge überschneiden sich um {time} Std."
+  },
+  "desktopTime.findingOverlapSeconds": {
+    "en": "Two entries overlap by {seconds} s.",
+    "de": "Zwei Einträge überschneiden sich um {seconds} Sek."
+  },
+  "desktopTime.findingTrashedTask": {
+    "en": "Time logged against a task in the Trash",
+    "de": "Zeit auf einer Aufgabe im Papierkorb"
+  },
+  "desktopTime.findingWeekend": {
+    "en": "{time} h on a weekend",
+    "de": "{time} Std. am Wochenende"
+  },
+  "desktopTime.findings": {
+    "en": "Flags",
+    "de": "Auffälligkeiten"
+  },
+  "desktopTime.findingsCount": {
+    "en": "{count, plural, =0 {No flags} one {# flag} other {# flags}}",
+    "de": "{count, plural, =0 {Keine Auffälligkeiten} one {# Auffälligkeit} other {# Auffälligkeiten}}"
+  },
+  "desktopTime.from": {
+    "en": "From",
+    "de": "Von"
+  },
+  "desktopTime.frozenApproved": {
+    "en": "Approved · Week {week}. Reopen the week to edit.",
+    "de": "Freigegeben · KW {week}. Zum Bearbeiten Woche wieder öffnen."
+  },
+  "desktopTime.frozenInvoiced": {
+    "en": "Invoiced · {invoice}. Undo invoicing to edit.",
+    "de": "Abgerechnet · {invoice}. Zum Bearbeiten Abrechnung aufheben."
+  },
+  "desktopTime.frozenThrough": {
+    "en": "Locked through {date}. Change the lock date to edit.",
+    "de": "Gesperrt bis {date}. Zum Bearbeiten Sperrdatum ändern."
+  },
+  "desktopTime.gapPhrase": {
+    "de": "{start} bis {end} ",
+    "en": "{start} to {end} "
+  },
+  "desktopTime.gapRange": {
+    "en": "Gap {start}–{end}",
+    "de": "Lücke {start}–{end}"
+  },
+  "desktopTime.grandTotal": {
+    "en": "Total",
+    "de": "Gesamt"
+  },
+  "desktopTime.grid": {
+    "en": "Grid",
+    "de": "Raster"
+  },
+  "desktopTime.group": {
+    "en": "Group",
+    "de": "Gruppe"
+  },
+  "desktopTime.groupingLevel": {
+    "en": "Level {level}: {group}",
+    "de": "Ebene {level}: {group}"
+  },
+  "desktopTime.halfDay": {
+    "en": "Half day",
+    "de": "Halber Tag"
+  },
+  "desktopTime.halfDayRequiresOneDate": {
+    "en": "A half day can only be logged for a single date.",
+    "de": "Ein halber Tag gilt nur für ein einzelnes Datum."
+  },
+  "desktopTime.hamburg": {
+    "en": "Hamburg",
+    "de": "Hamburg"
+  },
+  "desktopTime.handBack": {
+    "en": "Hand back",
+    "de": "Zurückgeben"
+  },
+  "desktopTime.handBackReason": {
+    "en": "Reason for handing back",
+    "de": "Grund für die Rückgabe"
+  },
+  "desktopTime.handOffInvoice": {
+    "en": "Assign invoice to an agent",
+    "de": "Rechnung an Agent geben"
+  },
+  "desktopTime.hesse": {
+    "en": "Hesse",
+    "de": "Hessen"
+  },
+  "desktopTime.holiday": {
+    "en": "Leave",
+    "de": "Urlaub"
+  },
+  "desktopTime.hourlyRate": {
+    "en": "Hourly rate",
+    "de": "Stundensatz"
+  },
+  "desktopTime.hourlyRateCurrency": {
+    "en": "Hourly rate ({currency})",
+    "de": "Stundensatz ({currency})"
+  },
+  "desktopTime.hourlyRatePrecision": {
+    "en": "Enter an hourly rate with up to two decimal places.",
+    "de": "Gib einen Stundensatz mit höchstens zwei Nachkommastellen ein."
+  },
+  "desktopTime.hours": {
+    "en": "{hours} h",
+    "de": "{hours} Std."
+  },
+  "desktopTime.hoursAtRate": {
+    "en": "{hours} h × {rate}",
+    "de": "{hours} Std. × {rate}"
+  },
+  "desktopTime.hoursInWeek": {
+    "en": "{hours} h in week {week}",
+    "de": "{hours} Std. in KW {week}"
+  },
+  "desktopTime.hoursLogged": {
+    "en": "{duration} h logged",
+    "de": "{duration} Std. gebucht"
+  },
+  "desktopTime.hoursOfBudget": {
+    "en": "{used} h / {budget} h",
+    "de": "{used} Std. / {budget} Std."
+  },
+  "desktopTime.hoursOutOf": {
+    "en": "{used} / {capacity} h",
+    "de": "{used} / {capacity} Std."
+  },
+  "desktopTime.hoursPerDay": {
+    "en": "Hours per day",
+    "de": "Stunden pro Tag"
+  },
+  "desktopTime.hoursSuffix": {
+    "en": " · {duration} h",
+    "de": " · {duration} Std."
+  },
+  "desktopTime.idleNotification": {
+    "en": "No timer running since {since} · Start timer: {name}",
+    "de": "Seit {since} läuft nichts · Timer starten: {name}"
+  },
+  "desktopTime.includeAmounts": {
+    "en": "Show amounts on the timesheet",
+    "de": "Beträge im Nachweis zeigen"
+  },
+  "desktopTime.internalCost": {
+    "en": "Internal cost",
+    "de": "Interne Kosten"
+  },
+  "desktopTime.internalHourlyCurrency": {
+    "en": "Internal cost per hour ({currency})",
+    "de": "Interne Kosten pro Stunde ({currency})"
+  },
+  "desktopTime.invalidEndTime": {
+    "en": "Enter a valid end time.",
+    "de": "Endzeit ungültig."
+  },
+  "desktopTime.invalidResponse": {
+    "en": "Zack returned an invalid response.",
+    "de": "Ungültige Zack-Antwort."
+  },
+  "desktopTime.invalidStartTime": {
+    "en": "Enter a valid start time.",
+    "de": "Startzeit ungültig."
+  },
+  "desktopTime.invoiceCalculating": {
+    "en": "Zack is calculating the amount for this selection …",
+    "de": "Zack rechnet den Betrag für diese Auswahl …"
+  },
+  "desktopTime.invoiceClaimedForTask": {
+    "en": "In progress on Z-{task}. These entries stay as they are until the invoice number is recorded.",
+    "de": "Bei Z-{task} in Arbeit: diese Einträge bleiben, wie sie sind, bis die Rechnungsnummer eingetragen ist."
+  },
+  "desktopTime.invoiceForClient": {
+    "en": "Invoice for {client}",
+    "de": "Rechnung für {client}"
+  },
+  "desktopTime.invoiceHandedOff": {
+    "en": "Handed invoice to {name}",
+    "de": "Rechnung an {name} gegeben"
+  },
+  "desktopTime.invoiceMarked": {
+    "en": "Marked as invoiced",
+    "de": "Als abgerechnet markiert"
+  },
+  "desktopTime.invoiceMarkedCount": {
+    "en": "{invoice} · {client}: Marked {count, plural, one {# item} other {# items}} as invoiced",
+    "de": "{invoice} · {client}: {count, plural, one {# Leistung} other {# Leistungen}} als abgerechnet markiert"
+  },
+  "desktopTime.invoiceNetHelp": {
+    "en": "Net amount calculated by Zack for these entries.",
+    "de": "Betrag netto, wie Zack ihn für genau diese Einträge rechnet."
+  },
+  "desktopTime.invoiceNumber": {
+    "en": "Invoice number",
+    "de": "Rechnungsnummer"
+  },
+  "desktopTime.invoiceOpen": {
+    "en": "Open",
+    "de": "Offen"
+  },
+  "desktopTime.invoiceRecorded": {
+    "en": "{project} · Recorded invoice {invoice}",
+    "de": "{project} · Rechnung {invoice} eingetragen"
+  },
+  "desktopTime.invoiceRefExample": {
+    "en": "e.g. INV-2026-042",
+    "de": "z. B. RE-2026-042"
+  },
+  "desktopTime.invoiceRefRequired": {
+    "en": "Enter the invoice number.",
+    "de": "Gib die Rechnungsnummer ein."
+  },
+  "desktopTime.invoiceReserved": {
+    "en": "Reserved until the invoice number is recorded.",
+    "de": "Für eine Rechnung reserviert, bis die Rechnungsnummer eingetragen ist."
+  },
+  "desktopTime.invoiceSelectionChanged": {
+    "en": "The client or date range changed. Make the selection again.",
+    "de": "Kunde oder Zeitraum hat sich geändert. Bitte wähle erneut aus."
+  },
+  "desktopTime.invoiceStatus": {
+    "en": "Invoice status",
+    "de": "Rechnungsstatus"
+  },
+  "desktopTime.invoiceSummary": {
+    "en": "{client}: {count, plural, one {# item} other {# items}} · {hours} h · {amount} · Invoice {invoice}",
+    "de": "{client}: {count, plural, one {# Leistung} other {# Leistungen}} · {hours} Std. · {amount} · Rechnung {invoice}"
+  },
+  "desktopTime.invoiceSummaryHours": {
+    "en": "{client}: {count, plural, one {# item} other {# items}} · {hours} h · Invoice {invoice}",
+    "de": "{client}: {count, plural, one {# Leistung} other {# Leistungen}} · {hours} Std. · Rechnung {invoice}"
+  },
+  "desktopTime.invoiceSummaryShort": {
+    "en": "{client}: {count, plural, one {# item} other {# items}} · Invoice {invoice}",
+    "de": "{client}: {count, plural, one {# Leistung} other {# Leistungen}} · Rechnung {invoice}"
+  },
+  "desktopTime.invoiceUndone": {
+    "en": "Invoice mark removed",
+    "de": "Abrechnung aufgehoben"
+  },
+  "desktopTime.invoiceWritten": {
+    "en": "Invoice ready?",
+    "de": "Rechnung geschrieben?"
+  },
+  "desktopTime.invoiced": {
+    "en": "Invoiced",
+    "de": "Abgerechnet"
+  },
+  "desktopTime.invoicedTime": {
+    "en": "Invoiced time",
+    "de": "Abgerechnete Zeiten"
+  },
+  "desktopTime.isoDatePlaceholder": {
+    "en": "YYYY-MM-DD",
+    "de": "JJJJ-MM-TT"
+  },
+  "desktopTime.isoDateRequired": {
+    "en": "Enter a date in YYYY-MM-DD format.",
+    "de": "Datum im Format JJJJ-MM-TT eingeben."
+  },
+  "desktopTime.keepTimerRunning": {
+    "en": "Timer still running",
+    "de": "Timer läuft weiter"
+  },
+  "desktopTime.labelHours": {
+    "en": "{label} · {hours} h",
+    "de": "{label} · {hours} Std."
+  },
+  "desktopTime.lastEntryNoResponse": {
+    "en": "Zack didn’t respond to the last entry. Try again after it reloads.",
+    "de": "Keine Antwort auf die letzte Eingabe. Zack lädt den Stand neu, danach noch einmal."
+  },
+  "desktopTime.lastMonth": {
+    "en": "Last month",
+    "de": "Letzter Monat"
+  },
+  "desktopTime.lastWeek": {
+    "en": "Last week",
+    "de": "Letzte Woche"
+  },
+  "desktopTime.later": {
+    "en": "Later",
+    "de": "Später"
+  },
+  "desktopTime.list": {
+    "en": "List",
+    "de": "Liste"
+  },
+  "desktopTime.loading": {
+    "en": "Loading time …",
+    "de": "Zeit wird geladen …"
+  },
+  "desktopTime.lockDate": {
+    "en": "Lock date",
+    "de": "Sperrdatum"
+  },
+  "desktopTime.lockTimeThrough": {
+    "en": "Lock time through",
+    "de": "Zeiten sperren bis"
+  },
+  "desktopTime.logAbsence": {
+    "en": "Log",
+    "de": "Eintragen"
+  },
+  "desktopTime.logPastTime": {
+    "en": "Log past time",
+    "de": "Zeit nachtragen"
+  },
+  "desktopTime.logTime": {
+    "en": "Log time",
+    "de": "Zeit erfassen"
+  },
+  "desktopTime.logTimeOnDay": {
+    "en": "Log time · {day}",
+    "de": "Zeit eintragen · {day}"
+  },
+  "desktopTime.logTimeOnDayHelp": {
+    "en": "Click to log time on this day",
+    "de": "Klicken, um Zeit an diesem Tag einzutragen"
+  },
+  "desktopTime.loggedLower": {
+    "en": "logged",
+    "de": "erfasst"
+  },
+  "desktopTime.loggedResult": {
+    "en": "Logged",
+    "de": "Erfasst"
+  },
+  "desktopTime.longTimerMinutes": {
+    "en": "Long timer (min)",
+    "de": "Langläufer (Min.)"
+  },
+  "desktopTime.lowerSaxony": {
+    "en": "Lower Saxony",
+    "de": "Niedersachsen"
+  },
+  "desktopTime.markInvoiced": {
+    "en": "Mark as invoiced",
+    "de": "Als abgerechnet markieren"
+  },
+  "desktopTime.mecklenburg": {
+    "en": "Mecklenburg-Western Pomerania",
+    "de": "Mecklenburg-Vorpommern"
+  },
+  "desktopTime.minutes": {
+    "en": "Minutes",
+    "de": "Minuten"
+  },
+  "desktopTime.mockApproveJonas": {
+    "en": "Approve Jonas’s week",
+    "de": "Woche von Jonas freigeben"
+  },
+  "desktopTime.mockProjectBudget": {
+    "en": "Project budget",
+    "de": "Projektbudget"
+  },
+  "desktopTime.mockProposal": {
+    "en": "Write proposal",
+    "de": "Angebot schreiben"
+  },
+  "desktopTime.mockRunaway": {
+    "en": "Timer running too long",
+    "de": "Timer läuft zu lange"
+  },
+  "desktopTime.moneyBudget": {
+    "en": "Monetary budget",
+    "de": "Geldbudget"
+  },
+  "desktopTime.moneyBudgetCurrency": {
+    "en": "Monetary budget ({currency})",
+    "de": "Geldbudget ({currency})"
+  },
+  "desktopTime.month": {
+    "en": "Month",
+    "de": "Monat"
+  },
+  "desktopTime.monthSuffix": {
+    "en": " in {month}",
+    "de": " im {month}"
+  },
+  "desktopTime.moreBillingItems": {
+    "en": "More entries",
+    "de": "Weitere Leistungen"
+  },
+  "desktopTime.mostRecent": {
+    "en": "Last active {date}",
+    "de": "Zuletzt {date}"
+  },
+  "desktopTime.myTime": {
+    "en": "My time",
+    "de": "Meine Zeit"
+  },
+  "desktopTime.netTotal": {
+    "en": "Net total",
+    "de": "Summe netto"
+  },
+  "desktopTime.next": {
+    "en": "Next",
+    "de": "Weiter"
+  },
+  "desktopTime.noBillingClient": {
+    "en": "No client",
+    "de": "Ohne Kunde"
+  },
+  "desktopTime.noClient": {
+    "en": "No client",
+    "de": "Kein Kunde"
+  },
+  "desktopTime.noClients": {
+    "en": "No clients yet.",
+    "de": "Noch keine Kunden."
+  },
+  "desktopTime.noEntries": {
+    "en": "No entries found.",
+    "de": "Keine Einträge gefunden."
+  },
+  "desktopTime.noFindings": {
+    "en": "No flags.",
+    "de": "Keine Auffälligkeiten."
+  },
+  "desktopTime.noFindingsPeriod": {
+    "en": "No flags for this period.",
+    "de": "Keine Auffälligkeiten im Zeitraum."
+  },
+  "desktopTime.noInvoicedTime": {
+    "en": "No time invoiced yet.",
+    "de": "Noch keine Zeiten abgerechnet."
+  },
+  "desktopTime.noOpenBillingItems": {
+    "en": "No unbilled entries in this period.",
+    "de": "Keine offenen Leistungen im Zeitraum."
+  },
+  "desktopTime.noPendingWeeks": {
+    "en": "No weeks awaiting approval.",
+    "de": "Keine Woche wartet auf Freigabe."
+  },
+  "desktopTime.noProject": {
+    "en": "No project",
+    "de": "Ohne Projekt"
+  },
+  "desktopTime.noRounding": {
+    "en": "No rounding",
+    "de": "Ohne Rundung"
+  },
+  "desktopTime.noTargetHint": {
+    "en": "leave blank for no target",
+    "de": "leer = kein Ziel"
+  },
+  "desktopTime.none": {
+    "en": "None",
+    "de": "Keine"
+  },
+  "desktopTime.northRhineWestphalia": {
+    "en": "North Rhine-Westphalia",
+    "de": "Nordrhein-Westfalen"
+  },
+  "desktopTime.notBillable": {
+    "en": "Non-billable",
+    "de": "Nicht abrechenbar"
+  },
+  "desktopTime.notSignedIn": {
+    "en": "Hasn’t signed in yet",
+    "de": "Noch nicht angemeldet"
+  },
+  "desktopTime.note": {
+    "en": "Note",
+    "de": "Notiz"
+  },
+  "desktopTime.noteOptional": {
+    "en": "Note (optional)",
+    "de": "Notiz (optional)"
+  },
+  "desktopTime.noted": {
+    "en": "Noted",
+    "de": "Notiert"
+  },
+  "desktopTime.nothingLogged": {
+    "en": "No time logged.",
+    "de": "Nichts erfasst."
+  },
+  "desktopTime.notificationTitle": {
+    "en": "Zack · Time",
+    "de": "Zack · Zeit"
+  },
+  "desktopTime.open": {
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  "desktopTime.openBillingItems": {
+    "en": "Unbilled entries",
+    "de": "Offene Leistungen"
+  },
+  "desktopTime.openTimeToday": {
+    "en": "Time worked today · Open Time",
+    "de": "Arbeitszeit heute · Zeit öffnen"
+  },
+  "desktopTime.other": {
+    "en": "Other",
+    "de": "Sonstiges"
+  },
+  "desktopTime.overlapSuffix": {
+    "en": " · Overlap",
+    "de": " · Überschneidung"
+  },
+  "desktopTime.parseLineFailed": {
+    "en": "Zack couldn’t read the line: {error}",
+    "de": "Zack konnte die Zeile nicht lesen: {error}"
+  },
+  "desktopTime.person": {
+    "en": "Person",
+    "de": "Person"
+  },
+  "desktopTime.personNotSignedIn": {
+    "en": "{name} · hasn’t signed in yet",
+    "de": "{name} · noch nicht angemeldet"
+  },
+  "desktopTime.personUpdated": {
+    "en": "Person updated",
+    "de": "Person aktualisiert"
+  },
+  "desktopTime.personalHolidayRegion": {
+    "en": "My holiday region",
+    "de": "Mein Bundesland (Feiertage)"
+  },
+  "desktopTime.pin": {
+    "en": "Pin",
+    "de": "Anheften"
+  },
+  "desktopTime.pinRecent": {
+    "en": "Pin to Recent",
+    "de": "In Zuletzt anheften"
+  },
+  "desktopTime.pinnedToRecent": {
+    "en": "Pinned to Recent",
+    "de": "In Zuletzt angeheftet"
+  },
+  "desktopTime.projectRateMissing": {
+    "en": "Missing hourly rate for {name}",
+    "de": "Stundensatz für {name} fehlt"
+  },
+  "desktopTime.projectRequired": {
+    "en": "Choose a project.",
+    "de": "Wähle ein Projekt."
+  },
+  "desktopTime.projectTask": {
+    "en": "Project / task",
+    "de": "Projekt / Aufgabe"
+  },
+  "desktopTime.projectTime": {
+    "en": "Project time",
+    "de": "Projektzeit"
+  },
+  "desktopTime.projectTimeSettings": {
+    "en": "Project time settings",
+    "de": "Zeiteinstellungen des Projekts"
+  },
+  "desktopTime.projectTimeUpdated": {
+    "en": "Project time updated",
+    "de": "Projektzeit aktualisiert"
+  },
+  "desktopTime.questionCreated": {
+    "en": "Question created",
+    "de": "Rückfrage erstellt"
+  },
+  "desktopTime.rateMissing": {
+    "en": "Rate missing",
+    "de": "Satz fehlt"
+  },
+  "desktopTime.ratesAndCapacity": {
+    "en": "Hourly rates and capacity",
+    "de": "Stundensätze und Kapazität"
+  },
+  "desktopTime.ratesRecalculated": {
+    "en": "Hourly rates recalculated",
+    "de": "Stundensätze neu berechnet"
+  },
+  "desktopTime.read": {
+    "en": "Read",
+    "de": "Gelesen"
+  },
+  "desktopTime.readyForBilling": {
+    "en": "Unbilled",
+    "de": "Offen zur Abrechnung"
+  },
+  "desktopTime.reason": {
+    "en": "Reason",
+    "de": "Begründung"
+  },
+  "desktopTime.recent": {
+    "en": "Recent",
+    "de": "Zuletzt"
+  },
+  "desktopTime.reclaim": {
+    "en": "Take back",
+    "de": "Zurückholen"
+  },
+  "desktopTime.reject": {
+    "en": "Reject",
+    "de": "Ablehnen"
+  },
+  "desktopTime.rejectActorWeek": {
+    "en": "Handed week {week} back to {actor}",
+    "de": "KW {week} an {actor} zurückgegeben"
+  },
+  "desktopTime.rejectReason": {
+    "en": "Why? The person will see this.",
+    "de": "Warum? Das sieht die Person."
+  },
+  "desktopTime.relativeDayHeading": {
+    "en": "{relative} · {date}",
+    "de": "{relative} · {date}"
+  },
+  "desktopTime.remainingInvoiceEntries": {
+    "en": "{count, plural, one {# more entry will go on the next invoice.} other {# more entries will go on the next invoice.}}",
+    "de": "Noch {count, plural, one {#} other {#}} weitere Einträge kommen in die nächste Rechnung."
+  },
+  "desktopTime.remindAfterMinutes": {
+    "en": "Remind after (min)",
+    "de": "Erinnern nach (Min.)"
+  },
+  "desktopTime.reminderIntervalBounds": {
+    "en": "Set the reminder interval to 5–480 minutes.",
+    "de": "Erinnerung nach 5 bis 480 Minuten."
+  },
+  "desktopTime.reminderLimitBounds": {
+    "en": "Set the daily reminder limit to 0–20.",
+    "de": "Maximal 0 bis 20 Erinnerungen pro Tag."
+  },
+  "desktopTime.remindersAndHolidays": {
+    "en": "Reminders and public holidays",
+    "de": "Erinnerungen & Feiertage"
+  },
+  "desktopTime.remindersEnable": {
+    "en": "Remind me when no timer is running during working hours",
+    "de": "Erinnerung wenn während der Arbeitszeit kein Timer läuft"
+  },
+  "desktopTime.remindersSaved": {
+    "en": "Reminders saved",
+    "de": "Erinnerungen gespeichert"
+  },
+  "desktopTime.remove": {
+    "en": "Remove",
+    "de": "Entfernen"
+  },
+  "desktopTime.reopenWeek": {
+    "en": "Reopen week",
+    "de": "Woche wieder öffnen"
+  },
+  "desktopTime.report": {
+    "en": "Report",
+    "de": "Auswertung"
+  },
+  "desktopTime.reportEmpty": {
+    "en": "No time logged for this period.",
+    "de": "Für diesen Zeitraum ist keine Zeit erfasst."
+  },
+  "desktopTime.reportFilterCount": {
+    "en": "Filters ({count})",
+    "de": "Filter ({count})"
+  },
+  "desktopTime.reportFilters": {
+    "en": "Filters",
+    "de": "Filter"
+  },
+  "desktopTime.reportLoading": {
+    "en": "Loading report …",
+    "de": "Auswertung wird geladen …"
+  },
+  "desktopTime.requireDescription": {
+    "en": "Require a description",
+    "de": "Beschreibung erforderlich"
+  },
+  "desktopTime.requireProject": {
+    "en": "Require a project",
+    "de": "Projekt erforderlich"
+  },
+  "desktopTime.requiredFields": {
+    "en": "Required fields",
+    "de": "Pflichtfelder"
+  },
+  "desktopTime.resetBudgetMonthly": {
+    "en": "Reset budget monthly",
+    "de": "Budget monatlich neu zählen"
+  },
+  "desktopTime.restore": {
+    "en": "Restore",
+    "de": "Wiederherstellen"
+  },
+  "desktopTime.resume": {
+    "en": "Resume",
+    "de": "Fortsetzen"
+  },
+  "desktopTime.review": {
+    "en": "Review",
+    "de": "Prüfen"
+  },
+  "desktopTime.reviewFinding": {
+    "en": "Review flag",
+    "de": "Auffälligkeit prüfen"
+  },
+  "desktopTime.reviewHours": {
+    "en": "Do the hours look right?",
+    "de": "Stunden stimmen?"
+  },
+  "desktopTime.reviewPersonWeek": {
+    "en": "Review week · {person}",
+    "de": "Woche prüfen · {person}"
+  },
+  "desktopTime.reviewTimeEntry": {
+    "en": "Review time entry",
+    "de": "Zeiteintrag prüfen"
+  },
+  "desktopTime.reviewTimer": {
+    "en": "Review timer",
+    "de": "Timer prüfen"
+  },
+  "desktopTime.reviewWhat": {
+    "en": "What needs reviewing?",
+    "de": "Was soll geprüft werden?"
+  },
+  "desktopTime.reviewWork": {
+    "en": "Review entry",
+    "de": "Leistung prüfen"
+  },
+  "desktopTime.rhinelandPalatinate": {
+    "en": "Rhineland-Palatinate",
+    "de": "Rheinland-Pfalz"
+  },
+  "desktopTime.roundToNearest": {
+    "en": "To the nearest increment",
+    "de": "Zum nächsten Schritt"
+  },
+  "desktopTime.roundUp": {
+    "en": "Round up",
+    "de": "Aufrunden"
+  },
+  "desktopTime.rounded": {
+    "en": "Rounded",
+    "de": "Gerundet"
+  },
+  "desktopTime.rounding": {
+    "en": "Rounding",
+    "de": "Rundung"
+  },
+  "desktopTime.roundingFifteen": {
+    "en": "15 minutes",
+    "de": "15 Minuten"
+  },
+  "desktopTime.roundingNearest": {
+    "en": "Nearest increment",
+    "de": "Nächster Schritt"
+  },
+  "desktopTime.roundingSix": {
+    "en": "6 minutes",
+    "de": "6 Minuten"
+  },
+  "desktopTime.roundingSummary": {
+    "en": "{minutes} min · {mode}",
+    "de": "{minutes} Min. · {mode}"
+  },
+  "desktopTime.rowsAndTime": {
+    "en": "Rows and time",
+    "de": "Zeilen und Zeiten"
+  },
+  "desktopTime.rowsOnly": {
+    "en": "Rows only",
+    "de": "Nur Zeilen"
+  },
+  "desktopTime.runawayLimitBounds": {
+    "en": "Set the timer limit to 60–1,440 minutes.",
+    "de": "Laufzeit-Grenze zwischen 60 und 1440 Minuten."
+  },
+  "desktopTime.runawayNotification": {
+    "en": "Running for {duration} h · {label} — Stop at {time}?",
+    "de": "Läuft seit {duration} Std. · {label} — Um {time} beenden?"
+  },
+  "desktopTime.running": {
+    "en": "Running",
+    "de": "Läuft"
+  },
+  "desktopTime.runningForSince": {
+    "en": "Running since {since} · {duration} h",
+    "de": "Läuft seit {since} · {duration} Std."
+  },
+  "desktopTime.runningLower": {
+    "en": "running",
+    "de": "läuft"
+  },
+  "desktopTime.runningNamedTimer": {
+    "en": "Timer running · {name}",
+    "de": "Timer läuft · {name}"
+  },
+  "desktopTime.saarland": {
+    "en": "Saarland",
+    "de": "Saarland"
+  },
+  "desktopTime.sameAsBefore": {
+    "en": "Same as before",
+    "de": "Wie davor"
+  },
+  "desktopTime.saveClient": {
+    "en": "Save client",
+    "de": "Kunde speichern"
+  },
+  "desktopTime.saveDialogError": {
+    "en": "Couldn’t open the save dialog: {error}",
+    "de": "Speicherdialog fehlgeschlagen: {error}"
+  },
+  "desktopTime.saveExport": {
+    "en": "Save export",
+    "de": "Export speichern"
+  },
+  "desktopTime.savePerson": {
+    "en": "Save person",
+    "de": "Person speichern"
+  },
+  "desktopTime.saveProject": {
+    "en": "Save project",
+    "de": "Projekt speichern"
+  },
+  "desktopTime.saveReminders": {
+    "en": "Save reminders",
+    "de": "Erinnerungen speichern"
+  },
+  "desktopTime.saveTimeSettings": {
+    "en": "Save settings",
+    "de": "Einstellungen speichern"
+  },
+  "desktopTime.saving": {
+    "en": "Saving …",
+    "de": "Wird gespeichert …"
+  },
+  "desktopTime.saxony": {
+    "en": "Saxony",
+    "de": "Sachsen"
+  },
+  "desktopTime.saxonyAnhalt": {
+    "en": "Saxony-Anhalt",
+    "de": "Sachsen-Anhalt"
+  },
+  "desktopTime.schleswigHolstein": {
+    "en": "Schleswig-Holstein",
+    "de": "Schleswig-Holstein"
+  },
+  "desktopTime.searchTask": {
+    "en": "Find a task",
+    "de": "Aufgabe suchen"
+  },
+  "desktopTime.searchTaskOptional": {
+    "en": "Find a task (optional)",
+    "de": "Aufgabe suchen (optional)"
+  },
+  "desktopTime.select": {
+    "en": "Select",
+    "de": "Auswählen"
+  },
+  "desktopTime.selectPage": {
+    "en": "Select this page",
+    "de": "Diese Seite auswählen"
+  },
+  "desktopTime.selectProjectOnPage": {
+    "en": "Select project on this page",
+    "de": "Projekt auf dieser Seite auswählen"
+  },
+  "desktopTime.selectionCount": {
+    "en": "{count} selected",
+    "de": "{count} ausgewählt"
+  },
+  "desktopTime.settingsLoading": {
+    "en": "Loading settings …",
+    "de": "Einstellungen werden geladen …"
+  },
+  "desktopTime.settingsSaved": {
+    "en": "Time settings saved",
+    "de": "Zeiteinstellungen gespeichert"
+  },
+  "desktopTime.sheetRefreshed": {
+    "en": "{message} The week has been reloaded. Review it and decide again.",
+    "de": "{message} Die Woche ist neu geladen; sieh sie dir an und entscheide noch einmal."
+  },
+  "desktopTime.sheetRefreshing": {
+    "en": "{message} Reloading the week.",
+    "de": "{message} Die Woche wird neu geladen."
+  },
+  "desktopTime.showMoreCount": {
+    "en": "and {count} more",
+    "de": "und {count} weitere"
+  },
+  "desktopTime.sick": {
+    "en": "Sick",
+    "de": "Krank"
+  },
+  "desktopTime.sinceTime": {
+    "en": "since {time}",
+    "de": "seit {time}"
+  },
+  "desktopTime.split": {
+    "en": "Split",
+    "de": "Teilen"
+  },
+  "desktopTime.splitAt": {
+    "en": "Split at",
+    "de": "Teilen um"
+  },
+  "desktopTime.splitEntry": {
+    "en": "Split entry",
+    "de": "Eintrag teilen"
+  },
+  "desktopTime.splitTimeEntry": {
+    "en": "Split time entry",
+    "de": "Zeiteintrag teilen"
+  },
+  "desktopTime.start": {
+    "en": "Start",
+    "de": "Beginn"
+  },
+  "desktopTime.startNamedTimer": {
+    "en": "Start timer: {name}",
+    "de": "Timer starten: {name}"
+  },
+  "desktopTime.startTimer": {
+    "en": "Start timer",
+    "de": "Timer starten"
+  },
+  "desktopTime.startTimerShortcut": {
+    "en": "Start timer (⇧T)",
+    "de": "Timer starten (⇧T)"
+  },
+  "desktopTime.startTimerSince": {
+    "en": "Start timer from {time}",
+    "de": "Timer starten seit {time}"
+  },
+  "desktopTime.statementCompany": {
+    "en": "Company on the timesheet",
+    "de": "Firma auf dem Leistungsnachweis"
+  },
+  "desktopTime.statementExcel": {
+    "en": "Timesheet as Excel",
+    "de": "Leistungsnachweis als Excel"
+  },
+  "desktopTime.statementPdf": {
+    "en": "Timesheet as PDF",
+    "de": "Leistungsnachweis als PDF"
+  },
+  "desktopTime.stillRunning": {
+    "en": "Still running",
+    "de": "Läuft noch"
+  },
+  "desktopTime.stop": {
+    "en": "Stop",
+    "de": "Stoppen"
+  },
+  "desktopTime.stopAt": {
+    "en": "Stop at {time}",
+    "de": "Um {time} beenden"
+  },
+  "desktopTime.stopNamedTimer": {
+    "en": "Stop timer · {name}",
+    "de": "Timer stoppen · {name}"
+  },
+  "desktopTime.stopTimer": {
+    "en": "Stop timer",
+    "de": "Timer stoppen"
+  },
+  "desktopTime.streetAndNumber": {
+    "en": "Street and number, town and postcode",
+    "de": "Straße und Nummer, PLZ Ort"
+  },
+  "desktopTime.submitComment": {
+    "en": "Comment",
+    "de": "Kommentieren"
+  },
+  "desktopTime.submitOptional": {
+    "en": "Submitting is optional. The week will appear in the Inbox for approval.",
+    "de": "Einreichen ist freiwillig. Die Woche erscheint zur Freigabe in der Inbox."
+  },
+  "desktopTime.submitWeek": {
+    "en": "Submit week",
+    "de": "Woche einreichen"
+  },
+  "desktopTime.submittedWeekNumber": {
+    "en": "Week {week} submitted",
+    "de": "KW {week} eingereicht"
+  },
+  "desktopTime.suggestionDiscarded": {
+    "en": "Suggestion discarded",
+    "de": "Vorschlag verworfen"
+  },
+  "desktopTime.suggestionNamed": {
+    "en": "Suggestion · {title}",
+    "de": "Vorschlag · {title}"
+  },
+  "desktopTime.switch": {
+    "en": "Switch",
+    "de": "Wechseln"
+  },
+  "desktopTime.switchExamples": {
+    "en": "Switch to … e.g. Flockentakt proposal, review since 9:30, 2h yesterday …",
+    "de": "Wechseln zu … z. B. Angebot Flockentakt, seit 9:30 Review, 2h gestern …"
+  },
+  "desktopTime.switchTimer": {
+    "en": "Switch timer",
+    "de": "Timer wechseln"
+  },
+  "desktopTime.tag": {
+    "en": "Tag",
+    "de": "Schlagwort"
+  },
+  "desktopTime.targetBounds": {
+    "en": "Leave the daily target blank or enter 1–16 h.",
+    "de": "Tagesziel leer lassen oder 1–16 Std. angeben."
+  },
+  "desktopTime.targetPart": {
+    "en": "of {target}",
+    "de": "von {target}"
+  },
+  "desktopTime.task": {
+    "en": "Task",
+    "de": "Aufgabe"
+  },
+  "desktopTime.teamDaysEmpty": {
+    "en": "{count, plural, one {# day} other {# days}} with no time logged",
+    "de": "{count, plural, one {# Tag} other {# Tage}} ohne Zeit"
+  },
+  "desktopTime.teamThisWeek": {
+    "en": "Team this week",
+    "de": "Team diese Woche"
+  },
+  "desktopTime.teamTimeLoading": {
+    "en": "Loading team time …",
+    "de": "Teamzeit wird geladen …"
+  },
+  "desktopTime.text": {
+    "en": "Text",
+    "de": "Text"
+  },
+  "desktopTime.thisMonth": {
+    "en": "This month",
+    "de": "Dieser Monat"
+  },
+  "desktopTime.thisWeek": {
+    "en": "This week",
+    "de": "Diese Woche"
+  },
+  "desktopTime.thuringia": {
+    "en": "Thuringia",
+    "de": "Thüringen"
+  },
+  "desktopTime.timeBudget": {
+    "en": "Time budget",
+    "de": "Zeitbudget"
+  },
+  "desktopTime.timeBudgetHours": {
+    "en": "Time budget in hours",
+    "de": "Zeitbudget in Stunden"
+  },
+  "desktopTime.timeDeleted": {
+    "en": "Time deleted",
+    "de": "Zeit gelöscht"
+  },
+  "desktopTime.timeEntry": {
+    "en": "Time entry",
+    "de": "Zeiteintrag"
+  },
+  "desktopTime.timeLogged": {
+    "en": "Time logged",
+    "de": "Zeit erfasst"
+  },
+  "desktopTime.timeRange": {
+    "en": "Start–end",
+    "de": "Von–bis"
+  },
+  "desktopTime.timeSaveUnknown": {
+    "en": "Zack didn’t respond. Reloading the day to see whether the time was saved.",
+    "de": "Keine Antwort von Zack: unklar, ob die Zeit gespeichert wurde. Der Tag wird neu geladen."
+  },
+  "desktopTime.timeSettings": {
+    "en": "Time settings",
+    "de": "Zeiteinstellungen"
+  },
+  "desktopTime.timeSplit": {
+    "en": "Time split",
+    "de": "Zeit geteilt"
+  },
+  "desktopTime.timeUpdated": {
+    "en": "Time updated",
+    "de": "Zeit geändert"
+  },
+  "desktopTime.timer": {
+    "en": "Timer",
+    "de": "Timer"
+  },
+  "desktopTime.timerIdlePrompt": {
+    "en": "No timer running since {since}. What are you working on?",
+    "de": "Seit {since} läuft nichts. Woran arbeitest du?"
+  },
+  "desktopTime.timerIdleSince": {
+    "en": "No timer running since {since}",
+    "de": "Seit {since} läuft nichts"
+  },
+  "desktopTime.timerResolved": {
+    "en": "Timer resolved",
+    "de": "Timer geklärt"
+  },
+  "desktopTime.timerRunning": {
+    "en": "Timer running",
+    "de": "Timer läuft"
+  },
+  "desktopTime.timerRunningLong": {
+    "en": "Timer has been running for a long time",
+    "de": "Timer läuft sehr lange"
+  },
+  "desktopTime.timerStarted": {
+    "en": "Timer started",
+    "de": "Timer gestartet"
+  },
+  "desktopTime.timerStopped": {
+    "en": "Timer stopped",
+    "de": "Timer beendet"
+  },
+  "desktopTime.timerStoppedAt": {
+    "en": "Timer stopped at {time}",
+    "de": "Timer um {time} beendet"
+  },
+  "desktopTime.timerStoppedToast": {
+    "en": "Timer stopped",
+    "de": "Timer gestoppt"
+  },
+  "desktopTime.timerSwitchUnknown": {
+    "en": "Zack didn’t respond. Checking whether the timer switched.",
+    "de": "Keine Antwort von Zack: unklar, ob der Timer umgeschaltet wurde. Der Stand wird geprüft."
+  },
+  "desktopTime.timerSwitched": {
+    "en": "Timer switched",
+    "de": "Timer gewechselt"
+  },
+  "desktopTime.timerToday": {
+    "en": "Timer · today {duration}",
+    "de": "Timer · heute {duration}"
+  },
+  "desktopTime.timesheet": {
+    "en": "Weekly timesheet",
+    "de": "Stundenzettel"
+  },
+  "desktopTime.timesheetForWeek": {
+    "en": "Timesheet · Week {week}",
+    "de": "Stundenzettel · KW {week}"
+  },
+  "desktopTime.timesheetUpdated": {
+    "en": "Timesheet updated",
+    "de": "Stundenzettel geändert"
+  },
+  "desktopTime.timezone": {
+    "en": "Time zone",
+    "de": "Zeitzone"
+  },
+  "desktopTime.titleTimer": {
+    "en": "{duration} · {label} · Zack",
+    "de": "{duration} · {label} · Zack"
+  },
+  "desktopTime.to": {
+    "en": "To",
+    "de": "Bis"
+  },
+  "desktopTime.todayAt": {
+    "en": "today at {time}",
+    "de": "heute {time}"
+  },
+  "desktopTime.total": {
+    "en": "Total",
+    "de": "Summe"
+  },
+  "desktopTime.trayTimerRunning": {
+    "en": "Running: {label} {duration} · Stop",
+    "de": "läuft: {label} {duration} · Stoppen"
+  },
+  "desktopTime.undoInvoice": {
+    "en": "Undo invoicing",
+    "de": "Abrechnung aufheben"
+  },
+  "desktopTime.uninvoiceConfirmation": {
+    "en": "The time for {invoice} will show as uninvoiced again.",
+    "de": "Die Zeiten für {invoice} werden wieder als offen angezeigt."
+  },
+  "desktopTime.unpin": {
+    "en": "Unpin",
+    "de": "Lösen"
+  },
+  "desktopTime.unpinRecent": {
+    "en": "Unpin from Recent",
+    "de": "Aus Zuletzt lösen"
+  },
+  "desktopTime.unpinnedFromRecent": {
+    "en": "Unpinned from Recent",
+    "de": "Aus Zuletzt gelöst"
+  },
+  "desktopTime.useWorkspace": {
+    "en": "Use workspace setting",
+    "de": "Arbeitsbereich verwenden"
+  },
+  "desktopTime.validIsoDateRequired": {
+    "en": "Enter a valid date (YYYY-MM-DD).",
+    "de": "Gib ein gültiges Datum (JJJJ-MM-TT) ein."
+  },
+  "desktopTime.week": {
+    "en": "Week",
+    "de": "Woche"
+  },
+  "desktopTime.weekApproved": {
+    "en": "Approved",
+    "de": "Freigegeben"
+  },
+  "desktopTime.weekApprovedToast": {
+    "en": "Week approved",
+    "de": "Woche freigegeben"
+  },
+  "desktopTime.weekCopied": {
+    "en": "Week copied",
+    "de": "Woche übernommen"
+  },
+  "desktopTime.weekDenied": {
+    "en": "Week rejected",
+    "de": "Woche abgelehnt"
+  },
+  "desktopTime.weekEmpty": {
+    "en": "No time logged this week yet.",
+    "de": "Noch keine Zeiten in dieser Woche."
+  },
+  "desktopTime.weekLoading": {
+    "en": "Loading week …",
+    "de": "Woche wird geladen …"
+  },
+  "desktopTime.weekNumber": {
+    "en": "Week {week}",
+    "de": "KW {week}"
+  },
+  "desktopTime.weekOpen": {
+    "en": "Open",
+    "de": "Offen"
+  },
+  "desktopTime.weekQueue": {
+    "en": "Week {week} · {remaining} more",
+    "de": "KW {week} · noch {remaining} danach"
+  },
+  "desktopTime.weekRejected": {
+    "en": "Returned",
+    "de": "Zurückgegeben"
+  },
+  "desktopTime.weekRejectedToast": {
+    "en": "Week returned",
+    "de": "Woche zurückgegeben"
+  },
+  "desktopTime.weekReopened": {
+    "en": "Week reopened",
+    "de": "Woche wieder geöffnet"
+  },
+  "desktopTime.weekSubmitted": {
+    "en": "Submitted",
+    "de": "Eingereicht"
+  },
+  "desktopTime.weekSubmittedBy": {
+    "en": "{actor} submitted the week and is waiting for you.",
+    "de": "{actor} hat die Woche eingereicht und wartet auf dich."
+  },
+  "desktopTime.weekSubmittedToast": {
+    "en": "Week submitted",
+    "de": "Woche eingereicht"
+  },
+  "desktopTime.weekdayCell": {
+    "en": "{weekday} {day}",
+    "de": "{weekday} {day}."
+  },
+  "desktopTime.weekdayEmpty": {
+    "en": "No time logged on {weekday}",
+    "de": "{weekday} ist leer"
+  },
+  "desktopTime.weeklyTotal": {
+    "en": "Week total",
+    "de": "Wochensumme"
+  },
+  "desktopTime.workEnds": {
+    "en": "Work ends",
+    "de": "Arbeitsende"
+  },
+  "desktopTime.workExamples": {
+    "en": "Flockentakt proposal · review since 9:30 · 2h yesterday …",
+    "de": "Angebot Flockentakt · seit 9:30 Review · 2h gestern …"
+  },
+  "desktopTime.workHoursRequired": {
+    "en": "Enter working hours in HH:MM format. The end must be after the start.",
+    "de": "Arbeitszeit im Format HH:MM angeben (Ende nach Start)."
+  },
+  "desktopTime.workPrompt": {
+    "en": "What are you working on?",
+    "de": "Woran arbeitest du?"
+  },
+  "desktopTime.workPromptExamples": {
+    "en": "What are you working on? E.g. Flockentakt proposal · review since 9:30 · 2h yesterday …",
+    "de": "Woran arbeitest du? z. B. Angebot Flockentakt · seit 9:30 Review · 2h gestern …"
+  },
+  "desktopTime.workStarts": {
+    "en": "Work starts",
+    "de": "Arbeitsbeginn"
+  },
+  "desktopTime.workStatement": {
+    "en": "Timesheet",
+    "de": "Leistungsnachweis"
+  },
+  "desktopTime.workTimeToday": {
+    "en": "Work time today",
+    "de": "Arbeitszeit heute"
+  },
+  "desktopTime.workday": {
+    "en": "Workday",
+    "de": "Arbeitstag"
+  },
+  "desktopTime.workdays": {
+    "en": "Workdays",
+    "de": "Arbeitstage"
+  },
+  "desktopTime.workspace": {
+    "en": "Workspace",
+    "de": "Arbeitsbereich"
+  },
+  "desktopTime.writeComment": {
+    "en": "Write a comment …",
+    "de": "Kommentar schreiben …"
+  },
+  "desktopTime.yesterdayAt": {
+    "en": "yesterday at {time}",
+    "de": "gestern {time}"
+  },
+  "desktopTime.logUntilNow": {
+    "en": "Time can be logged up to now.",
+    "de": "Zeit lässt sich nur bis jetzt eintragen."
+  },
+  "desktopTime.startAndEndUntilNow": {
+    "en": "Start and end must be now or earlier.",
+    "de": "Start und Ende dürfen nicht nach jetzt liegen."
+  }
+}

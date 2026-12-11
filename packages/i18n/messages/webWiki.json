@@ -1,0 +1,1290 @@
+{
+  "webWiki.pageCount": {
+    "de": "{count, plural, one {# Seite} other {# Seiten}}",
+    "en": "{count, plural, one {# page} other {# pages}}"
+  },
+  "webWiki.archiv": {
+    "de": "Archiv ({count})",
+    "en": "Archive ({count})"
+  },
+  "webWiki.archiv2": {
+    "de": "Archiv",
+    "en": "Archive"
+  },
+  "webWiki.ohneTitel": {
+    "de": "Ohne Titel",
+    "en": "Untitled"
+  },
+  "webWiki.allgemein": {
+    "de": "Allgemein",
+    "en": "General"
+  },
+  "webWiki.mit": {
+    "de": " · mit {children, plural, one {# Unterseite} other {# Unterseiten}}",
+    "en": " · with {children, plural, one {# subpage} other {# subpages}}"
+  },
+  "webWiki.archiviert": {
+    "de": " · archiviert ",
+    "en": " · archived "
+  },
+  "webWiki.stelltHer": {
+    "de": "Stellt her …",
+    "en": "Restoring …"
+  },
+  "webWiki.wiederherstellen": {
+    "de": "Wiederherstellen",
+    "en": "Restore"
+  },
+  "webWiki.standGespeichert": {
+    "de": "Stand gespeichert.",
+    "en": "Summary saved."
+  },
+  "webWiki.agentenNotizenGespeichert": {
+    "de": "Agenten-Notizen gespeichert.",
+    "en": "Agent notes saved."
+  },
+  "webWiki.ausgeblendet": {
+    "de": "Ausgeblendet",
+    "en": "Hidden"
+  },
+  "webWiki.pruefen": {
+    "de": "Prüfen",
+    "en": "Review"
+  },
+  "webWiki.geprueftAm": {
+    "de": "Geprüft am",
+    "en": "Reviewed on"
+  },
+  "webWiki.alias": {
+    "de": "Alias:",
+    "en": "Alias:"
+  },
+  "webWiki.festAgentenSchlagenNur": {
+    "de": "Fest: Agenten schlagen nur vor",
+    "en": "Locked: agents can only suggest changes"
+  },
+  "webWiki.agentenAendernDieSeite": {
+    "de": "Agenten ändern die Seite wieder selbst, mit Quelle.",
+    "en": "Agents can edit the page again and will cite a source."
+  },
+  "webWiki.agentenSchlagenAenderungenNur": {
+    "de": "Agenten schlagen Änderungen nur noch vor.",
+    "en": "Agents can now only suggest changes."
+  },
+  "webWiki.loesen": {
+    "de": "Lösen",
+    "en": "Unlock"
+  },
+  "webWiki.festhalten": {
+    "de": "Festhalten",
+    "en": "Lock"
+  },
+  "webWiki.entwurfErscheintErstNach": {
+    "de": "Entwurf — erscheint erst nach deiner Freigabe in Briefings und der Suche.",
+    "en": "Draft — appears in briefings and search once you approve it."
+  },
+  "webWiki.freigeben": {
+    "de": "Freigeben",
+    "en": "Approve"
+  },
+  "webWiki.verwerfen": {
+    "de": "Verwerfen",
+    "en": "Discard"
+  },
+  "webWiki.dieseSeiteIstAusgeblendet": {
+    "de": "Diese Seite ist ausgeblendet und fehlt in Standard-Briefings. Nichts wurde gelöscht.",
+    "en": "This page is hidden from standard briefings. Its content is still available."
+  },
+  "webWiki.stimmtDieserStandNoch": {
+    "de": "Stimmt dieser Stand noch? Die Prüfzeit ist abgelaufen.",
+    "en": "Is this summary still current? It’s due for review."
+  },
+  "webWiki.wiederEinblenden": {
+    "de": "Wieder einblenden",
+    "en": "Show again"
+  },
+  "webWiki.stimmtNoch": {
+    "de": "Stimmt noch",
+    "en": "Still current"
+  },
+  "webWiki.offeneVorschlaege": {
+    "de": "Offene Vorschläge",
+    "en": "Open suggestions"
+  },
+  "webWiki.vorschlagVon": {
+    "de": "Vorschlag von",
+    "en": "Suggested by"
+  },
+  "webWiki.uebernehmen": {
+    "de": "Übernehmen",
+    "en": "Accept"
+  },
+  "webWiki.vorgeschlagenerStand": {
+    "de": "Vorgeschlagener Stand",
+    "en": "Suggested summary"
+  },
+  "webWiki.vorgeschlageneAgentenNotizen": {
+    "de": "Vorgeschlagene Agenten-Notizen",
+    "en": "Suggested agent notes"
+  },
+  "webWiki.playbookVorschlag": {
+    "de": "Playbook-Vorschlag:",
+    "en": "Suggested playbook:"
+  },
+  "webWiki.schritte": {
+    "de": "Schritte)",
+    "en": "steps)"
+  },
+  "webWiki.aktuellerStand": {
+    "de": "Aktueller Stand",
+    "en": "Current summary"
+  },
+  "webWiki.stand": {
+    "de": "Stand",
+    "en": "Summary"
+  },
+  "webWiki.aktualisiert": {
+    "de": "aktualisiert",
+    "en": "updated"
+  },
+  "webWiki.quelle": {
+    "de": "Quelle",
+    "en": "source"
+  },
+  "webWiki.quellen": {
+    "de": "Quellen",
+    "en": "sources"
+  },
+  "webWiki.bearbeiten": {
+    "de": "Bearbeiten",
+    "en": "Edit"
+  },
+  "webWiki.kurzUndKlarFuer": {
+    "de": "Kurz und klar für Menschen: Was ist der aktuelle Stand?",
+    "en": "Give people a short, clear summary of where things stand."
+  },
+  "webWiki.zeichen": {
+    "de": "{length, plural, other {#}} Zeichen",
+    "en": "{length, plural, one {# character} other {# characters}}"
+  },
+  "webWiki.abbrechen": {
+    "de": "Abbrechen",
+    "en": "Cancel"
+  },
+  "webWiki.nochKeinKurzerStand": {
+    "de": "Noch kein kurzer Stand hinterlegt.",
+    "en": "No summary yet."
+  },
+  "webWiki.agentenNotizen": {
+    "de": "Agenten-Notizen",
+    "en": "Agent notes"
+  },
+  "webWiki.technischerKontext": {
+    "de": "(technischer Kontext ·",
+    "en": "(technical context ·"
+  },
+  "webWiki.aufklappen": {
+    "de": "Aufklappen",
+    "en": "Expand"
+  },
+  "webWiki.idsPfadeBefehleFallstricke": {
+    "de": "IDs, Pfade, Befehle, Fallstricke, fehlgeschlagene Versuche …",
+    "en": "IDs, paths, commands, pitfalls and failed attempts …"
+  },
+  "webWiki.nochKeineTechnischenHinweise": {
+    "de": "Noch keine technischen Hinweise für Agents hinterlegt.",
+    "en": "No technical notes for agents yet."
+  },
+  "webWiki.playbook": {
+    "de": "Playbook",
+    "en": "Playbook"
+  },
+  "webWiki.playbookAblauf": {
+    "de": "Playbook · Ablauf",
+    "en": "Playbook · Procedure"
+  },
+  "webWiki.wann": {
+    "de": "Wann:",
+    "en": "When:"
+  },
+  "webWiki.zielprojektFuerPlaybook": {
+    "de": "Zielprojekt für Playbook",
+    "en": "Target project for playbook"
+  },
+  "webWiki.playbookStarten": {
+    "de": "Playbook starten",
+    "en": "Run playbook"
+  },
+  "webWiki.voraussetzungen": {
+    "de": "Voraussetzungen:",
+    "en": "Prerequisites:"
+  },
+  "webWiki.brauchtFreigabe": {
+    "de": "Braucht Freigabe",
+    "en": "Needs approval"
+  },
+  "webWiki.tag": {
+    "de": "Tag +",
+    "en": "Add tag"
+  },
+  "webWiki.imVerlaufFestgehalten": {
+    "de": "Im Verlauf festgehalten.",
+    "en": "Added to history."
+  },
+  "webWiki.verlauf2": {
+    "de": "Verlauf ({value})",
+    "en": "History ({value})"
+  },
+  "webWiki.eintragHinzufuegen": {
+    "de": "Eintrag hinzufügen",
+    "en": "Add entry"
+  },
+  "webWiki.artDesEintrags": {
+    "de": "Art des Eintrags",
+    "en": "Entry type"
+  },
+  "webWiki.notiz": {
+    "de": "Notiz",
+    "en": "Note"
+  },
+  "webWiki.entscheidung": {
+    "de": "Entscheidung",
+    "en": "Decision"
+  },
+  "webWiki.erkenntnis": {
+    "de": "Erkenntnis",
+    "en": "Finding"
+  },
+  "webWiki.korrektur": {
+    "de": "Korrektur",
+    "en": "Correction"
+  },
+  "webWiki.quelleZBMeeting": {
+    "de": "Quelle (z. B. Meeting 08.12., Mail von …)",
+    "en": "Source (e.g. meeting on 08/12, email from …)"
+  },
+  "webWiki.wasHatSichErgeben": {
+    "de": "Was hat sich ergeben?",
+    "en": "What did you learn?"
+  },
+  "webWiki.nochKeineVerlaufseintraege": {
+    "de": "Noch keine Verlaufseinträge.",
+    "en": "No history entries yet."
+  },
+  "webWiki.quelle2": {
+    "de": "Quelle:",
+    "en": "Source:"
+  },
+  "webWiki.laedt": {
+    "de": "Lädt …",
+    "en": "Loading …"
+  },
+  "webWiki.aeltereAnzeigen": {
+    "de": "{olderCount, plural, one {# ältere Eintrag} other {# ältere Einträge}} anzeigen",
+    "en": "Show {olderCount, plural, one {# older entry} other {# older entries}}"
+  },
+  "webWiki.verknuepfungenUndBacklinks": {
+    "de": "Verknüpfungen und Backlinks",
+    "en": "Links and backlinks"
+  },
+  "webWiki.verknuepfungen": {
+    "de": "Verknüpfungen ({length})",
+    "en": "Links ({length})"
+  },
+  "webWiki.keineAusgehendenLinks": {
+    "de": "Keine ausgehenden Links.",
+    "en": "No outgoing links."
+  },
+  "webWiki.verblasst": {
+    "de": "(verblasst)",
+    "en": "(faded)"
+  },
+  "webWiki.backlinks": {
+    "de": "Backlinks ({length})",
+    "en": "Backlinks ({length})"
+  },
+  "webWiki.nochKeineVerweiseVon": {
+    "de": "Noch keine Verweise von anderen Seiten.",
+    "en": "No other pages link here yet."
+  },
+  "webWiki.laedtHoch": {
+    "de": "Lädt hoch …",
+    "en": "Uploading …"
+  },
+  "webWiki.nichtGespeichert": {
+    "de": "Nicht gespeichert",
+    "en": "Unsaved"
+  },
+  "webWiki.nochmal": {
+    "de": "Nochmal",
+    "en": "Retry"
+  },
+  "webWiki.gespeichert": {
+    "de": "Gespeichert",
+    "en": "Saved"
+  },
+  "webWiki.waehleZuerstNeueFassung": {
+    "de": "Wähle zuerst „Neue Fassung laden“ oder „Meine behalten“.",
+    "en": "Choose “Load new version” or “Keep mine” first."
+  },
+  "webWiki.deineAenderungenSindNoch": {
+    "de": "Deine Änderungen sind noch nicht gespeichert. Versuch es nochmal.",
+    "en": "Your changes are still unsaved. Try again."
+  },
+  "webWiki.anheften": {
+    "de": "Anheften",
+    "en": "Pin"
+  },
+  "webWiki.pfad": {
+    "de": "Pfad",
+    "en": "Path"
+  },
+  "webWiki.projektDerSeiteAendern": {
+    "de": "Projekt der Seite ändern",
+    "en": "Change page project"
+  },
+  "webWiki.allgemeinKeinProjekt": {
+    "de": "Allgemein (kein Projekt)",
+    "en": "General (no project)"
+  },
+  "webWiki.inhalt": {
+    "de": "Inhalt",
+    "en": "Contents"
+  },
+  "webWiki.linkKopieren": {
+    "de": "Link kopieren",
+    "en": "Copy link"
+  },
+  "webWiki.versionen": {
+    "de": "Versionen",
+    "en": "Versions"
+  },
+  "webWiki.seite": {
+    "de": "Seite",
+    "en": "Page"
+  },
+  "webWiki.mehrZurSeite": {
+    "de": "Mehr zur Seite",
+    "en": "More page actions"
+  },
+  "webWiki.neueUnterseite": {
+    "de": "Neue Unterseite",
+    "en": "New subpage"
+  },
+  "webWiki.verschieben": {
+    "de": "Verschieben …",
+    "en": "Move …"
+  },
+  "webWiki.alsMarkdownHerunterladen": {
+    "de": "Als Markdown herunterladen",
+    "en": "Download as Markdown"
+  },
+  "webWiki.markdownKopieren": {
+    "de": "Markdown kopieren",
+    "en": "Copy Markdown"
+  },
+  "webWiki.archivieren": {
+    "de": "Archivieren",
+    "en": "Archive"
+  },
+  "webWiki.fassungVom": {
+    "de": "Fassung vom",
+    "en": "Version from"
+  },
+  "webWiki.von": {
+    "de": "von",
+    "en": "by"
+  },
+  "webWiki.geaendert": {
+    "de": "Geändert",
+    "en": "Changed"
+  },
+  "webWiki.jemand": {
+    "de": "Jemand",
+    "en": "Someone"
+  },
+  "webWiki.hatDieSeiteGeaendert": {
+    "de": "hat die Seite geändert, während du geschrieben hast.",
+    "en": "changed the page while you were writing."
+  },
+  "webWiki.neueFassungLaden": {
+    "de": "Neue Fassung laden",
+    "en": "Load new version"
+  },
+  "webWiki.meineBehalten": {
+    "de": "Meine behalten",
+    "en": "Keep mine"
+  },
+  "webWiki.aeltereFassungNurZum": {
+    "de": "Ältere Fassung, nur zum Lesen.",
+    "en": "Older version · read only."
+  },
+  "webWiki.dieseFassungWiederherstellen": {
+    "de": "Diese Fassung wiederherstellen",
+    "en": "Restore this version"
+  },
+  "webWiki.zurueck": {
+    "de": "Zurück",
+    "en": "Back"
+  },
+  "webWiki.aeltereFassung": {
+    "de": "Ältere Fassung",
+    "en": "Older version"
+  },
+  "webWiki.unterseiten": {
+    "de": "Unterseiten",
+    "en": "Subpages"
+  },
+  "webWiki.verlinktVon": {
+    "de": "Verlinkt von",
+    "en": "Linked from"
+  },
+  "webWiki.aufDieserSeite": {
+    "de": "Auf dieser Seite",
+    "en": "On this page"
+  },
+  "webWiki.aktionenFuer": {
+    "de": "Aktionen für „{title}“",
+    "en": "Actions for “{title}”"
+  },
+  "webWiki.zuklappen": {
+    "de": "Zuklappen",
+    "en": "Collapse"
+  },
+  "webWiki.newSubpageInPage": {
+    "de": "Neue Unterseite in „{title}“",
+    "en": "New subpage in “{title}”"
+  },
+  "webWiki.newPageInSection": {
+    "de": "Neue Seite in {label}",
+    "en": "New page in {label}"
+  },
+  "webWiki.seitenSuchen": {
+    "de": "Seiten suchen",
+    "en": "Search pages"
+  },
+  "webWiki.neueSeite": {
+    "de": "Neue Seite",
+    "en": "New page"
+  },
+  "webWiki.seitenbaum": {
+    "de": "Seitenbaum",
+    "en": "Page tree"
+  },
+  "webWiki.angeheftet": {
+    "de": "Angeheftet",
+    "en": "Pinned"
+  },
+  "webWiki.nochKeineSeiten": {
+    "de": "Noch keine Seiten.",
+    "en": "No pages yet."
+  },
+  "webWiki.ersteSeiteAnlegen": {
+    "de": "Erste Seite anlegen",
+    "en": "Create the first page"
+  },
+  "webWiki.imText": {
+    "de": "Im Text",
+    "en": "In the text"
+  },
+  "webWiki.nichtsGefundenFuerVersuch": {
+    "de": "Nichts gefunden für „{query}“. Versuch ein anderes Wort.",
+    "en": "No results for “{query}”. Try another word."
+  },
+  "webWiki.rueckgaengigGemacht": {
+    "de": "Rückgängig gemacht.",
+    "en": "Undone."
+  },
+  "webWiki.versionWiederhergestellt": {
+    "de": "Version wiederhergestellt",
+    "en": "Version restored"
+  },
+  "webWiki.aktuell": {
+    "de": "· aktuell",
+    "en": "· current"
+  },
+  "webWiki.nochKeineVersionen": {
+    "de": "Noch keine Versionen.",
+    "en": "No versions yet."
+  },
+  "webWiki.laedtImportLaeufe": {
+    "de": "Lädt Import-Läufe …",
+    "en": "Loading imports …"
+  },
+  "webWiki.nochKeineWissensImporte": {
+    "de": "Noch keine Wissens-Importe offen. Über",
+    "en": "No knowledge imports to review. Facts and meetings submitted through"
+  },
+  "webWiki.docImport": {
+    "de": "doc.import",
+    "en": "doc.import"
+  },
+  "webWiki.eingereichteFaktenUndMeetings": {
+    "de": "eingereichte Fakten und Meetings erscheinen hier seitenweise zur Prüfung.",
+    "en": "appear here for review, grouped by page."
+  },
+  "webWiki.offen": {
+    "de": "{label} ({pendingTotal} offen)",
+    "en": "{label} ({pendingTotal} pending)"
+  },
+  "webWiki.offen2": {
+    "de": "{pendingTotal} offen",
+    "en": "{pendingTotal} pending"
+  },
+  "webWiki.von2": {
+    "de": "Von @{actor} · {timeAgo} ·",
+    "en": "By @{actor} · {timeAgo} ·"
+  },
+  "webWiki.einsortiert": {
+    "de": "{filed} einsortiert ·",
+    "en": "{filed} filed ·"
+  },
+  "webWiki.duplikateUebersprungen": {
+    "de": "{droppedDuplicates, plural, other {#}} Duplikate übersprungen ·",
+    "en": "{droppedDuplicates, plural, one {# duplicate} other {# duplicates}} skipped ·"
+  },
+  "webWiki.unsicherImBeiboot": {
+    "de": "{lowConfidence} unsicher im Beiboot",
+    "en": "{lowConfidence} in low-confidence results"
+  },
+  "webWiki.ganzenImportRueckgaengigMachen": {
+    "de": "Ganzen Import rückgängig machen",
+    "en": "Undo entire import"
+  },
+  "webWiki.neuerEntwurf": {
+    "de": "Neuer Entwurf",
+    "en": "New draft"
+  },
+  "webWiki.offen3": {
+    "de": "{length} / {length2} offen",
+    "en": "{length} / {length2} pending"
+  },
+  "webWiki.alleFuerDieseSeite": {
+    "de": "Alle für diese Seite übernehmen",
+    "en": "Accept all for this page"
+  },
+  "webWiki.alleVerwerfen": {
+    "de": "Alle verwerfen",
+    "en": "Discard all"
+  },
+  "webWiki.standVorschlag": {
+    "de": "Stand-Vorschlag",
+    "en": "Suggested summary"
+  },
+  "webWiki.sicherheit": {
+    "de": "· Sicherheit",
+    "en": "· confidence"
+  },
+  "webWiki.speichernUebernehmen": {
+    "de": "Speichern & übernehmen",
+    "en": "Save and accept"
+  },
+  "webWiki.uebernommen": {
+    "de": "Übernommen",
+    "en": "Accepted"
+  },
+  "webWiki.verworfen": {
+    "de": "Verworfen",
+    "en": "Discarded"
+  },
+  "webWiki.vorgeschlageneAufgaben": {
+    "de": "Vorgeschlagene Aufgaben ({length})",
+    "en": "Suggested tasks ({length})"
+  },
+  "webWiki.beibootFuerUnsichereTreffer": {
+    "de": "Beiboot für unsichere Treffer ({length}) — nicht automatisch einsortiert",
+    "en": "Low-confidence results ({length}) — file manually"
+  },
+  "webWiki.ohneSeite": {
+    "de": "Ohne Seite",
+    "en": "No page"
+  },
+  "webWiki.geradeRuhtNichtsUnd": {
+    "de": "Gerade ruht nichts und keine Seite ist verblasst oder archiviert.",
+    "en": "No dormant projects, faded pages or archived pages."
+  },
+  "webWiki.ruhendeProjekte": {
+    "de": "Ruhende Projekte ({length})",
+    "en": "Dormant projects ({length})"
+  },
+  "webWiki.automatischStillNachInaktivitaet": {
+    "de": "Automatisch still nach Inaktivität · ein Klick weckt auf",
+    "en": "Projects go dormant after inactivity. Select one to wake it up."
+  },
+  "webWiki.keineRuhendenProjekte": {
+    "de": "Keine ruhenden Projekte.",
+    "en": "No dormant projects."
+  },
+  "webWiki.ruhendSeit": {
+    "de": "Ruhend seit",
+    "en": "Dormant since"
+  },
+  "webWiki.einigerZeit": {
+    "de": "einiger Zeit",
+    "en": "a while"
+  },
+  "webWiki.ruhend": {
+    "de": "Ruhend",
+    "en": "Dormant"
+  },
+  "webWiki.aufwecken": {
+    "de": "Aufwecken",
+    "en": "Wake up"
+  },
+  "webWiki.verblassteVeralteteEntwurfsseiten": {
+    "de": "Verblasste, veraltete & Entwurfsseiten ({length})",
+    "en": "Faded, stale and draft pages ({length})"
+  },
+  "webWiki.nichtsWirdGeloeschtBleibt": {
+    "de": "Nichts wird gelöscht — bleibt über die Suche erreichbar",
+    "en": "All pages remain searchable."
+  },
+  "webWiki.alleWikiSeitenSind": {
+    "de": "Alle Wiki-Seiten sind aktuell.",
+    "en": "All wiki pages are current."
+  },
+  "webWiki.zuletztGeaendert": {
+    "de": "{value} · zuletzt geändert",
+    "en": "{value} · last changed"
+  },
+  "webWiki.archivierteProjekte": {
+    "de": "Archivierte Projekte ({length})",
+    "en": "Archived projects ({length})"
+  },
+  "webWiki.archiviert2": {
+    "de": "Archiviert",
+    "en": "Archived"
+  },
+  "webWiki.gedaechtnisEinstellungenGespeichert": {
+    "de": "Gedächtnis-Einstellungen gespeichert.",
+    "en": "Memory settings saved."
+  },
+  "webWiki.fristenFuerDenGanzen": {
+    "de": "Fristen für den ganzen Arbeitsbereich",
+    "en": "Review intervals for the whole workspace"
+  },
+  "webWiki.projektRuhendTage": {
+    "de": "Projekt ruhend (Tage)",
+    "en": "Make projects dormant after (days)"
+  },
+  "webWiki.seitenPruefenTage": {
+    "de": "Seiten prüfen (Tage)",
+    "en": "Review pages after (days)"
+  },
+  "webWiki.playbooksPruefenTage": {
+    "de": "Playbooks prüfen (Tage)",
+    "en": "Review playbooks after (days)"
+  },
+  "webWiki.fristenSpeichern": {
+    "de": "Fristen speichern",
+    "en": "Save intervals"
+  },
+  "webWiki.weitereWikiAnsichten": {
+    "de": "Weitere Wiki-Ansichten",
+    "en": "More wiki views"
+  },
+  "webWiki.ruhendVerblasst": {
+    "de": "Ruhend & Verblasst",
+    "en": "Dormant and faded"
+  },
+  "webWiki.importPruefung": {
+    "de": "Import-Prüfung ({pending})",
+    "en": "Import review ({pending})"
+  },
+  "webWiki.importPruefung2": {
+    "de": "Import-Prüfung",
+    "en": "Import review"
+  },
+  "webWiki.alleSeiten": {
+    "de": "← Alle Seiten",
+    "en": "← All pages"
+  },
+  "webWiki.verschieben2": {
+    "de": "„{title}“ verschieben",
+    "en": "Move “{title}”"
+  },
+  "webWiki.verschieben3": {
+    "de": "Verschieben",
+    "en": "Move"
+  },
+  "webWiki.waehleEinProjektOder": {
+    "de": "Wähle ein Projekt oder eine Seite, unter der sie liegen soll.",
+    "en": "Choose a project or a parent page."
+  },
+  "webWiki.zielSuchen": {
+    "de": "Ziel suchen",
+    "en": "Find a destination"
+  },
+  "webWiki.ziele": {
+    "de": "Ziele",
+    "en": "Destinations"
+  },
+  "webWiki.keinZielGefunden": {
+    "de": "Kein Ziel gefunden.",
+    "en": "No destination found."
+  },
+  "webWiki.hierSammeltIhrWas": {
+    "de": "Hier sammelt ihr, was alle wissen sollten: Abläufe, Entscheidungen, Anleitungen.",
+    "en": "Capture what the team needs to know: procedures, decisions and instructions."
+  },
+  "webWiki.zuletztBearbeitet": {
+    "de": "Zuletzt bearbeitet",
+    "en": "Recently edited"
+  },
+  "webWiki.nachProjekt": {
+    "de": "Nach Projekt",
+    "en": "By project"
+  },
+  "webWiki.undWeitereImSeitenbaum": {
+    "de": "und {value} weitere im Seitenbaum",
+    "en": "and {value} more in the page tree"
+  },
+  "webWiki.seitenbaumZeigen": {
+    "de": "Seitenbaum zeigen",
+    "en": "Show page tree"
+  },
+  "webWiki.seitenbaumAusblenden": {
+    "de": "Seitenbaum ausblenden",
+    "en": "Hide page tree"
+  },
+  "webWiki.kopierenGingNichtMarkiere": {
+    "de": "Kopieren ging nicht. Markiere den Text und kopiere ihn selbst.",
+    "en": "Copy failed. Select and copy the text yourself."
+  },
+  "webWiki.dieSeiteLiessSich": {
+    "de": "Die Seite ließ sich nicht anlegen. Versuch es noch einmal.",
+    "en": "Couldn’t create the page. Try again."
+  },
+  "webWiki.wiederhergestellt": {
+    "de": "Wiederhergestellt",
+    "en": "Restored"
+  },
+  "webWiki.blockEinfuegen": {
+    "de": "Block einfügen",
+    "en": "Insert block"
+  },
+  "webWiki.blockDarunterEinfuegen": {
+    "de": "Block darunter einfügen",
+    "en": "Insert block below"
+  },
+  "webWiki.block": {
+    "de": "Block",
+    "en": "Block"
+  },
+  "webWiki.blockVerschiebenOderAendern": {
+    "de": "Block verschieben oder ändern",
+    "en": "Move or change block"
+  },
+  "webWiki.ziehenZumVerschiebenKlicken": {
+    "de": "Ziehen zum Verschieben, Klicken für mehr",
+    "en": "Drag to move. Click for more."
+  },
+  "webWiki.in": {
+    "de": "In {label}",
+    "en": "In {label}"
+  },
+  "webWiki.duplizieren": {
+    "de": "Duplizieren",
+    "en": "Duplicate"
+  },
+  "webWiki.loeschen": {
+    "de": "Löschen",
+    "en": "Delete"
+  },
+  "webWiki.fett": {
+    "de": "Fett",
+    "en": "Bold"
+  },
+  "webWiki.kursiv": {
+    "de": "Kursiv",
+    "en": "Italic"
+  },
+  "webWiki.durchgestrichen": {
+    "de": "Durchgestrichen",
+    "en": "Strikethrough"
+  },
+  "webWiki.code": {
+    "de": "Code",
+    "en": "Code"
+  },
+  "webWiki.markieren": {
+    "de": "Markieren",
+    "en": "Highlight"
+  },
+  "webWiki.link": {
+    "de": "Link",
+    "en": "Link"
+  },
+  "webWiki.umwandelnIn": {
+    "de": "Umwandeln in",
+    "en": "Turn into"
+  },
+  "webWiki.umwandelnInJetzt": {
+    "de": "Umwandeln in (jetzt: {label})",
+    "en": "Turn into (current: {label})"
+  },
+  "webWiki.formatleiste": {
+    "de": "Formatleiste",
+    "en": "Formatting toolbar"
+  },
+  "webWiki.adresseEinfuegenOderSeite": {
+    "de": "Adresse einfügen oder Seite suchen",
+    "en": "Paste an address or find a page"
+  },
+  "webWiki.linkAdresseOderSeite": {
+    "de": "Link-Adresse oder Seite",
+    "en": "Link address or page"
+  },
+  "webWiki.linkEntfernen": {
+    "de": "Link entfernen",
+    "en": "Remove link"
+  },
+  "webWiki.seiten": {
+    "de": "Seiten",
+    "en": "Pages"
+  },
+  "webWiki.enterVerlinktEscSchliesst": {
+    "de": "Enter verlinkt · Esc schließt",
+    "en": "Enter to link · Esc to close"
+  },
+  "webWiki.oeffnen": {
+    "de": "Öffnen",
+    "en": "Open"
+  },
+  "webWiki.entfernen": {
+    "de": "Entfernen",
+    "en": "Remove"
+  },
+  "webWiki.tabelle": {
+    "de": "Tabelle",
+    "en": "Table"
+  },
+  "webWiki.zeileDarueberEinfuegen": {
+    "de": "Zeile darüber einfügen",
+    "en": "Insert row above"
+  },
+  "webWiki.zeileDarunterEinfuegen": {
+    "de": "Zeile darunter einfügen",
+    "en": "Insert row below"
+  },
+  "webWiki.zeileLoeschen": {
+    "de": "Zeile löschen",
+    "en": "Delete row"
+  },
+  "webWiki.spalteLinksEinfuegen": {
+    "de": "Spalte links einfügen",
+    "en": "Insert column to the left"
+  },
+  "webWiki.spalteRechtsEinfuegen": {
+    "de": "Spalte rechts einfügen",
+    "en": "Insert column to the right"
+  },
+  "webWiki.spalteLoeschen": {
+    "de": "Spalte löschen",
+    "en": "Delete column"
+  },
+  "webWiki.kopfzeileEinOderAus": {
+    "de": "Kopfzeile ein oder aus",
+    "en": "Toggle header row"
+  },
+  "webWiki.tabelleLoeschen": {
+    "de": "Tabelle löschen",
+    "en": "Delete table"
+  },
+  "webWiki.aa": {
+    "de": "Aa",
+    "en": "Aa"
+  },
+  "webWiki.liste": {
+    "de": "Liste",
+    "en": "List"
+  },
+  "webWiki.checkliste": {
+    "de": "Checkliste",
+    "en": "Checklist"
+  },
+  "webWiki.einruecken": {
+    "de": "Einrücken",
+    "en": "Indent"
+  },
+  "webWiki.ausruecken": {
+    "de": "Ausrücken",
+    "en": "Outdent"
+  },
+  "webWiki.tastaturAusblenden": {
+    "de": "Tastatur ausblenden",
+    "en": "Hide keyboard"
+  },
+  "webWiki.diagrammBearbeiten": {
+    "de": "Diagramm bearbeiten",
+    "en": "Edit diagram"
+  },
+  "webWiki.diagrammWirdGezeichnet": {
+    "de": "Diagramm wird gezeichnet …",
+    "en": "Rendering diagram …"
+  },
+  "webWiki.ohneSprache": {
+    "de": "Ohne Sprache",
+    "en": "No language"
+  },
+  "webWiki.kopiert": {
+    "de": "Kopiert",
+    "en": "Copied"
+  },
+  "webWiki.kopieren": {
+    "de": "Kopieren",
+    "en": "Copy"
+  },
+  "webWiki.diagramm": {
+    "de": "Diagramm",
+    "en": "Diagram"
+  },
+  "webWiki.artefakt": {
+    "de": "Artefakt",
+    "en": "Artifact"
+  },
+  "webWiki.quelltext": {
+    "de": "Quelltext",
+    "en": "Source"
+  },
+  "webWiki.htmlArtefakt": {
+    "de": "HTML-Artefakt",
+    "en": "HTML artifact"
+  },
+  "webWiki.text": {
+    "de": "Text",
+    "en": "Text"
+  },
+  "webWiki.ueberschrift": {
+    "de": "Überschrift {level}",
+    "en": "Heading {level}"
+  },
+  "webWiki.nummerierteListe": {
+    "de": "Nummerierte Liste",
+    "en": "Numbered list"
+  },
+  "webWiki.zitat": {
+    "de": "Zitat",
+    "en": "Quote"
+  },
+  "webWiki.trennlinie": {
+    "de": "Trennlinie",
+    "en": "Divider"
+  },
+  "webWiki.hinweis": {
+    "de": "Hinweis",
+    "en": "Note"
+  },
+  "webWiki.warnung": {
+    "de": "Warnung",
+    "en": "Warning"
+  },
+  "webWiki.aufklappbar": {
+    "de": "Aufklappbar",
+    "en": "Collapsible section"
+  },
+  "webWiki.bildOderDatei": {
+    "de": "Bild oder Datei",
+    "en": "Image or file"
+  },
+  "webWiki.seiteVerlinken": {
+    "de": "Seite verlinken",
+    "en": "Link a page"
+  },
+  "webWiki.nichtsGefundenTippeWeiter": {
+    "de": "Nichts gefunden. Tippe weiter oder Esc.",
+    "en": "No results. Keep typing or press Esc."
+  },
+  "webWiki.dasArtefaktWollteEine": {
+    "de": "Das Artefakt wollte eine andere Seite laden. Das ist hier gesperrt.",
+    "en": "This artifact tried to open another page. Navigation is blocked here."
+  },
+  "webWiki.codeBlock": {
+    "de": "Code-Block",
+    "en": "Code block"
+  },
+  "webWiki.diagrammFehlerhaft": {
+    "de": "Diagramm fehlerhaft.",
+    "en": "Invalid diagram."
+  },
+  "webWiki.externesBild": {
+    "de": "Externes Bild: {href}",
+    "en": "External image: {href}"
+  },
+  "webWiki.schreibLosOderTippe": {
+    "de": "Schreib los, oder tippe / für Blöcke",
+    "en": "Start writing or type / for blocks"
+  },
+  "webWiki.tippeFuerBloecke": {
+    "de": "Tippe / für Blöcke",
+    "en": "Type / for blocks"
+  },
+  "webWiki.textDerSeite": {
+    "de": "Text der Seite",
+    "en": "Page content"
+  },
+  "webWiki.artAendern": {
+    "de": "{value}: Art ändern",
+    "en": "{value}: change type"
+  },
+  "webWiki.externesBild2": {
+    "de": "Externes Bild:",
+    "en": "External image:"
+  },
+  "webWiki.bildbreiteAendernZiehen": {
+    "de": "Bildbreite ändern (ziehen)",
+    "en": "Resize image (drag)"
+  },
+  "webWiki.breiteAendern": {
+    "de": "Breite ändern",
+    "en": "Resize"
+  },
+  "webWiki.bildunterschrift": {
+    "de": "Bildunterschrift",
+    "en": "Caption"
+  },
+  "webWiki.zack": {
+    "de": "{value} · Zack",
+    "en": "{value} · Zack"
+  },
+  "webWiki.dieseSeiteGibtEs": {
+    "de": "Diese Seite gibt es nicht (mehr). Vielleicht wurde sie archiviert oder umbenannt.",
+    "en": "This page is unavailable. It may have been archived or renamed."
+  },
+  "webWiki.zurWikiStartseite": {
+    "de": "Zur Wiki-Startseite",
+    "en": "Back to the wiki"
+  },
+  "webWiki.wikiZack": {
+    "de": "Wiki · Zack",
+    "en": "Wiki · Zack"
+  },
+  "webWiki.pageMoved": {
+    "de": "„{title}“ verschoben",
+    "en": "Moved “{title}”"
+  },
+  "webWiki.treeArchived": {
+    "de": "„{title}“ und {count, plural, other {# Unterseiten}} archiviert",
+    "en": "Archived “{title}” and {count, plural, one {# subpage} other {# subpages}}"
+  },
+  "webWiki.pageArchived": {
+    "de": "„{title}“ archiviert",
+    "en": "Archived “{title}”"
+  },
+  "webWiki.pagePinned": {
+    "de": "„{title}“ angeheftet",
+    "en": "Pinned “{title}”"
+  },
+  "webWiki.pageUnpinned": {
+    "de": "„{title}“ gelöst",
+    "en": "Unpinned “{title}”"
+  },
+  "webWiki.linkCopied": {
+    "de": "Link kopiert",
+    "en": "Link copied"
+  },
+  "webWiki.markdownCopied": {
+    "de": "Markdown kopiert",
+    "en": "Markdown copied"
+  },
+  "webWiki.diagramTemplate": {
+    "de": "graph TD\n  A[Idee] --> B[Entwurf]\n  B --> C[Fertig]",
+    "en": "graph TD\n  A[Idea] --> B[Draft]\n  B --> C[Done]"
+  },
+  "webWiki.artifactExampleText": {
+    "de": "Hallo aus dem Artefakt",
+    "en": "Hello from this artifact"
+  },
+  "webWiki.basicBlocks": {
+    "de": "Grundlagen",
+    "en": "Basics"
+  },
+  "webWiki.highlightBlocks": {
+    "de": "Hervorheben",
+    "en": "Highlights"
+  },
+  "webWiki.insertBlocks": {
+    "de": "Einfügen",
+    "en": "Insert"
+  },
+  "webWiki.linkBlocks": {
+    "de": "Verlinken",
+    "en": "Links"
+  },
+  "webWiki.blocks": {
+    "de": "Blöcke",
+    "en": "Blocks"
+  },
+  "webWiki.emptyTaskItem": {
+    "de": "leerer Punkt",
+    "en": "empty item"
+  },
+  "webWiki.taskItemCheckbox": {
+    "de": "Erledigt: {label}",
+    "en": "Done: {label}"
+  },
+  "webWiki.calloutTip": {
+    "de": "Tipp",
+    "en": "Tip"
+  },
+  "webWiki.calloutImportant": {
+    "de": "Wichtig",
+    "en": "Important"
+  },
+  "webWiki.calloutCaution": {
+    "de": "Achtung",
+    "en": "Caution"
+  },
+  "webWiki.knowledgePage": {
+    "de": "Wissensseite",
+    "en": "Knowledge page"
+  },
+  "webWiki.pageUnlocked": {
+    "de": "Agenten ändern die Seite wieder mit Quelle.",
+    "en": "Agents can edit the page again and will cite a source."
+  },
+  "webWiki.pageLocked": {
+    "de": "Seite festgehalten: Agenten schlagen nur noch vor.",
+    "en": "Page locked. Agents can only suggest changes."
+  },
+  "webWiki.pageApproved": {
+    "de": "Seite freigegeben.",
+    "en": "Page approved."
+  },
+  "webWiki.draftDiscarded": {
+    "de": "Entwurf verworfen.",
+    "en": "Draft discarded."
+  },
+  "webWiki.pageShown": {
+    "de": "Wieder eingeblendet.",
+    "en": "Page visible again."
+  },
+  "webWiki.summaryConfirmed": {
+    "de": "Stand bestätigt.",
+    "en": "Summary confirmed."
+  },
+  "webWiki.suggestionAccepted": {
+    "de": "Vorschlag übernommen.",
+    "en": "Suggestion accepted."
+  },
+  "webWiki.suggestionDiscarded": {
+    "de": "Vorschlag verworfen.",
+    "en": "Suggestion discarded."
+  },
+  "webWiki.pageGroup": {
+    "de": "Seiten",
+    "en": "Pages"
+  },
+  "webWiki.peopleGroup": {
+    "de": "Personen",
+    "en": "People"
+  },
+  "webWiki.tasksGroup": {
+    "de": "Aufgaben",
+    "en": "Tasks"
+  },
+  "webWiki.importUndone": {
+    "de": "Ganzen Import rückgängig gemacht.",
+    "en": "Import undone."
+  },
+  "webWiki.summarySuggestionAccepted": {
+    "de": "Stand-Vorschlag übernommen.",
+    "en": "Suggested summary accepted."
+  },
+  "webWiki.summarySuggestionDiscarded": {
+    "de": "Stand-Vorschlag verworfen.",
+    "en": "Suggested summary discarded."
+  },
+  "webWiki.editedAndAccepted": {
+    "de": "Bearbeitet und übernommen.",
+    "en": "Edited and accepted."
+  },
+  "webWiki.acceptedToast": {
+    "de": "Übernommen.",
+    "en": "Accepted."
+  },
+  "webWiki.discardedToast": {
+    "de": "Verworfen.",
+    "en": "Discarded."
+  },
+  "webWiki.topLevel": {
+    "de": "oberste Ebene",
+    "en": "top level"
+  },
+  "webWiki.playbookStarted": {
+    "de": "Playbook für {project} gestartet.",
+    "en": "Started playbook for {project}."
+  },
+  "webWiki.pageImportAccepted": {
+    "de": "Alle Einträge für „{title}“ übernommen.",
+    "en": "Accepted all entries for “{title}”."
+  },
+  "webWiki.projectWoken": {
+    "de": "{name} wieder aufgeweckt.",
+    "en": "Woke up {name}."
+  },
+  "webWiki.row": {
+    "de": "Zeile",
+    "en": "Row"
+  },
+  "webWiki.column": {
+    "de": "Spalte",
+    "en": "Column"
+  },
+  "webWiki.tableHeader": {
+    "de": "Kopfzeile",
+    "en": "Header"
+  },
+  "webWiki.tableAbove": {
+    "de": "+ oben",
+    "en": "+ Above"
+  },
+  "webWiki.tableBelow": {
+    "de": "+ unten",
+    "en": "+ Below"
+  },
+  "webWiki.tableLeft": {
+    "de": "+ links",
+    "en": "+ Left"
+  },
+  "webWiki.tableRight": {
+    "de": "+ rechts",
+    "en": "+ Right"
+  },
+  "webWiki.deleteLowercase": {
+    "de": "löschen",
+    "en": "delete"
+  },
+  "webWiki.allImportsRejected": {
+    "de": "Alle Einträge für „{title}“ verworfen.",
+    "en": "Rejected all entries for “{title}”."
+  },
+  "webWiki.sourceQuote": {
+    "de": "„{quote}“",
+    "en": "“{quote}”"
+  },
+  "webWiki.emptySection": {
+    "de": "leer",
+    "en": "empty"
+  },
+  "webWiki.suggestionsWaitingFor": {
+    "de": "{count, plural, one {# offener Vorschlag wartet auf} other {# offene Vorschläge warten auf}}",
+    "en": "{count, plural, one {# open suggestion waits for} other {# open suggestions wait for}}"
+  },
+  "webWiki.endgueltigLoeschen": {
+    "de": "Endgültig löschen",
+    "en": "Delete for good"
+  },
+  "webWiki.loeschtGerade": {
+    "de": "Löscht …",
+    "en": "Deleting …"
+  },
+  "webWiki.pageDeleted": {
+    "de": "„{title}“ gelöscht",
+    "en": "Deleted “{title}”"
+  },
+  "webWiki.archiveDeleteHint": {
+    "de": "Löschen entfernt die Seite mit ihren Unterseiten und Versionen. Rückgängig geht nur direkt danach.",
+    "en": "Delete removes the page with its subpages and versions. You can undo it only right after."
+  }
+}

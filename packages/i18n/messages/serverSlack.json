@@ -1,0 +1,562 @@
+{
+  "serverSlack.unmapped": {
+    "de": "Dein Slack-Konto ist keinem aktiven Zack-Konto zugeordnet. Melde dich in Zack mit derselben E-Mail-Adresse an wie in Slack, dann kann ich für dich arbeiten.",
+    "en": "Your Slack account isn’t linked to an active Zack account. Sign in to Zack with the email address you use in Slack, then I can work for you."
+  },
+  "serverSlack.openInZack": {
+    "de": "In Zack öffnen",
+    "en": "Open in Zack"
+  },
+  "serverSlack.viewFull": {
+    "de": "Ganz ansehen",
+    "en": "View in full"
+  },
+  "serverSlack.tooLarge": {
+    "de": "Zu groß für Slack: in Zack ansehen und dort selbst ändern.",
+    "en": "Too large for Slack: view it in Zack and change it there."
+  },
+  "serverSlack.clipped": {
+    "de": "Gekürzt: freigeben geht nach „Ganz ansehen“.",
+    "en": "Shortened: you can approve it after “View in full”."
+  },
+  "serverSlack.draft": {
+    "de": "Entwurf",
+    "en": "Draft"
+  },
+  "serverSlack.accept": {
+    "de": "Übernehmen",
+    "en": "Accept"
+  },
+  "serverSlack.apply": {
+    "de": "Übernehmen",
+    "en": "Apply"
+  },
+  "serverSlack.discard": {
+    "de": "Verwerfen",
+    "en": "Discard"
+  },
+  "serverSlack.undo": {
+    "de": "Rückgängig",
+    "en": "Undo"
+  },
+  "serverSlack.confirmPrefix": {
+    "de": "Bestätigen:",
+    "en": "Confirm:"
+  },
+  "serverSlack.confirm": {
+    "de": "Bestätigen",
+    "en": "Confirm"
+  },
+  "serverSlack.cancel": {
+    "de": "Abbrechen",
+    "en": "Cancel"
+  },
+  "serverSlack.suggestionPrefix": {
+    "de": "Vorschlag:",
+    "en": "Suggestion:"
+  },
+  "serverSlack.run": {
+    "de": "Ausführen",
+    "en": "Run"
+  },
+  "serverSlack.decline": {
+    "de": "Ablehnen",
+    "en": "Decline"
+  },
+  "serverSlack.more": {
+    "de": "Noch {count} weitere im Zack-Posteingang.",
+    "en": "{count} more in your Zack Inbox."
+  },
+  "serverSlack.failedNothingTwice": {
+    "de": "Das hat nicht geklappt. Nichts wurde doppelt ausgeführt.",
+    "en": "That didn’t work. Nothing ran twice."
+  },
+  "serverSlack.tryAgain": {
+    "de": "Nochmal versuchen",
+    "en": "Try again"
+  },
+  "serverSlack.outcomeDeclined": {
+    "de": "✗ {label} abgelehnt · {who}",
+    "en": "✗ {label} declined · {who}"
+  },
+  "serverSlack.outcomeFailed": {
+    "de": "Fehlgeschlagen.",
+    "en": "Failed."
+  },
+  "serverSlack.chooseOne": {
+    "de": "Wähle mindestens eine Antwort.",
+    "en": "Choose at least one answer."
+  },
+  "serverSlack.restartOwnOnly": {
+    "de": "Das kann nur die Person neu starten, die gefragt hat.",
+    "en": "Only the person who asked can start this again."
+  },
+  "serverSlack.retried": {
+    "de": "Neuer Versuch · {user}",
+    "en": "New attempt · {user}"
+  },
+  "serverSlack.retryStale": {
+    "de": "Dieser Versuch ist überholt.",
+    "en": "This attempt is out of date."
+  },
+  "serverSlack.retryRunning": {
+    "de": "Neuer Versuch läuft.",
+    "en": "New attempt running."
+  },
+  "serverSlack.onlyInZack": {
+    "de": "Das geht nur in Zack selbst.",
+    "en": "You can only do that in Zack itself."
+  },
+  "serverSlack.notCreated": {
+    "de": "Nicht angelegt: {message}",
+    "en": "Not created: {message}"
+  },
+  "serverSlack.taskCreated": {
+    "de": "Aufgabe erstellt: {task}",
+    "en": "Task created: {task}"
+  },
+  "serverSlack.modalTitle": {
+    "de": "Aufgabe anlegen",
+    "en": "Create task"
+  },
+  "serverSlack.create": {
+    "de": "Anlegen",
+    "en": "Create"
+  },
+  "serverSlack.fieldTitle": {
+    "de": "Titel",
+    "en": "Title"
+  },
+  "serverSlack.fieldBody": {
+    "de": "Beschreibung",
+    "en": "Description"
+  },
+  "serverSlack.fieldFor": {
+    "de": "Für",
+    "en": "For"
+  },
+  "serverSlack.fieldProject": {
+    "de": "Projekt",
+    "en": "Project"
+  },
+  "serverSlack.fieldContent": {
+    "de": "Inhalt",
+    "en": "Content"
+  },
+  "serverSlack.fieldText": {
+    "de": "Text",
+    "en": "Text"
+  },
+  "serverSlack.fieldAnswer": {
+    "de": "Antwort",
+    "en": "Answer"
+  },
+  "serverSlack.fieldReason": {
+    "de": "Grund",
+    "en": "Reason"
+  },
+  "serverSlack.fieldFind": {
+    "de": "Suche",
+    "en": "Find"
+  },
+  "serverSlack.fieldReplace": {
+    "de": "Ersetze durch",
+    "en": "Replace with"
+  },
+  "serverSlack.close": {
+    "de": "Schließen",
+    "en": "Close"
+  },
+  "serverSlack.decided": {
+    "de": "Bereits entschieden.",
+    "en": "Already decided."
+  },
+  "serverSlack.unblocked": {
+    "de": "{who, select, none {*Blocker gelöst*: {task}} other {*Blocker gelöst* von @{by}: {task}}}",
+    "en": "{who, select, none {*Blocker cleared*: {task}} other {*Blocker cleared* by @{by}: {task}}}"
+  },
+  "serverSlack.start": {
+    "de": "Starten",
+    "en": "Start"
+  },
+  "serverSlack.startedLabel": {
+    "de": "Z-{num} gestartet",
+    "en": "Z-{num} started"
+  },
+  "serverSlack.requestHeader": {
+    "de": "{kind, select, handoff {{to, select, none {*Übergabe von @{author}*} other {*Übergabe von @{author} an @{target}*}}} other {{to, select, none {*Frage von @{author}*} other {*Frage von @{author} an @{target}*}}}}",
+    "en": "{kind, select, handoff {{to, select, none {*Handover from @{author}*} other {*Handover from @{author} to @{target}*}}} other {{to, select, none {*Question from @{author}*} other {*Question from @{author} to @{target}*}}}}"
+  },
+  "serverSlack.approvalHeader": {
+    "de": "*Freigabe von @{author}*",
+    "en": "*Approval request from @{author}*"
+  },
+  "serverSlack.checkAction": {
+    "de": "Exakte Aktion in Zack prüfen",
+    "en": "Check the exact action in Zack"
+  },
+  "serverSlack.noAnswerBy": {
+    "de": "Ohne Antwort bis {deadline}: {fallback}",
+    "en": "No answer by {deadline}: {fallback}"
+  },
+  "serverSlack.doneWhen": {
+    "de": "Fertig, wenn: {evidence}",
+    "en": "Done when: {evidence}"
+  },
+  "serverSlack.allowOnce": {
+    "de": "Einmal erlauben",
+    "en": "Allow once"
+  },
+  "serverSlack.session": {
+    "de": "Sitzung {session}",
+    "en": "Session {session}"
+  },
+  "serverSlack.actionDone": {
+    "de": "Erledigt",
+    "en": "Done"
+  },
+  "serverSlack.assigned": {
+    "de": "{who, select, none {*Neu für dich*: {task}} other {*Neu für dich* von @{by}: {task}}}",
+    "en": "{who, select, none {*New for you*: {task}} other {*New for you* from @{by}: {task}}}"
+  },
+  "serverSlack.handedBack": {
+    "de": "{who, select, none {*Zurückgegeben*: {task}} other {*Zurückgegeben* von @{by}: {task}}}",
+    "en": "{who, select, none {*Handed back*: {task}} other {*Handed back* by @{by}: {task}}}"
+  },
+  "serverSlack.handBack": {
+    "de": "Zurückgeben",
+    "en": "Hand back"
+  },
+  "serverSlack.awaitingApproval": {
+    "de": "{who, select, none {*Wartet auf deine Freigabe*: {task}} other {*Wartet auf deine Freigabe* von @{by}: {task}}}",
+    "en": "{who, select, none {*Awaiting your approval*: {task}} other {*Awaiting your approval* from @{by}: {task}}}"
+  },
+  "serverSlack.complete": {
+    "de": "Abschließen",
+    "en": "Complete"
+  },
+  "serverSlack.sendBack": {
+    "de": "Zurückschicken",
+    "en": "Send back"
+  },
+  "serverSlack.completedLabel": {
+    "de": "Z-{num} abgeschlossen",
+    "en": "Z-{num} completed"
+  },
+  "serverSlack.draftFrom": {
+    "de": "{who, select, none {*Entwurf*: {task}} other {*Entwurf* von @{by}: {task}}}",
+    "en": "{who, select, none {*Draft*: {task}} other {*Draft* from @{by}: {task}}}"
+  },
+  "serverSlack.acceptedLabel": {
+    "de": "Z-{num} übernommen",
+    "en": "Z-{num} accepted"
+  },
+  "serverSlack.suggested": {
+    "de": "{who, select, none {*Änderungsvorschlag* für {task}} other {*Änderungsvorschlag* von @{by} für {task}}}",
+    "en": "{who, select, none {*Suggested change* for {task}} other {*Suggested change* from @{by} for {task}}}"
+  },
+  "serverSlack.titleChange": {
+    "de": "Titel → {title}",
+    "en": "Title → {title}"
+  },
+  "serverSlack.textChange": {
+    "de": "Text → {text}",
+    "en": "Text → {text}"
+  },
+  "serverSlack.suggestionLabel": {
+    "de": "Vorschlag für Z-{num}",
+    "en": "Suggestion for Z-{num}"
+  },
+  "serverSlack.questionForYou": {
+    "de": "{who, select, none {*Frage an dich*: {task}} other {*Frage an dich* von @{by}: {task}}}",
+    "en": "{who, select, none {*Question for you*: {task}} other {*Question for you* from @{by}: {task}}}"
+  },
+  "serverSlack.expiring": {
+    "de": "*Läuft ab*: {task} liegt seit einer Woche im Backlog.",
+    "en": "*Expiring*: {task} has been in the Backlog for a week."
+  },
+  "serverSlack.extend": {
+    "de": "Verlängern",
+    "en": "Extend"
+  },
+  "serverSlack.throwAway": {
+    "de": "Wegwerfen",
+    "en": "Discard"
+  },
+  "serverSlack.extendedLabel": {
+    "de": "Z-{num} verlängert",
+    "en": "Z-{num} extended"
+  },
+  "serverSlack.mentioned": {
+    "de": "{who, select, none {*Erwähnt* in {task}} other {*Erwähnt* von @{by} in {task}}}",
+    "en": "{who, select, none {*Mentioned* in {task}} other {*Mentioned* by @{by} in {task}}}"
+  },
+  "serverSlack.read": {
+    "de": "Gelesen",
+    "en": "Read"
+  },
+  "serverSlack.choiceSent": {
+    "de": "Auswahl gesendet",
+    "en": "Choice sent"
+  },
+  "serverSlack.sendChoice": {
+    "de": "Auswahl senden",
+    "en": "Send choice"
+  },
+  "serverSlack.answerLabel": {
+    "de": "Antwort: {option}",
+    "en": "Answer: {option}"
+  },
+  "serverSlack.doing": {
+    "de": "in Arbeit",
+    "en": "in progress"
+  },
+  "serverSlack.high": {
+    "de": "hoch",
+    "en": "high"
+  },
+  "serverSlack.blocked": {
+    "de": "blockiert",
+    "en": "blocked"
+  },
+  "serverSlack.todayHeading": {
+    "de": "*Heute ({count})*",
+    "en": "*Today ({count})*"
+  },
+  "serverSlack.todayEmpty": {
+    "de": "*Heute*\nNichts auf deiner Liste.",
+    "en": "*Today*\nNothing on your list."
+  },
+  "serverSlack.waitingHeading": {
+    "de": "*Wartet auf dich ({count})*",
+    "en": "*Waiting for you ({count})*"
+  },
+  "serverSlack.burst": {
+    "de": "• {count, plural, other {# Entwürfe}} von @{from}: <{url}|im Posteingang durchsehen>",
+    "en": "• {count, plural, one {# draft} other {# drafts}} from @{from}: <{url}|review in the Inbox>"
+  },
+  "serverSlack.kindQuestion": {
+    "de": "Frage",
+    "en": "Question"
+  },
+  "serverSlack.kindTimesheet": {
+    "de": "Stundenzettel",
+    "en": "Weekly timesheet"
+  },
+  "serverSlack.kindExperiment": {
+    "de": "Experiment",
+    "en": "Experiment"
+  },
+  "serverSlack.kindIdea": {
+    "de": "Idee",
+    "en": "Idea"
+  },
+  "serverSlack.kindSuggestion": {
+    "de": "Vorschlag",
+    "en": "Suggestion"
+  },
+  "serverSlack.kindAssigned": {
+    "de": "neu",
+    "en": "new"
+  },
+  "serverSlack.kindExpiry": {
+    "de": "läuft ab",
+    "en": "expiring"
+  },
+  "serverSlack.kindApproval": {
+    "de": "Freigabe",
+    "en": "Approval"
+  },
+  "serverSlack.kindMention": {
+    "de": "erwähnt",
+    "en": "mentioned"
+  },
+  "serverSlack.kindWiki": {
+    "de": "Wiki",
+    "en": "Wiki"
+  },
+  "serverSlack.inboxEmpty": {
+    "de": "*Posteingang*\nLeer.",
+    "en": "*Inbox*\nEmpty."
+  },
+  "serverSlack.digestText": {
+    "de": "Heute {tasks, plural, other {# Aufgaben}}, {waiting} im Posteingang.",
+    "en": "Today: {tasks, plural, one {# task} other {# tasks}}, {waiting} in your Inbox."
+  },
+  "serverSlack.openZack": {
+    "de": "Zack öffnen",
+    "en": "Open Zack"
+  },
+  "serverSlack.digestTurnOff": {
+    "de": "Morgen-Übersicht aus",
+    "en": "Turn off morning digest"
+  },
+  "serverSlack.digestTurnOn": {
+    "de": "Morgen-Übersicht an",
+    "en": "Turn on morning digest"
+  },
+  "serverSlack.refresh": {
+    "de": "Aktualisieren",
+    "en": "Refresh"
+  },
+  "serverSlack.homeHint": {
+    "de": "Schreib mir eine Direktnachricht oder erwähne @Zack in einem Thread. Was ich selbst ableite, kommt als Entwurf mit Buttons.",
+    "en": "Send me a direct message or mention @Zack in a thread. Anything I work out myself comes as a draft with buttons."
+  },
+  "serverSlack.statusDraft": {
+    "de": "Entwurf",
+    "en": "Draft"
+  },
+  "serverSlack.statusBacklog": {
+    "de": "Backlog",
+    "en": "Backlog"
+  },
+  "serverSlack.statusTodo": {
+    "de": "To-do",
+    "en": "To do"
+  },
+  "serverSlack.statusDoing": {
+    "de": "in Arbeit",
+    "en": "in progress"
+  },
+  "serverSlack.statusReview": {
+    "de": "zur Freigabe",
+    "en": "awaiting approval"
+  },
+  "serverSlack.statusDone": {
+    "de": "erledigt",
+    "en": "done"
+  },
+  "serverSlack.statusTrash": {
+    "de": "Papierkorb",
+    "en": "Trash"
+  },
+  "serverSlack.unassigned": {
+    "de": "offen",
+    "en": "unassigned"
+  },
+  "serverSlack.big": {
+    "de": "groß",
+    "en": "big"
+  },
+  "serverSlack.blockedBy": {
+    "de": "Blockiert: {blocker}",
+    "en": "Blocked: {blocker}"
+  },
+  "serverSlack.help": {
+    "de": "So arbeitest du mit Zack in Slack:\n• `@Zack` in einem Thread oder eine Direktnachricht: frag nach deinen Aufgaben, lass anlegen, zuweisen, schließen, im Wiki suchen oder einen Thread in Aufgaben verwandeln.\n• `/zack Angebot prüfen` legt sofort eine Aufgabe für dich an.\n• `/zack übersicht an` oder `aus` schaltet die Morgen-Übersicht per DM.",
+    "en": "How to work with Zack in Slack:\n• `@Zack` in a thread or a direct message: ask about your tasks, have tasks created, assigned or closed, search the Wiki or turn a thread into tasks.\n• `/zack Review the offer` creates a task for you right away.\n• `/zack digest on` or `off` turns the morning digest by DM on or off."
+  },
+  "serverSlack.digestOn": {
+    "de": "Morgen-Übersicht an: werktags gegen 8 Uhr per DM.",
+    "en": "Morning digest on: weekdays around 8:00 by DM."
+  },
+  "serverSlack.digestOff": {
+    "de": "Morgen-Übersicht aus.",
+    "en": "Morning digest off."
+  },
+  "serverSlack.draftsUndelivered": {
+    "de": "Die Entwürfe konnte ich nicht zustellen.",
+    "en": "I couldn’t deliver the drafts."
+  },
+  "serverSlack.titleMissing": {
+    "de": "Ein Titel fehlt.",
+    "en": "The title is missing."
+  },
+  "serverSlack.commandHint": {
+    "de": "So geht’s: /zack Angebot prüfen · /zack hilfe",
+    "en": "How it works: /zack Review the offer · /zack help"
+  },
+  "serverSlack.newSession": {
+    "de": "Neue Sitzung. Ich habe den bisherigen Verlauf vergessen.",
+    "en": "New session. I’ve forgotten the conversation so far."
+  },
+  "serverSlack.aiMissing": {
+    "de": "Die KI ist nicht eingerichtet: ANTHROPIC_API_KEY fehlt auf dem Zack-Server.",
+    "en": "The AI isn’t set up: ANTHROPIC_API_KEY is missing on the Zack server."
+  },
+  "serverSlack.cancelled": {
+    "de": "Abgebrochen.",
+    "en": "Cancelled."
+  },
+  "serverSlack.failed": {
+    "de": "Das hat nicht geklappt.",
+    "en": "That didn’t work."
+  },
+  "serverSlack.analysisStuck": {
+    "de": "Die Auswertung hängt. Bitte in Zack nachsehen.",
+    "en": "The analysis is stuck. Check it in Zack."
+  },
+  "serverSlack.analysisFailed": {
+    "de": "Die Auswertung ist fehlgeschlagen.",
+    "en": "The analysis failed."
+  },
+  "serverSlack.analysisDone": {
+    "de": "Die Auswertung ist fertig.",
+    "en": "The analysis is done."
+  },
+  "serverSlack.analysisNone": {
+    "de": "Die Auswertung ist fertig: keine neuen Aufgaben.",
+    "en": "The analysis is done: no new tasks."
+  },
+  "serverSlack.huddleScopes": {
+    "de": "Zack fehlen Slack-Rechte für Huddles (canvases:read, channels:read): Manifest aktualisieren und die App neu installieren (Schritt 1 und 2).",
+    "en": "Zack is missing Slack permissions for huddles (canvases:read, channels:read): update the manifest and reinstall the app (steps 1 and 2)."
+  },
+  "serverSlack.canvasesOff": {
+    "de": "Canvases sind in diesem Slack ausgeschaltet; ohne sie gibt es keine Huddle-Notizen.",
+    "en": "Canvases are turned off in this Slack workspace, and without them there are no huddle notes."
+  },
+  "serverSlack.groupHuddle": {
+    "de": "Gruppen-Huddle",
+    "en": "Group huddle"
+  },
+  "serverSlack.channelHuddle": {
+    "de": "Huddle in \\#{name}",
+    "en": "Huddle in \\#{name}"
+  },
+  "serverSlack.huddle": {
+    "de": "Huddle",
+    "en": "Huddle"
+  },
+  "serverSlack.huddleNotesOff": {
+    "de": "Huddle-Notizen sind in Zack nicht eingeschaltet (Einstellungen → Meetings).",
+    "en": "Huddle notes aren’t turned on in Zack (Settings → Meetings)."
+  },
+  "serverSlack.canvasUnreadable": {
+    "de": "Ich kann dieses Canvas nicht lesen. Teile es mit mir (Zack) und schick es noch einmal.",
+    "en": "I can’t read this canvas. Share it with me (Zack) and send it again."
+  },
+  "serverSlack.received": {
+    "de": "Danke, ist angekommen.",
+    "en": "Thanks, it’s arrived."
+  },
+  "serverSlack.huddleNotes": {
+    "de": "Huddle-Notizen",
+    "en": "Huddle notes"
+  },
+  "serverSlack.unknownPerson": {
+    "de": "Unbekannt",
+    "en": "Unknown"
+  },
+  "serverSlack.workerTask": {
+    "de": "<@{user}> <{link}|Aufgabe Z-{task}>",
+    "en": "<@{user}> <{link}|Task Z-{task}>"
+  },
+  "serverSlack.decideOwnOnly": {
+    "de": "Das kann nur die Person entscheiden, die gefragt hat.",
+    "en": "Only the person who asked can decide this."
+  },
+  "serverSlack.chooseShown": {
+    "de": "Wähle die angezeigten Antworten.",
+    "en": "Choose from the answers shown."
+  },
+  "serverSlack.changedMeanwhile": {
+    "de": "Z-{num} hat sich inzwischen geändert. Bitte in Zack ansehen.",
+    "en": "Z-{num} has changed in the meantime. Check it in Zack."
+  },
+  "serverSlack.continueOwnOnly": {
+    "de": "Das kann nur die Person fortsetzen, die gefragt hat.",
+    "en": "Only the person who asked can continue this."
+  }
+}

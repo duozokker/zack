@@ -1,0 +1,2046 @@
+{
+  "webTime.art": {
+    "de": "Art",
+    "en": "Type"
+  },
+  "webTime.von": {
+    "de": "Von",
+    "en": "From"
+  },
+  "webTime.bis": {
+    "de": "Bis",
+    "en": "To"
+  },
+  "webTime.halberTag": {
+    "de": "Halber Tag",
+    "en": "Half day"
+  },
+  "webTime.abbrechen": {
+    "de": "Abbrechen",
+    "en": "Cancel"
+  },
+  "webTime.eintragen": {
+    "de": "{value} eintragen",
+    "en": "Record {value}"
+  },
+  "webTime.entfernen": {
+    "de": "Entfernen",
+    "en": "Remove"
+  },
+  "webTime.dieAuswahlOderDie": {
+    "de": "Die Auswahl oder die Leistungen haben sich geändert. Sieh dir die Beträge noch mal an und bestätige erneut.",
+    "en": "The selection or its entries have changed. Check the amounts and confirm again."
+  },
+  "webTime.ohneProjekt": {
+    "de": "Ohne Projekt",
+    "en": "No project"
+  },
+  "webTime.ohneKunde": {
+    "de": "Ohne Kunde",
+    "en": "No client"
+  },
+  "webTime.gibDieRechnungsnummerEin": {
+    "de": "Gib die Rechnungsnummer ein.",
+    "en": "Enter the invoice number."
+  },
+  "webTime.alsAbgerechnetMarkiert": {
+    "de": "Als abgerechnet markiert",
+    "en": "Marked as invoiced"
+  },
+  "webTime.einzelneLeistungenAuswaehlen": {
+    "de": "Einzelne Leistungen auswählen",
+    "en": "Select individual entries"
+  },
+  "webTime.waehleEinEnddatumNach": {
+    "de": "Wähle ein Enddatum nach dem Startdatum.",
+    "en": "Choose an end date after the start date."
+  },
+  "webTime.offeneLeistungen": {
+    "de": "Offene Leistungen",
+    "en": "Unbilled entries"
+  },
+  "webTime.dieseSeiteAuswaehlen": {
+    "de": "Diese Seite auswählen",
+    "en": "Select this page"
+  },
+  "webTime.leistungenWerdenGeladen": {
+    "de": "Leistungen werden geladen …",
+    "en": "Loading entries …"
+  },
+  "webTime.keineOffenenLeistungenIm": {
+    "de": "Keine offenen Leistungen im Zeitraum.",
+    "en": "No unbilled entries in this period."
+  },
+  "webTime.std": {
+    "de": "{decimal} Std. ·",
+    "en": "{decimal} h ·"
+  },
+  "webTime.min": {
+    "de": "{rounding} Min. · {value}",
+    "en": "{rounding} min · {value}"
+  },
+  "webTime.ohneRundung": {
+    "de": "Ohne Rundung",
+    "en": "No rounding"
+  },
+  "webTime.projektAufDieserSeite": {
+    "de": "Projekt auf dieser Seite auswählen",
+    "en": "Select project on this page"
+  },
+  "webTime.eintragAuswaehlen": {
+    "de": "Eintrag auswählen",
+    "en": "Select entry"
+  },
+  "webTime.seite": {
+    "de": "Seite {length} ·",
+    "en": "Page {length} ·"
+  },
+  "webTime.leistung": {
+    "de": "Leistung",
+    "en": "entry"
+  },
+  "webTime.leistungen": {
+    "de": "Leistungen",
+    "en": "entries"
+  },
+  "webTime.zurueck": {
+    "de": "Zurück",
+    "en": "Back"
+  },
+  "webTime.weitereLeistungen": {
+    "de": "Weitere Leistungen",
+    "en": "More entries"
+  },
+  "webTime.leistungsnachweis": {
+    "de": "Leistungsnachweis",
+    "en": "Timesheet"
+  },
+  "webTime.ausgewaehlt": {
+    "de": "{length} ausgewählt",
+    "en": "{length} selected"
+  },
+  "webTime.rechnungsnummer": {
+    "de": "Rechnungsnummer",
+    "en": "Invoice number"
+  },
+  "webTime.zBRe2026": {
+    "de": "z. B. RE-2026-042",
+    "en": "e.g. INV-2026-042"
+  },
+  "webTime.betraegeImNachweisZeigen": {
+    "de": "Beträge im Nachweis zeigen",
+    "en": "Show amounts on the timesheet"
+  },
+  "webTime.leistungsnachweisHerunterladen": {
+    "de": "Leistungsnachweis herunterladen",
+    "en": "Download timesheet"
+  },
+  "webTime.excel": {
+    "de": "Excel",
+    "en": "Excel"
+  },
+  "webTime.alsAbgerechnetMarkieren": {
+    "de": "Als abgerechnet markieren",
+    "en": "Mark as invoiced"
+  },
+  "webTime.rechnung": {
+    "de": "· {money} · Rechnung",
+    "en": "· {money} · Invoice"
+  },
+  "webTime.leistungPruefen": {
+    "de": "Leistung prüfen",
+    "en": "Review entry"
+  },
+  "webTime.abgerechneteZeiten": {
+    "de": "Abgerechnete Zeiten",
+    "en": "Invoiced time"
+  },
+  "webTime.nochKeineZeitenAbgerechnet": {
+    "de": "Noch keine Zeiten abgerechnet.",
+    "en": "No time invoiced yet."
+  },
+  "webTime.rechnung2": {
+    "de": "Rechnung {ref}",
+    "en": "Invoice {ref}"
+  },
+  "webTime.aktionen": {
+    "de": "Aktionen",
+    "en": "Actions"
+  },
+  "webTime.leistungsnachweisAlsPdf": {
+    "de": "Leistungsnachweis als PDF",
+    "en": "Timesheet as PDF"
+  },
+  "webTime.leistungsnachweisAlsExcel": {
+    "de": "Leistungsnachweis als Excel",
+    "en": "Timesheet as Excel"
+  },
+  "webTime.abrechnungAufheben": {
+    "de": "Abrechnung aufheben",
+    "en": "Undo invoicing"
+  },
+  "webTime.dieZeitenFuerWerden": {
+    "de": "Die Zeiten für {undo} werden wieder als offen angezeigt.",
+    "en": "The time on invoice {undo} will show as unbilled again."
+  },
+  "webTime.monatsbudget": {
+    "de": "Monatsbudget ({monthLabel})",
+    "en": "Monthly budget ({monthLabel})"
+  },
+  "webTime.gesamtbudget": {
+    "de": "Gesamtbudget",
+    "en": "Total budget"
+  },
+  "webTime.von2": {
+    "de": " · {money} von {money2}",
+    "en": " · {money} of {money2}"
+  },
+  "webTime.keinGeldOderMonatsbudget": {
+    "de": "Kein Geld- oder Monatsbudget",
+    "en": "No monetary or monthly budget"
+  },
+  "webTime.budgetBearbeiten": {
+    "de": "Budget bearbeiten",
+    "en": "Edit budget"
+  },
+  "webTime.budget": {
+    "de": "Budget · {name}",
+    "en": "Budget · {name}"
+  },
+  "webTime.projektbudgetGespeichert": {
+    "de": "Projektbudget gespeichert",
+    "en": "Project budget saved"
+  },
+  "webTime.stundenbudgetStd": {
+    "de": "Stundenbudget (Std.)",
+    "en": "Time budget (hours)"
+  },
+  "webTime.geldbudget": {
+    "de": "Geldbudget ({currency})",
+    "en": "Monetary budget ({currency})"
+  },
+  "webTime.monatlichZuruecksetzenRetainer": {
+    "de": "Monatlich zurücksetzen (Retainer)",
+    "en": "Reset monthly (retainer)"
+  },
+  "webTime.warnungenGehenEinmaligBei": {
+    "de": "Warnungen gehen einmalig bei 75 %, 90 % und 100 % an den Inhaber.",
+    "en": "The owner gets one alert each at 75%, 90% and 100%."
+  },
+  "webTime.zeitVerschoben": {
+    "de": "Zeit verschoben",
+    "en": "Time moved"
+  },
+  "webTime.dieBloeckeSindDeine": {
+    "de": "Die Blöcke sind deine Einträge. Auf freier Fläche ziehen trägt Zeit ein, an der Kante eines Blocks ziehen ändert sie.",
+    "en": "Each block is an entry. Drag an empty space to log time. Drag a block’s edge to adjust it."
+  },
+  "webTime.hinweisSchliessen": {
+    "de": "Hinweis schließen",
+    "en": "Dismiss tip"
+  },
+  "webTime.kw": {
+    "de": "KW {weekNumber} · {dayLabel} – {dayLabel2}",
+    "en": "Week {weekNumber} · {dayLabel} – {dayLabel2}"
+  },
+  "webTime.zeitErfassen": {
+    "de": "Zeit erfassen",
+    "en": "Log time"
+  },
+  "webTime.stunden": {
+    "de": "{value, plural, other {#}} Stunden",
+    "en": "{value, plural, one {# hour} other {# hours}}"
+  },
+  "webTime.hierZiehenUmZeit": {
+    "de": "Hier ziehen, um Zeit einzutragen",
+    "en": "Drag here to log time"
+  },
+  "webTime.zeitEintragen": {
+    "de": "Zeit eintragen · {dayLabel}",
+    "en": "Log time · {dayLabel}"
+  },
+  "webTime.laeuft": {
+    "de": "läuft",
+    "en": "running"
+  },
+  "webTime.ueberschneidung": {
+    "de": "Überschneidung",
+    "en": "Overlap"
+  },
+  "webTime.startzeitZiehen": {
+    "de": "Startzeit ziehen",
+    "en": "Drag start time"
+  },
+  "webTime.endzeitZiehen": {
+    "de": "Endzeit ziehen",
+    "en": "Drag end time"
+  },
+  "webTime.zeiteintrag": {
+    "de": "Zeiteintrag",
+    "en": "Time entry"
+  },
+  "webTime.eintragBearbeiten": {
+    "de": "Eintrag bearbeiten",
+    "en": "Edit entry"
+  },
+  "webTime.abrechenbar": {
+    "de": "Abrechenbar",
+    "en": "Billable"
+  },
+  "webTime.laeuft2": {
+    "de": "Läuft",
+    "en": "Running"
+  },
+  "webTime.eintragaktionen": {
+    "de": "Eintragaktionen",
+    "en": "Entry actions"
+  },
+  "webTime.timerFortsetzen": {
+    "de": "Timer fortsetzen",
+    "en": "Resume timer"
+  },
+  "webTime.bearbeiten": {
+    "de": "Bearbeiten",
+    "en": "Edit"
+  },
+  "webTime.teilen": {
+    "de": "Teilen",
+    "en": "Split"
+  },
+  "webTime.anAnderenTagKopieren": {
+    "de": "An anderen Tag kopieren",
+    "en": "Copy to another day"
+  },
+  "webTime.loeschen": {
+    "de": "Löschen",
+    "en": "Delete"
+  },
+  "webTime.zeiteintragTeilen": {
+    "de": "Zeiteintrag teilen",
+    "en": "Split time entry"
+  },
+  "webTime.teilenUm": {
+    "de": "Teilen um",
+    "en": "Split at"
+  },
+  "webTime.eintragTeilen": {
+    "de": "Eintrag teilen",
+    "en": "Split entry"
+  },
+  "webTime.zeitGeaendert": {
+    "de": "Zeit geändert",
+    "en": "Time updated"
+  },
+  "webTime.zeitErfasst": {
+    "de": "Zeit erfasst",
+    "en": "Time logged"
+  },
+  "webTime.dauer": {
+    "de": "Dauer",
+    "en": "Duration"
+  },
+  "webTime.vonBis": {
+    "de": "Von–bis",
+    "en": "Start–end"
+  },
+  "webTime.datum": {
+    "de": "Datum",
+    "en": "Date"
+  },
+  "webTime.text130Oder90m": {
+    "de": "1:30 oder 90m",
+    "en": "1:30 or 90m"
+  },
+  "webTime.projektWaehlen": {
+    "de": "Projekt wählen",
+    "en": "Choose project"
+  },
+  "webTime.aufgabe": {
+    "de": "Aufgabe",
+    "en": "Task"
+  },
+  "webTime.aufgabeSuchen": {
+    "de": "Aufgabe suchen",
+    "en": "Find a task"
+  },
+  "webTime.wasHastDuGemacht": {
+    "de": "Was hast du gemacht?",
+    "en": "What did you work on?"
+  },
+  "webTime.angeheftet": {
+    "de": "Angeheftet",
+    "en": "Pinned"
+  },
+  "webTime.anheften": {
+    "de": "Anheften",
+    "en": "Pin"
+  },
+  "webTime.fuerIstAllesAbgerechnet": {
+    "de": "Für {name} ist alles abgerechnet.",
+    "en": "All time for {name} has been invoiced."
+  },
+  "webTime.rechnungAnGegeben": {
+    "de": "Rechnung an {value} gegeben",
+    "en": "Invoice assigned to {value}"
+  },
+  "webTime.verbindeZuerstEinenAgenten": {
+    "de": "Verbinde zuerst einen Agenten unter Einstellungen",
+    "en": "Connect an agent in Settings first"
+  },
+  "webTime.erstAdresseUndStundensatz": {
+    "de": "Erst Adresse und Stundensatz ergänzen",
+    "en": "Add the address and hourly rate first"
+  },
+  "webTime.rechnungAnAgentGeben": {
+    "de": "Rechnung an Agent geben",
+    "en": "Assign invoice to an agent"
+  },
+  "webTime.rechnungFuer": {
+    "de": "Rechnung für {name}",
+    "en": "Invoice for {name}"
+  },
+  "webTime.rechnungFuer2": {
+    "de": "Rechnung für",
+    "en": "Invoice for"
+  },
+  "webTime.std2": {
+    "de": "{hours} Std. ×",
+    "en": "{hours} h ×"
+  },
+  "webTime.satzFehlt": {
+    "de": "Satz fehlt",
+    "en": "Missing rate"
+  },
+  "webTime.summeNetto": {
+    "de": "Summe netto",
+    "en": "Net total"
+  },
+  "webTime.std3": {
+    "de": "{hours} Std.",
+    "en": "{hours} h"
+  },
+  "webTime.beiZInArbeit": {
+    "de": "Bei Z-{num} in Arbeit: diese Einträge bleiben, wie sie sind, bis die Rechnungsnummer eingetragen ist.",
+    "en": "Z-{num} is in progress. These entries stay as they are until the invoice number is recorded."
+  },
+  "webTime.fuerEineRechnungReserviert": {
+    "de": "Für eine Rechnung reserviert, bis die Rechnungsnummer eingetragen ist.",
+    "en": "Reserved for invoicing until the invoice number is recorded."
+  },
+  "webTime.nochWeitereEintraegeKommen": {
+    "de": "Noch {remaining} weitere Einträge kommen in die nächste Rechnung.",
+    "en": "The next invoice will include {remaining} more entries."
+  },
+  "webTime.zurueckholen": {
+    "de": "Zurückholen",
+    "en": "Take back"
+  },
+  "webTime.rechnungGeschrieben": {
+    "de": "Rechnung geschrieben?",
+    "en": "Invoice ready?"
+  },
+  "webTime.rechnungsadresseFuerFehlt": {
+    "de": "Rechnungsadresse für {name} fehlt",
+    "en": "Missing billing address for {name}"
+  },
+  "webTime.strasseUndNummerPlz": {
+    "de": "Straße und Nummer\nPLZ Ort",
+    "en": "Street and number\nPostcode and town"
+  },
+  "webTime.stundensatzFuerFehlt": {
+    "de": "Stundensatz für {name} fehlt",
+    "en": "Missing hourly rate for {name}"
+  },
+  "webTime.woranArbeitestDu": {
+    "de": "Woran arbeitest du?",
+    "en": "What are you working on?"
+  },
+  "webTime.tippenUndEnterDer": {
+    "de": "Tippen und Enter: der Timer läuft. Auch: 2h gestern Angebot · 9 bis 11 Daily",
+    "en": "Type and press Enter to start a timer. You can also log time: 2h yesterday proposal · 9 to 11 daily stand-up"
+  },
+  "webTime.treffer": {
+    "de": "Treffer",
+    "en": "Matches"
+  },
+  "webTime.zuletzt": {
+    "de": "Zuletzt",
+    "en": "Recent"
+  },
+  "webTime.schnellStarten": {
+    "de": "Schnell starten",
+    "en": "Quick start"
+  },
+  "webTime.rechtsklick": {
+    "de": "{label} · {detail}{value}. Rechtsklick: {value2}",
+    "en": "{label} · {detail}{value}. Right-click: {value2}"
+  },
+  "webTime.timerAuf": {
+    "de": "Timer auf {placeLabel} · {value}",
+    "en": "Start timer on {placeLabel} · {value}"
+  },
+  "webTime.woche": {
+    "de": "Woche",
+    "en": "Week"
+  },
+  "webTime.vorigeWoche": {
+    "de": "Vorige Woche",
+    "en": "Previous week"
+  },
+  "webTime.kw2": {
+    "de": "KW",
+    "en": "Week"
+  },
+  "webTime.naechsteWoche": {
+    "de": "Nächste Woche",
+    "en": "Next week"
+  },
+  "webTime.ansicht": {
+    "de": "Ansicht",
+    "en": "View"
+  },
+  "webTime.mehrZurWoche": {
+    "de": "Mehr zur Woche",
+    "en": "More for this week"
+  },
+  "webTime.urlaubOderAbwesenheitEintragen": {
+    "de": "Urlaub oder Abwesenheit eintragen",
+    "en": "Record leave or absence"
+  },
+  "webTime.urlaubOderAbwesenheit": {
+    "de": "Urlaub oder Abwesenheit",
+    "en": "Leave or absence"
+  },
+  "webTime.von3": {
+    "de": "von",
+    "en": "of"
+  },
+  "webTime.saldo": {
+    "de": "· Saldo",
+    "en": "· Balance"
+  },
+  "webTime.seitLaeuftNichtsWoran": {
+    "de": "Seit {reminder} läuft nichts. Woran arbeitest du?",
+    "en": "No timer since {reminder}. What are you working on?"
+  },
+  "webTime.laufenderTimer": {
+    "de": "Laufender Timer",
+    "en": "Running timer"
+  },
+  "webTime.seit": {
+    "de": "seit",
+    "en": "since"
+  },
+  "webTime.wechseln": {
+    "de": "Wechseln",
+    "en": "Switch"
+  },
+  "webTime.stoppen": {
+    "de": "Stoppen",
+    "en": "Stop"
+  },
+  "webTime.woranArbeitestDuJetzt": {
+    "de": "Woran arbeitest du jetzt?",
+    "en": "What are you working on now?"
+  },
+  "webTime.std4": {
+    "de": "{value}, {dayLabel}: {duration} Std.{value2}",
+    "en": "{value}, {dayLabel}: {duration} h{value2}"
+  },
+  "webTime.wocheEinreichen": {
+    "de": "Woche einreichen",
+    "en": "Submit week"
+  },
+  "webTime.std5": {
+    "de": "· {duration} Std.",
+    "en": "· {duration} h"
+  },
+  "webTime.istLeer": {
+    "de": "{value} ist leer",
+    "en": "{value} is empty"
+  },
+  "webTime.tageLeer": {
+    "de": "{length, plural, other {#}} Tage leer",
+    "en": "{length, plural, one {# empty day} other {# empty days}}"
+  },
+  "webTime.vorschlagUebernommen": {
+    "de": "Vorschlag übernommen",
+    "en": "Suggestion accepted"
+  },
+  "webTime.zeitGeloescht": {
+    "de": "Zeit gelöscht",
+    "en": "Time deleted"
+  },
+  "webTime.heute2": {
+    "de": "Heute · {dayLabel}",
+    "en": "Today · {dayLabel}"
+  },
+  "webTime.gestern": {
+    "de": "Gestern · {dayLabel}",
+    "en": "Yesterday · {dayLabel}"
+  },
+  "webTime.auswaehlen": {
+    "de": "Auswählen",
+    "en": "Select"
+  },
+  "webTime.alleUebernehmen": {
+    "de": "Alle {length} übernehmen",
+    "en": "Accept all {length}"
+  },
+  "webTime.zeitWirdGeladen": {
+    "de": "Zeit wird geladen …",
+    "en": "Loading time …"
+  },
+  "webTime.luecke": {
+    "de": "Lücke ·",
+    "en": "Gap ·"
+  },
+  "webTime.wieDavor": {
+    "de": "Wie davor: {entryLabel}",
+    "en": "Same as before: {entryLabel}"
+  },
+  "webTime.wieDavor2": {
+    "de": "Wie davor",
+    "en": "Same as before"
+  },
+  "webTime.fuellen": {
+    "de": "Füllen",
+    "en": "Fill"
+  },
+  "webTime.fortsetzen": {
+    "de": "Fortsetzen",
+    "en": "Resume"
+  },
+  "webTime.aufAnderenTagKopieren": {
+    "de": "Auf anderen Tag kopieren",
+    "en": "Copy to another day"
+  },
+  "webTime.intern": {
+    "de": "intern",
+    "en": "internal"
+  },
+  "webTime.stdAmStueckStimmt": {
+    "de": "{duration} Std. am Stück. Stimmt das?",
+    "en": "{duration} h without a break. Is that right?"
+  },
+  "webTime.frei": {
+    "de": "Frei.",
+    "en": "Day off."
+  },
+  "webTime.nochNicht": {
+    "de": "Noch nicht.",
+    "en": "Nothing yet."
+  },
+  "webTime.urlaubEintragen": {
+    "de": "Urlaub eintragen",
+    "en": "Record leave"
+  },
+  "webTime.nochNichtsHeuteTippen": {
+    "de": "Noch nichts heute. Tippen und Enter, oben.",
+    "en": "Nothing today yet. Type above and press Enter."
+  },
+  "webTime.nichtsErfasst": {
+    "de": "Nichts erfasst.",
+    "en": "No time logged."
+  },
+  "webTime.wieLetztenStd": {
+    "de": "Wie letzten {value} · {duration} Std.",
+    "en": "Same as the last {value} · {duration} h"
+  },
+  "webTime.selbstEintragen": {
+    "de": "Selbst eintragen",
+    "en": "Log manually"
+  },
+  "webTime.urlaubOderKrank": {
+    "de": "Urlaub oder krank",
+    "en": "On leave or off sick"
+  },
+  "webTime.ohneProjektErstBearbeiten": {
+    "de": "Ohne Projekt: erst bearbeiten",
+    "en": "Edit to add a project first"
+  },
+  "webTime.uebernehmen": {
+    "de": "Übernehmen",
+    "en": "Accept"
+  },
+  "webTime.vorschlagVerwerfen": {
+    "de": "Vorschlag verwerfen",
+    "en": "Dismiss suggestion"
+  },
+  "webTime.aufgabeOderProjekt": {
+    "de": "Aufgabe oder \\#Projekt",
+    "en": "Task or \\#project"
+  },
+  "webTime.bis2": {
+    "de": "bis",
+    "en": "to"
+  },
+  "webTime.auswahl": {
+    "de": "Auswahl",
+    "en": "Selection"
+  },
+  "webTime.projektFuerDieAuswahl": {
+    "de": "Projekt für die Auswahl",
+    "en": "Project for selected entries"
+  },
+  "webTime.projekt2": {
+    "de": "Projekt …",
+    "en": "Project …"
+  },
+  "webTime.intern2": {
+    "de": "Intern",
+    "en": "Internal"
+  },
+  "webTime.offen": {
+    "de": "Offen",
+    "en": "Open"
+  },
+  "webTime.offenZurAbrechnung": {
+    "de": "Offen zur Abrechnung",
+    "en": "Unbilled"
+  },
+  "webTime.stdBei": {
+    "de": "{decimal} Std. bei",
+    "en": "{decimal} h for"
+  },
+  "webTime.kunde": {
+    "de": "Kunde",
+    "en": "client"
+  },
+  "webTime.kunden": {
+    "de": "Kunden",
+    "en": "clients"
+  },
+  "webTime.std6": {
+    "de": "{decimal} Std.",
+    "en": "{decimal} h"
+  },
+  "webTime.allesAbgerechnet": {
+    "de": "Alles abgerechnet.",
+    "en": "Everything has been invoiced."
+  },
+  "webTime.budgets": {
+    "de": "Budgets",
+    "en": "Budgets"
+  },
+  "webTime.vonStd": {
+    "de": "{decimal} von {decimal2} Std.",
+    "en": "{decimal} of {decimal2} h"
+  },
+  "webTime.erinnerungenSchutzUndBundesland": {
+    "de": "Erinnerungen, Schutz und Bundesland",
+    "en": "Reminders, timer limits and holiday region"
+  },
+  "webTime.persoenlicheZeiteinstellungenWerdenGeladen": {
+    "de": "Persönliche Zeiteinstellungen werden geladen …",
+    "en": "Loading your time settings …"
+  },
+  "webTime.gibFuerDieMaximale": {
+    "de": "Gib für die maximale Laufzeit einen Wert zwischen 1 und 24 Stunden ein.",
+    "en": "Set a maximum timer length between 1 and 24 hours."
+  },
+  "webTime.gibSollstundenZwischen0": {
+    "de": "Gib Sollstunden zwischen 0 und 24 ein, oder lass es leer.",
+    "en": "Enter a daily target between 0 and 24 hours, or leave it blank."
+  },
+  "webTime.persoenlicheZeiteinstellungenGespeichert": {
+    "de": "Persönliche Zeiteinstellungen gespeichert",
+    "en": "Your time settings were saved"
+  },
+  "webTime.bundeslandDesArbeitsbereichsGespeichert": {
+    "de": "Bundesland des Arbeitsbereichs gespeichert",
+    "en": "Workspace holiday region saved"
+  },
+  "webTime.sollstundenProArbeitstag": {
+    "de": "Sollstunden pro Arbeitstag",
+    "en": "Target hours per workday"
+  },
+  "webTime.keine": {
+    "de": "Keine",
+    "en": "None"
+  },
+  "webTime.leerLassenWennDu": {
+    "de": "Leer lassen, wenn du kein Soll hast. Dann zeigt Zeit nur, was du gearbeitet hast.",
+    "en": "Leave blank if you have no target. Time will show your actual hours."
+  },
+  "webTime.erinnernWennInMeiner": {
+    "de": "Erinnern, wenn in meiner Arbeitszeit kein Timer läuft",
+    "en": "Remind me if I have no timer running during work hours"
+  },
+  "webTime.arbeitszeitBeginn": {
+    "de": "Arbeitszeit Beginn",
+    "en": "Workday starts"
+  },
+  "webTime.arbeitszeitEnde": {
+    "de": "Arbeitszeit Ende",
+    "en": "Workday ends"
+  },
+  "webTime.erinnernNachMinutenOhne": {
+    "de": "Erinnern nach (Minuten ohne Timer)",
+    "en": "Remind after this many minutes without a timer"
+  },
+  "webTime.maximalProTag": {
+    "de": "Maximal pro Tag",
+    "en": "Daily maximum"
+  },
+  "webTime.tagesCutOffFuer": {
+    "de": "Tages-Cut-off für laufende Timer (leer = aus)",
+    "en": "Stop running timers at this time each day (blank to disable)"
+  },
+  "webTime.langlaufWarnungNachStunden": {
+    "de": "Langlauf-Warnung nach (Stunden)",
+    "en": "Warn after this many hours"
+  },
+  "webTime.meinBundeslandFeiertage": {
+    "de": "Mein Bundesland (Feiertage)",
+    "en": "My holiday region"
+  },
+  "webTime.bundeslandImArbeitsbereich": {
+    "de": "Bundesland im Arbeitsbereich",
+    "en": "Workspace holiday region"
+  },
+  "webTime.keineErinnerungenNachtsAm": {
+    "de": "Keine Erinnerungen nachts, am Wochenende, an Feiertagen oder bei Abwesenheit.",
+    "en": "Reminders pause at night, on weekends and holidays, and while you’re away."
+  },
+  "webTime.schutzErinnerungenSpeichern": {
+    "de": "Schutz & Erinnerungen speichern",
+    "en": "Save limits and reminders"
+  },
+  "webTime.allesBisHeute": {
+    "de": "Alles bis heute",
+    "en": "All time to today"
+  },
+  "webTime.dieseWoche": {
+    "de": "Diese Woche",
+    "en": "This week"
+  },
+  "webTime.letzteWoche": {
+    "de": "Letzte Woche",
+    "en": "Last week"
+  },
+  "webTime.dieserMonat": {
+    "de": "Dieser Monat",
+    "en": "This month"
+  },
+  "webTime.letzterMonat": {
+    "de": "Letzter Monat",
+    "en": "Last month"
+  },
+  "webTime.freierZeitraum": {
+    "de": "Freier Zeitraum",
+    "en": "Custom range"
+  },
+  "webTime.zeitraum": {
+    "de": "Zeitraum",
+    "en": "Date range"
+  },
+  "webTime.filter": {
+    "de": "Filter",
+    "en": "Filter"
+  },
+  "webTime.auswertungExportieren": {
+    "de": "Auswertung exportieren",
+    "en": "Export report"
+  },
+  "webTime.export": {
+    "de": "Export",
+    "en": "Export"
+  },
+  "webTime.person": {
+    "de": "Person",
+    "en": "Person"
+  },
+  "webTime.alleAufgaben": {
+    "de": "Alle Aufgaben",
+    "en": "All tasks"
+  },
+  "webTime.rechnungsstatus": {
+    "de": "Rechnungsstatus",
+    "en": "Invoice status"
+  },
+  "webTime.stundenProTag": {
+    "de": "Stunden pro Tag",
+    "en": "Hours per day"
+  },
+  "webTime.auswertung": {
+    "de": "Auswertung",
+    "en": "Report"
+  },
+  "webTime.ebene": {
+    "de": "Ebene {value}",
+    "en": "Level {value}"
+  },
+  "webTime.auswertungWirdGeladen": {
+    "de": "Auswertung wird geladen …",
+    "en": "Loading report …"
+  },
+  "webTime.eintraege": {
+    "de": "Einträge · {label}",
+    "en": "Entries · {label}"
+  },
+  "webTime.eintraege2": {
+    "de": "Einträge",
+    "en": "Entries"
+  },
+  "webTime.fuerDiesenZeitraumIst": {
+    "de": "Für diesen Zeitraum ist keine Zeit erfasst.",
+    "en": "No time logged in this period."
+  },
+  "webTime.stunden2": {
+    "de": "{dayLabel}: {duration} Stunden",
+    "en": "{dayLabel}: {duration} h"
+  },
+  "webTime.std7": {
+    "de": "{label} · {duration} Std.",
+    "en": "{label} · {duration} h"
+  },
+  "webTime.untergruppenOeffnen": {
+    "de": "Untergruppen öffnen",
+    "en": "Expand subgroups"
+  },
+  "webTime.untergruppenSchliessen": {
+    "de": "Untergruppen schließen",
+    "en": "Collapse subgroups"
+  },
+  "webTime.gruppe": {
+    "de": "Gruppe",
+    "en": "Group"
+  },
+  "webTime.gerundet": {
+    "de": "Gerundet",
+    "en": "Rounded"
+  },
+  "webTime.betrag": {
+    "de": "Betrag",
+    "en": "Amount"
+  },
+  "webTime.kosten": {
+    "de": "Kosten",
+    "en": "Cost"
+  },
+  "webTime.gesamt": {
+    "de": "Gesamt",
+    "en": "Total"
+  },
+  "webTime.keineEintraegeGefunden": {
+    "de": "Keine Einträge gefunden.",
+    "en": "No entries found."
+  },
+  "webTime.keineWocheWartetAuf": {
+    "de": "Keine Woche wartet auf Freigabe.",
+    "en": "No weeks awaiting approval."
+  },
+  "webTime.freigaben": {
+    "de": "Freigaben",
+    "en": "Approvals"
+  },
+  "webTime.alleOhneAuffaelligkeitenFreigeben": {
+    "de": "Alle ohne Auffälligkeiten freigeben ({length})",
+    "en": "Approve all without flags ({length})"
+  },
+  "webTime.kwPfeilRechtsGibt": {
+    "de": "{name}, KW {weekNumber}. Pfeil rechts gibt frei, links gibt zurück, unten später.",
+    "en": "{name}, week {weekNumber}. Press Right to approve, Left to return or Down to review later."
+  },
+  "webTime.nochDanach": {
+    "de": " · noch {rest} danach",
+    "en": " · {rest} more after this"
+  },
+  "webTime.wirdGeprueft": {
+    "de": "Wird geprüft …",
+    "en": "Reviewing …"
+  },
+  "webTime.undWeitere": {
+    "de": "und {value} weitere",
+    "en": "and {value} more"
+  },
+  "webTime.keineAuffaelligkeiten": {
+    "de": "Keine Auffälligkeiten.",
+    "en": "No flags."
+  },
+  "webTime.wasSollGeprueftWerden": {
+    "de": "Was soll geprüft werden?",
+    "en": "What should be reviewed?"
+  },
+  "webTime.zurueckgeben": {
+    "de": "Zurückgeben",
+    "en": "Return"
+  },
+  "webTime.alleEintraege": {
+    "de": "Alle Einträge",
+    "en": "All entries"
+  },
+  "webTime.spaeter": {
+    "de": "Später",
+    "en": "Later"
+  },
+  "webTime.freigeben": {
+    "de": "Freigeben",
+    "en": "Approve"
+  },
+  "webTime.auswahlEntfernen": {
+    "de": "Auswahl entfernen",
+    "en": "Clear selection"
+  },
+  "webTime.aendern": {
+    "de": "Ändern",
+    "en": "Change"
+  },
+  "webTime.vorschlaege": {
+    "de": "Vorschläge",
+    "en": "Suggestions"
+  },
+  "webTime.timerLaeuft": {
+    "de": "Timer läuft",
+    "en": "Timer running"
+  },
+  "webTime.zeitNachtragen": {
+    "de": "Zeit nachtragen",
+    "en": "Log past time"
+  },
+  "webTime.teamzeit": {
+    "de": "Teamzeit",
+    "en": "Team time"
+  },
+  "webTime.nochNichtAngemeldet": {
+    "de": "Noch nicht angemeldet",
+    "en": "Never signed in"
+  },
+  "webTime.std8": {
+    "de": "{duration} Std.",
+    "en": "{duration} h"
+  },
+  "webTime.abrechenbar2": {
+    "de": "{round} % abrechenbar",
+    "en": "{round}% billable"
+  },
+  "webTime.tag": {
+    "de": "Tag",
+    "en": "day"
+  },
+  "webTime.tage": {
+    "de": "Tage",
+    "en": "days"
+  },
+  "webTime.ohneZeit": {
+    "de": "ohne Zeit",
+    "en": "with no time"
+  },
+  "webTime.teamzeitWirdGeladen": {
+    "de": "Teamzeit wird geladen …",
+    "en": "Loading team time …"
+  },
+  "webTime.zeitAufAufgaben": {
+    "de": "Zeit auf Aufgaben",
+    "en": "Time by task"
+  },
+  "webTime.keineZeitAufAufgaben": {
+    "de": "Keine Zeit auf Aufgaben im Zeitraum.",
+    "en": "No time logged on tasks in this period."
+  },
+  "webTime.auffaelligkeiten": {
+    "de": "Auffälligkeiten",
+    "en": "Flags"
+  },
+  "webTime.keineAuffaelligkeitenImZeitraum": {
+    "de": "Keine Auffälligkeiten im Zeitraum.",
+    "en": "No flags in this period."
+  },
+  "webTime.auffaelligkeitPruefen": {
+    "de": "Auffälligkeit prüfen",
+    "en": "Review flag"
+  },
+  "webTime.wochePruefen": {
+    "de": "Woche prüfen · {value}",
+    "en": "Review week · {value}"
+  },
+  "webTime.wochePruefen2": {
+    "de": "Woche prüfen",
+    "en": "Review week"
+  },
+  "webTime.wocheFreigegeben": {
+    "de": "Woche freigegeben",
+    "en": "Week approved"
+  },
+  "webTime.wocheZurueckgegeben": {
+    "de": "Woche zurückgegeben",
+    "en": "Week returned"
+  },
+  "webTime.wocheFreigeben": {
+    "de": "Woche freigeben",
+    "en": "Approve week"
+  },
+  "webTime.dieEintraegeSindNicht": {
+    "de": "Die Einträge sind nicht mehr verfügbar.",
+    "en": "These entries are no longer available."
+  },
+  "webTime.kommentarZuZ": {
+    "de": "Kommentar zu Z-",
+    "en": "Comment on Z-"
+  },
+  "webTime.kommentieren": {
+    "de": "Kommentieren",
+    "en": "Comment"
+  },
+  "webTime.zeiteintragPruefen": {
+    "de": "Zeiteintrag prüfen",
+    "en": "Review time entry"
+  },
+  "webTime.beiNachfragen": {
+    "de": "Bei @{person} nachfragen",
+    "en": "Ask @{person}"
+  },
+  "webTime.zeiteinstellungen": {
+    "de": "Zeiteinstellungen",
+    "en": "Time settings"
+  },
+  "webTime.einstellungenWerdenGeladen": {
+    "de": "Einstellungen werden geladen …",
+    "en": "Loading settings …"
+  },
+  "webTime.kapazitaetProArbeitstag": {
+    "de": "Kapazität pro Arbeitstag",
+    "en": "Capacity per workday"
+  },
+  "webTime.std9": {
+    "de": "Std.",
+    "en": "h"
+  },
+  "webTime.arbeitstage": {
+    "de": "Arbeitstage",
+    "en": "Workdays"
+  },
+  "webTime.zeitzone": {
+    "de": "Zeitzone",
+    "en": "Time zone"
+  },
+  "webTime.pflichtfelder": {
+    "de": "Pflichtfelder",
+    "en": "Required fields"
+  },
+  "webTime.arbeitsbereich": {
+    "de": "Arbeitsbereich",
+    "en": "Workspace"
+  },
+  "webTime.kundeHinzufuegen": {
+    "de": "Kunde hinzufügen",
+    "en": "Add client"
+  },
+  "webTime.archiviert": {
+    "de": "Archiviert",
+    "en": "Archived"
+  },
+  "webTime.nochKeineKunden": {
+    "de": "Noch keine Kunden.",
+    "en": "No clients yet."
+  },
+  "webTime.stundensaetzeUndKapazitaet": {
+    "de": "Stundensätze und Kapazität",
+    "en": "Rates and capacity"
+  },
+  "webTime.standardstundensatz": {
+    "de": "Standardstundensatz ({currency})",
+    "en": "Default hourly rate ({currency})"
+  },
+  "webTime.waehrung": {
+    "de": "Währung",
+    "en": "Currency"
+  },
+  "webTime.capacityPerWorkdayMinutes": {
+    "de": "Kapazität pro Arbeitstag in Minuten",
+    "en": "Capacity per workday in minutes"
+  },
+  "webTime.zeitenSperrenBis": {
+    "de": "Zeiten sperren bis",
+    "en": "Lock time through"
+  },
+  "webTime.rundung": {
+    "de": "Rundung",
+    "en": "Rounding"
+  },
+  "webTime.rundungsart": {
+    "de": "Rundungsart",
+    "en": "Rounding method"
+  },
+  "webTime.projektErforderlich": {
+    "de": "Projekt erforderlich",
+    "en": "Require project"
+  },
+  "webTime.beschreibungErforderlich": {
+    "de": "Beschreibung erforderlich",
+    "en": "Require description"
+  },
+  "webTime.firmaAufDemLeistungsnachweis": {
+    "de": "Firma auf dem Leistungsnachweis",
+    "en": "Company on the timesheet"
+  },
+  "webTime.firmenadresse": {
+    "de": "Firmenadresse",
+    "en": "Company address"
+  },
+  "webTime.einstellungenSpeichern": {
+    "de": "Einstellungen speichern",
+    "en": "Save settings"
+  },
+  "webTime.rechnungsadresse": {
+    "de": "Rechnungsadresse",
+    "en": "Billing address"
+  },
+  "webTime.kundeSpeichern": {
+    "de": "Kunde speichern",
+    "en": "Save client"
+  },
+  "webTime.wiederherstellen": {
+    "de": "Wiederherstellen",
+    "en": "Restore"
+  },
+  "webTime.archivieren": {
+    "de": "Archivieren",
+    "en": "Archive"
+  },
+  "webTime.stundensatz": {
+    "de": "Stundensatz ({currency})",
+    "en": "Hourly rate ({currency})"
+  },
+  "webTime.interneKostenProStunde": {
+    "de": "Interne Kosten pro Stunde ({currency})",
+    "en": "Internal cost per hour ({currency})"
+  },
+  "webTime.kapazitaetInMinuten": {
+    "de": "Kapazität in Minuten",
+    "en": "Capacity in minutes"
+  },
+  "webTime.personSpeichern": {
+    "de": "Person speichern",
+    "en": "Save person"
+  },
+  "webTime.stundensatz2": {
+    "de": "Stundensatz ({value})",
+    "en": "Hourly rate ({value})"
+  },
+  "webTime.zeitbudgetInStunden": {
+    "de": "Zeitbudget in Stunden",
+    "en": "Time budget in hours"
+  },
+  "webTime.neueEintraegeSindAbrechenbar": {
+    "de": "Neue Einträge sind abrechenbar",
+    "en": "New entries are billable"
+  },
+  "webTime.projektSpeichern": {
+    "de": "Projekt speichern",
+    "en": "Save project"
+  },
+  "webTime.projektzeit": {
+    "de": "Projektzeit",
+    "en": "Project time"
+  },
+  "webTime.std10": {
+    "de": " / {duration} Std.",
+    "en": " / {duration} h"
+  },
+  "webTime.zeiteinstellungenDesProjekts": {
+    "de": "Zeiteinstellungen des Projekts",
+    "en": "Project time settings"
+  },
+  "webTime.dieserTimerIstGesperrt": {
+    "de": "Dieser Timer ist gesperrt.",
+    "en": "This timer is locked."
+  },
+  "webTime.timerGewechselt": {
+    "de": "Timer gewechselt",
+    "en": "Timer switched"
+  },
+  "webTime.timerGestartet": {
+    "de": "Timer gestartet",
+    "en": "Timer started"
+  },
+  "webTime.timerGestoppt": {
+    "de": "Timer gestoppt",
+    "en": "Timer stopped"
+  },
+  "webTime.timerFortgesetzt": {
+    "de": "Timer fortgesetzt",
+    "en": "Timer resumed"
+  },
+  "webTime.wasIstPassiert": {
+    "de": "Was ist passiert?",
+    "en": "What happened?"
+  },
+  "webTime.timerWechseln": {
+    "de": "Timer wechseln",
+    "en": "Switch timer"
+  },
+  "webTime.timerStoppen": {
+    "de": "Timer stoppen",
+    "en": "Stop timer"
+  },
+  "webTime.gibEineBeschreibungEin": {
+    "de": "Gib eine Beschreibung ein.",
+    "en": "Enter a description."
+  },
+  "webTime.beschreibungFuer": {
+    "de": "Beschreibung für",
+    "en": "Description for"
+  },
+  "webTime.laufendeZeit": {
+    "de": "Laufende Zeit",
+    "en": "Running timer"
+  },
+  "webTime.timerStarten": {
+    "de": "Timer starten",
+    "en": "Start timer"
+  },
+  "webTime.timerLaeuftZuLange": {
+    "de": "Timer läuft zu lange: fragen, was passiert ist",
+    "en": "Timer has been running too long. Ask what happened"
+  },
+  "webTime.laeuftZuLange": {
+    "de": "Läuft zu lange",
+    "en": "Running too long"
+  },
+  "webTime.arbeitszeitHeute": {
+    "de": "Arbeitszeit heute",
+    "en": "Work time today"
+  },
+  "webTime.timerUmBeendet": {
+    "de": "Timer um {end} beendet",
+    "en": "Timer stopped at {end}"
+  },
+  "webTime.timerLaeuftWeiter": {
+    "de": "Timer läuft weiter",
+    "en": "Timer still running"
+  },
+  "webTime.timerVerworfen": {
+    "de": "Timer verworfen",
+    "en": "Timer discarded"
+  },
+  "webTime.laeuftSeit": {
+    "de": "läuft seit",
+    "en": "running since"
+  },
+  "webTime.wasIstPassiert2": {
+    "de": " Was ist passiert?",
+    "en": " What happened?"
+  },
+  "webTime.ende": {
+    "de": "Ende",
+    "en": "End"
+  },
+  "webTime.umBeenden": {
+    "de": "Um {value} beenden",
+    "en": "Stop at {value}"
+  },
+  "webTime.laeuftWirklichNoch": {
+    "de": "Läuft wirklich noch",
+    "en": "Still running"
+  },
+  "webTime.verwerfen": {
+    "de": "Verwerfen",
+    "en": "Discard"
+  },
+  "webTime.wocheWirdGeladen": {
+    "de": "Woche wird geladen …",
+    "en": "Loading week …"
+  },
+  "webTime.wocheUebernommen": {
+    "de": "Woche übernommen",
+    "en": "Week copied"
+  },
+  "webTime.stundenzettelKw": {
+    "de": "Stundenzettel · KW {weekNumber}",
+    "en": "Weekly timesheet · Week {weekNumber}"
+  },
+  "webTime.stundenzettel": {
+    "de": "Stundenzettel",
+    "en": "Weekly timesheet"
+  },
+  "webTime.projektAufgabe": {
+    "de": "Projekt / Aufgabe",
+    "en": "Project / task"
+  },
+  "webTime.summe": {
+    "de": "Summe",
+    "en": "Total"
+  },
+  "webTime.zumBearbeitenDasSperrdatum": {
+    "de": "Zum Bearbeiten das Sperrdatum ändern.",
+    "en": "Change the lock date to edit."
+  },
+  "webTime.zumBearbeitenDieWoche": {
+    "de": "Zum Bearbeiten die Woche wieder öffnen.",
+    "en": "Reopen the week to edit."
+  },
+  "webTime.nochKeineZeitenIn": {
+    "de": "Noch keine Zeiten in dieser Woche.",
+    "en": "No time logged this week yet."
+  },
+  "webTime.zeileHinzufuegen": {
+    "de": "Zeile hinzufügen",
+    "en": "Add row"
+  },
+  "webTime.letzteWocheUebernehmen": {
+    "de": "Letzte Woche übernehmen",
+    "en": "Copy last week"
+  },
+  "webTime.nurZeilen": {
+    "de": "Nur Zeilen",
+    "en": "Rows only"
+  },
+  "webTime.zeilenUndZeiten": {
+    "de": "Zeilen und Zeiten",
+    "en": "Rows and time"
+  },
+  "webTime.wochensumme": {
+    "de": "Wochensumme",
+    "en": "Week total"
+  },
+  "webTime.std11": {
+    "de": "{value} Std.",
+    "en": "{value} h"
+  },
+  "webTime.einreichenIstFreiwilligDie": {
+    "de": "Einreichen ist freiwillig. Die Woche erscheint zur Freigabe in der Inbox.",
+    "en": "Submitting is optional. The week will appear in the Inbox for approval."
+  },
+  "webTime.gibEineDauerWie": {
+    "de": "Gib eine Dauer wie 1:30, 1,5 oder 90m ein.",
+    "en": "Enter a duration like 1:30, 1.5 or 90m."
+  },
+  "webTime.stundenzettelGeaendert": {
+    "de": "Stundenzettel geändert",
+    "en": "Timesheet updated"
+  },
+  "webTime.aufgabeSuchenOptional": {
+    "de": "Aufgabe suchen (optional)",
+    "en": "Find a task (optional)"
+  },
+  "webTime.rueckgaengigGemacht": {
+    "de": "Rückgängig gemacht.",
+    "en": "Undone."
+  },
+  "webTime.abgerechnetZumBearbeitenAbrechnung": {
+    "de": "Abgerechnet · {invoiceRef}. Zum Bearbeiten Abrechnung aufheben.",
+    "en": "Invoiced · {invoiceRef}. Undo invoicing to edit."
+  },
+  "webTime.gesperrtBisZumBearbeiten": {
+    "de": "Gesperrt bis {dayLabel}. Zum Bearbeiten Sperrdatum ändern.",
+    "en": "Locked through {dayLabel}. Change the lock date to edit."
+  },
+  "webTime.freigegebenKwZumBearbeiten": {
+    "de": "Freigegeben · KW {weekNumber}. Zum Bearbeiten Woche wieder öffnen.",
+    "en": "Approved · Week {weekNumber}. Reopen the week to edit."
+  },
+  "webTime.zweiEintraegeUeberschneidenSich": {
+    "de": "Zwei Einträge überschneiden sich um {value}",
+    "en": "Two entries overlap by {value}"
+  },
+  "webTime.einEintragDauertStd": {
+    "de": "Ein Eintrag dauert {time} Std. (über 10 Std.)",
+    "en": "One entry lasts {time} h (over 10 h)"
+  },
+  "webTime.derTimerLaeuftSeit": {
+    "de": "Der Timer läuft seit {time} Std. (über 12 Std.)",
+    "en": "The timer has been running for {time} h (over 12 h)"
+  },
+  "webTime.keineZeitErfasstAm": {
+    "de": "Keine Zeit erfasst am {value}",
+    "en": "No time logged on {value}"
+  },
+  "webTime.abrechenbareZeitOhneBeschreibung": {
+    "de": "Abrechenbare Zeit ohne Beschreibung",
+    "en": "Billable time without a description"
+  },
+  "webTime.zeitAufEinemArchivierten": {
+    "de": "Zeit auf einem archivierten Projekt",
+    "en": "Time on an archived project"
+  },
+  "webTime.zeitAufEinerAufgabe": {
+    "de": "Zeit auf einer Aufgabe im Papierkorb",
+    "en": "Time on a task in the trash"
+  },
+  "webTime.eintragSpaeterErfasstOder": {
+    "de": "Eintrag {lateDays, plural, one {{rawCount} Tag} other {{rawCount} Tage}} später erfasst oder geändert",
+    "en": "Entry logged or changed {lateDays, plural, one {{rawCount} day} other {{rawCount} days}} later"
+  },
+  "webTime.eintragNachDerWochenfreigabe": {
+    "de": "Eintrag nach der Wochenfreigabe geändert",
+    "en": "Entry changed after the week was approved"
+  },
+  "webTime.eintragNachRechnungGeaendert": {
+    "de": "Eintrag nach Rechnung {invoiceRef} geändert",
+    "en": "Entry changed after invoice {invoiceRef}"
+  },
+  "webTime.zeitVonEinemAgenten": {
+    "de": "Zeit von einem Agenten erfasst",
+    "en": "Time logged by an agent"
+  },
+  "webTime.weiter": {
+    "de": "Weiter",
+    "en": "Continue"
+  },
+  "webTime.zeitImVerhaeltnisZur": {
+    "de": "Zeit im Verhältnis zur Kapazität",
+    "en": "Time compared with capacity"
+  },
+  "webTime.meineZeit": {
+    "de": "Meine Zeit",
+    "en": "My time"
+  },
+  "webTime.abrechnung": {
+    "de": "Abrechnung",
+    "en": "Billing"
+  },
+  "webTime.zeitZack": {
+    "de": "Zeit · Zack",
+    "en": "Time · Zack"
+  },
+  "webTime.zeitansicht": {
+    "de": "Zeitansicht",
+    "en": "Time view"
+  },
+  "webTime.month": {
+    "de": "Monat",
+    "en": "Month"
+  },
+  "webTime.tagLabel": {
+    "de": "Schlagwort",
+    "en": "Tag"
+  },
+  "webTime.batchLocked": {
+    "de": "{label} · {count} gesperrt",
+    "en": "{label} · {count} locked"
+  },
+  "webTime.suggestionsAccepted": {
+    "de": "{count} übernommen",
+    "en": "{count} accepted"
+  },
+  "webTime.suggestionsAlreadyPresent": {
+    "de": "{count, plural, one {# war schon da} other {# waren schon da}}",
+    "en": "{count, plural, other {# already logged}}"
+  },
+  "webTime.suggestionsSkipped": {
+    "de": "{count} übersprungen: {reason}",
+    "en": "{count} skipped: {reason}"
+  },
+  "webTime.dateWithTime": {
+    "de": "Gib ein Datum mit Uhrzeit ein.",
+    "en": "Enter a date and time."
+  },
+  "webTime.invalidDate": {
+    "de": "Gib ein gültiges Datum ein.",
+    "en": "Enter a valid date."
+  },
+  "webTime.daylightSavingGap": {
+    "de": "Diese Uhrzeit gibt es wegen der Zeitumstellung nicht.",
+    "en": "This time doesn’t exist because the clocks change."
+  },
+  "webTime.weekOpen": {
+    "de": "Offen",
+    "en": "Open"
+  },
+  "webTime.weekSubmitted": {
+    "de": "Eingereicht",
+    "en": "Submitted"
+  },
+  "webTime.weekApproved": {
+    "de": "Freigegeben",
+    "en": "Approved"
+  },
+  "webTime.weekReturned": {
+    "de": "Zurückgegeben",
+    "en": "Returned"
+  },
+  "webTime.secondsShort": {
+    "de": "{seconds} Sek.",
+    "en": "{seconds} s"
+  },
+  "webTime.workday": {
+    "de": "Arbeitstag",
+    "en": "workday"
+  },
+  "webTime.auditLongDay": {
+    "de": "{time} Std. an einem Tag (über 10 Std.)",
+    "en": "{time} h in one day (over 10 h)"
+  },
+  "webTime.auditLowCapacity": {
+    "de": "{time} von {capacity} Std. an einem Arbeitstag",
+    "en": "{time} of {capacity} h on a workday"
+  },
+  "webTime.auditIdenticalEntries": {
+    "de": "{count, plural, other {{rawCount} identische Einträge}}",
+    "en": "{count, plural, one {{rawCount} identical entry} other {{rawCount} identical entries}}"
+  },
+  "webTime.auditWeekend": {
+    "de": "{time} Std. am Wochenende",
+    "en": "{time} h on the weekend"
+  },
+  "webTime.auditTaskOverWeight": {
+    "de": "{time} Std. auf einer Aufgabe (Richtwert {threshold} Std.)",
+    "en": "{time} h on one task ({threshold} h expected)"
+  },
+  "webTime.auditAfterDone": {
+    "de": "{time} Std. nach Erledigung der Aufgabe erfasst",
+    "en": "{time} h logged after the task was done"
+  },
+  "webTime.vacation": {
+    "de": "Urlaub",
+    "en": "Leave"
+  },
+  "webTime.sick": {
+    "de": "Krank",
+    "en": "Sick"
+  },
+  "webTime.away": {
+    "de": "Abwesend",
+    "en": "Away"
+  },
+  "webTime.absenceRecorded": {
+    "de": "{absence} eingetragen",
+    "en": "{absence} recorded"
+  },
+  "webTime.absenceRemoved": {
+    "de": "Abwesenheit entfernt",
+    "en": "Absence removed"
+  },
+  "webTime.nearestStep": {
+    "de": "Nächster Schritt",
+    "en": "Nearest increment"
+  },
+  "webTime.roundUp": {
+    "de": "Aufrunden",
+    "en": "Round up"
+  },
+  "webTime.invoiceUndone": {
+    "de": "Abrechnung aufgehoben",
+    "en": "Invoicing undone"
+  },
+  "webTime.timeSplit": {
+    "de": "Zeit geteilt",
+    "en": "Time split"
+  },
+  "webTime.endAfterStart": {
+    "de": "Das Ende muss nach dem Start liegen.",
+    "en": "End time must be after start time."
+  },
+  "webTime.favouriteUnpinned": {
+    "de": "Favorit gelöst",
+    "en": "Favourite unpinned"
+  },
+  "webTime.taskPinned": {
+    "de": "Aufgabe als Timer-Favorit angeheftet",
+    "en": "Task pinned as a timer favourite"
+  },
+  "webTime.entriesRetrieved": {
+    "de": "Einträge zurückgeholt",
+    "en": "Entries restored"
+  },
+  "webTime.billingAddressSaved": {
+    "de": "Rechnungsadresse gespeichert",
+    "en": "Billing address saved"
+  },
+  "webTime.rateSaved": {
+    "de": "Stundensatz gespeichert",
+    "en": "Hourly rate saved"
+  },
+  "webTime.openEntriesRepriced": {
+    "de": "Offene Einträge neu bewertet",
+    "en": "Unbilled entries repriced"
+  },
+  "webTime.unpinned": {
+    "de": "Gelöst",
+    "en": "Unpinned"
+  },
+  "webTime.pinHintPinned": {
+    "de": " · angeheftet",
+    "en": " · pinned"
+  },
+  "webTime.unpin": {
+    "de": "lösen",
+    "en": "unpin"
+  },
+  "webTime.pin": {
+    "de": "anheften",
+    "en": "pin"
+  },
+  "webTime.billableLowercase": {
+    "de": "abrechenbar",
+    "en": "billable"
+  },
+  "webTime.listView": {
+    "de": "Liste",
+    "en": "List"
+  },
+  "webTime.gridView": {
+    "de": "Raster",
+    "en": "Grid"
+  },
+  "webTime.calendarView": {
+    "de": "Kalender",
+    "en": "Calendar"
+  },
+  "webTime.submittedWeekLabel": {
+    "de": "{label} eingereicht",
+    "en": "{label} submitted"
+  },
+  "webTime.loggedAsLastWeekday": {
+    "de": "Wie letzten {weekday} erfasst",
+    "en": "Logged as last {weekday}"
+  },
+  "webTime.suggestionDismissed": {
+    "de": "Vorschlag verworfen",
+    "en": "Suggestion discarded"
+  },
+  "webTime.gapFilled": {
+    "de": "Lücke gefüllt",
+    "en": "Gap filled"
+  },
+  "webTime.projectChanged": {
+    "de": "Projekt geändert",
+    "en": "Project changed"
+  },
+  "webTime.setBillable": {
+    "de": "Abrechenbar gemacht",
+    "en": "Marked billable"
+  },
+  "webTime.setInternal": {
+    "de": "Intern gemacht",
+    "en": "Marked internal"
+  },
+  "webTime.entriesDeleted": {
+    "de": "{count, plural, other {#}} Einträge gelöscht",
+    "en": "{count, plural, one {# entry} other {# entries}} deleted"
+  },
+  "webTime.notSignedInSuffix": {
+    "de": "· noch nicht angemeldet",
+    "en": "· never signed in"
+  },
+  "webTime.allPeople": {
+    "de": "Alle Personen",
+    "en": "All people"
+  },
+  "webTime.allProjects": {
+    "de": "Alle Projekte",
+    "en": "All projects"
+  },
+  "webTime.allClients": {
+    "de": "Alle Kunden",
+    "en": "All clients"
+  },
+  "webTime.nonBillable": {
+    "de": "Nicht abrechenbar",
+    "en": "Non-billable"
+  },
+  "webTime.invoiced": {
+    "de": "Abgerechnet",
+    "en": "Invoiced"
+  },
+  "webTime.changedSinceApproval": {
+    "de": " · {count} seitdem geändert, sieh sie dir noch mal an",
+    "en": " · {count} changed since then. Review them again."
+  },
+  "webTime.weeksApproved": {
+    "de": "{count, plural, one {# Woche} other {# Wochen}} freigegeben{changed}",
+    "en": "{count, plural, one {# week} other {# weeks}} approved{changed}"
+  },
+  "webTime.returnedLowercase": {
+    "de": "zurückgegeben",
+    "en": "returned"
+  },
+  "webTime.runningSuffix": {
+    "de": "· läuft",
+    "en": "· running"
+  },
+  "webTime.commentAdded": {
+    "de": "Kommentar hinzugefügt",
+    "en": "Comment added"
+  },
+  "webTime.questionCreated": {
+    "de": "Rückfrage erstellt",
+    "en": "Question created"
+  },
+  "webTime.choosePerson": {
+    "de": "Person wählen",
+    "en": "Choose person"
+  },
+  "webTime.timeSettingsSaved": {
+    "de": "Zeiteinstellungen gespeichert",
+    "en": "Time settings saved"
+  },
+  "webTime.roundNearest": {
+    "de": "Zum nächsten Schritt",
+    "en": "To the nearest increment"
+  },
+  "webTime.clientUpdated": {
+    "de": "Kunde aktualisiert",
+    "en": "Client updated"
+  },
+  "webTime.clientCreated": {
+    "de": "Kunde hinzugefügt",
+    "en": "Client added"
+  },
+  "webTime.useWorkspace": {
+    "de": "Arbeitsbereich verwenden",
+    "en": "Use workspace setting"
+  },
+  "webTime.clientRestored": {
+    "de": "Kunde wiederhergestellt",
+    "en": "Client restored"
+  },
+  "webTime.clientArchived": {
+    "de": "Kunde archiviert",
+    "en": "Client archived"
+  },
+  "webTime.personUpdated": {
+    "de": "Person aktualisiert",
+    "en": "Person updated"
+  },
+  "webTime.budgetInHours": {
+    "de": "Gib das Budget in Stunden ein.",
+    "en": "Enter the budget in hours."
+  },
+  "webTime.projectTimeUpdated": {
+    "de": "Projektzeit aktualisiert",
+    "en": "Project time updated"
+  },
+  "webTime.noClient": {
+    "de": "Kein Kunde",
+    "en": "No client"
+  },
+  "webTime.currentWeek": {
+    "de": "Aktuelle Woche",
+    "en": "Current week"
+  },
+  "webTime.weekSubmittedToast": {
+    "de": "Woche eingereicht",
+    "en": "Week submitted"
+  },
+  "webTime.yesterdayLowercase": {
+    "de": "gestern",
+    "en": "yesterday"
+  },
+  "webTime.sinceDateTime": {
+    "de": "seit {day} {time}",
+    "en": "since {day} {time}"
+  },
+  "webTime.approvedPersonWeek": {
+    "de": "KW {week} von {name} freigegeben",
+    "en": "Approved {name}’s week {week}"
+  },
+  "webTime.returnedPersonWeek": {
+    "de": "KW {week} an {name} zurückgegeben",
+    "en": "Returned week {week} to {name}"
+  },
+  "webTime.todayAt": {
+    "de": "heute {time}",
+    "en": "today {time}"
+  },
+  "webTime.yesterdayAt": {
+    "de": "gestern {time}",
+    "en": "yesterday {time}"
+  },
+  "webTime.exactRounding": {
+    "de": "Exakt",
+    "en": "Exact"
+  },
+  "webTime.sixMinutes": {
+    "de": "6 Minuten",
+    "en": "6 minutes"
+  },
+  "webTime.fifteenMinutes": {
+    "de": "15 Minuten",
+    "en": "15 minutes"
+  },
+  "webTime.ratesTwoDecimals": {
+    "de": "Gib einen Stundensatz mit höchstens zwei Nachkommastellen ein.",
+    "en": "Enter an hourly rate with up to two decimal places."
+  },
+  "webTime.inMonth": {
+    "de": "im {month}",
+    "en": "in {month}"
+  },
+  "webTime.amountTwoDecimals": {
+    "de": "Gib einen Betrag mit höchstens zwei Nachkommastellen ein.",
+    "en": "Enter an amount with up to two decimal places."
+  },
+  "webTime.hoursBudgetNumber": {
+    "de": "Gib das Stundenbudget als Zahl ein.",
+    "en": "Enter a number for the time budget."
+  },
+  "webTime.budgetHoursExample": {
+    "de": "z. B. 40",
+    "en": "e.g. 40"
+  },
+  "webTime.budgetAmountExample": {
+    "de": "z. B. 4000,00",
+    "en": "e.g. 4000.00"
+  },
+  "webTime.usedBudget": {
+    "de": "{used} von {budget}",
+    "en": "{used} of {budget}"
+  },
+  "webTime.stateBw": {
+    "de": "Baden-Württemberg",
+    "en": "Baden-Württemberg"
+  },
+  "webTime.stateBy": {
+    "de": "Bayern",
+    "en": "Bavaria"
+  },
+  "webTime.stateBe": {
+    "de": "Berlin",
+    "en": "Berlin"
+  },
+  "webTime.stateBb": {
+    "de": "Brandenburg",
+    "en": "Brandenburg"
+  },
+  "webTime.stateHb": {
+    "de": "Bremen",
+    "en": "Bremen"
+  },
+  "webTime.stateHh": {
+    "de": "Hamburg",
+    "en": "Hamburg"
+  },
+  "webTime.stateHe": {
+    "de": "Hessen",
+    "en": "Hesse"
+  },
+  "webTime.stateMv": {
+    "de": "Mecklenburg-Vorpommern",
+    "en": "Mecklenburg-Western Pomerania"
+  },
+  "webTime.stateNi": {
+    "de": "Niedersachsen",
+    "en": "Lower Saxony"
+  },
+  "webTime.stateNw": {
+    "de": "Nordrhein-Westfalen",
+    "en": "North Rhine-Westphalia"
+  },
+  "webTime.stateRp": {
+    "de": "Rheinland-Pfalz",
+    "en": "Rhineland-Palatinate"
+  },
+  "webTime.stateSl": {
+    "de": "Saarland",
+    "en": "Saarland"
+  },
+  "webTime.stateSn": {
+    "de": "Sachsen",
+    "en": "Saxony"
+  },
+  "webTime.stateSt": {
+    "de": "Sachsen-Anhalt",
+    "en": "Saxony-Anhalt"
+  },
+  "webTime.stateSh": {
+    "de": "Schleswig-Holstein",
+    "en": "Schleswig-Holstein"
+  },
+  "webTime.stateTh": {
+    "de": "Thüringen",
+    "en": "Thuringia"
+  },
+  "webTime.workspaceHolidayRegion": {
+    "de": "Arbeitsbereich ({code} · {name})",
+    "en": "Workspace ({code} · {name})"
+  },
+  "webTime.phraseMissingClock": {
+    "de": "eine Uhrzeit, die es am {date} gibt",
+    "en": "a valid time on {date}"
+  },
+  "webTime.phraseAmbiguousClock": {
+    "de": "eine eindeutige Uhrzeit (am {date} gibt es {time} zweimal)",
+    "en": "an unambiguous time ({time} occurs twice on {date})"
+  },
+  "webTime.phraseInvalidDay": {
+    "de": "einen Tag, den es gibt ({text})",
+    "en": "a valid date ({text})"
+  },
+  "webTime.phraseInvalidClock": {
+    "de": "eine Uhrzeit, die es gibt ({text})",
+    "en": "a valid time ({text})"
+  },
+  "webTime.phraseEndAfterStart": {
+    "de": "ein Ende nach dem Start",
+    "en": "an end time after the start"
+  },
+  "webTime.phraseDurationOrEnd": {
+    "de": "Dauer oder Ende",
+    "en": "a duration or end time"
+  },
+  "webTime.phrasePastDay": {
+    "de": "ein Tag, der schon war",
+    "en": "a date in the past"
+  },
+  "webTime.phraseDurationOrTime": {
+    "de": "Dauer oder Uhrzeit",
+    "en": "a duration or time"
+  },
+  "webTime.startTimerAt": {
+    "de": "Timer ab {time} starten",
+    "en": "Start timer at {time}"
+  },
+  "webTime.phraseMissing": {
+    "de": "Es fehlt noch {details}.",
+    "en": "Add {details}."
+  },
+  "webTime.pageDescription": {
+    "de": "Schreib, woran du arbeitest oder was war.",
+    "en": "Log what you’re working on or what you did."
+  },
+  "webTime.taskTimeTooltip": {
+    "de": "Zeit: {duration}",
+    "en": "Time: {duration}"
+  },
+  "webTime.signalMeetingTitle": {
+    "de": "Meeting: {title}",
+    "en": "Meeting: {title}"
+  },
+  "webTime.signalMeetingSource": {
+    "de": "Meeting-Quelle ({date})",
+    "en": "Meeting source ({date})"
+  },
+  "webTime.signalMeetingTranscript": {
+    "de": "Meeting-Transkript",
+    "en": "Meeting transcript"
+  },
+  "webTime.signalTaskSpan": {
+    "de": "Aufgabe in Arbeit bis {status}",
+    "en": "Task in progress until {status}"
+  },
+  "webTime.signalTaskMoved": {
+    "de": "Aufgabe bewegt ({operations})",
+    "en": "Task activity ({operations})"
+  },
+  "webTime.signalComments": {
+    "de": "{count, plural, one {Kommentar geschrieben} other {# Kommentare geschrieben}}",
+    "en": "{count, plural, one {Comment written} other {# comments written}}"
+  },
+  "webTime.signalAgentRun": {
+    "de": "Agent-Lauf begleitet (@{name})",
+    "en": "Supervised agent run (@{name})"
+  },
+  "webTime.signalAgentDescription": {
+    "de": "Review/Steuerung: {title}",
+    "en": "Review and guidance: {title}"
+  },
+  "webTime.calendarWeek": {
+    "de": "KW {week}",
+    "en": "Week {week}"
+  },
+  "webTime.timeOfTarget": {
+    "de": "{total} von {target}",
+    "en": "{total} of {target}"
+  },
+  "webTime.now": {
+    "de": "jetzt",
+    "en": "now"
+  },
+  "webTime.onlyUntilNow": {
+    "en": "Time can be logged up to now.",
+    "de": "Zeit lässt sich nur bis jetzt eintragen."
+  }
+}

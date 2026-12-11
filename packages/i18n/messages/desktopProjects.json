@@ -1,0 +1,262 @@
+{
+  "desktopProjects.activeProjects": {
+    "en": "Active projects",
+    "de": "Aktive Projekte"
+  },
+  "desktopProjects.addChild": {
+    "en": "Create a subproject",
+    "de": "Unterprojekt anlegen"
+  },
+  "desktopProjects.addChildAction": {
+    "en": "Create a subproject …",
+    "de": "Unterprojekt anlegen …"
+  },
+  "desktopProjects.allProjects": {
+    "en": "All projects",
+    "de": "Alle Projekte"
+  },
+  "desktopProjects.archive": {
+    "en": "Archive",
+    "de": "Archivieren"
+  },
+  "desktopProjects.archiveAction": {
+    "en": "Archive …",
+    "de": "Archivieren …"
+  },
+  "desktopProjects.archiveProject": {
+    "en": "Archive project",
+    "de": "Projekt archivieren"
+  },
+  "desktopProjects.archiveTitle": {
+    "en": "Archive",
+    "de": "Archiv"
+  },
+  "desktopProjects.archivedAt": {
+    "en": " · archived {age}",
+    "de": " · archiviert {age}"
+  },
+  "desktopProjects.area": {
+    "en": "Area",
+    "de": "Bereich"
+  },
+  "desktopProjects.automatic": {
+    "en": "Automatic",
+    "de": "Automatisch"
+  },
+  "desktopProjects.blue": {
+    "en": "Blue",
+    "de": "Blau"
+  },
+  "desktopProjects.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopProjects.childName": {
+    "en": "Subproject name",
+    "de": "Name des Unterprojekts"
+  },
+  "desktopProjects.color": {
+    "en": "Colour",
+    "de": "Farbe"
+  },
+  "desktopProjects.count": {
+    "en": "{count, plural, one {# project} other {# projects}}",
+    "de": "{count, plural, one {# Projekt} other {# Projekte}}"
+  },
+  "desktopProjects.create": {
+    "en": "Create",
+    "de": "Anlegen"
+  },
+  "desktopProjects.createInTier": {
+    "en": "Project in {tier}",
+    "de": "Projekt in {tier}"
+  },
+  "desktopProjects.edit": {
+    "en": "Edit",
+    "de": "Bearbeiten"
+  },
+  "desktopProjects.editDetails": {
+    "en": "Edit project details",
+    "de": "Projektdaten bearbeiten"
+  },
+  "desktopProjects.editDetailsAction": {
+    "en": "Edit project details …",
+    "de": "Projektdaten bearbeiten …"
+  },
+  "desktopProjects.editStatus": {
+    "en": "Edit status …",
+    "de": "Stand bearbeiten …"
+  },
+  "desktopProjects.editorHelp": {
+    "en": "Enter to save · Shift+Enter for a new line",
+    "de": "Enter speichert · Shift+Enter neue Zeile"
+  },
+  "desktopProjects.focus": {
+    "en": "Focus",
+    "de": "Fokus"
+  },
+  "desktopProjects.fromIdea": {
+    "en": "From idea",
+    "de": "Aus Idee"
+  },
+  "desktopProjects.fromIdeaNamed": {
+    "en": "From idea I-{number} {title}",
+    "de": "Aus Idee I-{number} {title}"
+  },
+  "desktopProjects.graph": {
+    "en": "Graph",
+    "de": "Graph"
+  },
+  "desktopProjects.lime": {
+    "en": "Lime",
+    "de": "Limette"
+  },
+  "desktopProjects.loading": {
+    "en": "Loading …",
+    "de": "Wird geladen …"
+  },
+  "desktopProjects.mint": {
+    "en": "Mint",
+    "de": "Minze"
+  },
+  "desktopProjects.missingStatus": {
+    "en": " · {count} without a current status",
+    "de": " · {count} ohne aktuellen Stand"
+  },
+  "desktopProjects.nameRequired": {
+    "en": "Enter a project name.",
+    "de": "Gib dem Projekt einen Namen."
+  },
+  "desktopProjects.newProject": {
+    "en": "New project",
+    "de": "Neues Projekt"
+  },
+  "desktopProjects.newTaskFor": {
+    "en": "Task for {side}",
+    "de": "Aufgabe für {side}"
+  },
+  "desktopProjects.noArchive": {
+    "en": "No archived projects yet.",
+    "de": "Noch keine Projekte archiviert."
+  },
+  "desktopProjects.noFocus": {
+    "en": "No focus",
+    "de": "Kein Fokus"
+  },
+  "desktopProjects.noOpenTasks": {
+    "en": "No open tasks in this project.",
+    "de": "Nichts offen in diesem Projekt."
+  },
+  "desktopProjects.noStatus": {
+    "en": "No status yet",
+    "de": "Noch kein Stand"
+  },
+  "desktopProjects.noStatusHint": {
+    "en": "No status yet. A sentence or two about current work helps agents get started.",
+    "de": "Noch kein Stand. Ein, zwei Sätze, was gerade läuft, helfen jedem Agent."
+  },
+  "desktopProjects.none": {
+    "en": "None",
+    "de": "Keins"
+  },
+  "desktopProjects.nothingOpen": {
+    "en": "Nothing open",
+    "de": "Nichts offen"
+  },
+  "desktopProjects.nothingOpenSentence": {
+    "en": "Nothing open.",
+    "de": "Nichts offen."
+  },
+  "desktopProjects.openCount": {
+    "en": "{count} open",
+    "de": "{count} offen"
+  },
+  "desktopProjects.openProject": {
+    "en": "Open project",
+    "de": "Projekt öffnen"
+  },
+  "desktopProjects.parent": {
+    "en": "Parent project",
+    "de": "Übergeordnetes Projekt"
+  },
+  "desktopProjects.parentArchived": {
+    "en": "The former parent project is archived.",
+    "de": "Das bisherige übergeordnete Projekt ist archiviert."
+  },
+  "desktopProjects.pink": {
+    "en": "Pink",
+    "de": "Rosa"
+  },
+  "desktopProjects.projectActions": {
+    "en": "Project actions",
+    "de": "Projektaktionen"
+  },
+  "desktopProjects.projectArchive": {
+    "en": "Project archive",
+    "de": "Projektarchiv"
+  },
+  "desktopProjects.projectMissing": {
+    "en": "This project doesn’t exist or has been archived.",
+    "de": "Dieses Projekt gibt es nicht oder es ist archiviert."
+  },
+  "desktopProjects.projectName": {
+    "en": "Project name",
+    "de": "Name des Projekts"
+  },
+  "desktopProjects.projectNameShort": {
+    "en": "Project name",
+    "de": "Projektname"
+  },
+  "desktopProjects.projectStatus": {
+    "en": "Project status",
+    "de": "Stand des Projekts"
+  },
+  "desktopProjects.purple": {
+    "en": "Purple",
+    "de": "Violett"
+  },
+  "desktopProjects.refresh": {
+    "en": "Refresh",
+    "de": "Aktualisieren"
+  },
+  "desktopProjects.restore": {
+    "en": "Restore",
+    "de": "Wiederherstellen"
+  },
+  "desktopProjects.setStatus": {
+    "en": "Set status",
+    "de": "Stand setzen"
+  },
+  "desktopProjects.staleStatus": {
+    "en": "Not updated for {days, plural, one {# day} other {# days}}",
+    "de": "Seit {days, plural, one {#} other {#}} Tagen nicht aktualisiert"
+  },
+  "desktopProjects.status": {
+    "en": "Status",
+    "de": "Stand"
+  },
+  "desktopProjects.statusMax": {
+    "en": "Up to 600 characters.",
+    "de": "Höchstens 600 Zeichen."
+  },
+  "desktopProjects.statusPrompt": {
+    "en": "Briefly describe the current status for people and agents.",
+    "de": "Was ist gerade der Stand? Kurz, für Menschen und Agents."
+  },
+  "desktopProjects.subprojectOf": {
+    "en": "Subproject of {name}",
+    "de": "Unterprojekt von {name}"
+  },
+  "desktopProjects.tasks": {
+    "en": "Tasks",
+    "de": "Aufgaben"
+  },
+  "desktopProjects.teal": {
+    "en": "Teal",
+    "de": "Türkis"
+  },
+  "desktopProjects.timeline": {
+    "en": "Timeline",
+    "de": "Timeline"
+  }
+}

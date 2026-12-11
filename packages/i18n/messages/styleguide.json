@@ -1,0 +1,202 @@
+{
+  "styleguide.pageTitle": {
+    "en": "Style guide · Zack",
+    "de": "Styleguide · Zack"
+  },
+  "styleguide.styleGuide": {
+    "en": "Style guide",
+    "de": "Styleguide"
+  },
+  "styleguide.sampleProjectKilnScheduleAndMigration": {
+    "en": "Flockentakt Pottery · kiln schedule and transfer of old firing logs",
+    "de": "Töpferei Flockentakt · Brennplan und Übernahme alter Brennkurven"
+  },
+  "styleguide.prepareForTheDemo": {
+    "en": "Prepare the demo for the workshop team",
+    "de": "Demo für das Werkstattteam vorbereiten"
+  },
+  "styleguide.inProgressHighPriority": {
+    "en": "In progress, high priority",
+    "de": "In Arbeit, hohe Priorität"
+  },
+  "styleguide.selected": {
+    "en": "Selected",
+    "de": "Ausgewählt"
+  },
+  "styleguide.waitingForTheProviderToSend": {
+    "en": "Waiting for the provider to send the revised SLA addendum.",
+    "de": "Warten auf die überarbeitete SLA-Anlage vom Anbieter."
+  },
+  "styleguide.agentDraft": {
+    "en": "Agent draft",
+    "de": "Entwurf vom Agent"
+  },
+  "styleguide.backlogExpiresTomorrow": {
+    "en": "Backlog, expires tomorrow",
+    "de": "Backlog, läuft morgen ab"
+  },
+  "styleguide.worstCaseLongWordsLongProject": {
+    "en": "Worst case: long words, long project name, all fields set",
+    "de": "Worst case: lange Wörter, langes Projekt, alles gesetzt"
+  },
+  "styleguide.reviewTheDataProtectionImpactAssessment": {
+    "en": "Review the data protection impact assessment documentation requirements for the kiln schedule with the external consultant",
+    "de": "Datenschutz-Folgenabschätzungsdokumentationsanforderungsliste für den Brennplan mit der externen Beraterin durchgehen"
+  },
+  "styleguide.worstCaseOneCharacterNoProject": {
+    "en": "Worst case: one character, no project",
+    "de": "Worst case: ein Zeichen, kein Projekt"
+  },
+  "styleguide.allComponentsAndStates": {
+    "en": "All components and states",
+    "de": "Alle Bausteine und Zustände"
+  },
+  "styleguide.buttons": {
+    "en": "Buttons",
+    "de": "Buttons"
+  },
+  "styleguide.secondary": {
+    "en": "Secondary",
+    "de": "Sekundär"
+  },
+  "styleguide.ghost": {
+    "en": "Ghost",
+    "de": "Ghost"
+  },
+  "styleguide.small": {
+    "en": "Small",
+    "de": "Klein"
+  },
+  "styleguide.disabled": {
+    "en": "Disabled",
+    "de": "Deaktiviert"
+  },
+  "styleguide.metal": {
+    "en": "Metal",
+    "de": "Metall"
+  },
+  "styleguide.staticGoldRing": {
+    "en": "Static gold ring",
+    "de": "Goldener Ring, statisch"
+  },
+  "styleguide.priorityBar": {
+    "en": "Priority bar",
+    "de": "Prioritätsbalken"
+  },
+  "styleguide.chips": {
+    "en": "Chips",
+    "de": "Chips"
+  },
+  "styleguide.default": {
+    "en": "Default",
+    "de": "Standard"
+  },
+  "styleguide.avatars": {
+    "en": "Avatars",
+    "de": "Avatare"
+  },
+  "styleguide.keys": {
+    "en": "Keys",
+    "de": "Tasten"
+  },
+  "styleguide.inputs": {
+    "en": "Inputs",
+    "de": "Eingaben"
+  },
+  "styleguide.nameExampleCom": {
+    "en": "name@example.com",
+    "de": "name@firma.example"
+  },
+  "styleguide.example": {
+    "en": "Example",
+    "de": "Beispiel"
+  },
+  "styleguide.error": {
+    "en": "Error",
+    "de": "Fehler"
+  },
+  "styleguide.tooLong168120CharactersPlease": {
+    "en": "Too long: 168/120 characters. Please shorten it.",
+    "de": "Zu lang: 168/120 Zeichen. Bitte kürzen."
+  },
+  "styleguide.growsWithTheText": {
+    "en": "Grows with the text",
+    "de": "Wächst mit dem Text"
+  },
+  "styleguide.multiline": {
+    "en": "Multiline",
+    "de": "Mehrzeilig"
+  },
+  "styleguide.menusPopoverTooltip": {
+    "en": "Menus, popover, tooltip",
+    "de": "Menüs, Popover, Tooltip"
+  },
+  "styleguide.menu": {
+    "en": "Menu",
+    "de": "Menü"
+  },
+  "styleguide.unavailable": {
+    "en": "Unavailable",
+    "de": "Nicht verfügbar"
+  },
+  "styleguide.popover": {
+    "en": "Popover",
+    "de": "Popover"
+  },
+  "styleguide.popoversFloatOnGlassAndFollow": {
+    "en": "Popovers float on glass and follow their trigger.",
+    "de": "Popover schweben auf Glas und folgen ihrem Auslöser."
+  },
+  "styleguide.tooltip": {
+    "en": "Tooltip",
+    "de": "Tooltip"
+  },
+  "styleguide.dialogSheetToast": {
+    "en": "Dialog, sheet, toast",
+    "de": "Dialog, Sheet, Toast"
+  },
+  "styleguide.dialog": {
+    "en": "Dialog",
+    "de": "Dialog"
+  },
+  "styleguide.sheet": {
+    "en": "Sheet",
+    "de": "Sheet"
+  },
+  "styleguide.createdZ48": {
+    "en": "Created · Z-48",
+    "de": "Angelegt · Z-48"
+  },
+  "styleguide.scheduleACallback": {
+    "en": "Call the workshop team back",
+    "de": "Werkstattteam zurückrufen"
+  },
+  "styleguide.toast": {
+    "en": "Toast",
+    "de": "Toast"
+  },
+  "styleguide.doneZ12": {
+    "en": "Done · Z-12",
+    "de": "Erledigt · Z-12"
+  },
+  "styleguide.toastWithUndo": {
+    "en": "Toast with undo",
+    "de": "Toast mit Rückgängig"
+  },
+  "styleguide.forOccasionalDecisions": {
+    "en": "For occasional decisions.",
+    "de": "Für seltene Entscheidungen."
+  },
+  "styleguide.theDetailPanelIs480Px": {
+    "en": "The detail panel is 480 px wide.",
+    "de": "Das Panel für Details, 480 px breit."
+  },
+  "styleguide.emptyState": {
+    "en": "Empty state",
+    "de": "Leerer Zustand"
+  },
+  "styleguide.addTask": {
+    "en": "Add task",
+    "de": "Aufgabe hinzufügen"
+  }
+}

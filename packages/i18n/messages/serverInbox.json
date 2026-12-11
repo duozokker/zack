@@ -1,0 +1,470 @@
+{
+  "serverInbox.meetingAddendum": {
+    "en": "Addendum: {title}",
+    "de": "Nachtrag: {title}"
+  },
+  "serverInbox.keyOwnKeys": {
+    "en": "your own keys",
+    "de": "deinen eigenen Schlüsseln"
+  },
+  "serverInbox.keyBundleQuoted": {
+    "en": "“{name}”",
+    "de": "„{name}“"
+  },
+  "serverInbox.keyList": {
+    "en": "{names} from {collection}",
+    "de": "{names} aus {collection}"
+  },
+  "serverInbox.keySomeone": {
+    "en": "someone",
+    "de": "jemandem"
+  },
+  "serverInbox.keyCollectionOwner": {
+    "en": "the collection owner",
+    "de": "die Person, der die Sammlung gehört"
+  },
+  "serverInbox.keyEndedTitleOwnAgent": {
+    "en": "Your agent @{handle}’s access to {list} ended",
+    "de": "Zugriff deines Agenten @{handle} auf {list} beendet"
+  },
+  "serverInbox.keyEndedTitleOtherAgent": {
+    "en": "@{handle} ({person}’s agent) access to {list} ended",
+    "de": "Zugriff von @{handle} (Agent von {person}) auf {list} beendet"
+  },
+  "serverInbox.keyEndedTitlePerson": {
+    "en": "{who}’s access to {list} ended",
+    "de": "Zugriff von {who} auf {list} beendet"
+  },
+  "serverInbox.keyEndedDetailOwner": {
+    "en": "Rotate at the provider: {list}. Fetched values keep working until you change them there.",
+    "de": "Beim Anbieter wechseln: {list}. Abgerufene Werte funktionieren weiter, bis du sie dort änderst."
+  },
+  "serverInbox.keyEndedDetailPerson": {
+    "en": "Fetched: {list}. {owner} rotates the values at the provider.",
+    "de": "Abgerufen: {list}. Die Werte wechselt {owner} beim Anbieter."
+  },
+  "serverInbox.agentConnected": {
+    "en": "{actor} connected {harness} as @{handle} · {level}",
+    "de": "{actor} hat {harness} als @{handle} verbunden · {level}"
+  },
+  "serverInbox.pairingReusedAgent": {
+    "en": "A connect prompt was used twice. @{handle} has been disconnected as a precaution. If it was yours, copy a new prompt.",
+    "de": "Ein Verbindungs-Prompt wurde zweimal benutzt. @{handle} ist sicherheitshalber getrennt. War es deiner, kopier einen neuen Prompt."
+  },
+  "serverInbox.pairingReused": {
+    "en": "A connect prompt was used twice. Copy a new prompt for your agent.",
+    "de": "Ein Verbindungs-Prompt wurde zweimal benutzt. Kopier für deinen Agent einen neuen Prompt."
+  },
+  "serverInbox.budgetPeriodTotal": {
+    "en": "total budget",
+    "de": "Gesamtbudget"
+  },
+  "serverInbox.budgetPeriodMonthly": {
+    "en": "monthly budget {period}",
+    "de": "Monatsbudget {period}"
+  },
+  "serverInbox.budgetUnitHours": {
+    "en": "Hours",
+    "de": "Stunden"
+  },
+  "serverInbox.budgetUnitMoney": {
+    "en": "Budget",
+    "de": "Budget"
+  },
+  "serverInbox.budgetExhausted": {
+    "en": "{project}: {unit} exhausted ({percent}%)",
+    "de": "{project}: {unit} ausgeschöpft ({percent} %)"
+  },
+  "serverInbox.budgetReached": {
+    "en": "{project}: {threshold}% of {period} reached",
+    "de": "{project}: {threshold} % vom {period} erreicht"
+  },
+  "serverInbox.budgetHoursValue": {
+    "en": "{hours} h",
+    "de": "{hours} Std."
+  },
+  "serverInbox.runawayCutoffTitle": {
+    "en": "Timer running past {time}",
+    "de": "Timer läuft über {time} Uhr"
+  },
+  "serverInbox.runawayLongTitle": {
+    "en": "Timer has been running a long time",
+    "de": "Timer läuft schon lange"
+  },
+  "serverInbox.docEdited": {
+    "en": "@{handle} edited “{title}”",
+    "de": "@{handle} hat „{title}“ geändert"
+  },
+  "serverInbox.digestTitle": {
+    "en": "{count, plural, one {Memory: # item for you} other {Memory: # items for you}}",
+    "de": "{count, plural, one {Gedächtnis: # Punkt für dich} other {Gedächtnis: # Punkte für dich}}"
+  },
+  "serverInbox.digestCorrection": {
+    "en": "Correct “{title}” according to {source}?",
+    "de": "„{title}“ laut {source} korrigieren?"
+  },
+  "serverInbox.digestMerge": {
+    "en": "Merge “{title}” with a duplicate page? (by @{author})",
+    "de": "„{title}“ mit einer Doppelseite zusammenführen? (von @{author})"
+  },
+  "serverInbox.digestStand": {
+    "en": "Apply new current state for “{title}” from @{author}?",
+    "de": "Neuer Stand für „{title}“ von @{author} übernehmen?"
+  },
+  "serverInbox.digestDraft": {
+    "en": "Approve draft “{title}” from @{author}?",
+    "de": "Entwurf „{title}“ von @{author} freigeben?"
+  },
+  "serverInbox.digestStale": {
+    "en": "{days, plural, one {Is “{title}” still accurate? Last confirmed # day ago.} other {Is “{title}” still accurate? Last confirmed # days ago.}}",
+    "de": "{days, plural, other {Stimmt „{title}“ noch? Zuletzt bestätigt vor # Tagen.}}"
+  },
+  "serverInbox.digestFactFlag": {
+    "en": "Unverified in “{title}”: {flag}",
+    "de": "Nicht belegt in „{title}“: {flag}"
+  },
+  "serverInbox.factFlagUnverified": {
+    "en": "The source check found a discrepancy it could not verify. Check the current state yourself.",
+    "de": "Die Quellenprüfung fand eine Abweichung, die sie nicht belegen konnte. Bitte den Stand selbst prüfen."
+  },
+  "serverInbox.factFlagUnquoted": {
+    "en": "The check saw a discrepancy but could not back it up verbatim from a source. Check it yourself.",
+    "de": "Die Prüfung sah eine Abweichung, konnte sie aber nicht wörtlich aus einer Quelle belegen. Bitte selbst prüfen."
+  },
+  "serverInbox.digestDormant": {
+    "en": "{days, plural, one {“{name}” is dormant: # day without activity.} other {“{name}” is dormant: # days without activity.}}",
+    "de": "{days, plural, other {„{name}“ ruht: # Tage ohne Aktivität.}}"
+  },
+  "serverInbox.digestBrokenLinks": {
+    "en": "{count, plural, one {# link points nowhere, e.g. in “{doc}”.} other {# links point nowhere, e.g. in “{doc}”.}}",
+    "de": "{count, plural, other {# Links zeigen ins Leere, z. B. in „{doc}“.}}"
+  },
+  "serverInbox.digestDuplicatePair": {
+    "en": "Z-{a} and Z-{b} (“{title}”)",
+    "de": "Z-{a} und Z-{b} („{title}“)"
+  },
+  "serverInbox.digestDuplicates": {
+    "en": "Look similar: {pairs}.",
+    "de": "Sehen gleich aus: {pairs}."
+  },
+  "serverInbox.digestDuplicatesMore": {
+    "en": "Look similar: {pairs} and {more} more.",
+    "de": "Sehen gleich aus: {pairs} und {more} weitere."
+  },
+  "serverInbox.digestOverflow": {
+    "en": "And {count} more items – they will follow over the next days.",
+    "de": "Und {count} weitere Punkte – sie kommen in den nächsten Tagen."
+  },
+  "serverInbox.factChecksWaitingOverflow": {
+    "en": "{count, plural, one {# page is waiting to be checked against its sources: more than one night can handle. It remains due.} other {# pages are waiting to be checked against their sources: more than one night can handle. They remain due.}}",
+    "de": "{count, plural, one {# Seite wartet auf die Prüfung gegen ihre Quellen: mehr als eine Nacht schafft. Sie bleiben fällig.} other {# Seiten warten auf die Prüfung gegen ihre Quellen: mehr als eine Nacht schafft. Sie bleiben fällig.}}"
+  },
+  "serverInbox.factChecksWaitingNoWorker": {
+    "en": "{count, plural, one {# page is waiting to be checked against its sources: no model is set up and no agent is connected. It remains due.} other {# pages are waiting to be checked against their sources: no model is set up and no agent is connected. They remain due.}}",
+    "de": "{count, plural, one {# Seite wartet auf die Prüfung gegen ihre Quellen: kein Modell eingerichtet und kein Agent verbunden. Sie bleiben fällig.} other {# Seiten warten auf die Prüfung gegen ihre Quellen: kein Modell eingerichtet und kein Agent verbunden. Sie bleiben fällig.}}"
+  },
+  "serverInbox.aiBudgetHard": {
+    "en": "The AI budget for this month is used up ({spent} of {limit}). The owner can raise it on the Agents page.",
+    "de": "Das KI-Budget für diesen Monat ist aufgebraucht ({spent} von {limit}). Der Inhaber kann es auf der Agents-Seite erhöhen."
+  },
+  "serverInbox.aiBudgetSoft": {
+    "en": "Zack has used {spent} of {limit} of this month’s AI budget. After that, analyses continue without AI.",
+    "de": "Zack hat diesen Monat {spent} von {limit} KI-Budget verbraucht. Danach laufen Auswertungen ohne KI weiter."
+  },
+  "serverInbox.requestWithdrawn": {
+    "en": "Withdrawn · {question} · @{by}: {reason}",
+    "de": "Zurückgezogen · {question} · @{by}: {reason}"
+  },
+  "serverInbox.recoveryQuestion": {
+    "en": "Who should take over the lost run?",
+    "de": "Wer übernimmt den verlorenen Lauf?"
+  },
+  "serverInbox.recoveryBlocker": {
+    "en": "Check the changes so far first.",
+    "de": "Prüfe zuerst die bisherigen Änderungen."
+  },
+  "serverInbox.recoveryTakeOverSelf": {
+    "en": "Take over yourself",
+    "de": "Selbst übernehmen"
+  },
+  "serverInbox.recoveryFallback": {
+    "en": "The task is waiting for your review.",
+    "de": "Die Aufgabe wartet auf deine Prüfung."
+  },
+  "serverInbox.promptActivity": {
+    "en": "A session is waiting for your input.",
+    "de": "Eine Sitzung wartet auf deine Eingabe."
+  },
+  "serverInbox.promptFallback": {
+    "en": "Reply in the terminal.",
+    "de": "Bitte antworte im Terminal."
+  },
+  "serverInbox.handoffWaitingAgent": {
+    "en": "Waiting for a matching agent.",
+    "de": "Wartet auf einen passenden Agent."
+  },
+  "serverInbox.actionFallback": {
+    "en": "I’ll wait on this step.",
+    "de": "Ich warte mit diesem Schritt."
+  },
+  "serverInbox.clarifyFallback": {
+    "en": "I’ll wait on the unclear part.",
+    "de": "Ich warte mit dem unklaren Teil."
+  },
+  "serverInbox.crossOwnerWaiting": {
+    "en": "Waiting for your contact’s approval.",
+    "de": "Wartet auf Freigabe deiner Ansprechperson."
+  },
+  "serverInbox.handoffSecretDone": {
+    "en": "Credentials handed over privately · Request {id}",
+    "de": "Zugangsdaten privat übergeben · Anfrage {id}"
+  },
+  "serverInbox.handoffDone": {
+    "en": "Handover completed · result in request {id}",
+    "de": "Übergabe erledigt · Ergebnis in Anfrage {id}"
+  },
+  "serverInbox.clarifiedComment": {
+    "en": "Clarified · {question} → {answer}",
+    "de": "Geklärt · {question} → {answer}"
+  },
+  "serverInbox.handoffDeadlineExpired": {
+    "en": "Deadline expired. Check the current state and agree on the next step.",
+    "de": "Frist abgelaufen. Prüfe den Stand und vereinbare den nächsten Schritt."
+  },
+  "serverInbox.handoffNoAgent": {
+    "en": "No agent took over {capability}. Reply yourself or start an agent.",
+    "de": "Kein Agent hat {capability} übernommen. Antworte selbst oder starte einen Agenten."
+  },
+  "serverInbox.handoffInstallationDisconnected": {
+    "en": "The released installation was disconnected. Approve this handoff again to release it to the current installation on the named machine.",
+    "de": "Die freigegebene Installation wurde getrennt. Gib diese Übergabe erneut frei, damit die aktuelle Installation auf dem genannten Rechner sie erhält."
+  },
+  "serverInbox.handoffAgentOffline": {
+    "en": "The chosen agent is unreachable. You can reply directly.",
+    "de": "Der gewählte Agent ist nicht erreichbar. Du kannst direkt antworten."
+  },
+  "serverInbox.handoffAgentCanTakeOver": {
+    "en": "An agent can take over.",
+    "de": "Ein Agent kann übernehmen."
+  },
+  "serverInbox.handoffFallback": {
+    "en": "I’ll continue without a handover.",
+    "de": "Ich arbeite ohne Übergabe weiter."
+  },
+  "serverInbox.handoffDenied": {
+    "en": "Handover declined.",
+    "de": "Übergabe abgelehnt."
+  },
+  "serverInbox.handoffReturned": {
+    "en": "Handed back · {reason}. Request again if needed.",
+    "de": "Zurückgegeben · {reason}. Bei Bedarf neu anfragen."
+  },
+  "serverInbox.handoffReturnedReceipt": {
+    "en": "Handed back · reason in request {id}",
+    "de": "Zurückgegeben · Grund in Anfrage {id}"
+  },
+  "serverInbox.handoffPrivateChannel": {
+    "en": "Private handover via the protected input channel required",
+    "de": "Private Übergabe über den geschützten Eingabekanal erforderlich"
+  },
+  "serverInbox.handoffWithdrawn": {
+    "en": "Withdrawn by @{by} · reason in request {id}",
+    "de": "Zurückgezogen von @{by} · Grund in Anfrage {id}"
+  },
+  "serverInbox.requestTaskTrashed": {
+    "en": "The task was moved to the trash.",
+    "de": "Die Aufgabe wurde in den Papierkorb gelegt."
+  },
+  "serverInbox.handoffStopped": {
+    "en": "Handover stopped.",
+    "de": "Übergabe gestoppt."
+  },
+  "serverInbox.standingApprovalRemoved": {
+    "en": "Standing approval was removed.",
+    "de": "Dauerhafte Freigabe wurde entfernt."
+  },
+  "serverInbox.approvalActivity": {
+    "en": "Waiting for your approval.",
+    "de": "Warte auf deine Freigabe."
+  },
+  "serverInbox.approvalFallback": {
+    "en": "I won’t run this step.",
+    "de": "Ich führe den Schritt nicht aus."
+  },
+  "serverInbox.actionActivity": {
+    "en": "Step in briefly.",
+    "de": "Bitte übernimm kurz."
+  },
+  "serverInbox.clarifyActivity": {
+    "en": "Before I start, I’ll clarify the brief.",
+    "de": "Bevor ich anfange, kläre ich den Auftrag."
+  },
+  "serverInbox.keyReviewManyFromBundle": {
+    "en": "{count} keys from {bundle}",
+    "de": "{count} Schlüssel aus {bundle}"
+  },
+  "serverInbox.keyReviewMany": {
+    "en": "{count} keys",
+    "de": "{count} Schlüssel"
+  },
+  "serverInbox.keyReviewTargetOwn": {
+    "en": "Your agent @{handle} wants {what}",
+    "de": "Dein Agent @{handle} möchte {what}"
+  },
+  "serverInbox.keyReviewTargetOther": {
+    "en": "@{handle} ({person}’s agent) wants {what}",
+    "de": "@{handle} (Agent von {person}) möchte {what}"
+  },
+  "serverInbox.keyReviewStartsAfterApproval": {
+    "en": "from final approval",
+    "de": "ab der letzten Zustimmung"
+  },
+  "serverInbox.keyReviewThenTo": {
+    "en": ". Then goes to @{handle}",
+    "de": ". Geht danach an @{handle}"
+  },
+  "serverInbox.keyReviewNoApproval": {
+    "en": "No approval.",
+    "de": "Keine Freigabe."
+  },
+  "serverInbox.portfolioYes": {
+    "en": "Yes",
+    "de": "Ja"
+  },
+  "serverInbox.portfolioNo": {
+    "en": "No",
+    "de": "Nein"
+  },
+  "serverInbox.portfolioClear": {
+    "en": "Clear",
+    "de": "Leeren"
+  },
+  "serverInbox.portfolioFieldTitle": {
+    "en": "Title",
+    "de": "Titel"
+  },
+  "serverInbox.portfolioFieldSummary": {
+    "en": "Summary",
+    "de": "Kurzbeschreibung"
+  },
+  "serverInbox.portfolioFieldNotes": {
+    "en": "Notes",
+    "de": "Notizen"
+  },
+  "serverInbox.portfolioFieldTags": {
+    "en": "Tags",
+    "de": "Tags"
+  },
+  "serverInbox.portfolioFieldStatus": {
+    "en": "Status",
+    "de": "Zustand"
+  },
+  "serverInbox.portfolioFieldProject": {
+    "en": "Project",
+    "de": "Projekt"
+  },
+  "serverInbox.portfolioFieldRelationship": {
+    "en": "Relationship",
+    "de": "Beziehung"
+  },
+  "serverInbox.portfolioFieldUseFor": {
+    "en": "Used for",
+    "de": "Wofür"
+  },
+  "serverInbox.portfolioFieldLastContact": {
+    "en": "Last spoken",
+    "de": "Zuletzt gesprochen"
+  },
+  "serverInbox.portfolioFieldExpectedEffect": {
+    "en": "Expected effect",
+    "de": "Erwarteter Effekt"
+  },
+  "serverInbox.portfolioFieldValue": {
+    "en": "Value",
+    "de": "Wert"
+  },
+  "serverInbox.portfolioFieldEffort": {
+    "en": "Effort",
+    "de": "Aufwand"
+  },
+  "serverInbox.portfolioFieldConfidence": {
+    "en": "Confidence",
+    "de": "Sicherheit"
+  },
+  "serverInbox.portfolioFieldSentence": {
+    "en": "Win",
+    "de": "Erfolg"
+  },
+  "serverInbox.portfolioFieldKind": {
+    "en": "Type",
+    "de": "Art"
+  },
+  "serverInbox.portfolioFieldAt": {
+    "en": "Date",
+    "de": "Datum"
+  },
+  "serverInbox.portfolioFieldContactId": {
+    "en": "Contact",
+    "de": "Kontakt"
+  },
+  "serverInbox.portfolioFieldOf": {
+    "en": "Related to",
+    "de": "Zuordnung"
+  },
+  "serverInbox.portfolioFieldPinned": {
+    "en": "Pinned",
+    "de": "Angeheftet"
+  },
+  "serverInbox.portfolioFieldBody": {
+    "en": "Description",
+    "de": "Beschreibung"
+  },
+  "serverInbox.portfolioFieldAssignee": {
+    "en": "Assignee",
+    "de": "Zuständig"
+  },
+  "serverInbox.portfolioFieldWeight": {
+    "en": "Weight",
+    "de": "Gewicht"
+  },
+  "serverInbox.portfolioFieldTime": {
+    "en": "Time",
+    "de": "Uhrzeit"
+  },
+  "serverInbox.portfolioFieldWeekdays": {
+    "en": "Weekdays",
+    "de": "Wochentage"
+  },
+  "serverInbox.portfolioFieldEveryWeeks": {
+    "en": "Interval in weeks",
+    "de": "Abstand in Wochen"
+  },
+  "serverInbox.portfolioFieldAssetId": {
+    "en": "Lever",
+    "de": "Hebel"
+  },
+  "serverInbox.timeWeekApproveTitle": {
+    "en": "Approve {name}’s week",
+    "de": "Woche von {name} freigeben"
+  },
+  "serverInbox.timeWeekRejectedTitle": {
+    "en": "Week of {week} rejected",
+    "de": "Woche vom {week} abgelehnt"
+  },
+  "serverInbox.keyApprovalTarget": {
+    "en": "Key: {target}",
+    "de": "Schlüssel: {target}"
+  },
+  "serverInbox.keyApprovalFallback": {
+    "en": "Not approved.",
+    "de": "Keine Freigabe."
+  },
+  "serverInbox.sshFingerprintCheck": {
+    "en": "Compare the fingerprint over a second channel.",
+    "de": "Fingerabdruck über einen zweiten Kanal vergleichen."
+  },
+  "serverInbox.sshCheckName": {
+    "en": "check",
+    "de": "pruefung"
+  }
+}

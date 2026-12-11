@@ -1,0 +1,50 @@
+{
+  "taskDrag.approveFirst": {
+    "en": "A draft: approve it first",
+    "de": "Ein Entwurf: erst freigeben"
+  },
+  "taskDrag.assignTo": {
+    "en": "Assign to {name}",
+    "de": "{name} zuweisen"
+  },
+  "taskDrag.bigNeedsPerson": {
+    "en": "Big work on the pinboard is for people",
+    "de": "Große Aufgaben von der Pinnwand nehmen nur Menschen"
+  },
+  "taskDrag.confirmTo": {
+    "en": "Confirm and move to {name}",
+    "de": "Bestätigen und nach {name} verschieben"
+  },
+  "taskDrag.hardNeedsPerson": {
+    "en": "Hard tasks need a person",
+    "de": "Schwere Aufgaben brauchen einen Menschen"
+  },
+  "taskDrag.heldBy": {
+    "en": "@{handle} has it: assign it to yourself first",
+    "de": "@{handle} hat sie: erst dir zuweisen"
+  },
+  "taskDrag.moveTo": {
+    "en": "Move to {name}",
+    "de": "Nach {name} verschieben"
+  },
+  "taskDrag.movedToProject": {
+    "en": "Moved to {name}",
+    "de": "Nach {name} verschoben"
+  },
+  "taskDrag.planToday": {
+    "en": "Plan for today",
+    "de": "Für heute planen"
+  },
+  "taskDrag.reopenFirst": {
+    "en": "Done: reopen it first",
+    "de": "Erledigt: erst wieder öffnen"
+  },
+  "taskDrag.reopenTo": {
+    "en": "Reopen into {name}",
+    "de": "Wieder öffnen und nach {name} verschieben"
+  },
+  "taskDrag.reviewFirst": {
+    "en": "Awaiting approval: approve or hand it back first",
+    "de": "Wartet auf Freigabe: erst freigeben oder zurückgeben"
+  }
+}

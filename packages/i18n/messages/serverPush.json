@@ -1,0 +1,78 @@
+{
+  "serverPush.meetingTitle": {
+    "en": "Meeting: {title}",
+    "de": "Meeting: {title}"
+  },
+  "serverPush.meetingProposals": {
+    "en": "{count, plural, one {# proposal} other {# proposals}}",
+    "de": "{count, plural, one {# Vorschlag} other {# Vorschläge}}"
+  },
+  "serverPush.keyRotateTitle": {
+    "en": "Rotate keys",
+    "de": "Schlüssel wechseln"
+  },
+  "serverPush.agentConnectedTitle": {
+    "en": "New agent connected",
+    "de": "Neuer Agent verbunden"
+  },
+  "serverPush.agentDisconnectedTitle": {
+    "en": "Agent disconnected",
+    "de": "Agent getrennt"
+  },
+  "serverPush.requestApprovalTitle": {
+    "en": "Approval required",
+    "de": "Freigabe erforderlich"
+  },
+  "serverPush.requestActionTitle": {
+    "en": "Step in briefly",
+    "de": "Kurz übernehmen"
+  },
+  "serverPush.requestClarifyTitle": {
+    "en": "Clarify brief",
+    "de": "Auftrag klären"
+  },
+  "serverPush.requestHandoffTitle": {
+    "en": "Review handover",
+    "de": "Übergabe prüfen"
+  },
+  "serverPush.requestPromptTitle": {
+    "en": "Session waiting for you",
+    "de": "Sitzung wartet auf dich"
+  },
+  "serverPush.requestQuestionTitle": {
+    "en": "Question for you",
+    "de": "Frage an dich"
+  },
+  "serverPush.requestExpiringTitle": {
+    "en": "Question expiring soon",
+    "de": "Frage läuft bald ab"
+  },
+  "serverPush.timeBudgetBody": {
+    "en": "{used} of {limit} ({period})",
+    "de": "{used} von {limit} ({period})"
+  },
+  "serverPush.timerFallbackLabel": {
+    "en": "Timer",
+    "de": "Timer"
+  },
+  "serverPush.timeRunawayCutoffBody": {
+    "en": "{label} has been running since {since}. Keep, trim or discard?",
+    "de": "{label} läuft seit {since} Uhr. Behalten, abschneiden oder verwerfen?"
+  },
+  "serverPush.timeRunawayLongBody": {
+    "en": "{label} has been running for {hours} h. Keep, trim or discard?",
+    "de": "{label} läuft seit {hours} Std. Behalten, abschneiden oder verwerfen?"
+  },
+  "serverPush.timeReminderTitle": {
+    "en": "No timer running",
+    "de": "Kein Timer läuft"
+  },
+  "serverPush.timeReminderBody": {
+    "en": "No timer for {minutes} min · {hint}",
+    "de": "Seit {minutes} Min. ohne Timer · {hint}"
+  },
+  "serverPush.timeReminderStartHint": {
+    "en": "Start timer in Zack",
+    "de": "Timer in Zack starten"
+  }
+}

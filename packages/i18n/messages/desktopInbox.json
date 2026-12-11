@@ -1,0 +1,166 @@
+{
+  "desktopInbox.whyRequest": {
+    "en": "An agent asked you something.",
+    "de": "Ein Agent hat dich etwas gefragt."
+  },
+  "desktopInbox.meetingAskOpen": {
+    "en": "The team sees what you accept.",
+    "de": "Was du annimmst, sieht das Team."
+  },
+  "desktopInbox.requestLoading": {
+    "en": "Loading the request. You can answer once it’s here.",
+    "de": "Die Anfrage wird geladen. Antworten geht, sobald sie da ist."
+  },
+  "desktopInbox.changeMore": {
+    "en": "Change …",
+    "de": "Ändern …"
+  },
+  "desktopInbox.credentialMore": {
+    "en": "Hand over credentials …",
+    "de": "Zugangsdaten übergeben …"
+  },
+  "desktopInbox.declineMore": {
+    "en": "Decline with a message …",
+    "de": "Mit Nachricht ablehnen …"
+  },
+  "desktopInbox.handBackMore": {
+    "en": "Hand back …",
+    "de": "Zurückgeben …"
+  },
+  "desktopInbox.credentialSlotNote": {
+    "en": "Goes only to “{slot}”; Zack keeps none of it. Enter sends · Esc discards.",
+    "de": "Geht nur an „{slot}“, Zack behält nichts davon. Enter sendet · Esc verwirft."
+  },
+  "desktopInbox.credentialNote": {
+    "en": "Not stored, only handed over. Enter sends · Esc discards.",
+    "de": "Wird nicht gespeichert, nur übergeben. Enter sendet · Esc verwirft."
+  },
+  "desktopInbox.fieldNote": {
+    "en": "Enter sends · Esc closes",
+    "de": "Enter sendet · Esc schließt"
+  },
+  "desktopInbox.approvalIncomplete": {
+    "en": "The request is incomplete and can’t be approved. Have it requested again.",
+    "de": "Die Anfrage ist unvollständig und kann nicht freigegeben werden. Bitte lass sie erneut anfragen."
+  },
+  "desktopInbox.credentialsGoPrivate": {
+    "en": "Credentials go encrypted to {who}, available for one hour",
+    "de": "Zugangsdaten gehen verschlüsselt an {who}, eine Stunde lang abrufbar"
+  },
+  "desktopInbox.credentialsGoSlot": {
+    "en": "Credentials go only into “{slot}”",
+    "de": "Zugangsdaten gehen nur in „{slot}“"
+  },
+  "desktopInbox.fromTranscript": {
+    "en": "from a transcript",
+    "de": "aus einem Transkript"
+  },
+  "desktopInbox.standOpen": {
+    "en": "Open",
+    "de": "Offen"
+  },
+  "desktopInbox.burstOpenHint": {
+    "en": "↵ to review and select",
+    "de": "↵ zum Durchsehen und Auswählen"
+  },
+  "desktopInbox.burstSelected": {
+    "en": "{count} of {total} selected",
+    "de": "{count} von {total} ausgewählt"
+  },
+  "desktopInbox.openTaskRef": {
+    "en": "Open · Z-{num}",
+    "de": "Öffnen · Z-{num}"
+  },
+  "desktopInbox.appliesNow": {
+    "en": "applies now",
+    "de": "gilt sofort"
+  },
+  "desktopInbox.appliesWhen": {
+    "en": "applies once {name} also agrees",
+    "de": "gilt, wenn auch {name} zustimmt"
+  },
+  "desktopInbox.external": {
+    "en": "{name} (external)",
+    "de": "{name} (extern)"
+  },
+  "desktopInbox.attendees": {
+    "en": "Present: {people}",
+    "de": "Dabei: {people}"
+  },
+  "desktopInbox.sending": {
+    "en": "Sending · {title}",
+    "de": "Wird gesendet · {title}"
+  },
+  "desktopInbox.nothingNoted": {
+    "en": "Nothing noted.",
+    "de": "Nichts notiert."
+  },
+  "desktopInbox.expiresInDays": {
+    "en": "{days, plural, one {expires in # day} other {expires in # days}}",
+    "de": "{days, plural, one {verfällt in # Tag} other {verfällt in # Tagen}}"
+  },
+  "desktopInbox.forInfo": {
+    "en": "For your information",
+    "de": "Zur Kenntnis"
+  },
+  "desktopInbox.docQuoteLine": {
+    "en": "According to the source: “{quote}”",
+    "de": "Laut Quelle: „{quote}“"
+  },
+  "desktopInbox.proposedInOneGo": {
+    "en": "Proposed in one go.",
+    "de": "Vorgeschlagen in einem Zug."
+  },
+  "desktopInbox.dayMonthFormat": {
+    "en": "%-d %b",
+    "de": "%-d.%-m."
+  },
+  "desktopInbox.cardLabel": {
+    "en": "Inbox item",
+    "de": "Inbox-Eintrag"
+  },
+  "desktopInbox.againArrow": {
+    "en": "Again {arrow}",
+    "de": "Nochmal {arrow}"
+  },
+  "desktopInbox.optionHint": {
+    "en": "Option",
+    "de": "Option"
+  },
+  "desktopInbox.toBack": {
+    "en": "To the back",
+    "de": "Nach hinten"
+  },
+  "desktopInbox.nextCard": {
+    "en": "Next",
+    "de": "Nächste"
+  },
+  "desktopInbox.mockShareQuestion": {
+    "en": "May the agent share the test note for Lichtpunkt?",
+    "de": "Darf der Agent die Testnotiz für Lichtpunkt teilen?"
+  },
+  "desktopInbox.mockShareFallback": {
+    "en": "The test note stays internal.",
+    "de": "Die Testnotiz bleibt intern."
+  },
+  "desktopInbox.mockEvidence": {
+    "en": "A short summary",
+    "de": "Eine kurze Zusammenfassung"
+  },
+  "desktopInbox.mockWidthQuestion": {
+    "en": "How wide should the home page be?",
+    "de": "Welche Breite soll die Startseite haben?"
+  },
+  "desktopInbox.mockNarrow": {
+    "en": "Narrow",
+    "de": "Schmal"
+  },
+  "desktopInbox.mockWide": {
+    "en": "Wide",
+    "de": "Breit"
+  },
+  "desktopInbox.mockSidebarQuestion": {
+    "en": "With a sidebar?",
+    "de": "Mit Seitenleiste?"
+  }
+}

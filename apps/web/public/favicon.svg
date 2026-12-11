@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Zack</title>
+  <defs>
+    <radialGradient id="light" cx="1" cy="1.05" r="1.25">
+      <stop offset="0" stop-color="#ffb45e"/>
+      <stop offset=".2" stop-color="#ff6238"/>
+      <stop offset=".4" stop-color="#b03c9c"/>
+      <stop offset=".6" stop-color="#1f5cff"/>
+      <stop offset=".82" stop-color="#0a1a6a"/>
+      <stop offset="1" stop-color="#050a26"/>
+    </radialGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#cdd7ee"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7.2" fill="url(#light)"/>
+  <rect width="32" height="32" rx="7.2" fill="#03040f" opacity=".28"/>
+  <path fill="url(#silver)" d="M6 6h20v4H6zM18 10h4v4h-4zM14 14h4v4h-4zM10 18h4v4h-4zM6 22h20v4H6z"/>
+</svg>

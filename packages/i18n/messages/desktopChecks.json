@@ -1,0 +1,42 @@
+{
+  "desktopChecks.bridge": {
+    "en": "Open Peekaboo.app and check the bridge socket in the runner configuration.",
+    "de": "Öffne Peekaboo.app und prüfe den Bridge-Socket in der Runner-Konfiguration."
+  },
+  "desktopChecks.display": {
+    "en": "Allow Screen Recording for Peekaboo in Privacy & Security.",
+    "de": "Aktiviere für Peekaboo unter Datenschutz & Sicherheit die Bildschirmaufnahme."
+  },
+  "desktopChecks.access": {
+    "en": "Allow Accessibility for Peekaboo in Privacy & Security (Device Control and Data Access on newer macOS versions).",
+    "de": "Aktiviere für Peekaboo unter Datenschutz & Sicherheit die Bedienungshilfen (neuere macOS-Versionen: Gerätesteuerung und Datenzugriff)."
+  },
+  "desktopChecks.events": {
+    "en": "Allow targeted keyboard input with `peekaboo permissions request event-synthesizing`.",
+    "de": "Erlaube zielgerichtete Tastatureingaben mit `peekaboo permissions request event-synthesizing`."
+  },
+  "desktopChecks.console": {
+    "en": "Sign in to your desktop session on the Mac.",
+    "de": "Melde dich am Mac in deiner grafischen Sitzung an."
+  },
+  "desktopChecks.paused": {
+    "en": "Mac control is paused. Resume it with `zack runner desktop-resume`.",
+    "de": "Die Mac-Steuerung ist pausiert. Aktiviere sie mit `zack runner desktop-resume`."
+  },
+  "desktopChecks.ready": {
+    "en": "The Peekaboo bridge is ready. Zack sends targeted input in the background.",
+    "de": "Peekaboo-Bridge ist bereit. Zack nutzt gezielte Eingaben im Hintergrund."
+  },
+  "desktopChecks.busy": {
+    "en": "The Mac is busy right now.",
+    "de": "Der Mac ist gerade nicht frei."
+  },
+  "desktopChecks.otherSession": {
+    "en": "Another Zack session is using the Mac right now.",
+    "de": "Eine andere Zack-Sitzung nutzt gerade den Mac."
+  },
+  "desktopChecks.pausedNow": {
+    "en": "Mac control is paused.",
+    "de": "Die Mac-Steuerung ist pausiert."
+  }
+}

@@ -1,0 +1,250 @@
+{
+  "desktopMockAsse.agentRoutineEasy": {
+    "en": "An agent routine must create simple tasks.",
+    "de": "Eine Agent-Routine muss einfache Aufgaben erstellen."
+  },
+  "desktopMockAsse.belongsTo": {
+    "en": "belongs to",
+    "de": "gehört zu"
+  },
+  "desktopMockAsse.bookingNotes": {
+    "en": "Reminders work. The only task left was connecting a second calendar.",
+    "de": "Die Wiedervorlage funktioniert. Offen war zuletzt nur die Anbindung an einen zweiten Kalender."
+  },
+  "desktopMockAsse.bookingSummary": {
+    "en": "A booking component for small teams.",
+    "de": "Ein Buchungsbaustein für kleine Teams."
+  },
+  "desktopMockAsse.bookingWin": {
+    "en": "Six ensembles booked rehearsal slots through the calendar.",
+    "de": "Sechs Ensembles haben ihre Probenzeiten im Kalender gebucht."
+  },
+  "desktopMockAsse.chooseLink": {
+    "en": "Choose two different items and a label.",
+    "de": "Bitte wähle zwei verschiedene Einträge und eine Beschriftung."
+  },
+  "desktopMockAsse.collectReplies": {
+    "en": "Collect newsletter replies",
+    "de": "Rückmeldungen aus der Rundmail einsammeln"
+  },
+  "desktopMockAsse.collectRepliesBody": {
+    "en": "Add replies and relevant introductions to the contact list.",
+    "de": "Trag Antworten und passende Einführungen in die Kontaktliste ein."
+  },
+  "desktopMockAsse.editorReach": {
+    "en": "Sends the studio circular to 68 kiln stewards.",
+    "de": "Verschickt den Werkstattrundbrief an 68 Ofenwarte."
+  },
+  "desktopMockAsse.editorRelationship": {
+    "en": "We've kept in touch since a data workshop.",
+    "de": "Seit einem gemeinsamen Datenworkshop im Austausch."
+  },
+  "desktopMockAsse.editorSummary": {
+    "en": "Edits the circular for a group of shared pottery studios.",
+    "de": "Betreut den Rundbrief offener Töpferwerkstätten."
+  },
+  "desktopMockAsse.emptyName": {
+    "en": "The name can't be empty.",
+    "de": "Der Name darf nicht leer sein."
+  },
+  "desktopMockAsse.importSummary": {
+    "en": "The first importer for lists from old portals.",
+    "de": "Der erste Importer für Listen aus alten Portalen."
+  },
+  "desktopMockAsse.inboxSummary": {
+    "en": "Pairs a photo of each glaze tile with its clay and firing notes.",
+    "de": "Verbindet jedes Fliesenfoto mit der Tonsorte und den Notizen zum Brand."
+  },
+  "desktopMockAsse.introduces": {
+    "en": "introduces",
+    "de": "stellt vor"
+  },
+  "desktopMockAsse.kilnIntroductions": {
+    "en": "Puts us in touch with the kiln crew.",
+    "de": "Stellt den Kontakt zur Ofengruppe her."
+  },
+  "desktopMockAsse.leadAccess": {
+    "en": "Introduces us to the people who look after the kilns.",
+    "de": "Stellt uns die Verantwortlichen für die Brennöfen vor."
+  },
+  "desktopMockAsse.leadRelationship": {
+    "en": "We met while sorting test tiles at the studio.",
+    "de": "Wir kennen uns vom Sortieren der Probefliesen in der Werkstatt."
+  },
+  "desktopMockAsse.leadSummary": {
+    "en": "Runs the glaze shelf at the Knisterton studio.",
+    "de": "Betreut das Glasurregal in der Werkstatt Knisterton."
+  },
+  "desktopMockAsse.markedPassages": {
+    "en": "Marked passages",
+    "de": "Markierte Stellen"
+  },
+  "desktopMockAsse.metricsNeedProduct": {
+    "en": "Metrics belong to products.",
+    "de": "Kennzahlen gehören zu Produkten."
+  },
+  "desktopMockAsse.newsletterWin": {
+    "en": "The studio circular reached 68 kiln stewards.",
+    "de": "Der Werkstattrundbrief hat 68 Ofenwarte erreicht."
+  },
+  "desktopMockAsse.nextStep": {
+    "en": "\\#\\#\\# Next step\n\n- Photograph the test tiles in daylight.\n- Label the racks before the next firing.",
+    "de": "\\#\\#\\# Nächster Schritt\n\n- Die Probefliesen bei Tageslicht fotografieren.\n- Vor dem nächsten Brand die Regale beschriften."
+  },
+  "desktopMockAsse.noAsset": {
+    "en": "Ace not found.",
+    "de": "Ass nicht gefunden."
+  },
+  "desktopMockAsse.noRoutine": {
+    "en": "Routine not found.",
+    "de": "Routine nicht gefunden."
+  },
+  "desktopMockAsse.noWin": {
+    "en": "Win not found.",
+    "de": "Erfolg nicht gefunden."
+  },
+  "desktopMockAsse.noteEvidence": {
+    "en": "Saved the draft to the Wiki note from the Inbox.",
+    "de": "Entwurf über den Posteingang in der Wiki-Notiz abgelegt."
+  },
+  "desktopMockAsse.onboardSummary": {
+    "en": "Leads rollouts in small teams.",
+    "de": "Übernimmt die Einführung in kleinen Teams."
+  },
+  "desktopMockAsse.onboardUse": {
+    "en": "Helps test new office workflows.",
+    "de": "Hilft beim Test neuer Abläufe im Büro."
+  },
+  "desktopMockAsse.opensDoors": {
+    "en": "opens the door",
+    "de": "öffnet die Tür"
+  },
+  "desktopMockAsse.partnerEffect": {
+    "en": "The first circular brought in seven photos of new glazes.",
+    "de": "Nach dem ersten Rundbrief kamen sieben Fotos neuer Glasuren."
+  },
+  "desktopMockAsse.partnerEmail": {
+    "en": "Partner newsletter",
+    "de": "Partner-Rundmail"
+  },
+  "desktopMockAsse.partnerSummary": {
+    "en": "A brief introduction through a partner's mailing list.",
+    "de": "Eine kompakte Vorstellung über den Verteiler eines Partners."
+  },
+  "desktopMockAsse.payingWin": {
+    "en": "Seventeen studios ordered a printed set of glaze labels.",
+    "de": "Siebzehn Werkstätten haben einen Satz gedruckter Glasurschilder bestellt."
+  },
+  "desktopMockAsse.pilotEffect": {
+    "en": "Fewer questions as teams start the pilot.",
+    "de": "Weniger Rückfragen beim Einstieg in die Pilotphase."
+  },
+  "desktopMockAsse.pilotInterview": {
+    "en": "Note from the open studio afternoon.",
+    "de": "Notiz vom offenen Werkstattnachmittag."
+  },
+  "desktopMockAsse.pilotOfficeHours": {
+    "en": "Pilot office hours",
+    "de": "Sprechstunde für Piloten"
+  },
+  "desktopMockAsse.pilotRenewal": {
+    "en": "Knisterton reserved the photo table for the autumn firing.",
+    "de": "Knisterton hat den Fototisch für den Herbstbrand reserviert."
+  },
+  "desktopMockAsse.pilotStatus": {
+    "en": "The first lighting cues run on the rehearsal desk. The stage crew is checking their order.",
+    "de": "Die ersten Lichtwechsel laufen am Probepult. Das Bühnenteam prüft die Reihenfolge."
+  },
+  "desktopMockAsse.pilotSummary": {
+    "en": "A regular slot for questions from pilot teams.",
+    "de": "Ein fester Termin für Fragen aus den Pilotteams."
+  },
+  "desktopMockAsse.prepareExample": {
+    "en": "Prepare a studio tip",
+    "de": "Tipp aus der Werkstatt vorbereiten"
+  },
+  "desktopMockAsse.prepareExampleBody": {
+    "en": "Find a useful workflow and write three bullet points for the next issue.",
+    "de": "Such einen hilfreichen Ablauf und schreib drei Stichpunkte für die nächste Ausgabe."
+  },
+  "desktopMockAsse.provideName": {
+    "en": "Enter a name.",
+    "de": "Bitte gib einen Namen ein."
+  },
+  "desktopMockAsse.replyEvidence": {
+    "en": "Recorded three replies and booked a demo.",
+    "de": "Drei Antworten erfasst und einen Demo-Termin vereinbart."
+  },
+  "desktopMockAsse.routineRequiresFields": {
+    "en": "A title and project are required.",
+    "de": "Titel und Projekt sind erforderlich."
+  },
+  "desktopMockAsse.scoreNotes": {
+    "en": "The choir can print a passage list for each part or for the whole ensemble.",
+    "de": "Der Chor kann die Taktliste für eine einzelne Stimme oder das ganze Ensemble drucken."
+  },
+  "desktopMockAsse.scoreSummary": {
+    "en": "Groups the choir’s rehearsal marks by piece and bar number.",
+    "de": "Sortiert die Probenmarkierungen des Chors nach Stück und Takt."
+  },
+  "desktopMockAsse.scoreWin": {
+    "en": "Taktfächer collected 73 marked passages from the choir folders.",
+    "de": "Taktfächer hat 73 markierte Stellen aus den Chormappen gesammelt."
+  },
+  "desktopMockAsse.sharedGlazeIndex": {
+    "en": "Glaze index for shared kilns",
+    "de": "Glasurkatalog für Gemeinschaftsöfen"
+  },
+  "desktopMockAsse.sharesNetwork": {
+    "en": "shares with the network",
+    "de": "teilt im Netzwerk"
+  },
+  "desktopMockAsse.showsWorkflow": {
+    "en": "shows the workflow",
+    "de": "zeigt den Ablauf"
+  },
+  "desktopMockAsse.studioQuote": {
+    "en": "I found the matte blue without taking a single tile off the shelf.",
+    "de": "Das matte Blau habe ich gefunden, ohne eine einzige Fliese aus dem Regal zu nehmen."
+  },
+  "desktopMockAsse.studiosWithSets": {
+    "en": "Studios with a tile set",
+    "de": "Werkstätten mit Fliesensatz"
+  },
+  "desktopMockAsse.suppliesExamples": {
+    "en": "supplies examples",
+    "de": "liefert Beispiele"
+  },
+  "desktopMockAsse.supportsIdea": {
+    "en": "supports idea",
+    "de": "stützt Idee"
+  },
+  "desktopMockAsse.template": {
+    "en": "\\#\\#\\# Template\n\nOne problem, one technique, one result. The draft goes through Zack for approval.",
+    "de": "\\#\\#\\# Vorlage\n\nEin Problem, ein Kniff, ein Ergebnis. Der Entwurf läuft über Zack zur Freigabe."
+  },
+  "desktopMockAsse.tested": {
+    "en": "tested",
+    "de": "hat getestet"
+  },
+  "desktopMockAsse.testingTeams": {
+    "en": "Test teams",
+    "de": "Testteams"
+  },
+  "desktopMockAsse.workflowEffect": {
+    "en": "More relevant demos through practical examples.",
+    "de": "Mehr passende Demos über praktische Beispiele."
+  },
+  "desktopMockAsse.workflowExample": {
+    "en": "Studio tip",
+    "de": "Werkstatttipp"
+  },
+  "desktopMockAsse.workflowSummary": {
+    "en": "A short piece about a real workflow.",
+    "de": "Ein kurzer Beitrag aus einem echten Ablauf."
+  },
+  "desktopMockAsse.writeWin": {
+    "en": "Write a sentence about the win.",
+    "de": "Bitte schreib einen Satz zum Erfolg."
+  }
+}

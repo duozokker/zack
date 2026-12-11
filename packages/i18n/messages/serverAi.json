@@ -1,0 +1,78 @@
+{
+  "serverAi.tierFast": {
+    "en": "Fast jobs",
+    "de": "schnelle Jobs"
+  },
+  "serverAi.tierBalanced": {
+    "en": "Balanced jobs",
+    "de": "mittlere Jobs"
+  },
+  "serverAi.tierDeep": {
+    "en": "Deep jobs",
+    "de": "schwere Jobs"
+  },
+  "serverAi.jobSourceExtract": {
+    "en": "Transcripts and threads to drafts",
+    "de": "Transkripte und Threads zu Entwürfen"
+  },
+  "serverAi.jobSourceVoice": {
+    "en": "Voice memos to task text",
+    "de": "Sprachnotizen zu Aufgabentext"
+  },
+  "serverAi.jobAgentChat": {
+    "en": "Slack agent",
+    "de": "Slack-Agent"
+  },
+  "serverAi.jobAgentAuthorize": {
+    "en": "Slack: what the message literally allows",
+    "de": "Slack: was die Nachricht wörtlich erlaubt"
+  },
+  "serverAi.jobMemoryStand": {
+    "en": "Wiki: refresh page status",
+    "de": "Wiki: Stand einer Seite auffrischen"
+  },
+  "serverAi.jobMemoryMerge": {
+    "en": "Wiki: suggest merges",
+    "de": "Wiki: Zusammenlegen vorschlagen"
+  },
+  "serverAi.jobMemoryCheck": {
+    "en": "Wiki: check facts against sources",
+    "de": "Wiki: Fakten gegen Quellen prüfen"
+  },
+  "serverAi.jobMemoryPlaybook": {
+    "en": "Wiki: adopt playbook",
+    "de": "Wiki: Playbook übernehmen"
+  },
+  "serverAi.jobMemoryIntake": {
+    "en": "Wiki: file existing knowledge",
+    "de": "Wiki: Altwissen einsortieren"
+  },
+  "serverAi.jobMeetingSummary": {
+    "en": "Meetings: summary",
+    "de": "Meetings: Zusammenfassung"
+  },
+  "serverAi.jobMeetingExtract": {
+    "en": "Meetings: extract tasks",
+    "de": "Meetings: Aufgaben herausziehen"
+  },
+  "serverAi.jobMeetingMatch": {
+    "en": "Meetings: match open tasks",
+    "de": "Meetings: mit offenen Aufgaben abgleichen"
+  },
+  "serverAi.jobMeetingBriefing": {
+    "en": "Meetings: pre-meeting briefing",
+    "de": "Meetings: Briefing vorab"
+  },
+  "serverAi.auditTierResolved": {
+    "en": "AI model for {tier}: {model}.",
+    "de": "KI-Modell für {tier}: {model}."
+  },
+  "serverAi.noticeTierChanged": {
+    "en": "Zack now uses {model} for {tier} (previously {previous}).",
+    "de": "Zack nutzt jetzt {model} für {tier} (bisher {previous})."
+  },
+  "serverAi.auditSettingsChanged": {
+    "en": "AI settings updated.",
+    "de": "KI-Einstellungen geändert."
+  }
+}

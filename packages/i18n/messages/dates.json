@@ -1,0 +1,18 @@
+{
+  "dates.today": {
+    "en": "Today",
+    "de": "Heute"
+  },
+  "dates.tomorrow": {
+    "en": "Tomorrow",
+    "de": "Morgen"
+  },
+  "dates.yesterday": {
+    "en": "Yesterday",
+    "de": "Gestern"
+  },
+  "dates.justNow": {
+    "en": "just now",
+    "de": "gerade eben"
+  }
+}

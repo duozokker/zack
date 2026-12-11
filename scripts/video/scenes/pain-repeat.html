@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Shot 01 — Repeat</title>
+    <link rel="stylesheet" href="./shared.css" />
+    <style>
+      body {
+        background:
+          radial-gradient(65% 55% at 50% 15%, rgba(255, 111, 74, 0.08), transparent 70%),
+          radial-gradient(50% 50% at 15% 85%, rgba(111, 157, 255, 0.06), transparent 70%),
+          #06070d;
+      }
+      .stage {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding-bottom: 110px;
+      }
+      .stack {
+        position: relative;
+        width: 1220px;
+        height: 620px;
+      }
+      .window {
+        position: absolute;
+        width: 960px;
+        border-radius: 20px;
+        background: #0d101b;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow:
+          0 40px 90px rgba(0, 0, 0, 0.78),
+          0 1px 0 rgba(255, 255, 255, 0.08) inset;
+        overflow: hidden;
+        will-change: transform, opacity;
+      }
+      .win-1 {
+        left: 0;
+        top: 0;
+        background: #0b0d17;
+        border-color: rgba(255, 255, 255, 0.07);
+      }
+      .win-2 {
+        left: 110px;
+        top: 64px;
+        background: #0e111e;
+        border-color: rgba(255, 255, 255, 0.1);
+      }
+      .win-3 {
+        left: 220px;
+        top: 132px;
+        background: #111626;
+        border-color: rgba(255, 255, 255, 0.17);
+        box-shadow:
+          0 48px 110px rgba(0, 0, 0, 0.88),
+          0 0 0 1px rgba(255, 111, 74, 0.16),
+          0 1px 0 rgba(255, 255, 255, 0.1) inset;
+      }
+      .titlebar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 15px 22px;
+        background: rgba(255, 255, 255, 0.035);
+        border-bottom: 1px solid var(--line);
+      }
+      .dots {
+        display: flex;
+        gap: 8px;
+      }
+      .dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.16);
+      }
+      .tab-name {
+        margin-left: 8px;
+        font-family: var(--font-mono);
+        font-size: 14px;
+        color: var(--text-2);
+      }
+      .counter-pill {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 13px;
+        border-radius: 999px;
+        background: rgba(255, 111, 74, 0.16);
+        border: 1px solid rgba(255, 111, 74, 0.42);
+        font-size: 13.5px;
+        font-weight: 550;
+        color: #ffb7a3;
+        opacity: 0;
+        transform: translateY(-4px);
+      }
+      .counter-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--glut);
+        box-shadow: 0 0 10px var(--glut);
+      }
+      .body {
+        padding: 26px 30px 30px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .win-1 .titlebar,
+      .win-1 .body {
+        opacity: 0.44;
+      }
+      .win-2 .titlebar,
+      .win-2 .body {
+        opacity: 0.66;
+      }
+      .ghost-text {
+        font-family: var(--font-mono);
+        font-size: 15px;
+        line-height: 1.65;
+        color: rgba(230, 236, 255, 0.48);
+        white-space: pre-line;
+      }
+      .prompt-row {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+      }
+      .role-tag {
+        flex-shrink: 0;
+        padding: 4px 10px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.08);
+        font-family: var(--font-mono);
+        font-size: 13px;
+        font-weight: 550;
+        color: var(--text-2);
+        margin-top: 3px;
+      }
+      .typed-box {
+        flex: 1;
+        min-height: 122px;
+        font-family: var(--font-mono);
+        font-size: 19px;
+        line-height: 1.62;
+        color: var(--text);
+        white-space: pre-wrap;
+      }
+      .caret {
+        display: inline-block;
+        width: 10px;
+        height: 22px;
+        margin-left: 2px;
+        vertical-align: -3px;
+        background: var(--glut);
+        border-radius: 2px;
+      }
+      .reply-row {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+        padding: 18px 20px;
+        border-radius: 14px;
+        background: rgba(255, 111, 74, 0.08);
+        border: 1px solid rgba(255, 111, 74, 0.28);
+        opacity: 0;
+        transform: translateY(12px);
+      }
+      .reply-tag {
+        flex-shrink: 0;
+        padding: 4px 10px;
+        border-radius: 8px;
+        background: rgba(255, 111, 74, 0.2);
+        font-family: var(--font-mono);
+        font-size: 13px;
+        font-weight: 550;
+        color: #ffb7a3;
+        margin-top: 2px;
+      }
+      .reply-text {
+        font-size: 18px;
+        line-height: 1.48;
+        color: #ffe3db;
+      }
+      .footnote {
+        font-size: 14px;
+        color: var(--text-3);
+        padding-top: 4px;
+      }
+
+      /* 9:16 portrait layout */
+      body[data-aspect="9x16"] .stage {
+        padding: 120px 44px 260px;
+      }
+      body[data-aspect="9x16"] .stack {
+        width: 992px;
+        height: 1180px;
+      }
+      body[data-aspect="9x16"] .window {
+        width: 940px;
+      }
+      body[data-aspect="9x16"] .win-1 {
+        left: 0;
+        top: 0;
+      }
+      body[data-aspect="9x16"] .win-2 {
+        left: 24px;
+        top: 170px;
+      }
+      body[data-aspect="9x16"] .win-3 {
+        left: 48px;
+        top: 350px;
+      }
+      body[data-aspect="9x16"] .typed-box {
+        font-size: 25px;
+        min-height: 250px;
+      }
+      body[data-aspect="9x16"] .reply-text {
+        font-size: 24px;
+      }
+      body[data-aspect="9x16"] .ghost-text {
+        font-size: 19px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="grain"></div>
+    <main class="stage">
+      <div class="stack">
+        <section class="window win-1" id="win1">
+          <div class="titlebar">
+            <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            <span class="tab-name" id="tab0"></span>
+          </div>
+          <div class="body">
+            <div class="ghost-text" id="ghost1"></div>
+          </div>
+        </section>
+
+        <section class="window win-2" id="win2">
+          <div class="titlebar">
+            <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            <span class="tab-name" id="tab1"></span>
+          </div>
+          <div class="body">
+            <div class="ghost-text" id="ghost2"></div>
+          </div>
+        </section>
+
+        <section class="window win-3" id="win3">
+          <div class="titlebar">
+            <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            <span class="tab-name" id="tab2"></span>
+            <span class="counter-pill" id="counter">
+              <span class="counter-dot"></span>
+              <span id="counterText"></span>
+            </span>
+          </div>
+          <div class="body">
+            <div class="prompt-row">
+              <span class="role-tag" id="promptPrefix"></span>
+              <div class="typed-box"><span id="typed"></span><span class="caret" id="caret"></span></div>
+            </div>
+            <div class="reply-row" id="replyRow">
+              <span class="reply-tag">agent #3</span>
+              <div class="reply-text" id="replyText"></div>
+            </div>
+            <div class="footnote" id="footnote"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div class="caption-bar" id="captionBar">
+      <div class="caption-text" id="captionText"></div>
+    </div>
+
+    <script>
+      const easeOut = (t) => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
+      let fullText = "";
+
+      window.__initScene = (data) => {
+        document.body.dataset.aspect = data.aspect || "16x9";
+        const p = data.painRepeat;
+        document.getElementById("tab0").textContent = p.tabs[0];
+        document.getElementById("tab1").textContent = p.tabs[1];
+        document.getElementById("tab2").textContent = p.tabs[2];
+        document.getElementById("counterText").textContent = `${p.counterLabel} · ${p.counterValue}`;
+        document.getElementById("promptPrefix").textContent = p.promptPrefix;
+        fullText = p.typingLines.join("\n");
+        document.getElementById("ghost1").textContent = p.typingLines.slice(0, 2).join("\n");
+        document.getElementById("ghost2").textContent = p.typingLines.slice(0, 2).join("\n");
+        document.getElementById("replyText").textContent = p.agentReply;
+        document.getElementById("footnote").textContent = p.previousNote;
+        document.getElementById("captionText").textContent = data.caption || "";
+      };
+
+      window.__seek = (ms) => {
+        const w1 = document.getElementById("win1");
+        const w2 = document.getElementById("win2");
+        const w3 = document.getElementById("win3");
+        const counter = document.getElementById("counter");
+        const typed = document.getElementById("typed");
+        const caret = document.getElementById("caret");
+        const reply = document.getElementById("replyRow");
+        const cap = document.getElementById("captionBar");
+
+        const p1 = easeOut((ms - 0) / 550);
+        const p2 = easeOut((ms - 220) / 550);
+        const p3 = easeOut((ms - 450) / 600);
+        w1.style.opacity = p1.toFixed(3);
+        w1.style.transform = `translate3d(0, ${((1 - p1) * 18).toFixed(1)}px, 0)`;
+        w2.style.opacity = p2.toFixed(3);
+        w2.style.transform = `translate3d(0, ${((1 - p2) * 20).toFixed(1)}px, 0)`;
+        w3.style.opacity = p3.toFixed(3);
+        w3.style.transform = `translate3d(0, ${((1 - p3) * 24).toFixed(1)}px, 0)`;
+
+        // Counter pill appears once typing is clearly repetitive
+        const cp = easeOut((ms - 1400) / 450);
+        counter.style.opacity = cp.toFixed(3);
+        counter.style.transform = `translateY(${((1 - cp) * -6).toFixed(1)}px)`;
+
+        // Natural typing from 700ms to 5100ms
+        const typeProg = Math.max(0, Math.min(1, (ms - 700) / 4400));
+        const chars = Math.floor(typeProg * fullText.length);
+        typed.textContent = fullText.slice(0, chars);
+        caret.style.opacity = typeProg < 1 ? "1" : (Math.floor(ms / 420) % 2 === 0 ? "1" : "0.18");
+
+        // The agent's follow-up question, asked without context, lands at 5450ms
+        const rp = easeOut((ms - 5450) / 520);
+        reply.style.opacity = rp.toFixed(3);
+        reply.style.transform = `translateY(${((1 - rp) * 14).toFixed(1)}px)`;
+
+        const capIn = easeOut((ms - 260) / 420);
+        const capOut = 1 - easeOut((ms - 7550) / 380);
+        cap.style.opacity = Math.min(capIn, capOut).toFixed(3);
+      };
+    </script>
+  </body>
+</html>

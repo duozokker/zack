@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.output/
+.vinxi/
+.tanstack/
+.nitro/
+target/
+out/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+# Never commit real data: wiki exports, transcripts, imports
+/data/
+/import/
+*.zip

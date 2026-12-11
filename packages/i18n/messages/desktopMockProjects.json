@@ -1,0 +1,42 @@
+{
+  "desktopMockProjects.addedAppointments": {
+    "en": "Added appointment overview",
+    "de": "Terminübersicht ergänzt"
+  },
+  "desktopMockProjects.alreadyUndone": {
+    "en": "This has already been undone.",
+    "de": "Das ist schon rückgängig gemacht."
+  },
+  "desktopMockProjects.coreProcess": {
+    "en": "Decided the core workflow for the first version",
+    "de": "Kernablauf für die erste Version beschlossen"
+  },
+  "desktopMockProjects.duplicateSlug": {
+    "en": "This short name is already in use.",
+    "de": "Dieses Kürzel ist bereits vergeben."
+  },
+  "desktopMockProjects.missingChange": {
+    "en": "Change not found.",
+    "de": "Änderung nicht gefunden."
+  },
+  "desktopMockProjects.missingEntry": {
+    "en": "Entry not found.",
+    "de": "Eintrag nicht gefunden."
+  },
+  "desktopMockProjects.missingLink": {
+    "en": "Link not found.",
+    "de": "Verknüpfung nicht gefunden."
+  },
+  "desktopMockProjects.missingProject": {
+    "en": "Project not found.",
+    "de": "Projekt nicht gefunden."
+  },
+  "desktopMockProjects.pilotConversation": {
+    "en": "Lighting rehearsal with the stage crew",
+    "de": "Lichtprobe mit dem Bühnenteam"
+  },
+  "desktopMockProjects.pilotMilestone": {
+    "en": "Farnquadrat enters the pilot phase",
+    "de": "Farnquadrat startet in den Pilotbetrieb"
+  }
+}

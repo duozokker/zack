@@ -1,0 +1,82 @@
+{
+  "desktopTimeHolidays.allSaints": {
+    "de": "Allerheiligen",
+    "en": "All Saints’ Day"
+  },
+  "desktopTimeHolidays.ascension": {
+    "de": "Christi Himmelfahrt",
+    "en": "Ascension Day"
+  },
+  "desktopTimeHolidays.assumption": {
+    "de": "Mariä Himmelfahrt",
+    "en": "Assumption Day"
+  },
+  "desktopTimeHolidays.boxingDay": {
+    "de": "2. Weihnachtstag",
+    "en": "Boxing Day"
+  },
+  "desktopTimeHolidays.childrensDay": {
+    "de": "Weltkindertag",
+    "en": "World Children’s Day"
+  },
+  "desktopTimeHolidays.christmas": {
+    "de": "1. Weihnachtstag",
+    "en": "Christmas Day"
+  },
+  "desktopTimeHolidays.corpusChristi": {
+    "de": "Fronleichnam",
+    "en": "Corpus Christi"
+  },
+  "desktopTimeHolidays.easterMonday": {
+    "de": "Ostermontag",
+    "en": "Easter Monday"
+  },
+  "desktopTimeHolidays.easterSunday": {
+    "de": "Ostersonntag",
+    "en": "Easter Sunday"
+  },
+  "desktopTimeHolidays.epiphany": {
+    "de": "Heilige Drei Könige",
+    "en": "Epiphany"
+  },
+  "desktopTimeHolidays.goodFriday": {
+    "de": "Karfreitag",
+    "en": "Good Friday"
+  },
+  "desktopTimeHolidays.labourDay": {
+    "de": "Tag der Arbeit",
+    "en": "Labour Day"
+  },
+  "desktopTimeHolidays.liberationAnniversary": {
+    "de": "80. Jahrestag der Befreiung",
+    "en": "80th anniversary of liberation"
+  },
+  "desktopTimeHolidays.newYear": {
+    "de": "Neujahr",
+    "en": "New Year’s Day"
+  },
+  "desktopTimeHolidays.pentecostMonday": {
+    "de": "Pfingstmontag",
+    "en": "Whit Monday"
+  },
+  "desktopTimeHolidays.pentecostSunday": {
+    "de": "Pfingstsonntag",
+    "en": "Whit Sunday"
+  },
+  "desktopTimeHolidays.reformation": {
+    "de": "Reformationstag",
+    "en": "Reformation Day"
+  },
+  "desktopTimeHolidays.repentance": {
+    "de": "Buß- und Bettag",
+    "en": "Day of Repentance and Prayer"
+  },
+  "desktopTimeHolidays.unityDay": {
+    "de": "Tag der Deutschen Einheit",
+    "en": "German Unity Day"
+  },
+  "desktopTimeHolidays.womensDay": {
+    "de": "Internationaler Frauentag",
+    "en": "International Women’s Day"
+  }
+}

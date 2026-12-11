@@ -1,0 +1,426 @@
+{
+  "desktopWikiEditor.addAbove": {
+    "en": "+ above",
+    "de": "+ oben"
+  },
+  "desktopWikiEditor.addBelow": {
+    "en": "+ below",
+    "de": "+ unten"
+  },
+  "desktopWikiEditor.addColumn": {
+    "en": "Add column",
+    "de": "Spalte hinzufügen"
+  },
+  "desktopWikiEditor.addColumnLeft": {
+    "en": "Insert column to the left",
+    "de": "Spalte links einfügen"
+  },
+  "desktopWikiEditor.addColumnRight": {
+    "en": "Insert column to the right",
+    "de": "Spalte rechts einfügen"
+  },
+  "desktopWikiEditor.addLeft": {
+    "en": "+ left",
+    "de": "+ links"
+  },
+  "desktopWikiEditor.addRight": {
+    "en": "+ right",
+    "de": "+ rechts"
+  },
+  "desktopWikiEditor.addRow": {
+    "en": "Add row",
+    "de": "Zeile hinzufügen"
+  },
+  "desktopWikiEditor.addRowAbove": {
+    "en": "Insert row above",
+    "de": "Zeile darüber einfügen"
+  },
+  "desktopWikiEditor.addRowBelow": {
+    "en": "Insert row below",
+    "de": "Zeile darunter einfügen"
+  },
+  "desktopWikiEditor.apply": {
+    "en": "Accept",
+    "de": "Übernehmen"
+  },
+  "desktopWikiEditor.block": {
+    "en": "Block",
+    "de": "Block"
+  },
+  "desktopWikiEditor.blockActions": {
+    "en": "Block actions",
+    "de": "Block-Aktionen"
+  },
+  "desktopWikiEditor.blockActionsHint": {
+    "en": "Convert, move, duplicate or delete",
+    "de": "Umwandeln, verschieben, duplizieren, löschen"
+  },
+  "desktopWikiEditor.blocks": {
+    "en": "Blocks",
+    "de": "Blöcke"
+  },
+  "desktopWikiEditor.bold": {
+    "en": "Bold",
+    "de": "Fett"
+  },
+  "desktopWikiEditor.calloutKind": {
+    "en": "Type: {kind}",
+    "de": "Typ: {kind}"
+  },
+  "desktopWikiEditor.calloutPlaceholder": {
+    "en": "Write a callout …",
+    "de": "Hinweis schreiben …"
+  },
+  "desktopWikiEditor.calloutText": {
+    "en": "Callout text",
+    "de": "Hinweis-Text"
+  },
+  "desktopWikiEditor.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopWikiEditor.changeCalloutType": {
+    "en": "Change callout type",
+    "de": "Hinweis-Art wechseln"
+  },
+  "desktopWikiEditor.checklist": {
+    "en": "Checklist",
+    "de": "Checkliste"
+  },
+  "desktopWikiEditor.chooseLanguage": {
+    "en": "Choose a programming language",
+    "de": "Programmiersprache wählen"
+  },
+  "desktopWikiEditor.code": {
+    "en": "Code",
+    "de": "Code"
+  },
+  "desktopWikiEditor.codeBlock": {
+    "en": "Code block",
+    "de": "Code-Block"
+  },
+  "desktopWikiEditor.codeCopied": {
+    "en": "Code copied",
+    "de": "Code kopiert"
+  },
+  "desktopWikiEditor.collapse": {
+    "en": "Collapse",
+    "de": "Einklappen"
+  },
+  "desktopWikiEditor.collapsibleHeading": {
+    "en": "Collapsible section heading",
+    "de": "Überschrift des klappbaren Abschnitts"
+  },
+  "desktopWikiEditor.column": {
+    "en": "Column",
+    "de": "Spalte"
+  },
+  "desktopWikiEditor.content": {
+    "en": "Content",
+    "de": "Inhalt"
+  },
+  "desktopWikiEditor.convertBlock": {
+    "en": "Change block type",
+    "de": "Blocktyp umwandeln"
+  },
+  "desktopWikiEditor.convertHeadingTwo": {
+    "en": "To heading 2",
+    "de": "In Überschrift 2"
+  },
+  "desktopWikiEditor.convertTo": {
+    "en": "Turn into …",
+    "de": "Umwandeln in …"
+  },
+  "desktopWikiEditor.convertToChecklist": {
+    "en": "To checklist",
+    "de": "In Checkliste"
+  },
+  "desktopWikiEditor.convertToList": {
+    "en": "To list",
+    "de": "In Liste"
+  },
+  "desktopWikiEditor.copy": {
+    "en": "Copy",
+    "de": "Kopieren"
+  },
+  "desktopWikiEditor.copyCode": {
+    "en": "Copy code",
+    "de": "Code kopieren"
+  },
+  "desktopWikiEditor.delete": {
+    "en": "Delete",
+    "de": "Löschen"
+  },
+  "desktopWikiEditor.deleteBlock": {
+    "en": "Delete block",
+    "de": "Block löschen"
+  },
+  "desktopWikiEditor.deleteColumn": {
+    "en": "Delete column",
+    "de": "Spalte löschen"
+  },
+  "desktopWikiEditor.deleteLower": {
+    "en": "delete",
+    "de": "löschen"
+  },
+  "desktopWikiEditor.deleteRow": {
+    "en": "Delete row",
+    "de": "Zeile löschen"
+  },
+  "desktopWikiEditor.deleteTable": {
+    "en": "Delete table",
+    "de": "Tabelle löschen"
+  },
+  "desktopWikiEditor.diagram": {
+    "en": "Diagram",
+    "de": "Diagramm"
+  },
+  "desktopWikiEditor.diagramCopied": {
+    "en": "Diagram source copied",
+    "de": "Diagramm-Quelltext kopiert"
+  },
+  "desktopWikiEditor.diagramError": {
+    "en": "Couldn’t render the diagram: {error}",
+    "de": "Das Diagramm lässt sich nicht zeichnen: {error}"
+  },
+  "desktopWikiEditor.displayedText": {
+    "en": "Displayed text",
+    "de": "Angezeigter Text"
+  },
+  "desktopWikiEditor.duplicate": {
+    "en": "Duplicate",
+    "de": "Duplizieren"
+  },
+  "desktopWikiEditor.edit": {
+    "en": "Edit",
+    "de": "Bearbeiten"
+  },
+  "desktopWikiEditor.expand": {
+    "en": "Expand",
+    "de": "Aufklappen"
+  },
+  "desktopWikiEditor.externalImage": {
+    "en": "External image: {source}",
+    "de": "Externes Bild: {source}"
+  },
+  "desktopWikiEditor.file": {
+    "en": "File",
+    "de": "Datei"
+  },
+  "desktopWikiEditor.formatBar": {
+    "en": "Formatting toolbar",
+    "de": "Formatleiste"
+  },
+  "desktopWikiEditor.fullWidth": {
+    "en": "Full",
+    "de": "Voll"
+  },
+  "desktopWikiEditor.headerRow": {
+    "en": "Header",
+    "de": "Kopfzeile"
+  },
+  "desktopWikiEditor.headingOne": {
+    "en": "Heading 1",
+    "de": "Überschrift 1"
+  },
+  "desktopWikiEditor.headingThree": {
+    "en": "Heading 3",
+    "de": "Überschrift 3"
+  },
+  "desktopWikiEditor.headingTwo": {
+    "en": "Heading 2",
+    "de": "Überschrift 2"
+  },
+  "desktopWikiEditor.highlight": {
+    "en": "Highlight",
+    "de": "Markieren"
+  },
+  "desktopWikiEditor.htmlArtifact": {
+    "en": "HTML artifact",
+    "de": "HTML-Artefakt"
+  },
+  "desktopWikiEditor.htmlSource": {
+    "en": "HTML source",
+    "de": "HTML-Quelltext"
+  },
+  "desktopWikiEditor.image": {
+    "en": "Image",
+    "de": "Bild"
+  },
+  "desktopWikiEditor.imageCaption": {
+    "en": "Caption",
+    "de": "Bildunterschrift"
+  },
+  "desktopWikiEditor.imageCaptionPlaceholder": {
+    "en": "Add a caption …",
+    "de": "Bildunterschrift hinzufügen …"
+  },
+  "desktopWikiEditor.imageLoading": {
+    "en": "Loading image …",
+    "de": "Bild wird geladen …"
+  },
+  "desktopWikiEditor.insertBlock": {
+    "en": "Insert block",
+    "de": "Block einfügen"
+  },
+  "desktopWikiEditor.insertBlockHint": {
+    "en": "Insert block (/)",
+    "de": "Block einfügen (/)"
+  },
+  "desktopWikiEditor.insertLink": {
+    "en": "Add link",
+    "de": "Verlinken"
+  },
+  "desktopWikiEditor.italic": {
+    "en": "Italic",
+    "de": "Kursiv"
+  },
+  "desktopWikiEditor.languageName": {
+    "en": "Language: {language}",
+    "de": "Sprache: {language}"
+  },
+  "desktopWikiEditor.link": {
+    "en": "Link",
+    "de": "Link"
+  },
+  "desktopWikiEditor.linkSearchEmpty": {
+    "en": "No results. Keep typing or press Esc.",
+    "de": "Nichts gefunden. Tippe weiter oder Esc."
+  },
+  "desktopWikiEditor.linkTarget": {
+    "en": "Link address or page",
+    "de": "Link-Adresse oder Seite"
+  },
+  "desktopWikiEditor.linkTargetPlaceholder": {
+    "en": "Paste a URL or find a page",
+    "de": "Adresse einfügen oder Seite suchen"
+  },
+  "desktopWikiEditor.linkText": {
+    "en": "Link text",
+    "de": "Linktext"
+  },
+  "desktopWikiEditor.list": {
+    "en": "List",
+    "de": "Liste"
+  },
+  "desktopWikiEditor.mermaidSource": {
+    "en": "Mermaid source",
+    "de": "Mermaid-Quelltext"
+  },
+  "desktopWikiEditor.moveDown": {
+    "en": "Move down",
+    "de": "Nach unten"
+  },
+  "desktopWikiEditor.moveUp": {
+    "en": "Move up",
+    "de": "Nach oben"
+  },
+  "desktopWikiEditor.numberedList": {
+    "en": "Numbered list",
+    "de": "Nummerierte Liste"
+  },
+  "desktopWikiEditor.numberedListShort": {
+    "en": "1. List",
+    "de": "1. Liste"
+  },
+  "desktopWikiEditor.open": {
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  "desktopWikiEditor.openBrowser": {
+    "en": "Open in browser",
+    "de": "Im Browser öffnen"
+  },
+  "desktopWikiEditor.openImage": {
+    "en": "Open image",
+    "de": "Bild öffnen"
+  },
+  "desktopWikiEditor.pageBody": {
+    "en": "Page content",
+    "de": "Seiteninhalt"
+  },
+  "desktopWikiEditor.pages": {
+    "en": "Pages",
+    "de": "Seiten"
+  },
+  "desktopWikiEditor.plainText": {
+    "en": "Plain text",
+    "de": "Klartext"
+  },
+  "desktopWikiEditor.previewInBrowser": {
+    "en": "Interactive preview opens in the browser.",
+    "de": "Interaktive Vorschau läuft im Browser."
+  },
+  "desktopWikiEditor.quote": {
+    "en": "Quote",
+    "de": "Zitat"
+  },
+  "desktopWikiEditor.rawBlock": {
+    "en": "Raw block",
+    "de": "Roh-Block"
+  },
+  "desktopWikiEditor.rawMarkdown": {
+    "en": "Raw Markdown",
+    "de": "Roh-Markdown"
+  },
+  "desktopWikiEditor.rawPreview": {
+    "en": "Raw block · {preview}",
+    "de": "Roh-Block · {preview}"
+  },
+  "desktopWikiEditor.readOnlyVersion": {
+    "en": "Version (read only)",
+    "de": "Fassung (nur lesen)"
+  },
+  "desktopWikiEditor.remove": {
+    "en": "Remove",
+    "de": "Entfernen"
+  },
+  "desktopWikiEditor.row": {
+    "en": "Row",
+    "de": "Zeile"
+  },
+  "desktopWikiEditor.saveFile": {
+    "en": "Save …",
+    "de": "Speichern …"
+  },
+  "desktopWikiEditor.slashHint": {
+    "en": "Type / for blocks",
+    "de": "Tippe / für Blöcke"
+  },
+  "desktopWikiEditor.sourceCode": {
+    "en": "Source",
+    "de": "Quelltext"
+  },
+  "desktopWikiEditor.startWriting": {
+    "en": "Start writing or type / for blocks",
+    "de": "Schreib los, oder tippe / für Blöcke"
+  },
+  "desktopWikiEditor.strikethrough": {
+    "en": "Strikethrough",
+    "de": "Durchgestrichen"
+  },
+  "desktopWikiEditor.tableCell": {
+    "en": "Cell {row}, {column}",
+    "de": "Zelle {row}, {column}"
+  },
+  "desktopWikiEditor.text": {
+    "en": "Text",
+    "de": "Text"
+  },
+  "desktopWikiEditor.toggleHeaderRow": {
+    "en": "Toggle header row",
+    "de": "Kopfzeile ein oder aus"
+  },
+  "desktopWikiEditor.typeTitle": {
+    "en": "Title …",
+    "de": "Titel …"
+  },
+  "desktopWikiEditor.unsupportedImage": {
+    "en": "Zack can’t display this image format here.",
+    "de": "Dieses Bildformat zeigt Zack hier nicht an."
+  },
+  "desktopWikiEditor.writeContent": {
+    "en": "Write content …",
+    "de": "Inhalt schreiben …"
+  }
+}

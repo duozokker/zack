@@ -1,0 +1,45 @@
+{
+  "build": "0000000000000000000000000000000000000001",
+  "actor": {
+    "id": "string",
+    "handle": "string",
+    "name": "string"
+  },
+  "task": {
+    "id": "string",
+    "num": "uint",
+    "title": "string",
+    "status": "string",
+    "priority": "string"
+  },
+  "inbox": {
+    "id": "string",
+    "kind": "string"
+  },
+  "project": {
+    "id": "string",
+    "name": "string",
+    "slug": "string"
+  },
+  "projectCounts": {
+    "total": "uint",
+    "sales": "uint",
+    "produkt": "uint"
+  },
+  "taskLink": {
+    "from": "uint",
+    "to": "uint",
+    "kind": "string"
+  },
+  "statuses": ["draft", "backlog", "todo", "doing", "review", "done", "trash"],
+  "priorities": ["low", "mid", "high"],
+  "inboxKinds": [
+    "assigned",
+    "draft",
+    "expiry",
+    "answer",
+    "approval",
+    "suggestion",
+    "mention"
+  ]
+}

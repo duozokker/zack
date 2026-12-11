@@ -1,0 +1,70 @@
+{
+  "desktopMockAgents.approvalNeedsTag": {
+    "en": "Every standing approval must match a capability tag on this profile.",
+    "de": "Every standing approval must match a capability tag on this profile."
+  },
+  "desktopMockAgents.claudeOnDevice": {
+    "en": "Claude Code on testbox",
+    "de": "Claude Code auf testbox"
+  },
+  "desktopMockAgents.codexOnDevice": {
+    "en": "Codex on testbox",
+    "de": "Codex auf testbox"
+  },
+  "desktopMockAgents.connectionGone": {
+    "en": "This connection does not exist.",
+    "de": "Diese Verbindung gibt es nicht."
+  },
+  "desktopMockAgents.demoToken": {
+    "en": "DEMO · No access token",
+    "de": "DEMO · Kein Zugangsschlüssel"
+  },
+  "desktopMockAgents.desktopTokenName": {
+    "en": "Desktop · Laptop",
+    "de": "Desktop · Laptop"
+  },
+  "desktopMockAgents.handleTaken": {
+    "en": "This handle is already in use.",
+    "de": "Dieses Kürzel ist bereits vergeben."
+  },
+  "desktopMockAgents.maintainMemory": {
+    "en": "Maintain memory",
+    "de": "Gedächtnis pflegen"
+  },
+  "desktopMockAgents.numberedAgent": {
+    "en": "Agent {number}",
+    "de": "Agent {number}"
+  },
+  "desktopMockAgents.onDevice": {
+    "en": "{name} on testbox",
+    "de": "{name} auf testbox"
+  },
+  "desktopMockAgents.ownedAgentNotFound": {
+    "en": "Owned agent not found.",
+    "de": "Owned agent not found."
+  },
+  "desktopMockAgents.providerQuota": {
+    "en": "The provider declined the last request because of the quota.",
+    "de": "Der Anbieter hat zuletzt eine Anfrage abgelehnt (Kontingent)."
+  },
+  "desktopMockAgents.requestExpired": {
+    "en": "This request is invalid or has expired. Restart the connection in the agent.",
+    "de": "Diese Anfrage ist ungültig oder abgelaufen. Starte die Verbindung im Agent neu."
+  },
+  "desktopMockAgents.requestGone": {
+    "en": "This request is gone. Ask the agent to send a new link.",
+    "de": "Diese Anfrage gibt es nicht (mehr). Lass den Agent einen neuen Link schicken."
+  },
+  "desktopMockAgents.tasksFromNotes": {
+    "en": "Tasks from notes",
+    "de": "Aufgaben aus Notizen"
+  },
+  "desktopMockAgents.thorough": {
+    "en": "Thorough",
+    "de": "Gründlich"
+  },
+  "desktopMockAgents.unused": {
+    "en": "Unused",
+    "de": "Unbenutzt"
+  }
+}

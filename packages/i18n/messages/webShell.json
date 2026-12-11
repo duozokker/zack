@@ -1,0 +1,158 @@
+{
+  "webShell.welcome": {
+    "en": "Welcome to Zack",
+    "de": "Willkommen bei Zack"
+  },
+  "webShell.dismiss": {
+    "en": "Hide",
+    "de": "Ausblenden"
+  },
+  "webShell.intro": {
+    "en": "This is where the team’s tasks and knowledge live, for people and agents. A task is a headline and a couple of sentences. Whatever you plan to do today is on this page.",
+    "de": "Hier liegen die Aufgaben und das Wissen des Teams, für Menschen und Agents. Eine Aufgabe ist eine Überschrift und zwei Sätze. Was du für heute vorhast, steht auf dieser Seite."
+  },
+  "webShell.customizeAreas": {
+    "en": "Choose areas",
+    "de": "Bereiche anpassen"
+  },
+  "webShell.whatDoYouNeed": {
+    "en": "What do you need?",
+    "de": "Was braucht ihr?"
+  },
+  "webShell.stepProjectTitle": {
+    "en": "Create a project",
+    "de": "Ein Projekt anlegen"
+  },
+  "webShell.stepProjectBody": {
+    "en": "Under {link}, grouped by company, products or consulting.",
+    "de": "Unter {link}, nach Firma, Produkten oder Beratung geordnet."
+  },
+  "webShell.stepTaskTitle": {
+    "en": "Write your first task",
+    "de": "Die erste Aufgabe schreiben"
+  },
+  "webShell.stepTaskBody": {
+    "en": "{action} or press C. A title is enough; everything else is optional.",
+    "de": "{action} oder die Taste C. Überschrift reicht, der Rest ist freiwillig."
+  },
+  "webShell.stepTeamTitle": {
+    "en": "Bring in the team",
+    "de": "Das Team dazuholen"
+  },
+  "webShell.stepTeamBody": {
+    "en": "Anyone approved signs in with their email address and appears under {link}.",
+    "de": "Wer freigeschaltet ist, meldet sich mit der eigenen E-Mail-Adresse an und steht dann unter {link}."
+  },
+  "webShell.stepAgentTitle": {
+    "en": "Connect an agent",
+    "de": "Einen Agent verbinden"
+  },
+  "webShell.stepAgentBody": {
+    "en": "Copy the prompt under {link} and paste it into Claude Code, Codex or T3 Code.",
+    "de": "Unter {link} den Prompt kopieren und in Claude Code, Codex oder T3 Code einfügen."
+  },
+  "webShell.footerDesktopOnly": {
+    "en": "There is also a {desktop} for your computer.",
+    "de": "Für den Schreibtisch gibt es die {desktop}."
+  },
+  "webShell.footerDesktopAndWiki": {
+    "en": "There is also a {desktop} for your computer, and {wiki} already holds what the team knows.",
+    "de": "Für den Schreibtisch gibt es die {desktop}, und im {wiki} steht schon, was das Team weiß."
+  },
+  "webShell.footerShortcuts": {
+    "en": "Press {key} for all shortcuts.",
+    "de": "Alle Tasten zeigt {key}."
+  },
+  "webShell.termAsse": {
+    "en": "What you have already built: products, contacts, levers and wins, and how they connect.",
+    "de": "Was ihr schon habt: Produkte, Kontakte, Hebel und Erfolge, und wie sie zusammenhängen."
+  },
+  "webShell.termFocus": {
+    "en": "What a product is mainly pushing right now: Sales or Product.",
+    "de": "Woran ein Produkt gerade vor allem arbeitet: Sales oder Produkt."
+  },
+  "webShell.termStand": {
+    "en": "A sentence or two on where things stand. Agents read it before they start working.",
+    "de": "Ein, zwei Sätze zum aktuellen Stand. Agents lesen ihn, bevor sie arbeiten."
+  },
+  "webShell.termWeight": {
+    "en": "Easy can be done by an agent, Hard needs a person, Big is finished by a person.",
+    "de": "Leicht kann ein Agent erledigen, schwer braucht einen Menschen, groß schließt ein Mensch ab."
+  },
+  "webShell.termDraft": {
+    "en": "Proposed by an agent or from a transcript. Only counts once a person approves.",
+    "de": "Von einem Agent oder aus einem Transkript vorgeschlagen. Zählt erst, wenn ein Mensch freigibt."
+  },
+  "webShell.termExtend": {
+    "en": "Keeps the task in the Backlog for 7 more days.",
+    "de": "Hält die Aufgabe 7 weitere Tage im Backlog."
+  },
+  "webShell.termArchive": {
+    "en": "Archived projects are hidden everywhere else. Tasks and history stay intact.",
+    "de": "Archivierte Projekte sind überall sonst ausgeblendet. Aufgaben und Verlauf bleiben erhalten."
+  },
+  "webShell.ideaViewWall": {
+    "en": "Every idea as a card, newest sparks first.",
+    "de": "Jede Idee als Karte, neu festgehaltene zuerst (Funke)."
+  },
+  "webShell.ideaViewPipeline": {
+    "en": "Ideas by stage: Spark, Shortlist, Validation, Build.",
+    "de": "Ideen nach Stufe: Funke, Auswahl, Validierung, Bauen."
+  },
+  "webShell.ideaViewMatrix": {
+    "en": "Value versus effort, from the team’s ratings.",
+    "de": "Wert gegen Aufwand, aus den Bewertungen des Teams."
+  },
+  "webShell.ideaViewExperiments": {
+    "en": "Running tests of an assumption. Only real commitment counts (money, dates, real data), not opinions.",
+    "de": "Laufende Tests einer Annahme. Zählt nur Einsatz (Geld, Termin, echte Daten), keine bloße Meinung."
+  },
+  "webShell.ideaViewArchive": {
+    "en": "Parked and dropped ideas, with reasons.",
+    "de": "Geparkte und verworfene Ideen, mit Grund."
+  },
+  "webShell.ideaViewPlaybooks": {
+    "en": "Ready-made experiment playbooks; they create the tasks.",
+    "de": "Fertige Abläufe für Experimente; sie legen die Aufgaben an."
+  },
+  "webShell.tierHintCompany": {
+    "en": "Internal work: operations, admin, our own infrastructure.",
+    "de": "Interne Arbeit: Organisation, Verwaltung, eigene Infrastruktur."
+  },
+  "webShell.tierHintProducts": {
+    "en": "Our own products, each with Sales and Product.",
+    "de": "Unsere eigenen Produkte, jedes mit Sales und Produkt."
+  },
+  "webShell.tierHintConsulting": {
+    "en": "Client projects we deliver for others.",
+    "de": "Kundenprojekte, die wir für andere umsetzen."
+  },
+  "webShell.sideHintSales": {
+    "en": "Sales and marketing",
+    "de": "Verkauf und Marketing"
+  },
+  "webShell.sideHintProduct": {
+    "en": "Product development",
+    "de": "Entwicklung des Produkts"
+  },
+  "webShell.asseTabOverview": {
+    "en": "Product progress, recent wins, key contacts and active routines.",
+    "de": "Fortschritt der Produkte, neue Erfolge, starke Kontakte und laufende Routinen."
+  },
+  "webShell.asseTabProducts": {
+    "en": "Products and reusable building blocks with current status and latest metric.",
+    "de": "Produkte und wiederverwendbare Bausteine mit Stand und letzter Messung."
+  },
+  "webShell.asseTabContacts": {
+    "en": "People and companies: how you know them and where they can help.",
+    "de": "Menschen und Firmen: woher ihr euch kennt und wobei sie helfen können."
+  },
+  "webShell.asseTabLevers": {
+    "en": "Ways to reach or revenue, by value and effort.",
+    "de": "Wege zu Reichweite oder Umsatz, nach Wert und Aufwand."
+  },
+  "webShell.asseTabWins": {
+    "en": "Proof that something works: customers, commitments, numbers, praise.",
+    "de": "Belege, dass etwas funktioniert: Kunden, Zusagen, Zahlen, Lob."
+  }
+}

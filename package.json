@@ -1,0 +1,48 @@
+{
+  "name": "zack",
+  "private": true,
+  "version": "0.5.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "release": "bun scripts/release.ts",
+    "zack": "bun packages/cli/src/main.ts",
+    "dev": "bun --filter @zack/web dev",
+    "build": "bun run client:check && bun --filter @zack/client build && bun --filter @zack/cli build && bun --filter @zack/web build",
+    "typecheck": "tsc -p tsconfig.base.json",
+    "test": "vitest run --testTimeout=20000",
+    "simplicity": "bun apps/web/src/server/simplicity-report.ts",
+    "lint": "biome check .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun packages/core/src/db/migrate.ts",
+    "dev:db": "docker compose -f docker-compose.dev.yml up -d --wait",
+    "parity": "node scripts/parity/report.mjs",
+    "client:generate": "bun scripts/generate-client.ts",
+    "client:check": "bun scripts/generate-client.ts --check",
+    "i18n": "bun packages/i18n/scripts/i18n.ts",
+    "i18n:generate": "bun packages/i18n/scripts/i18n.ts generate",
+    "video": "bun --no-env-file scripts/video/render.ts",
+    "video:voice": "bun --no-env-file scripts/video/voice.ts",
+    "screenshots": "bun --no-env-file scripts/video/render-screenshots.ts",
+    "video:test": "bun test ./scripts/video/video.local.ts",
+    "publish:export": "bun scripts/publication/export.ts",
+    "publish:audit": "bun scripts/publication/audit.ts",
+    "publish:notices": "bun scripts/publication/notices.ts",
+    "publish:strip-images": "bun scripts/publication/strip-images.ts"
+  },
+  "devDependencies": {
+    "@ast-grep/lang-rust": "^0.0.7",
+    "@ast-grep/napi": "^0.51.3",
+    "@biomejs/biome": "^2.3.0",
+    "@types/node": "^24.0.0",
+    "drizzle-kit": "^0.31.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
+}

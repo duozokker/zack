@@ -1,0 +1,86 @@
+{
+  "desktopSettings.allow": {
+    "en": "Allow",
+    "de": "Erlauben"
+  },
+  "desktopSettings.areaOwnerOnly": {
+    "en": "A workspace owner can change these areas.",
+    "de": "Ein Owner kann die Bereiche für den Workspace ändern."
+  },
+  "desktopSettings.chooseAreas": {
+    "en": "What does your team need?",
+    "de": "Was braucht ihr?"
+  },
+  "desktopSettings.completeSound": {
+    "en": "Play a sound when completing a task",
+    "de": "Ton beim Erledigen"
+  },
+  "desktopSettings.completeSoundHint": {
+    "en": "A quiet click when you tick off a task.",
+    "de": "Ein leiser Klick, wenn du eine Aufgabe abhakst."
+  },
+  "desktopSettings.copyPromptSound": {
+    "en": "Play a sound when copying a prompt",
+    "de": "Ton beim Prompt kopieren"
+  },
+  "desktopSettings.customiseAreas": {
+    "en": "Customise areas",
+    "de": "Bereiche anpassen"
+  },
+  "desktopSettings.deviceNotifications": {
+    "en": "Notifications on this device",
+    "de": "Benachrichtigungen auf diesem Gerät"
+  },
+  "desktopSettings.handleHint": {
+    "en": "People and agents use this to mention you and assign you tasks.",
+    "de": "Damit erwähnen und weisen dich andere zu, auch Agents."
+  },
+  "desktopSettings.meetingsHint": {
+    "en": "Connect Google Meet and Slack huddles and set rules.",
+    "de": "Google Meet und Slack-Huddles verbinden, Regeln."
+  },
+  "desktopSettings.saveFailed": {
+    "en": "Couldn’t save settings.",
+    "de": "Die Einstellungen konnten nicht gespeichert werden."
+  },
+  "desktopSettings.sendTestFailed": {
+    "en": "Couldn’t send the test notification.",
+    "de": "Die Testbenachrichtigung konnte nicht gesendet werden."
+  },
+  "desktopSettings.signedInAs": {
+    "en": "Signed in as @{handle}",
+    "de": "Angemeldet als @{handle}"
+  },
+  "desktopSettings.systemAllowed": {
+    "en": "Allowed by the system.",
+    "de": "Vom System erlaubt."
+  },
+  "desktopSettings.systemChecking": {
+    "en": "Checking system permission …",
+    "de": "Systemberechtigung wird geprüft …"
+  },
+  "desktopSettings.systemDisabled": {
+    "en": "Disabled in system settings.",
+    "de": "In den Systemeinstellungen ausgeschaltet."
+  },
+  "desktopSettings.systemNotDetermined": {
+    "en": "System permission hasn’t been granted yet.",
+    "de": "Die Systemberechtigung wurde noch nicht erteilt."
+  },
+  "desktopSettings.systemQuiet": {
+    "en": "Delivered quietly by the system.",
+    "de": "Das System stellt sie leise zu."
+  },
+  "desktopSettings.systemUnavailable": {
+    "en": "No notification service is available on this device.",
+    "de": "Auf diesem Gerät ist kein Benachrichtigungsdienst verfügbar."
+  },
+  "desktopSettings.testNotification": {
+    "en": "This is a test notification.",
+    "de": "Das ist eine Testbenachrichtigung."
+  },
+  "desktopSettings.testSent": {
+    "en": "Test sent.",
+    "de": "Test gesendet."
+  }
+}

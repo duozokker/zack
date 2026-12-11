@@ -1,0 +1,38 @@
+{
+  "desktopNative.file": {
+    "en": "File",
+    "de": "Ablage"
+  },
+  "desktopNative.goTo": {
+    "en": "Go",
+    "de": "Gehe zu"
+  },
+  "desktopNative.inboxBadge": {
+    "en": "{count, plural, one {# item in the Inbox} other {# items in the Inbox}}",
+    "de": "{count, plural, one {# Eintrag in der Inbox} other {# Einträge in der Inbox}}"
+  },
+  "desktopNative.newTask": {
+    "en": "New task",
+    "de": "Neue Aufgabe"
+  },
+  "desktopNative.openBrowser": {
+    "en": "Open in browser",
+    "de": "Im Browser öffnen"
+  },
+  "desktopNative.openZack": {
+    "en": "Open Zack",
+    "de": "Zack öffnen"
+  },
+  "desktopNative.quit": {
+    "en": "Quit",
+    "de": "Beenden"
+  },
+  "desktopNative.search": {
+    "en": "Search …",
+    "de": "Suchen …"
+  },
+  "desktopNative.timerToggle": {
+    "en": "Start / stop timer",
+    "de": "Timer starten / stoppen"
+  }
+}

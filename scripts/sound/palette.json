@@ -1,0 +1,172 @@
+{
+  "name": "zack-ui",
+  "material": "Smoked glass and warm wood/felt (Glut im Glas)",
+  "sprite": "zack-ui.wav",
+  "sample_rate": 24000,
+  "format": "WAV, 16-bit PCM, 24000 Hz, mono",
+  "bytes": 46254,
+  "map": {
+    "press_1": [0, 45],
+    "press_2": [65, 45],
+    "toggle": [130, 44],
+    "complete_1": [194, 64],
+    "complete_2": [278, 64],
+    "clear_1": [362, 52],
+    "clear_2": [434, 52],
+    "drop": [506, 55],
+    "copy": [581, 102],
+    "success": [703, 128],
+    "error": [851, 112]
+  },
+  "gains": {
+    "press": 0.0762,
+    "toggle": 0.0694,
+    "complete": 0.093,
+    "clear": 0.0838,
+    "drop": 0.0813,
+    "copy": 0.1244,
+    "success": 0.1303,
+    "error": 0.1158
+  },
+  "detune_cents": {
+    "press": 12,
+    "toggle": 10,
+    "complete": 12,
+    "clear": 12,
+    "drop": 14,
+    "copy": 0,
+    "success": 0,
+    "error": 0
+  },
+  "roles": {
+    "press": {
+      "variants": [
+        {
+          "name": "press_1",
+          "offset_ms": 0,
+          "duration_ms": 45
+        },
+        {
+          "name": "press_2",
+          "offset_ms": 65,
+          "duration_ms": 45
+        }
+      ],
+      "gain": 0.0762,
+      "detune_cents": 12
+    },
+    "toggle": {
+      "variants": [
+        {
+          "name": "toggle",
+          "offset_ms": 130,
+          "duration_ms": 44
+        }
+      ],
+      "gain": 0.0694,
+      "detune_cents": 10
+    },
+    "complete": {
+      "variants": [
+        {
+          "name": "complete_1",
+          "offset_ms": 194,
+          "duration_ms": 64
+        },
+        {
+          "name": "complete_2",
+          "offset_ms": 278,
+          "duration_ms": 64
+        }
+      ],
+      "gain": 0.093,
+      "detune_cents": 12
+    },
+    "clear": {
+      "variants": [
+        {
+          "name": "clear_1",
+          "offset_ms": 362,
+          "duration_ms": 52
+        },
+        {
+          "name": "clear_2",
+          "offset_ms": 434,
+          "duration_ms": 52
+        }
+      ],
+      "gain": 0.0838,
+      "detune_cents": 12
+    },
+    "drop": {
+      "variants": [
+        {
+          "name": "drop",
+          "offset_ms": 506,
+          "duration_ms": 55
+        }
+      ],
+      "gain": 0.0813,
+      "detune_cents": 14
+    },
+    "copy": {
+      "variants": [
+        {
+          "name": "copy",
+          "offset_ms": 581,
+          "duration_ms": 102
+        }
+      ],
+      "gain": 0.1244,
+      "detune_cents": 0
+    },
+    "success": {
+      "variants": [
+        {
+          "name": "success",
+          "offset_ms": 703,
+          "duration_ms": 128
+        }
+      ],
+      "gain": 0.1303,
+      "detune_cents": 0
+    },
+    "error": {
+      "variants": [
+        {
+          "name": "error",
+          "offset_ms": 851,
+          "duration_ms": 112
+        }
+      ],
+      "gain": 0.1158,
+      "detune_cents": 0
+    }
+  },
+  "says": {
+    "press_1": "a soft damped tap on smoked glass",
+    "press_2": "a soft damped tap on smoked glass",
+    "toggle": "a quiet soft switch detent on glass and wood",
+    "complete_1": "a warm damped glass tap settling on wood",
+    "complete_2": "a warm damped glass tap settling on wood",
+    "clear_1": "a light dry glass and wood tap clearing a card",
+    "clear_2": "a light dry glass and wood tap clearing a card",
+    "drop": "a glass piece set softly onto a wooden desk",
+    "copy": "two tiny soft taps on smoked glass",
+    "success": "a warm tap on thick glass followed by its soft damped settle",
+    "error": "two muted low wooden knocks"
+  },
+  "made_with": {
+    "press_1": "press_1.wav: recipe/zack_press_1 (0.04 s, peak at 0.00 s, -18 LUFS, clean) [recipe]",
+    "press_2": "press_2.wav: recipe/zack_press_2 (0.04 s, peak at 0.00 s, -18 LUFS, clean) [recipe]",
+    "toggle": "toggle.wav: recipe/zack_toggle (0.04 s, peak at 0.01 s, -20 LUFS, clean) [recipe]",
+    "complete_1": "complete_1.wav: recipe/zack_complete_1 (0.06 s, peak at 0.01 s, -16 LUFS, clean) [recipe]",
+    "complete_2": "complete_2.wav: recipe/zack_complete_2 (0.06 s, peak at 0.01 s, -16 LUFS, clean) [recipe]",
+    "clear_1": "clear_1.wav: recipe/zack_clear_1 (0.05 s, peak at 0.01 s, -17 LUFS, clean) [recipe]",
+    "clear_2": "clear_2.wav: recipe/zack_clear_2 (0.05 s, peak at 0.01 s, -17 LUFS, clean) [recipe]",
+    "drop": "drop.wav: recipe/zack_drop (0.06 s, peak at 0.00 s, -18 LUFS, clean) [recipe]",
+    "copy": "copy.wav: recipe/zack_copy (0.10 s, peak at 0.01 s, -16 LUFS, clean) [recipe]",
+    "success": "success.wav: recipe/zack_success (0.13 s, peak at 0.01 s, -15 LUFS, clean) [recipe]",
+    "error": "error.wav: recipe/zack_error (0.11 s, peak at 0.00 s, -18 LUFS, clean) [recipe]"
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "labels.statusDraft": {
+    "en": "Draft",
+    "de": "Entwurf"
+  },
+  "labels.statusBacklog": {
+    "en": "Backlog",
+    "de": "Backlog"
+  },
+  "labels.statusTodo": {
+    "en": "To do",
+    "de": "Offen"
+  },
+  "labels.statusDoing": {
+    "en": "In progress",
+    "de": "In Arbeit"
+  },
+  "labels.statusReview": {
+    "en": "Awaiting approval",
+    "de": "Wartet auf Freigabe"
+  },
+  "labels.statusDone": {
+    "en": "Done",
+    "de": "Erledigt"
+  },
+  "labels.statusTrash": {
+    "en": "Trash",
+    "de": "Papierkorb"
+  },
+  "labels.weightBig": {
+    "en": "Big",
+    "de": "Groß"
+  },
+  "labels.weightHard": {
+    "en": "Hard",
+    "de": "Schwer"
+  },
+  "labels.weightEasy": {
+    "en": "Easy",
+    "de": "Leicht"
+  },
+  "labels.weightBigHint": {
+    "en": "Needs approval",
+    "de": "Freigabe nötig"
+  },
+  "labels.weightHardHint": {
+    "en": "Human",
+    "de": "Mensch"
+  },
+  "labels.weightEasyHint": {
+    "en": "Agent",
+    "de": "Agent"
+  },
+  "labels.priorityHigh": {
+    "en": "High",
+    "de": "Hoch"
+  },
+  "labels.priorityMid": {
+    "en": "Medium",
+    "de": "Mittel"
+  },
+  "labels.priorityLow": {
+    "en": "Low",
+    "de": "Niedrig"
+  },
+  "labels.sideSales": {
+    "en": "Sales",
+    "de": "Sales"
+  },
+  "labels.sideProduct": {
+    "en": "Product",
+    "de": "Produkt"
+  },
+  "labels.tierCompany": {
+    "en": "Company",
+    "de": "Firma"
+  },
+  "labels.tierProducts": {
+    "en": "Products",
+    "de": "Produkte"
+  },
+  "labels.tierConsulting": {
+    "en": "Consulting",
+    "de": "Beratung"
+  },
+  "labels.fieldAssignee": {
+    "en": "Who",
+    "de": "Wer"
+  },
+  "labels.fieldProject": {
+    "en": "Project",
+    "de": "Projekt"
+  },
+  "labels.fieldSide": {
+    "en": "Side",
+    "de": "Seite"
+  },
+  "labels.fieldWeight": {
+    "en": "Weight",
+    "de": "Gewicht"
+  },
+  "labels.fieldPriority": {
+    "en": "Priority",
+    "de": "Prio"
+  },
+  "labels.fieldDue": {
+    "en": "Due",
+    "de": "Fällig"
+  },
+  "labels.people": {
+    "en": "People",
+    "de": "Menschen"
+  },
+  "labels.agents": {
+    "en": "Agents",
+    "de": "Agents"
+  },
+  "labels.fieldPlan": {
+    "de": "Einplanen",
+    "en": "Schedule"
+  }
+}

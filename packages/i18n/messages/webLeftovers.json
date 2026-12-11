@@ -1,0 +1,18 @@
+{
+  "webLeftovers.taskFor": {
+    "en": "Task for {side}",
+    "de": "Aufgabe für {side}"
+  },
+  "webLeftovers.noOpenTasks": {
+    "en": "No open tasks in this project.",
+    "de": "Nichts offen in diesem Projekt."
+  },
+  "webLeftovers.focus": {
+    "en": "Focus",
+    "de": "Fokus"
+  },
+  "webLeftovers.nothingMatches": {
+    "en": "Nothing matches.",
+    "de": "Nichts passt."
+  }
+}

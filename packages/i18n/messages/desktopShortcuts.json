@@ -1,0 +1,282 @@
+{
+  "desktopShortcuts.allBoard": {
+    "en": "All: board",
+    "de": "Alle: Board"
+  },
+  "desktopShortcuts.allGraph": {
+    "en": "All: graph",
+    "de": "Alle: Graph"
+  },
+  "desktopShortcuts.allList": {
+    "en": "All: list",
+    "de": "Alle: Liste"
+  },
+  "desktopShortcuts.allTable": {
+    "en": "All: table",
+    "de": "Alle: Tabelle"
+  },
+  "desktopShortcuts.assign": {
+    "en": "Assign",
+    "de": "Zuweisen"
+  },
+  "desktopShortcuts.backlogMove": {
+    "en": "Move to Backlog",
+    "de": "In den Backlog"
+  },
+  "desktopShortcuts.blockDown": {
+    "en": "Move block down",
+    "de": "Block nach unten"
+  },
+  "desktopShortcuts.blockUp": {
+    "en": "Move block up",
+    "de": "Block nach oben"
+  },
+  "desktopShortcuts.bold": {
+    "en": "Bold",
+    "de": "Fett"
+  },
+  "desktopShortcuts.browser": {
+    "en": "Open in browser",
+    "de": "Im Browser öffnen"
+  },
+  "desktopShortcuts.cardChoice": {
+    "en": "Choose a card option",
+    "de": "Option der Karte wählen"
+  },
+  "desktopShortcuts.cardControls": {
+    "en": "Card: details (Enter, D), write an answer (R), open (O)",
+    "de": "Karte: Details (Enter, D), eigene Antwort (R), öffnen (O)"
+  },
+  "desktopShortcuts.cardYesNo": {
+    "en": "Yes (→) or No / not now (←)",
+    "de": "Ja (→) oder Nein / nicht jetzt (←)"
+  },
+  "desktopShortcuts.checklist": {
+    "en": "Checklist",
+    "de": "Checkliste"
+  },
+  "desktopShortcuts.chooseAnswer": {
+    "en": "Choose an answer",
+    "de": "Antwortoption wählen"
+  },
+  "desktopShortcuts.code": {
+    "en": "Code",
+    "de": "Code"
+  },
+  "desktopShortcuts.codeBlock": {
+    "en": "Code block",
+    "de": "Code-Block"
+  },
+  "desktopShortcuts.dismissCard": {
+    "en": "Discard",
+    "de": "Weg damit"
+  },
+  "desktopShortcuts.draftApprove": {
+    "en": "approve,",
+    "de": "freigeben,"
+  },
+  "desktopShortcuts.draftDiscardHelp": {
+    "en": "discard. Shortcuts stay inactive while you type.",
+    "de": "verwerfen. Kürzel greifen nie, während du tippst."
+  },
+  "desktopShortcuts.draftHelp": {
+    "en": "For drafts:",
+    "de": "Bei Entwürfen:"
+  },
+  "desktopShortcuts.escape": {
+    "en": "Esc",
+    "de": "Esc"
+  },
+  "desktopShortcuts.extend": {
+    "en": "Extend",
+    "de": "Verlängern"
+  },
+  "desktopShortcuts.general": {
+    "en": "General",
+    "de": "Allgemein"
+  },
+  "desktopShortcuts.heading": {
+    "en": "Heading",
+    "de": "Überschrift"
+  },
+  "desktopShortcuts.help": {
+    "en": "Keyboard shortcuts",
+    "de": "Tastenkürzel"
+  },
+  "desktopShortcuts.highlight": {
+    "en": "Highlight",
+    "de": "Markieren"
+  },
+  "desktopShortcuts.inText": {
+    "en": "In text",
+    "de": "Im Text"
+  },
+  "desktopShortcuts.indent": {
+    "en": "Indent list item",
+    "de": "Listenpunkt einrücken"
+  },
+  "desktopShortcuts.italic": {
+    "en": "Italic",
+    "de": "Kursiv"
+  },
+  "desktopShortcuts.link": {
+    "en": "Link",
+    "de": "Link"
+  },
+  "desktopShortcuts.list": {
+    "en": "List",
+    "de": "Liste"
+  },
+  "desktopShortcuts.moveNextColumn": {
+    "en": "Move to next column",
+    "de": "In nächste Spalte"
+  },
+  "desktopShortcuts.movePage": {
+    "en": "Move, indent or outdent page in the tree",
+    "de": "Seite im Baum verschieben, ein- oder ausrücken"
+  },
+  "desktopShortcuts.movePreviousColumn": {
+    "en": "Move to previous column",
+    "de": "In vorige Spalte"
+  },
+  "desktopShortcuts.navigation": {
+    "en": "Navigation",
+    "de": "Navigation"
+  },
+  "desktopShortcuts.newAgent": {
+    "en": "New agent (in Agents)",
+    "de": "Neuer Agent (auf Agents)"
+  },
+  "desktopShortcuts.newDocument": {
+    "en": "New page (in Wiki)",
+    "de": "Neue Seite (im Wiki)"
+  },
+  "desktopShortcuts.newIdea": {
+    "en": "Capture idea",
+    "de": "Idee festhalten"
+  },
+  "desktopShortcuts.newProject": {
+    "en": "New project (in Projects)",
+    "de": "Neues Projekt (auf Projekte)"
+  },
+  "desktopShortcuts.newTask": {
+    "en": "New task",
+    "de": "Neue Aufgabe"
+  },
+  "desktopShortcuts.nextColumn": {
+    "en": "Next column",
+    "de": "Nächste Spalte"
+  },
+  "desktopShortcuts.nextPreviousCard": {
+    "en": "Next / previous card",
+    "de": "Nächste / vorige Karte"
+  },
+  "desktopShortcuts.nextTask": {
+    "en": "Next task",
+    "de": "Nächste Aufgabe"
+  },
+  "desktopShortcuts.numberedList": {
+    "en": "Numbered list",
+    "de": "Nummerierte Liste"
+  },
+  "desktopShortcuts.open": {
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  "desktopShortcuts.outdent": {
+    "en": "Outdent list item",
+    "de": "Listenpunkt ausrücken"
+  },
+  "desktopShortcuts.palette": {
+    "en": "Commands and search",
+    "de": "Befehle und Suche"
+  },
+  "desktopShortcuts.paragraph": {
+    "en": "Text",
+    "de": "Text"
+  },
+  "desktopShortcuts.plan": {
+    "en": "Plan for a day",
+    "de": "Für Tag einplanen"
+  },
+  "desktopShortcuts.previousColumn": {
+    "en": "Previous column",
+    "de": "Vorige Spalte"
+  },
+  "desktopShortcuts.previousTask": {
+    "en": "Previous task",
+    "de": "Vorige Aufgabe"
+  },
+  "desktopShortcuts.priority": {
+    "en": "Priority",
+    "de": "Priorität"
+  },
+  "desktopShortcuts.projectTabs": {
+    "en": "Tasks, timeline, graph",
+    "de": "Aufgaben, Timeline, Graph"
+  },
+  "desktopShortcuts.projectsAgents": {
+    "en": "Projects and agents",
+    "de": "Projekte und Agents"
+  },
+  "desktopShortcuts.quote": {
+    "en": "Quote",
+    "de": "Zitat"
+  },
+  "desktopShortcuts.railJump": {
+    "en": "Jump through the sidebar",
+    "de": "Über die Seitenleiste springen"
+  },
+  "desktopShortcuts.saveNow": {
+    "en": "Save now",
+    "de": "Jetzt speichern"
+  },
+  "desktopShortcuts.search": {
+    "en": "Search",
+    "de": "Suchen"
+  },
+  "desktopShortcuts.sendAndContinue": {
+    "en": "Send and continue",
+    "de": "Senden und weiter"
+  },
+  "desktopShortcuts.start": {
+    "en": "Start",
+    "de": "Starten"
+  },
+  "desktopShortcuts.strike": {
+    "en": "Strikethrough",
+    "de": "Durchgestrichen"
+  },
+  "desktopShortcuts.task": {
+    "en": "Task",
+    "de": "Aufgabe"
+  },
+  "desktopShortcuts.timelineZoomIn": {
+    "en": "Zoom in on timeline",
+    "de": "Timeline genauer"
+  },
+  "desktopShortcuts.timelineZoomOut": {
+    "en": "Zoom out on timeline",
+    "de": "Timeline gröber"
+  },
+  "desktopShortcuts.timer": {
+    "en": "Start or stop timer",
+    "de": "Timer starten oder stoppen"
+  },
+  "desktopShortcuts.todayMove": {
+    "en": "Move to Today",
+    "de": "In Heute holen"
+  },
+  "desktopShortcuts.toggleRail": {
+    "en": "Toggle sidebar",
+    "de": "Seitenleiste ein/aus"
+  },
+  "desktopShortcuts.transcript": {
+    "en": "File transcript",
+    "de": "Transkript ablegen"
+  },
+  "desktopShortcuts.undo": {
+    "en": "Undo",
+    "de": "Rückgängig"
+  }
+}

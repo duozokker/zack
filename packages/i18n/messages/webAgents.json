@@ -1,0 +1,682 @@
+{
+  "webAgents.pageTitle": {
+    "en": "Agents · Zack",
+    "de": "Agents · Zack"
+  },
+  "webAgents.intro": {
+    "en": "Connect any agent to Zack with a prompt.",
+    "de": "Ein Prompt, und jeder Agent arbeitet mit Zack."
+  },
+  "webAgents.yourAgents": {
+    "en": "Your agents",
+    "de": "Deine Agents"
+  },
+  "webAgents.yourAgentsHint": {
+    "en": "What you’ve connected and what each agent can do. Disconnecting takes effect immediately.",
+    "de": "Was du verbunden hast und was sie dürfen. Trennen wirkt sofort."
+  },
+  "webAgents.recentAgents": {
+    "en": "Recent agent activity",
+    "de": "Zuletzt von Agents"
+  },
+  "webAgents.advanced": {
+    "en": "Advanced",
+    "de": "Erweitert"
+  },
+  "webAgents.advancedHint": {
+    "en": "Tokens for scripts, machines for agent tasks, manual connections",
+    "de": "Tokens für Skripte, Rechner für Agent-Aufgaben, Anschlüsse von Hand"
+  },
+  "webAgents.yourTokens": {
+    "en": "Your tokens",
+    "de": "Deine Tokens"
+  },
+  "webAgents.yourTokensHint": {
+    "en": "For scripts that act as you. Connect agents with the prompt above.",
+    "de": "Für Skripte, die als du arbeiten. Agents verbindest du mit dem Prompt oben."
+  },
+  "webAgents.machines": {
+    "en": "Machines for agent tasks",
+    "de": "Rechner für Agent-Aufgaben"
+  },
+  "webAgents.backgroundAi": {
+    "en": "Background AI",
+    "de": "KI im Hintergrund"
+  },
+  "webAgents.backgroundAiHelp": {
+    "en": "What Zack’s own analyses cost this month. An agent takes over once the budget runs out.",
+    "de": "Was Zacks eigene Auswertungen diesen Monat kosten. Ist das Budget aufgebraucht, übernimmt ein Agent."
+  },
+  "webAgents.createAgent": {
+    "en": "Create agent",
+    "de": "Agent anlegen"
+  },
+  "webAgents.noAgents": {
+    "en": "No agents yet.",
+    "de": "Noch keine Agents."
+  },
+  "webAgents.switchedOff": {
+    "en": "turned off",
+    "de": "ausgeschaltet"
+  },
+  "webAgents.ownedBy": {
+    "en": "owned by {name}",
+    "de": "gehört {name}"
+  },
+  "webAgents.ownedByYou": {
+    "en": "owned by you",
+    "de": "gehört dir"
+  },
+  "webAgents.noOwner": {
+    "en": "no owner",
+    "de": "ohne Besitzer"
+  },
+  "webAgents.nameOf": {
+    "en": "Name of {handle}",
+    "de": "Name von {handle}"
+  },
+  "webAgents.name": {
+    "en": "Name",
+    "de": "Name"
+  },
+  "webAgents.moreFor": {
+    "en": "{handle}: more",
+    "de": "{handle}: mehr"
+  },
+  "webAgents.turnOnAgain": {
+    "en": "Turn back on",
+    "de": "Wieder einschalten"
+  },
+  "webAgents.turnOff": {
+    "en": "Turn off",
+    "de": "Ausschalten"
+  },
+  "webAgents.agentOnAgain": {
+    "en": "{handle} is back on",
+    "de": "{handle} ist wieder an"
+  },
+  "webAgents.agentOff": {
+    "en": "{handle} is off",
+    "de": "{handle} ist aus"
+  },
+  "webAgents.handleTaken": {
+    "en": "That handle is taken. Choose another one.",
+    "de": "Das Kürzel ist schon vergeben. Nimm ein anderes."
+  },
+  "webAgents.nameExample": {
+    "en": "Claude Code on the laptop",
+    "de": "Claude Code auf dem Laptop"
+  },
+  "webAgents.handle": {
+    "en": "Handle",
+    "de": "Kürzel"
+  },
+  "webAgents.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "webAgents.create": {
+    "en": "Create",
+    "de": "Anlegen"
+  },
+  "webAgents.save": {
+    "en": "Save",
+    "de": "Speichern"
+  },
+  "webAgents.moveMoney": {
+    "en": "Move money",
+    "de": "Geld bewegen"
+  },
+  "webAgents.sendExternal": {
+    "en": "Send externally",
+    "de": "Extern senden"
+  },
+  "webAgents.delete": {
+    "en": "Delete",
+    "de": "Löschen"
+  },
+  "webAgents.otherIrreversible": {
+    "en": "Other irreversible actions",
+    "de": "Sonstige irreversible Schritte"
+  },
+  "webAgents.runnerTasks": {
+    "en": "Start tasks through the runner",
+    "de": "Aufgaben per Runner starten"
+  },
+  "webAgents.modeSelf": {
+    "en": "Independently",
+    "de": "Selbst"
+  },
+  "webAgents.modeApproval": {
+    "en": "With approval",
+    "de": "Mit Freigabe"
+  },
+  "webAgents.modeNever": {
+    "en": "Never",
+    "de": "Nie"
+  },
+  "webAgents.keysPolicy": {
+    "en": "Keys: The agent asks for each key, and you approve it in the Inbox. Choose “Never” for other actions to stop those requests.",
+    "de": "Schlüssel: Dieser Agent fragt für jeden Schlüssel, du gibst ihn in der Inbox frei. Mit „Nie“ bei den sonstigen Schritten fragt er gar nicht erst."
+  },
+  "webAgents.actionRuleFailed": {
+    "en": "Could not save the action rule.",
+    "de": "Aktionsregel konnte nicht gespeichert werden."
+  },
+  "webAgents.capabilitiesAndApprovals": {
+    "en": "Capabilities and approvals",
+    "de": "Fähigkeiten und Freigaben"
+  },
+  "webAgents.capabilityDescription": {
+    "en": "What can this agent do?",
+    "de": "Was kann dieser Agent?"
+  },
+  "webAgents.capabilityTags": {
+    "en": "Capability handles separated by spaces",
+    "de": "Fähigkeiten als Kürzel, durch Leerzeichen getrennt"
+  },
+  "webAgents.allowedCapabilities": {
+    "en": "Capabilities your agents can request directly",
+    "de": "Diese Fähigkeiten dürfen deine Agents direkt anfragen"
+  },
+  "webAgents.checkProfile": {
+    "en": "Check the handles and the description.",
+    "de": "Prüfe die Kürzel und die Beschreibung."
+  },
+  "webAgents.saved": {
+    "en": "Saved.",
+    "de": "Gespeichert."
+  },
+  "webAgents.autonomyAll": {
+    "en": "Everything independently",
+    "de": "Alles selbst"
+  },
+  "webAgents.autonomySafe": {
+    "en": "Independently, except moving money and permanently deleting",
+    "de": "Selbst, außer Geld bewegen und endgültig löschen"
+  },
+  "webAgents.autonomyApproval": {
+    "en": "Approval for everything",
+    "de": "Alles mit Freigabe"
+  },
+  "webAgents.whatCanAgentsDo": {
+    "en": "What can your agents do on their own?",
+    "de": "Was dürfen deine Agents selbst tun?"
+  },
+  "webAgents.ruleFailed": {
+    "en": "Could not save the rule.",
+    "de": "Die Regel konnte nicht gespeichert werden."
+  },
+  "webAgents.budgetSaved": {
+    "en": "Budget saved.",
+    "de": "Budget gespeichert."
+  },
+  "webAgents.spending": {
+    "en": "{spent} of {budget}",
+    "de": "{spent} von {budget}"
+  },
+  "webAgents.thisMonth": {
+    "en": "this month",
+    "de": "diesen Monat"
+  },
+  "webAgents.pinned": {
+    "en": "pinned",
+    "de": "festgelegt"
+  },
+  "webAgents.monthlyBudget": {
+    "en": "Monthly budget in US dollars",
+    "de": "Monatsbudget in US-Dollar"
+  },
+  "webAgents.exhaustedHelp": {
+    "en": "When the budget runs out, analysis continues without AI and an agent takes over.",
+    "de": "Ist es aufgebraucht, laufen Auswertungen ohne KI weiter und ein Agent übernimmt."
+  },
+  "webAgents.streamableMcp": {
+    "en": "MCP (Streamable HTTP)",
+    "de": "MCP (Streamable HTTP)"
+  },
+  "webAgents.readOnlyMcp": {
+    "en": "Read-only MCP",
+    "de": "MCP nur lesen"
+  },
+  "webAgents.installMacLinux": {
+    "en": "Install CLI (macOS, Linux)",
+    "de": "CLI installieren (macOS, Linux)"
+  },
+  "webAgents.connectAfter": {
+    "en": "Then connect (includes the skill and MCP)",
+    "de": "Danach verbinden (Skill und MCP inklusive)"
+  },
+  "webAgents.installSkillOnly": {
+    "en": "Install only the Zack skill (Claude Code, Codex, Cursor, Gemini)",
+    "de": "Nur den Zack-Skill installieren (Claude Code, Codex, Cursor, Gemini)"
+  },
+  "webAgents.installWindows": {
+    "en": "Install CLI (Windows)",
+    "de": "CLI installieren (Windows)"
+  },
+  "webAgents.copyItem": {
+    "en": "Copy {label}",
+    "de": "{label} kopieren"
+  },
+  "webAgents.manualConnect": {
+    "en": "Connect manually",
+    "de": "Von Hand verbinden"
+  },
+  "webAgents.addressesAndCli": {
+    "en": "MCP addresses and CLI",
+    "de": "MCP-Adressen und CLI"
+  },
+  "webAgents.fullGuide": {
+    "en": "Full guide for agents: {link}",
+    "de": "Die ganze Anleitung für Agents: {link}"
+  },
+  "webAgents.noActivity": {
+    "en": "Agent activity appears here when an agent starts working.",
+    "de": "Noch nichts. Sobald ein Agent arbeitet, steht es hier."
+  },
+  "webAgents.allHistory": {
+    "en": "See all in History",
+    "de": "Alles im Verlauf"
+  },
+  "webAgents.copyManually": {
+    "en": "Could not copy. Select the text directly.",
+    "de": "Kopieren nicht möglich. Bitte von Hand markieren."
+  },
+  "webAgents.hooksReview": {
+    "en": "Hooks still need approval. Choose “Trust all and continue” there, or enter /hooks and press t.",
+    "de": "Hooks noch nicht freigegeben. Wähle dort „Trust all and continue“ oder tippe /hooks und drück t."
+  },
+  "webAgents.hooksUnknown": {
+    "en": "Could not check whether hooks are running. Check /hooks there.",
+    "de": "Ob die Hooks laufen, ließ sich nicht prüfen. Sieh dort unter /hooks nach."
+  },
+  "webAgents.accessRead": {
+    "en": "Read",
+    "de": "Lesen"
+  },
+  "webAgents.accessWork": {
+    "en": "Collaborate",
+    "de": "Mitarbeiten"
+  },
+  "webAgents.accessAdmin": {
+    "en": "Full access",
+    "de": "Alles"
+  },
+  "webAgents.accessReadTitle": {
+    "en": "Read only",
+    "de": "Nur lesen"
+  },
+  "webAgents.accessAdminTitle": {
+    "en": "Everything, including delete",
+    "de": "Alles, auch Löschen"
+  },
+  "webAgents.accessReadDetail": {
+    "en": "Sees tasks, wiki and time. Changes nothing.",
+    "de": "Sieht Aufgaben, Wiki und Zeiten. Ändert nichts."
+  },
+  "webAgents.accessWorkDetail": {
+    "en": "Writes drafts, comments, status, wiki and time. Deletes nothing.",
+    "de": "Schreibt Entwürfe, Kommentare, Status, Wiki und Zeiten. Löscht nichts."
+  },
+  "webAgents.accessAdminDetail": {
+    "en": "Also trash, archive, remove and undo changes.",
+    "de": "Zusätzlich Papierkorb, archivieren, entfernen und Änderungen zurücknehmen."
+  },
+  "webAgents.connectedWhen": {
+    "en": "connected {when}",
+    "de": "verbunden {when}"
+  },
+  "webAgents.lastUsed": {
+    "en": "last used {when}",
+    "de": "zuletzt {when}"
+  },
+  "webAgents.notUsedYet": {
+    "en": "not used yet",
+    "de": "noch nicht benutzt"
+  },
+  "webAgents.expires": {
+    "en": "until {date}",
+    "de": "bis {date}"
+  },
+  "webAgents.byOwner": {
+    "en": "by @{owner}",
+    "de": "von @{owner}"
+  },
+  "webAgents.startOthersToo": {
+    "en": "@{agent} now starts tasks from others too",
+    "de": "@{agent} startet auch Aufgaben von anderen"
+  },
+  "webAgents.startOnlyYours": {
+    "en": "@{agent} now starts only your tasks",
+    "de": "@{agent} startet nur deine Aufgaben"
+  },
+  "webAgents.startsOthers": {
+    "en": "Also starts tasks assigned by others",
+    "de": "Startet auch Aufgaben, die andere ihm zuweisen"
+  },
+  "webAgents.accessOf": {
+    "en": "Access for @{agent}",
+    "de": "Rechte von @{agent}"
+  },
+  "webAgents.disconnect": {
+    "en": "Disconnect",
+    "de": "Trennen"
+  },
+  "webAgents.agentDisconnected": {
+    "en": "Disconnected @{agent}",
+    "de": "@{agent} getrennt"
+  },
+  "webAgents.disconnectedAll": {
+    "en": "All your agents disconnected",
+    "de": "Alle deine Agents getrennt"
+  },
+  "webAgents.confirmDisconnectAll": {
+    "en": "Disconnect all {count}?",
+    "de": "Wirklich alle {count} trennen?"
+  },
+  "webAgents.disconnectAll": {
+    "en": "Disconnect all",
+    "de": "Alle trennen"
+  },
+  "webAgents.noCapabilities": {
+    "en": "No capabilities listed",
+    "de": "Kann: nichts angegeben"
+  },
+  "webAgents.editCapabilities": {
+    "en": "Edit @{agent}’s capabilities",
+    "de": "Was @{agent} kann, bearbeiten"
+  },
+  "webAgents.edit": {
+    "en": "Edit",
+    "de": "Bearbeiten"
+  },
+  "webAgents.removeItem": {
+    "en": "Remove {item}",
+    "de": "{item} entfernen"
+  },
+  "webAgents.nothingYet": {
+    "en": "Nothing yet.",
+    "de": "Noch nichts."
+  },
+  "webAgents.capabilitiesHere": {
+    "en": "What @{agent} can do from here",
+    "de": "Was @{agent} von hier aus kann"
+  },
+  "webAgents.capabilityPlaceholder": {
+    "en": "What else can it do? Press Enter to add",
+    "de": "Was kann er noch? Enter fügt hinzu"
+  },
+  "webAgents.saveCapabilities": {
+    "en": "Save",
+    "de": "Sichern"
+  },
+  "webAgents.capabilityShell": {
+    "en": "Shell",
+    "de": "Shell"
+  },
+  "webAgents.capabilityBrowser": {
+    "en": "Use the browser with your sign-ins",
+    "de": "Browser mit deinen Logins"
+  },
+  "webAgents.capabilityComputer": {
+    "en": "Use the computer",
+    "de": "Computer bedienen"
+  },
+  "webAgents.capabilityEmail": {
+    "en": "Send emails",
+    "de": "E-Mails senden"
+  },
+  "webAgents.capabilityCoding": {
+    "en": "Write and test code",
+    "de": "Code schreiben und testen"
+  },
+  "webAgents.neverUsed": {
+    "en": "never used",
+    "de": "noch nie benutzt"
+  },
+  "webAgents.used": {
+    "en": "used {when}",
+    "de": "benutzt {when}"
+  },
+  "webAgents.tokenRevoked": {
+    "en": "Revoked “{name}”.",
+    "de": "„{name}“ widerrufen."
+  },
+  "webAgents.createToken": {
+    "en": "Create token",
+    "de": "Token anlegen"
+  },
+  "webAgents.revokeConfirmLabel": {
+    "en": "Confirm revoking “{name}”",
+    "de": "„{name}“ wirklich widerrufen"
+  },
+  "webAgents.revokeLabel": {
+    "en": "Revoke “{name}”",
+    "de": "„{name}“ widerrufen"
+  },
+  "webAgents.reallyRevoke": {
+    "en": "Revoke this token?",
+    "de": "Wirklich widerrufen?"
+  },
+  "webAgents.revoke": {
+    "en": "Revoke",
+    "de": "Widerrufen"
+  },
+  "webAgents.tokenNameExample": {
+    "en": "What for? e.g. laptop, CI",
+    "de": "Wofür? z. B. Laptop, CI"
+  },
+  "webAgents.tokenName": {
+    "en": "Token name",
+    "de": "Name des Tokens"
+  },
+  "webAgents.oneTimeToken": {
+    "en": "The token is shown only once. Give it to the agent through {variable} and keep it out of chat.",
+    "de": "Der Token wird nur jetzt angezeigt. Gib ihn dem Agent über {variable}, nie im Chat."
+  },
+  "webAgents.copy": {
+    "en": "Copy",
+    "de": "Kopieren"
+  },
+  "webAgents.done": {
+    "en": "Done",
+    "de": "Fertig"
+  },
+  "webAgents.noMachine": {
+    "en": "No connected machine yet. Run {command} with the agent account.",
+    "de": "Noch kein Rechner verbunden. Starte {command} mit dem Agent-Konto."
+  },
+  "webAgents.disconnected": {
+    "en": "Disconnected",
+    "de": "Getrennt"
+  },
+  "webAgents.paused": {
+    "en": "Paused",
+    "de": "Pausiert"
+  },
+  "webAgents.online": {
+    "en": "Online",
+    "de": "Online"
+  },
+  "webAgents.offline": {
+    "en": "Offline",
+    "de": "Offline"
+  },
+  "webAgents.workerStatus": {
+    "en": "{status} · {platform} · Zack {version}",
+    "de": "{status} · {platform} · Zack {version}"
+  },
+  "webAgents.onlineSince": {
+    "en": "Online since {time}",
+    "de": "Online seit {time}"
+  },
+  "webAgents.lastOnline": {
+    "en": "Last online {time}",
+    "de": "Zuletzt online {time}"
+  },
+  "webAgents.noHarness": {
+    "en": "No harness found",
+    "de": "Kein Harness gefunden"
+  },
+  "webAgents.workerCapacity": {
+    "en": "{harnesses} · {parallel} at once · {daily} per day · {folders, plural, one {# allowed folder} other {# allowed folders}}",
+    "de": "{harnesses} · {parallel} gleichzeitig · {daily} pro Tag · {folders, plural, one {# freigegebene Ordner} other {# freigegebene Ordner}}"
+  },
+  "webAgents.updatesNeedHttps": {
+    "en": "Automatic updates require HTTPS.",
+    "de": "Automatische Updates brauchen HTTPS."
+  },
+  "webAgents.skillUpdateFailed": {
+    "en": "Skill update failed.",
+    "de": "Skill-Update fehlgeschlagen."
+  },
+  "webAgents.cliUpdateFailed": {
+    "en": "CLI update failed.",
+    "de": "CLI-Update fehlgeschlagen."
+  },
+  "webAgents.resume": {
+    "en": "Resume",
+    "de": "Fortsetzen"
+  },
+  "webAgents.pause": {
+    "en": "Pause",
+    "de": "Pausieren"
+  },
+  "webAgents.confirmDisconnect": {
+    "en": "Confirm disconnect",
+    "de": "Trennen bestätigen"
+  },
+  "webAgents.defaultForAgentTasks": {
+    "en": "Default for agent tasks",
+    "de": "Standard für Agent-Aufgaben"
+  },
+  "webAgents.appliesTo": {
+    "en": "Applies to",
+    "de": "Gültig für"
+  },
+  "webAgents.forYou": {
+    "en": "For you",
+    "de": "Für dich"
+  },
+  "webAgents.forWorkspace": {
+    "en": "For the workspace",
+    "de": "Für den Workspace"
+  },
+  "webAgents.defaultAgent": {
+    "en": "Default agent",
+    "de": "Standard-Agent"
+  },
+  "webAgents.noDefault": {
+    "en": "No default",
+    "de": "Kein Standard"
+  },
+  "webAgents.harness": {
+    "en": "Harness",
+    "de": "Harness"
+  },
+  "webAgents.model": {
+    "en": "Model",
+    "de": "Modell"
+  },
+  "webAgents.optionalModel": {
+    "en": "Model (optional)",
+    "de": "Modell (optional)"
+  },
+  "webAgents.effort": {
+    "en": "Effort",
+    "de": "Aufwand"
+  },
+  "webAgents.optionalEffort": {
+    "en": "Effort (optional, e.g. high)",
+    "de": "Aufwand (optional, z. B. high)"
+  },
+  "webAgents.delivery": {
+    "en": "Delivery · {mode}",
+    "de": "Zustellung · {mode}"
+  },
+  "webAgents.runner": {
+    "en": "Runner",
+    "de": "Runner"
+  },
+  "webAgents.webhook": {
+    "en": "Webhook",
+    "de": "Webhook"
+  },
+  "webAgents.deliveryMode": {
+    "en": "Delivery method",
+    "de": "Zustellart"
+  },
+  "webAgents.slackMention": {
+    "en": "Slack mention",
+    "de": "Slack-Erwähnung"
+  },
+  "webAgents.destination": {
+    "en": "Destination",
+    "de": "Ziel"
+  },
+  "webAgents.slackChannel": {
+    "en": "Slack channel ID",
+    "de": "Slack-Kanal-ID"
+  },
+  "webAgents.webhookName": {
+    "en": "Webhook name",
+    "de": "Webhook-Name"
+  },
+  "webAgents.botUserId": {
+    "en": "Bot user ID",
+    "de": "Bot-User-ID"
+  },
+  "webAgents.assignAgent": {
+    "en": "Assign an agent",
+    "de": "Agent zuweisen"
+  },
+  "webAgents.waitingForReply": {
+    "en": "Waiting for a reply",
+    "de": "Wartet auf eine Antwort"
+  },
+  "webAgents.waitingForReplyOn": {
+    "en": "Waiting for a reply on {machine}",
+    "de": "Wartet auf eine Antwort auf {machine}"
+  },
+  "webAgents.runningNow": {
+    "en": "Running now",
+    "de": "Läuft jetzt"
+  },
+  "webAgents.runningNowOn": {
+    "en": "Running now on {machine}",
+    "de": "Läuft jetzt auf {machine}"
+  },
+  "webAgents.blocked": {
+    "en": "Blocked",
+    "de": "Blockiert"
+  },
+  "webAgents.notifiedVia": {
+    "en": "Notified {name} via {channel}",
+    "de": "Benachrichtigung für {name} per {channel}"
+  },
+  "webAgents.missedDispatch": {
+    "en": "Missed · {name} still has the task open",
+    "de": "Verpasst · {name} hat die Aufgabe noch offen"
+  },
+  "webAgents.scheduledOn": {
+    "en": "Scheduled on {name}",
+    "de": "Eingeplant auf {name}"
+  },
+  "webAgents.waitingForOnline": {
+    "en": "Waiting for {name} to come online",
+    "de": "Wartet, bis {name} online ist"
+  },
+  "webAgents.shouldAgentDoThis": {
+    "en": "Should an agent take this on?",
+    "de": "Soll es ein Agent lösen?"
+  },
+  "webAgents.chooseMachine": {
+    "en": "Choose a machine",
+    "de": "Rechner wählen"
+  },
+  "webAgents.noMachineOnline": {
+    "en": "No machine is online. Set a default in Agents.",
+    "de": "Kein Rechner online. Lege unter Agents einen Standard fest."
+  }
+}

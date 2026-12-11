@@ -1,0 +1,474 @@
+{
+  "desktopHistory.aComment": {
+    "en": "a comment",
+    "de": "einen Kommentar"
+  },
+  "desktopHistory.aDocument": {
+    "en": "a document",
+    "de": "ein Dokument"
+  },
+  "desktopHistory.aFile": {
+    "en": "a file",
+    "de": "eine Datei"
+  },
+  "desktopHistory.aLink": {
+    "en": "a link",
+    "de": "eine Verknüpfung"
+  },
+  "desktopHistory.aProfile": {
+    "en": "a profile",
+    "de": "ein Profil"
+  },
+  "desktopHistory.aProject": {
+    "en": "a project",
+    "de": "ein Projekt"
+  },
+  "desktopHistory.aSource": {
+    "en": "a source",
+    "de": "eine Quelle"
+  },
+  "desktopHistory.aTask": {
+    "en": "a task",
+    "de": "eine Aufgabe"
+  },
+  "desktopHistory.aTaskIndirect": {
+    "en": "a task",
+    "de": "einer Aufgabe"
+  },
+  "desktopHistory.aTimelineEntry": {
+    "en": "a timeline entry",
+    "de": "einen Timeline-Eintrag"
+  },
+  "desktopHistory.aToken": {
+    "en": "a token",
+    "de": "einen Token"
+  },
+  "desktopHistory.addedDependency": {
+    "en": "recorded that {from} blocks {to}",
+    "de": "hat festgehalten, dass {from} {to} blockiert"
+  },
+  "desktopHistory.addedTimelineEntry": {
+    "en": "added {title} to the timeline{scope}",
+    "de": "hat {title} in die Timeline{scope} eingetragen"
+  },
+  "desktopHistory.after": {
+    "en": "After · {after}",
+    "de": "Nachher · {after}"
+  },
+  "desktopHistory.agentOnly": {
+    "en": "Agents can only undo changes made by agents.",
+    "de": "Agents dürfen nur Änderungen von Agents rückgängig machen."
+  },
+  "desktopHistory.agentsEmpty": {
+    "en": "No changes by agents.",
+    "de": "Keine Änderungen von Agents."
+  },
+  "desktopHistory.agentsOnly": {
+    "en": "Agents only",
+    "de": "Nur Agents"
+  },
+  "desktopHistory.allProjects": {
+    "en": "All projects",
+    "de": "Alle Projekte"
+  },
+  "desktopHistory.alreadyUndone": {
+    "en": "This has already been undone.",
+    "de": "Das ist schon rückgängig gemacht."
+  },
+  "desktopHistory.anArea": {
+    "en": "an area",
+    "de": "einen Bereich"
+  },
+  "desktopHistory.anInboxItem": {
+    "en": "an Inbox item",
+    "de": "einen Inbox-Eintrag"
+  },
+  "desktopHistory.anotherTask": {
+    "en": "another task",
+    "de": "eine andere"
+  },
+  "desktopHistory.answeredTask": {
+    "en": "answered {task}",
+    "de": "hat {task} beantwortet"
+  },
+  "desktopHistory.appliedSuggestion": {
+    "en": "accepted a suggestion for {task}",
+    "de": "hat einen Vorschlag zu {task} übernommen"
+  },
+  "desktopHistory.approvedTask": {
+    "en": "approved {task}",
+    "de": "hat {task} freigegeben"
+  },
+  "desktopHistory.archivedDoc": {
+    "en": "archived {title}",
+    "de": "hat {title} archiviert"
+  },
+  "desktopHistory.archivedProject": {
+    "en": "archived project {name}",
+    "de": "hat das Projekt {name} archiviert"
+  },
+  "desktopHistory.assignedTask": {
+    "en": "assigned {task} to {assignee}",
+    "de": "hat {task} an {assignee} gegeben"
+  },
+  "desktopHistory.before": {
+    "en": "Before · {before}",
+    "de": "Vorher · {before}"
+  },
+  "desktopHistory.blockedTask": {
+    "en": "blocked {task}",
+    "de": "hat {task} blockiert"
+  },
+  "desktopHistory.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "desktopHistory.changed": {
+    "en": "changed {what}",
+    "de": "hat {what} geändert"
+  },
+  "desktopHistory.changedDescription": {
+    "en": "changed the description of {task}",
+    "de": "hat die Beschreibung von {task} geändert"
+  },
+  "desktopHistory.changedDue": {
+    "en": "changed the due date of {task}",
+    "de": "hat die Fälligkeit von {task} geändert"
+  },
+  "desktopHistory.changedOptions": {
+    "en": "changed the answer options on {task}",
+    "de": "hat die Antwortoptionen von {task} geändert"
+  },
+  "desktopHistory.changedPriority": {
+    "en": "set {task} priority to {priority}",
+    "de": "hat die Priorität von {task} auf {priority} gesetzt"
+  },
+  "desktopHistory.changedSince": {
+    "en": "This changed again afterward. Undo the newer changes first.",
+    "de": "Das wurde danach noch einmal geändert. Erst die neueren Änderungen rückgängig machen."
+  },
+  "desktopHistory.changedWeight": {
+    "en": "set {task} weight to {weight}",
+    "de": "hat das Gewicht von {task} auf {weight} gesetzt"
+  },
+  "desktopHistory.claimedTask": {
+    "en": "claimed {task}",
+    "de": "hat {task} übernommen"
+  },
+  "desktopHistory.clearedBlocker": {
+    "en": "cleared the blocker on {task}",
+    "de": "hat den Blocker von {task} aufgehoben"
+  },
+  "desktopHistory.commented": {
+    "en": "commented on {task}",
+    "de": "hat {task} kommentiert"
+  },
+  "desktopHistory.createdAgent": {
+    "en": "created the agent {agent}",
+    "de": "hat den Agent {agent} angelegt"
+  },
+  "desktopHistory.createdDoc": {
+    "en": "created {title}",
+    "de": "hat das Dokument {title} angelegt"
+  },
+  "desktopHistory.createdProject": {
+    "en": "created project {name}",
+    "de": "hat das Projekt {name} angelegt"
+  },
+  "desktopHistory.createdTask": {
+    "en": "created {task}",
+    "de": "hat {task} angelegt"
+  },
+  "desktopHistory.createdToken": {
+    "en": "created a token",
+    "de": "hat einen Token erstellt"
+  },
+  "desktopHistory.createdTokenFor": {
+    "en": "created a token for {owner}",
+    "de": "hat einen Token für {owner} erstellt"
+  },
+  "desktopHistory.disabledArea": {
+    "en": "turned off {area}",
+    "de": "hat {area} ausgeschaltet"
+  },
+  "desktopHistory.discardedDraft": {
+    "en": "discarded draft {task}",
+    "de": "hat den Entwurf {task} verworfen"
+  },
+  "desktopHistory.dismissedSuggestion": {
+    "en": "discarded a suggestion for {task}",
+    "de": "hat einen Vorschlag zu {task} verworfen"
+  },
+  "desktopHistory.editedDoc": {
+    "en": "edited {title}",
+    "de": "hat {title} bearbeitet"
+  },
+  "desktopHistory.editedTask": {
+    "en": "edited {task}",
+    "de": "hat {task} bearbeitet"
+  },
+  "desktopHistory.enabledArea": {
+    "en": "turned on {area}",
+    "de": "hat {area} eingeschaltet"
+  },
+  "desktopHistory.extendedTask": {
+    "en": "extended {task} by 7 days",
+    "de": "hat {task} um 7 Tage verlängert"
+  },
+  "desktopHistory.filedSource": {
+    "en": "filed {title} as a source",
+    "de": "hat {title} als Quelle erfasst"
+  },
+  "desktopHistory.focusCleared": {
+    "en": "cleared the focus of {name}",
+    "de": "hat den Fokus von {name} aufgehoben"
+  },
+  "desktopHistory.focusProduct": {
+    "en": "set {name}’s focus to Product",
+    "de": "hat den Fokus von {name} auf Produkt gesetzt"
+  },
+  "desktopHistory.focusSales": {
+    "en": "set {name}’s focus to Sales",
+    "de": "hat den Fokus von {name} auf Sales gesetzt"
+  },
+  "desktopHistory.handedBackTask": {
+    "en": "handed back {task}",
+    "de": "hat {task} zurückgegeben"
+  },
+  "desktopHistory.hideChange": {
+    "en": "Hide change",
+    "de": "Änderung ausblenden"
+  },
+  "desktopHistory.historyIntro": {
+    "en": "Who changed what. You can undo each change.",
+    "de": "Wer hat was geändert. Jede Änderung lässt sich rückgängig machen."
+  },
+  "desktopHistory.inboxCleared": {
+    "en": "cleared {task} from the Inbox",
+    "de": "hat {task} in der Inbox erledigt"
+  },
+  "desktopHistory.joined": {
+    "en": "joined",
+    "de": "ist dazugekommen"
+  },
+  "desktopHistory.linkedTasks": {
+    "en": "linked {from} to {to}",
+    "de": "hat {from} mit {to} verknüpft"
+  },
+  "desktopHistory.loadOlder": {
+    "en": "Load older entries",
+    "de": "Ältere laden"
+  },
+  "desktopHistory.loading": {
+    "en": "Loading …",
+    "de": "Lädt …"
+  },
+  "desktopHistory.movedDoc": {
+    "en": "moved {title}",
+    "de": "hat {title} verschoben"
+  },
+  "desktopHistory.movedTask": {
+    "en": "moved {task} to another project",
+    "de": "hat {task} in ein anderes Projekt verschoben"
+  },
+  "desktopHistory.noBlocker": {
+    "en": "No blocker",
+    "de": "Kein Blocker"
+  },
+  "desktopHistory.noDate": {
+    "en": "No date",
+    "de": "Kein Datum"
+  },
+  "desktopHistory.noDescription": {
+    "en": "No description",
+    "de": "Keine Beschreibung"
+  },
+  "desktopHistory.noProject": {
+    "en": "No project",
+    "de": "Kein Projekt"
+  },
+  "desktopHistory.nobody": {
+    "en": "Nobody",
+    "de": "Niemand"
+  },
+  "desktopHistory.nothingYet": {
+    "en": "Nothing has happened yet.",
+    "de": "Noch nichts passiert."
+  },
+  "desktopHistory.notificationsDisabled": {
+    "en": "disabled notifications for a device",
+    "de": "hat Benachrichtigungen für ein Gerät ausgeschaltet"
+  },
+  "desktopHistory.notificationsEnabled": {
+    "en": "enabled notifications for a device",
+    "de": "hat Benachrichtigungen für ein Gerät aktiviert"
+  },
+  "desktopHistory.open": {
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  "desktopHistory.projectStatusChanged": {
+    "en": "updated the status of {name}",
+    "de": "hat den Stand von {name} aktualisiert"
+  },
+  "desktopHistory.proposedDraft": {
+    "en": "proposed {task} as a draft",
+    "de": "hat {task} als Entwurf vorgeschlagen"
+  },
+  "desktopHistory.quote": {
+    "en": "“{text}”",
+    "de": "„{text}“"
+  },
+  "desktopHistory.releasedTask": {
+    "en": "released {task}",
+    "de": "hat {task} abgegeben"
+  },
+  "desktopHistory.removedDependency": {
+    "en": "removed the blocker from {from} to {to}",
+    "de": "hat aufgehoben, dass {from} {to} blockiert"
+  },
+  "desktopHistory.removedTimelineEntry": {
+    "en": "removed {title} from the timeline{scope}",
+    "de": "hat {title} aus der Timeline{scope} entfernt"
+  },
+  "desktopHistory.renamedProject": {
+    "en": "renamed {old} to {name}",
+    "de": "hat {old} in {name} umbenannt"
+  },
+  "desktopHistory.renamedTask": {
+    "en": "renamed {task}",
+    "de": "hat {task} umbenannt"
+  },
+  "desktopHistory.restoredDocVersion": {
+    "en": "restored an earlier version of {title}",
+    "de": "hat eine frühere Fassung von {title} wiederhergestellt"
+  },
+  "desktopHistory.restoredTask": {
+    "en": "restored {task} from Trash",
+    "de": "hat {task} aus dem Papierkorb geholt"
+  },
+  "desktopHistory.retriedSource": {
+    "en": "asked Zack to analyse {title} again",
+    "de": "hat {title} noch einmal auswerten lassen"
+  },
+  "desktopHistory.revokedToken": {
+    "en": "revoked the token “{name}”",
+    "de": "hat den Token „{name}“ widerrufen"
+  },
+  "desktopHistory.runCancelled": {
+    "en": "asked to stop work on {task}",
+    "de": "hat den Abbruch der Arbeit an {task} angefordert"
+  },
+  "desktopHistory.runContinued": {
+    "en": "is still working on {task}",
+    "de": "arbeitet weiter an {task}"
+  },
+  "desktopHistory.runFinished": {
+    "en": "finished working on {task}",
+    "de": "hat die Arbeit an {task} beendet"
+  },
+  "desktopHistory.runStarted": {
+    "en": "started working on {task}",
+    "de": "hat die Arbeit an {task} begonnen"
+  },
+  "desktopHistory.showChange": {
+    "en": "Show change",
+    "de": "Änderung zeigen"
+  },
+  "desktopHistory.somebody": {
+    "en": "Someone",
+    "de": "Jemand"
+  },
+  "desktopHistory.something": {
+    "en": "something",
+    "de": "etwas"
+  },
+  "desktopHistory.suggestedTaskChange": {
+    "en": "suggested a change to {task}",
+    "de": "hat eine Änderung an {task} vorgeschlagen"
+  },
+  "desktopHistory.sweptTask": {
+    "en": "{task} was tidied up",
+    "de": "{task} wurde aufgeräumt"
+  },
+  "desktopHistory.sweptToBacklog": {
+    "en": "{task} moved to Backlog automatically",
+    "de": "{task} ist von selbst in den Backlog gerutscht"
+  },
+  "desktopHistory.sweptToToday": {
+    "en": "{task} became due again and returned to Today",
+    "de": "{task} ist wieder fällig und zurück in Heute"
+  },
+  "desktopHistory.sweptToTrash": {
+    "en": "{task} moved to Trash automatically",
+    "de": "{task} ist von selbst im Papierkorb gelandet"
+  },
+  "desktopHistory.taskStatus": {
+    "en": "{state, select, done {completed {task}} doing {started {task}} todo {moved {task} to To do} backlog {moved {task} to Backlog} review {sent {task} for approval} trash {moved {task} to Trash} draft {changed {task} to a draft} other {updated {task}}}",
+    "de": "{state, select, done {hat {task} erledigt} doing {hat {task} gestartet} todo {hat {task} auf Offen gesetzt} backlog {hat {task} in den Backlog gelegt} review {hat {task} zur Freigabe geschickt} trash {hat {task} in den Papierkorb gelegt} draft {hat {task} zum Entwurf gemacht} other {hat {task} geändert}}"
+  },
+  "desktopHistory.timelineScope": {
+    "en": " for {project}",
+    "de": " von {project}"
+  },
+  "desktopHistory.unassignedTask": {
+    "en": "unassigned {task}",
+    "de": "hat die Zuweisung von {task} entfernt"
+  },
+  "desktopHistory.undidChange": {
+    "en": "undid a change",
+    "de": "hat eine Änderung rückgängig gemacht"
+  },
+  "desktopHistory.undo": {
+    "en": "Undo",
+    "de": "Rückgängig machen"
+  },
+  "desktopHistory.undoAction": {
+    "en": "Undo …",
+    "de": "Rückgängig machen …"
+  },
+  "desktopHistory.undoConfirmation": {
+    "en": "Undo this change?",
+    "de": "Rückgängig machen?"
+  },
+  "desktopHistory.undoHelp": {
+    "en": "The prior state will be restored and the change will appear in History.",
+    "de": "Der vorherige Zustand wird wiederhergestellt. Das steht danach selbst im Verlauf."
+  },
+  "desktopHistory.undone": {
+    "en": "undone",
+    "de": "rückgängig gemacht"
+  },
+  "desktopHistory.unlinkedTasks": {
+    "en": "removed the link between {from} and {to}",
+    "de": "hat die Verknüpfung von {from} und {to} entfernt"
+  },
+  "desktopHistory.updatedProfile": {
+    "en": "updated {person}’s profile",
+    "de": "hat das Profil von {person} geändert"
+  },
+  "desktopHistory.updatedProject": {
+    "en": "updated project {name}",
+    "de": "hat das Projekt {name} geändert"
+  },
+  "desktopHistory.viaApi": {
+    "en": "via the API",
+    "de": "über die API"
+  },
+  "desktopHistory.viaCli": {
+    "en": "via the CLI",
+    "de": "über die CLI"
+  },
+  "desktopHistory.viaMcp": {
+    "en": "via MCP",
+    "de": "über MCP"
+  },
+  "desktopHistory.viaSlack": {
+    "en": "via Slack",
+    "de": "über Slack"
+  },
+  "desktopHistory.workspaceLanguageChanged": {
+    "en": "changed the workspace language",
+    "de": "hat die Sprache des Workspaces geändert"
+  }
+}

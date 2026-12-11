@@ -1,0 +1,1022 @@
+{
+  "webTasks.statusReviewShort": {
+    "en": "Approval",
+    "de": "Freigabe"
+  },
+  "webTasks.weightBigHintLegacy": {
+    "en": "Human finishes it",
+    "de": "Mensch schließt ab"
+  },
+  "webTasks.expiryToday": {
+    "en": "Moves to trash today",
+    "de": "Heute in den Papierkorb"
+  },
+  "webTasks.expiryTomorrow": {
+    "en": "Moves to trash tomorrow",
+    "de": "Morgen in den Papierkorb"
+  },
+  "webTasks.expiryDays": {
+    "en": "Moves to trash in {days} days",
+    "de": "In {days} Tagen in den Papierkorb"
+  },
+  "webTasks.planFriday": {
+    "en": "Schedule for Friday",
+    "de": "Für Freitag einplanen"
+  },
+  "webTasks.planMonday": {
+    "en": "Schedule for Monday",
+    "de": "Für Montag einplanen"
+  },
+  "webTasks.friday": {
+    "en": "Friday",
+    "de": "Freitag"
+  },
+  "webTasks.monday": {
+    "en": "Monday",
+    "de": "Montag"
+  },
+  "webTasks.undone": {
+    "en": "Undone.",
+    "de": "Rückgängig gemacht."
+  },
+  "webTasks.partialUndo": {
+    "en": "Only partly · {label}",
+    "de": "Nur teilweise · {label}"
+  },
+  "webTasks.timerStopped": {
+    "en": "{label} · Timer stopped",
+    "de": "{label} · Timer gestoppt"
+  },
+  "webTasks.approved": {
+    "en": "Approved",
+    "de": "Freigegeben"
+  },
+  "webTasks.approvedTimerStopped": {
+    "en": "Approved · Timer stopped",
+    "de": "Freigegeben · Timer gestoppt"
+  },
+  "webTasks.plannedFor": {
+    "en": "Scheduled for {date}",
+    "de": "Eingeplant für {date}"
+  },
+  "webTasks.planCleared": {
+    "en": "Day schedule removed",
+    "de": "Tagesplanung entfernt"
+  },
+  "webTasks.keepSevenDays": {
+    "en": "Keep 7 days",
+    "de": "7 Tage behalten"
+  },
+  "webTasks.restored": {
+    "en": "Restored",
+    "de": "Zurückgeholt"
+  },
+  "webTasks.claimed": {
+    "en": "Task claimed",
+    "de": "Aufgabe genommen"
+  },
+  "webTasks.backToPinboard": {
+    "en": "Back to Pinboard",
+    "de": "Zurück an die Pinnwand"
+  },
+  "webTasks.paused": {
+    "en": "Paused",
+    "de": "Pausiert"
+  },
+  "webTasks.started": {
+    "en": "Started",
+    "de": "Gestartet"
+  },
+  "webTasks.toBacklog": {
+    "en": "Move to Backlog",
+    "de": "In den Backlog"
+  },
+  "webTasks.toTrash": {
+    "en": "Move to trash",
+    "de": "In den Papierkorb"
+  },
+  "webTasks.discarded": {
+    "en": "Discarded",
+    "de": "Verworfen"
+  },
+  "webTasks.handedBack": {
+    "en": "Handed back",
+    "de": "Zurückgegeben"
+  },
+  "webTasks.assignedTo": {
+    "en": "Assigned to @{handle}",
+    "de": "Zugewiesen an @{handle}"
+  },
+  "webTasks.unassignedToast": {
+    "en": "Assignment removed",
+    "de": "Zuweisung entfernt"
+  },
+  "webTasks.blockerSet": {
+    "en": "Blocker set",
+    "de": "Blocker gesetzt"
+  },
+  "webTasks.blockerCleared": {
+    "en": "Blocker cleared",
+    "de": "Blocker aufgehoben"
+  },
+  "webTasks.answered": {
+    "en": "Answered",
+    "de": "Beantwortet"
+  },
+  "webTasks.nothingToUndo": {
+    "en": "Nothing to undo.",
+    "de": "Nichts zum Rückgängigmachen."
+  },
+  "webTasks.runLeaseExpired": {
+    "en": "Lease expired",
+    "de": "Lease abgelaufen"
+  },
+  "webTasks.runSucceeded": {
+    "en": "Ready for approval",
+    "de": "Zur Freigabe"
+  },
+  "webTasks.runBlocked": {
+    "en": "Blocked",
+    "de": "Blockiert"
+  },
+  "webTasks.runNeedsInput": {
+    "en": "Waiting for answer",
+    "de": "Wartet auf Antwort"
+  },
+  "webTasks.runCancelled": {
+    "en": "Cancelled",
+    "de": "Abgebrochen"
+  },
+  "webTasks.runLost": {
+    "en": "Connection lost",
+    "de": "Verbindung verloren"
+  },
+  "webTasks.cancelRequestedT3": {
+    "en": "Cancel requested – stop in T3",
+    "de": "Abbruch angefordert – in T3 stoppen"
+  },
+  "webTasks.cancelRequested": {
+    "en": "Cancel requested",
+    "de": "Abbruch angefragt"
+  },
+  "webTasks.running": {
+    "en": "Running",
+    "de": "Läuft"
+  },
+  "webTasks.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "webTasks.uncertainWarning": {
+    "en": "The previous run may have left changes behind. Check the latest state.",
+    "de": "Der vorige Lauf könnte Änderungen hinterlassen haben. Prüfe den letzten Stand."
+  },
+  "webTasks.uncertainAcknowledge": {
+    "en": "Checked – allow further runs",
+    "de": "Geprüft – weitere Läufe erlauben"
+  },
+  "webTasks.agentRunsHeading": {
+    "en": "Agent runs",
+    "de": "Agent-Läufe"
+  },
+  "webTasks.pullRequest": {
+    "en": "Pull request",
+    "de": "Pull Request"
+  },
+  "webTasks.sessionAnswerLabel": {
+    "en": "Answer for this session",
+    "de": "Antwort für diese Sitzung"
+  },
+  "webTasks.sessionAnswerPlaceholder": {
+    "en": "Answer without credentials",
+    "de": "Antwort ohne Zugangsdaten"
+  },
+  "webTasks.resumeSession": {
+    "en": "Resume session",
+    "de": "Sitzung fortsetzen"
+  },
+  "webTasks.latestOutput": {
+    "en": "Latest output",
+    "de": "Letzte Ausgaben"
+  },
+  "webTasks.loading": {
+    "en": "Loading …",
+    "de": "Lädt …"
+  },
+  "webTasks.activeAgentRuns": {
+    "en": "Active agent runs",
+    "de": "Aktive Agent-Läufe"
+  },
+  "webTasks.dayBarProgress": {
+    "en": "{done} of {total} done",
+    "de": "{done} von {total} erledigt"
+  },
+  "webTasks.dictateNothingHeard": {
+    "en": "Nothing understood. Try speaking again.",
+    "de": "Nichts verstanden. Sprich es noch mal ein."
+  },
+  "webTasks.dictateTranscribing": {
+    "en": "Transcribing …",
+    "de": "Wird abgeschrieben …"
+  },
+  "webTasks.dictateStop": {
+    "en": "Stop dictation ({seconds} s)",
+    "de": "Diktat beenden ({seconds} s)"
+  },
+  "webTasks.dictate": {
+    "en": "Dictate",
+    "de": "Diktieren"
+  },
+  "webTasks.nothingOpen": {
+    "en": "Nothing open.",
+    "de": "Nichts offen."
+  },
+  "webTasks.openDraft": {
+    "en": "Open draft",
+    "de": "Entwurf öffnen"
+  },
+  "webTasks.markDone": {
+    "en": "Mark as done",
+    "de": "Als erledigt markieren"
+  },
+  "webTasks.voiceMemo": {
+    "en": "Voice memo",
+    "de": "Sprachnotiz"
+  },
+  "webTasks.voiceMemoPrefix": {
+    "en": "Voice memo: ",
+    "de": "Sprachnotiz: "
+  },
+  "webTasks.dueToday": {
+    "en": "Due today",
+    "de": "Fällig heute"
+  },
+  "webTasks.dueOnShort": {
+    "en": "Due {date}",
+    "de": "Fällig {date}"
+  },
+  "webTasks.dueOnDate": {
+    "en": "Due on {date}",
+    "de": "Fällig am {date}"
+  },
+  "webTasks.timerRunningBy": {
+    "en": "Timer running · {name}",
+    "de": "Timer läuft · {name}"
+  },
+  "webTasks.agentWorking": {
+    "en": "working on it",
+    "de": "arbeitet daran"
+  },
+  "webTasks.approve": {
+    "en": "Approve",
+    "de": "Freigeben"
+  },
+  "webTasks.discard": {
+    "en": "Discard",
+    "de": "Verwerfen"
+  },
+  "webTasks.openAndRestore": {
+    "en": "Open & restore",
+    "de": "Öffnen & zurückholen"
+  },
+  "webTasks.moveToToday": {
+    "en": "Move to Today",
+    "de": "In Heute holen"
+  },
+  "webTasks.movedToToday": {
+    "en": "Moved to Today",
+    "de": "In Heute geholt"
+  },
+  "webTasks.pause": {
+    "en": "Pause",
+    "de": "Pausieren"
+  },
+  "webTasks.start": {
+    "en": "Start",
+    "de": "Starten"
+  },
+  "webTasks.planDay": {
+    "en": "Schedule day …",
+    "de": "Tag planen …"
+  },
+  "webTasks.dueEllipsis": {
+    "en": "Due …",
+    "de": "Fällig …"
+  },
+  "webTasks.reopen": {
+    "en": "Reopen",
+    "de": "Wieder öffnen"
+  },
+  "webTasks.reopened": {
+    "en": "Reopened",
+    "de": "Wieder geöffnet"
+  },
+  "webTasks.assignEllipsis": {
+    "en": "Assign …",
+    "de": "Zuweisen …"
+  },
+  "webTasks.timerStop": {
+    "en": "Stop timer",
+    "de": "Timer stoppen"
+  },
+  "webTasks.timerStart": {
+    "en": "Start timer",
+    "de": "Timer starten"
+  },
+  "webTasks.removeBlocker": {
+    "en": "Clear blocker",
+    "de": "Blocker aufheben"
+  },
+  "webTasks.setBlockerEllipsis": {
+    "en": "Set blocker …",
+    "de": "Blocker setzen …"
+  },
+  "webTasks.dropTask": {
+    "en": "Discard",
+    "de": "Weg damit"
+  },
+  "webTasks.actions": {
+    "en": "Actions",
+    "de": "Aktionen"
+  },
+  "webTasks.actionsFor": {
+    "en": "Actions for {title}",
+    "de": "Aktionen für {title}"
+  },
+  "webTasks.playVoiceMemo": {
+    "en": "Play voice memo",
+    "de": "Sprachnotiz abspielen"
+  },
+  "webTasks.position": {
+    "en": "Position",
+    "de": "Position"
+  },
+  "webTasks.unplayable": {
+    "en": "Cannot play",
+    "de": "Nicht abspielbar"
+  },
+  "webTasks.transcript": {
+    "en": "Transcript",
+    "de": "Transkript"
+  },
+  "webTasks.creatingTaskText": {
+    "en": "Creating task text …",
+    "de": "Aufgabentext wird erstellt …"
+  },
+  "webTasks.transcribingVoiceMemo": {
+    "en": "Transcribing voice memo …",
+    "de": "Sprachnotiz wird transkribiert …"
+  },
+  "webTasks.transcriptionNotSetUp": {
+    "en": "Transcription is not set up.",
+    "de": "Transkription nicht eingerichtet."
+  },
+  "webTasks.editTitleBodyHint": {
+    "en": "You can edit the title and description directly.",
+    "de": "Titel und Beschreibung kannst du direkt bearbeiten."
+  },
+  "webTasks.transcriptLoadFailed": {
+    "en": "Could not load transcript.",
+    "de": "Transkript konnte nicht geladen werden."
+  },
+  "webTasks.retry": {
+    "en": "Try again",
+    "de": "Erneut versuchen"
+  },
+  "webTasks.taskTitle": {
+    "en": "Task {taskId}",
+    "de": "Aufgabe {taskId}"
+  },
+  "webTasks.task": {
+    "en": "Task",
+    "de": "Aufgabe"
+  },
+  "webTasks.taskNotFound": {
+    "en": "{taskId} does not exist.",
+    "de": "{taskId} gibt es nicht."
+  },
+  "webTasks.approveOpen": {
+    "en": "Approve (To do)",
+    "de": "Freigeben (Offen)"
+  },
+  "webTasks.restoreFromTrash": {
+    "en": "Restore from trash",
+    "de": "Aus Papierkorb holen"
+  },
+  "webTasks.pauseOpen": {
+    "en": "Pause (To do)",
+    "de": "Pausieren (Offen)"
+  },
+  "webTasks.startInProgress": {
+    "en": "In progress (Start)",
+    "de": "In Arbeit (Starten)"
+  },
+  "webTasks.setToOpen": {
+    "en": "Set to To do",
+    "de": "Auf Offen gesetzt"
+  },
+  "webTasks.editBlockerEllipsis": {
+    "en": "Edit blocker …",
+    "de": "Blocker ändern …"
+  },
+  "webTasks.blockedEllipsis": {
+    "en": "Blocked …",
+    "de": "Blockiert …"
+  },
+  "webTasks.approveAndDone": {
+    "en": "Approve & complete",
+    "de": "Freigeben & erledigen"
+  },
+  "webTasks.scheduleForDay": {
+    "en": "Schedule for a day …",
+    "de": "Für Tag einplanen …"
+  },
+  "webTasks.changeDueDate": {
+    "en": "Change due date …",
+    "de": "Fälligkeit ändern …"
+  },
+  "webTasks.logTime": {
+    "en": "Log time",
+    "de": "Zeit nachtragen"
+  },
+  "webTasks.editAnswerOptions": {
+    "en": "Edit answer options",
+    "de": "Antwortoptionen ändern"
+  },
+  "webTasks.answerOptions": {
+    "en": "Answer options",
+    "de": "Antwortoptionen"
+  },
+  "webTasks.moreActions": {
+    "en": "More actions",
+    "de": "Weitere Aktionen"
+  },
+  "webTasks.approveAndCompleteAria": {
+    "en": "Approve and complete",
+    "de": "Freigeben und erledigen"
+  },
+  "webTasks.ownerOnlyBigHint": {
+    "en": "Only the owner can approve Big tasks",
+    "de": "Große Aufgaben kann nur der Inhaber freigeben"
+  },
+  "webTasks.markDoneShortcut": {
+    "en": "Mark as done (X)",
+    "de": "Als erledigt markieren (X)"
+  },
+  "webTasks.changeStatus": {
+    "en": "Change status",
+    "de": "Status ändern"
+  },
+  "webTasks.statusAria": {
+    "en": "Status: {status}",
+    "de": "Status: {status}"
+  },
+  "webTasks.pauseShortcut": {
+    "en": "Pause (S)",
+    "de": "Pausieren (S)"
+  },
+  "webTasks.startShortcut": {
+    "en": "Start (S)",
+    "de": "Starten (S)"
+  },
+  "webTasks.fromRoutine": {
+    "en": "From routine {title}",
+    "de": "Aus Routine {title}"
+  },
+  "webTasks.titleLabel": {
+    "en": "Title",
+    "de": "Titel"
+  },
+  "webTasks.descriptionLabel": {
+    "en": "Description",
+    "de": "Beschreibung"
+  },
+  "webTasks.descriptionPlaceholder": {
+    "en": "A sentence or two about it",
+    "de": "Ein, zwei Sätze dazu"
+  },
+  "webTasks.answerOptionsChanged": {
+    "en": "Answer options updated",
+    "de": "Antwortoptionen geändert"
+  },
+  "webTasks.draftBy": {
+    "en": "Draft by {actor}",
+    "de": "Entwurf von {actor}"
+  },
+  "webTasks.draftHint": {
+    "en": "Only counts once a person approves.",
+    "de": "Zählt erst, wenn ein Mensch freigibt."
+  },
+  "webTasks.ownerOnlyBigDetail": {
+    "en": "Only {name} can approve Big tasks.",
+    "de": "Große Aufgaben kann nur {name} freigeben."
+  },
+  "webTasks.handBack": {
+    "en": "Hand back",
+    "de": "Zurückgeben"
+  },
+  "webTasks.resolved": {
+    "en": "Cleared",
+    "de": "Gelöst"
+  },
+  "webTasks.noOneYet": {
+    "en": "No one yet",
+    "de": "Noch niemand"
+  },
+  "webTasks.plannedDot": {
+    "en": "Scheduled · {date}",
+    "de": "Geplant · {date}"
+  },
+  "webTasks.dueDot": {
+    "en": "Due · {date}",
+    "de": "Fällig · {date}"
+  },
+  "webTasks.add": {
+    "en": "Add",
+    "de": "Hinzufügen"
+  },
+  "webTasks.addFieldHint": {
+    "en": "Add field, tag or link",
+    "de": "Feld, Tag oder Verknüpfung hinzufügen"
+  },
+  "webTasks.dueDateEllipsis": {
+    "en": "Due date …",
+    "de": "Fälligkeit …"
+  },
+  "webTasks.projectEllipsis": {
+    "en": "Project …",
+    "de": "Projekt …"
+  },
+  "webTasks.sideEllipsis": {
+    "en": "Side …",
+    "de": "Seite …"
+  },
+  "webTasks.priorityEllipsis": {
+    "en": "Priority …",
+    "de": "Priorität …"
+  },
+  "webTasks.weightEllipsis": {
+    "en": "Weight …",
+    "de": "Gewicht …"
+  },
+  "webTasks.weightGlyph": {
+    "en": "W",
+    "de": "G"
+  },
+  "webTasks.addTag": {
+    "en": "Add tag",
+    "de": "Tag hinzufügen"
+  },
+  "webTasks.linkTask": {
+    "en": "Link task",
+    "de": "Aufgabe verknüpfen"
+  },
+  "webTasks.byActor": {
+    "en": "by {actor}",
+    "de": "von {actor}"
+  },
+  "webTasks.freeAnswerPlaceholder": {
+    "en": "Your answer, in your own words",
+    "de": "Deine Antwort, in eigenen Worten"
+  },
+  "webTasks.inTrash": {
+    "en": "In trash",
+    "de": "Im Papierkorb"
+  },
+  "webTasks.whatBlocks": {
+    "en": "What’s blocking this?",
+    "de": "Was blockiert?"
+  },
+  "webTasks.setBlocker": {
+    "en": "Set blocker",
+    "de": "Blocker setzen"
+  },
+  "webTasks.multipleChoice": {
+    "en": "Multiple choice",
+    "de": "Mehrfachauswahl"
+  },
+  "webTasks.optionNumber": {
+    "en": "Option {number}",
+    "de": "Option {number}"
+  },
+  "webTasks.atLeastTwoOptions": {
+    "en": "At least two options, or none.",
+    "de": "Mindestens zwei Optionen, oder keine."
+  },
+  "webTasks.save": {
+    "en": "Save",
+    "de": "Speichern"
+  },
+  "webTasks.yourAnswer": {
+    "en": "Your answer",
+    "de": "Deine Antwort"
+  },
+  "webTasks.waitingForDecision": {
+    "en": "{name} is waiting for your decision",
+    "de": "{name} wartet auf deine Entscheidung"
+  },
+  "webTasks.yourDecision": {
+    "en": "Your decision",
+    "de": "Deine Entscheidung"
+  },
+  "webTasks.openQuestion": {
+    "en": "Open question",
+    "de": "Offene Frage"
+  },
+  "webTasks.somethingElse": {
+    "en": "Something else …",
+    "de": "Etwas anderes …"
+  },
+  "webTasks.answerSentTo": {
+    "en": "Answer sent to {name}",
+    "de": "Antwort ist bei {name}"
+  },
+  "webTasks.agentContinuing": {
+    "en": " · continuing with it",
+    "de": " · arbeitet damit weiter"
+  },
+  "webTasks.commentBlocker": {
+    "en": "Blocker",
+    "de": "Blocker"
+  },
+  "webTasks.commentAnswer": {
+    "en": "Answer",
+    "de": "Antwort"
+  },
+  "webTasks.suggestionApplied": {
+    "en": "Applied.",
+    "de": "Übernommen."
+  },
+  "webTasks.suggestionDismissed": {
+    "en": "Discarded.",
+    "de": "Verworfen."
+  },
+  "webTasks.suggestionsAria": {
+    "en": "Suggestions",
+    "de": "Vorschläge"
+  },
+  "webTasks.suggestsChange": {
+    "en": "suggests a change",
+    "de": "schlägt eine Änderung vor"
+  },
+  "webTasks.clearDescription": {
+    "en": "Clear description",
+    "de": "Beschreibung leeren"
+  },
+  "webTasks.apply": {
+    "en": "Apply",
+    "de": "Übernehmen"
+  },
+  "webTasks.commentsHeading": {
+    "en": "Comments",
+    "de": "Kommentare"
+  },
+  "webTasks.filterByPerson": {
+    "en": "Filter by person",
+    "de": "Nach Person filtern"
+  },
+  "webTasks.onlyPerson": {
+    "en": "Only {name}",
+    "de": "Nur {name}"
+  },
+  "webTasks.writeComment": {
+    "en": "Write a comment",
+    "de": "Kommentar schreiben"
+  },
+  "webTasks.commentLabel": {
+    "en": "Comment",
+    "de": "Kommentar"
+  },
+  "webTasks.send": {
+    "en": "Send",
+    "de": "Senden"
+  },
+  "webTasks.sendHint": {
+    "en": "Send (Enter) · new line with Shift+Enter",
+    "de": "Senden (Enter) · neue Zeile mit Shift+Enter"
+  },
+  "webTasks.historyCreated": {
+    "en": "created the task",
+    "de": "hat die Aufgabe angelegt"
+  },
+  "webTasks.historyStatus": {
+    "en": "Status: {status}",
+    "de": "Status: {status}"
+  },
+  "webTasks.historyApproved": {
+    "en": "approved",
+    "de": "hat freigegeben"
+  },
+  "webTasks.historyRejected": {
+    "en": "rejected",
+    "de": "hat abgelehnt"
+  },
+  "webTasks.historyDeclined": {
+    "en": "handed back",
+    "de": "hat zurückgegeben"
+  },
+  "webTasks.historyAssignedTo": {
+    "en": "assigned to {name}",
+    "de": "hat zugewiesen an {name}"
+  },
+  "webTasks.historyUnassigned": {
+    "en": "removed the assignee",
+    "de": "hat die Zuweisung entfernt"
+  },
+  "webTasks.historyPlannedFor": {
+    "en": "scheduled for {date}",
+    "de": "hat für den {date} eingeplant"
+  },
+  "webTasks.historyPlanCleared": {
+    "en": "removed the day schedule",
+    "de": "hat die Tagesplanung entfernt"
+  },
+  "webTasks.historySuggested": {
+    "en": "suggested a change",
+    "de": "hat eine Änderung vorgeschlagen"
+  },
+  "webTasks.historyPriority": {
+    "en": "Priority: {priority}",
+    "de": "Priorität: {priority}"
+  },
+  "webTasks.historyWeight": {
+    "en": "Weight: {weight}",
+    "de": "Gewicht: {weight}"
+  },
+  "webTasks.historyTitleChanged": {
+    "en": "changed the title",
+    "de": "hat den Titel geändert"
+  },
+  "webTasks.historyBodyChanged": {
+    "en": "changed the description",
+    "de": "hat die Beschreibung geändert"
+  },
+  "webTasks.historyProjectChanged": {
+    "en": "changed the project",
+    "de": "hat das Projekt geändert"
+  },
+  "webTasks.historyDue": {
+    "en": "Due: {date}",
+    "de": "Fällig: {date}"
+  },
+  "webTasks.historyDueCleared": {
+    "en": "removed the due date",
+    "de": "hat die Fälligkeit entfernt"
+  },
+  "webTasks.historyOptionsChanged": {
+    "en": "changed the answer options",
+    "de": "hat die Antwortoptionen geändert"
+  },
+  "webTasks.historyDetailsChanged": {
+    "en": "changed details",
+    "de": "hat Details geändert"
+  },
+  "webTasks.historyBlocked": {
+    "en": "set a blocker",
+    "de": "hat blockiert"
+  },
+  "webTasks.historyUnblocked": {
+    "en": "cleared the blocker",
+    "de": "hat den Blocker aufgehoben"
+  },
+  "webTasks.historyAnswered": {
+    "en": "answered",
+    "de": "hat geantwortet"
+  },
+  "webTasks.historyLinked": {
+    "en": "added a link",
+    "de": "hat eine Verknüpfung hinzugefügt"
+  },
+  "webTasks.historyUnlinked": {
+    "en": "removed a link",
+    "de": "hat eine Verknüpfung entfernt"
+  },
+  "webTasks.historyExtended": {
+    "en": "extended by 7 days",
+    "de": "hat 7 Tage verlängert"
+  },
+  "webTasks.historyRestored": {
+    "en": "restored from trash",
+    "de": "hat aus dem Papierkorb geholt"
+  },
+  "webTasks.historyCommented": {
+    "en": "commented",
+    "de": "hat kommentiert"
+  },
+  "webTasks.historySuggestionApplied": {
+    "en": "applied a suggestion",
+    "de": "hat einen Vorschlag übernommen"
+  },
+  "webTasks.historySuggestionDismissed": {
+    "en": "discarded a suggestion",
+    "de": "hat einen Vorschlag verworfen"
+  },
+  "webTasks.historyRunStarted": {
+    "en": "started working",
+    "de": "hat die Arbeit begonnen"
+  },
+  "webTasks.historyRunHeartbeat": {
+    "en": "still working",
+    "de": "arbeitet weiter"
+  },
+  "webTasks.historyRunFinished": {
+    "en": "finished working",
+    "de": "hat die Arbeit beendet"
+  },
+  "webTasks.historyRunCancelled": {
+    "en": "requested cancellation",
+    "de": "hat den Abbruch angefordert"
+  },
+  "webTasks.historyReverted": {
+    "en": "undid a change",
+    "de": "hat eine Änderung rückgängig gemacht"
+  },
+  "webTasks.historySweep": {
+    "en": "Automatically cleaned up",
+    "de": "Automatisch aufgeräumt"
+  },
+  "webTasks.historyEmpty": {
+    "en": "Nothing has happened yet.",
+    "de": "Noch nichts passiert."
+  },
+  "webTasks.system": {
+    "en": "System",
+    "de": "System"
+  },
+  "webTasks.undoChange": {
+    "en": "Undo",
+    "de": "Rückgängig machen"
+  },
+  "webTasks.linkRelates": {
+    "en": "related to",
+    "de": "verbunden mit"
+  },
+  "webTasks.linkBlocks": {
+    "en": "blocks",
+    "de": "blockiert"
+  },
+  "webTasks.linkBlockedBy": {
+    "en": "blocked by",
+    "de": "wird blockiert von"
+  },
+  "webTasks.linkAction": {
+    "en": "Link",
+    "de": "Verknüpfen"
+  },
+  "webTasks.linkedHeading": {
+    "en": "Linked",
+    "de": "Verknüpft"
+  },
+  "webTasks.removeLink": {
+    "en": "Remove link",
+    "de": "Verknüpfung entfernen"
+  },
+  "webTasks.linkSearchLabel": {
+    "en": "Search for a task to link",
+    "de": "Aufgabe zum Verknüpfen suchen"
+  },
+  "webTasks.linkSearchPlaceholder": {
+    "en": "Search tasks or Z-number",
+    "de": "Aufgabe suchen oder Z-Nummer"
+  },
+  "webTasks.linkKindLegend": {
+    "en": "Link type",
+    "de": "Art der Verknüpfung"
+  },
+  "webTasks.taskBlocks": {
+    "en": "{taskId} blocks",
+    "de": "{taskId} blockiert"
+  },
+  "webTasks.nothingFound": {
+    "en": "Nothing found.",
+    "de": "Nichts gefunden."
+  },
+  "webTasks.standGoal": {
+    "en": "Goal",
+    "de": "Ziel"
+  },
+  "webTasks.standGoalHint": {
+    "en": "What is this for?",
+    "de": "Wozu das Ganze?"
+  },
+  "webTasks.standDone": {
+    "en": "Done",
+    "de": "Erledigt"
+  },
+  "webTasks.standDoneHint": {
+    "en": "What is already finished?",
+    "de": "Was ist schon fertig?"
+  },
+  "webTasks.standNext": {
+    "en": "Next step",
+    "de": "Nächster Schritt"
+  },
+  "webTasks.standNextHint": {
+    "en": "What comes next?",
+    "de": "Was kommt als Nächstes?"
+  },
+  "webTasks.standWhere": {
+    "en": "Location",
+    "de": "Ablage"
+  },
+  "webTasks.standWhereHint": {
+    "en": "Where does it live? Link or folder",
+    "de": "Wo liegt es? Link oder Ordner"
+  },
+  "webTasks.standOpen": {
+    "en": "Open",
+    "de": "Offen"
+  },
+  "webTasks.standOpenHint": {
+    "en": "What is still unclear?",
+    "de": "Was ist noch unklar?"
+  },
+  "webTasks.standValidation": {
+    "en": "Fill in all five lines, up to {limit} characters each.",
+    "de": "Füll alle fünf Zeilen aus, jede höchstens {limit} Zeichen."
+  },
+  "webTasks.standSave": {
+    "en": "Save handover",
+    "de": "Stand speichern"
+  },
+  "webTasks.standRecord": {
+    "en": "Record handover",
+    "de": "Stand festhalten"
+  },
+  "webTasks.standPrompt": {
+    "en": "Where does this stand? Five lines for whoever picks it up next.",
+    "de": "Wo steht das? In fünf Zeilen, für wen auch immer weitermacht."
+  },
+  "webTasks.standShortHint": {
+    "en": "· where it stands, for whoever continues",
+    "de": "· wo steht das, für wen weitermacht"
+  },
+  "webTasks.standHeading": {
+    "en": "Handover",
+    "de": "Stand"
+  },
+  "webTasks.standTakenOver": {
+    "en": " · taken over",
+    "de": " · übernommen"
+  },
+  "webTasks.standRevise": {
+    "en": "Update",
+    "de": "Überarbeiten"
+  },
+  "webTasks.tagsChanged": {
+    "en": "Tags updated",
+    "de": "Tags geändert"
+  },
+  "webTasks.allTasksWithTag": {
+    "en": "All tasks with “{tag}”",
+    "de": "Alle Aufgaben mit „{tag}“"
+  },
+  "webTasks.removeTag": {
+    "en": "Remove tag {tag}",
+    "de": "Tag {tag} entfernen"
+  },
+  "webTasks.newTag": {
+    "en": "New tag",
+    "de": "Neuer Tag"
+  },
+  "webTasks.tagPlaceholder": {
+    "en": "Tag, then Enter",
+    "de": "Tag, dann Enter"
+  },
+  "webTasks.tagLabel": {
+    "en": "Tag",
+    "de": "Tag"
+  },
+  "webTasks.composerDueTime": {
+    "en": "{time}",
+    "de": "{time} Uhr"
+  },
+  "webTasks.composerNotSaved": {
+    "en": "“{title}” was not saved: {reason}",
+    "de": "„{title}“ ist nicht gespeichert: {reason}"
+  },
+  "webTasks.assigneeWithValue": {
+    "en": "Who: {name}",
+    "de": "Wer: {name}"
+  },
+  "webTasks.notSaved": {
+    "en": "Not saved: {reason}",
+    "de": "Nicht gespeichert: {reason}"
+  },
+  "webTasks.notSavedTitle": {
+    "en": "This text is not saved",
+    "de": "Dieser Text ist nicht gespeichert"
+  },
+  "webTasks.stillSaving": {
+    "en": "It is still on its way to the server.",
+    "de": "Er ist noch unterwegs zum Server."
+  },
+  "webTasks.stayAndKeep": {
+    "en": "Stay and keep the text",
+    "de": "Bleiben und Text behalten"
+  },
+  "webTasks.discardAndLeave": {
+    "en": "Discard changes and leave",
+    "de": "Änderungen verwerfen und gehen"
+  }
+}

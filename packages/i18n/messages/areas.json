@@ -1,0 +1,134 @@
+{
+  "areas.timeName": {
+    "de": "Zeit",
+    "en": "Time"
+  },
+  "areas.timeDescription": {
+    "de": "Erfasst Arbeitszeit und bereitet die Abrechnung vor.",
+    "en": "Track time and prepare invoices."
+  },
+  "areas.timeHides": {
+    "de": "Timer, Stundenzettel, Berichte und Abrechnung werden ausgeblendet.",
+    "en": "Timers, timesheets, reports and billing are hidden."
+  },
+  "areas.ideasName": {
+    "de": "Ideen",
+    "en": "Ideas"
+  },
+  "areas.ideasDescription": {
+    "de": "Sammelt, bewertet und erprobt Ideen im Team.",
+    "en": "Collect, rate and test ideas together."
+  },
+  "areas.ideasHides": {
+    "de": "Ideen, Abstimmungen, Experimente und Erinnerungen werden ausgeblendet.",
+    "en": "Ideas, votes, experiments and reminders are hidden."
+  },
+  "areas.asseName": {
+    "de": "Asse",
+    "en": "Aces"
+  },
+  "areas.asseDescription": {
+    "de": "Zeigt, was die Firma aufgebaut hat.",
+    "en": "See what the company has built."
+  },
+  "areas.asseHides": {
+    "de": "Landkarte, Asse und Wins werden ausgeblendet.",
+    "en": "The map, Aces and wins are hidden."
+  },
+  "areas.wikiName": {
+    "de": "Wiki",
+    "en": "Wiki"
+  },
+  "areas.wikiDescription": {
+    "de": "Hält das Wissen des Teams in gemeinsamen Dokumenten fest.",
+    "en": "Keep team knowledge in shared documents."
+  },
+  "areas.wikiHides": {
+    "de": "Dokumente, Wiki-Suche und Projektverweise werden ausgeblendet.",
+    "en": "Documents, wiki search and project links are hidden."
+  },
+  "areas.runnerName": {
+    "de": "Agent-Ausführung",
+    "en": "Agent runs"
+  },
+  "areas.runnerDescription": {
+    "de": "Lässt verbundene Agenten Aufgaben automatisch übernehmen.",
+    "en": "Let connected agents take on tasks automatically."
+  },
+  "areas.runnerHides": {
+    "de": "Ausführungen werden ausgeblendet und neue Starts gesperrt.",
+    "en": "Existing runs are hidden and new runs are paused."
+  },
+  "areas.slackName": {
+    "de": "Slack",
+    "en": "Slack"
+  },
+  "areas.slackDescription": {
+    "de": "Verbindet Slack mit Aufgaben, Inbox und dem Zack-Agenten.",
+    "en": "Connect Slack to tasks, Inbox and the Zack agent."
+  },
+  "areas.slackHides": {
+    "de": "Der Slack-Agent, Slack-Nachrichten und Zusammenfassungen pausieren.",
+    "en": "The Slack agent, messages and summaries are paused."
+  },
+  "areas.privatName": {
+    "de": "Privat",
+    "en": "Private"
+  },
+  "areas.privatDescription": {
+    "de": "Hält persönliche Arbeit im eigenen Bereich.",
+    "en": "Keep personal work in its own area."
+  },
+  "areas.privatHides": {
+    "de": "Persönliche Ansichten werden ausgeblendet.",
+    "en": "Personal views are hidden."
+  },
+  "areas.meetingsName": {
+    "de": "Meetings",
+    "en": "Meetings"
+  },
+  "areas.meetingsDescription": {
+    "de": "Übernimmt Besprechungen und ihre Ergebnisse.",
+    "en": "Bring in meetings and their outcomes."
+  },
+  "areas.meetingsHides": {
+    "de": "Automatische Übernahme und Besprechungsansichten pausieren.",
+    "en": "Meeting imports and views are paused."
+  },
+  "areas.hubName": {
+    "de": "Hub",
+    "en": "Hub"
+  },
+  "areas.hubDescription": {
+    "de": "Verbindet externe Dienste mit Zack.",
+    "en": "Connect other services to Zack."
+  },
+  "areas.hubHides": {
+    "de": "Verbundene Dienste stehen in Zack nicht zur Verfügung.",
+    "en": "Connected services are unavailable in Zack."
+  },
+  "areas.keysName": {
+    "de": "Schlüssel",
+    "en": "Keys"
+  },
+  "areas.keysDescription": {
+    "de": "Verwaltet verschlüsselte technische Schlüssel und befristete Freigaben.",
+    "en": "Manage encrypted keys and time-limited access."
+  },
+  "areas.keysHides": {
+    "de": "Schlüssel, Freigabeanfragen und Abrufe werden deaktiviert.",
+    "en": "Keys, access requests and retrieval are turned off."
+  },
+  "areas.profileName": {
+    "de": "Profil und Bibliothek",
+    "en": "Profile and library"
+  },
+  "areas.profileDescription": {
+    "de": "Teilt Arbeitspräferenzen und Vorlagen mit Agents.",
+    "en": "Share work preferences and templates with agents."
+  },
+  "areas.profileHides": {
+    "de": "Profile und Vorlagen werden ausgeblendet.",
+    "en": "Profiles and templates are hidden."
+  }
+}

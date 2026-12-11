@@ -1,0 +1,170 @@
+{
+  "login.pageTitle": {
+    "en": "Sign in · Zack",
+    "de": "Anmelden · Zack"
+  },
+  "login.codeWrong": {
+    "en": "That code is wrong or has expired.",
+    "de": "Der Code stimmt nicht oder ist abgelaufen."
+  },
+  "login.signInFailed": {
+    "en": "Signing in failed.",
+    "de": "Anmeldung fehlgeschlagen."
+  },
+  "login.sendFailed": {
+    "en": "The code could not be sent.",
+    "de": "Code konnte nicht gesendet werden."
+  },
+  "login.offline": {
+    "en": "No connection to the server.",
+    "de": "Keine Verbindung zum Server."
+  },
+  "login.title": {
+    "en": "Sign in to Zack",
+    "de": "Bei Zack anmelden"
+  },
+  "login.intro": {
+    "en": "We will email you a code.",
+    "de": "Wir schicken dir einen Code per E-Mail."
+  },
+  "login.codeLabel": {
+    "en": "Sign-in code",
+    "de": "Anmeldecode"
+  },
+  "login.emailLabel": {
+    "en": "Email",
+    "de": "E-Mail"
+  },
+  "login.submit": {
+    "en": "Sign in",
+    "de": "Anmelden"
+  },
+  "login.sendCode": {
+    "en": "Send code",
+    "de": "Code senden"
+  },
+  "login.otherAddress": {
+    "en": "Use another address",
+    "de": "Andere Adresse"
+  },
+  "login.tagline": {
+    "en": "Tasks and knowledge for people and their agents.",
+    "de": "Aufgaben und Wissen für Menschen und ihre Agents."
+  },
+  "login.desktopApp": {
+    "de": "Desktop-App herunterladen",
+    "en": "Get the desktop app"
+  },
+  "login.codeSent": {
+    "en": "We sent a code to {email}. It is valid for five minutes.",
+    "de": "Code an {email} geschickt. Er gilt fünf Minuten."
+  },
+  "login.languageLabel": {
+    "en": "Language",
+    "de": "Sprache"
+  },
+  "login.serverLabel": {
+    "en": "Server address",
+    "de": "Serveradresse"
+  },
+  "login.codePlaceholder": {
+    "en": "Six-digit code",
+    "de": "Sechsstelliger Code"
+  },
+  "login.codeSentLong": {
+    "en": "We sent a code to {email}. It is valid for five minutes.",
+    "de": "Wir haben dir einen Code an {email} geschickt. Er gilt fünf Minuten."
+  },
+  "login.newCode": {
+    "en": "Request a new code",
+    "de": "Neuen Code anfordern"
+  },
+  "login.busy": {
+    "en": "One moment …",
+    "de": "Einen Moment …"
+  },
+  "login.emailPlaceholder": {
+    "en": "name@example.test",
+    "de": "name@example.test"
+  },
+  "login.unreachable": {
+    "en": "Zack cannot be reached right now.",
+    "de": "Zack ist gerade nicht erreichbar."
+  },
+  "login.tooMany": {
+    "en": "Too many attempts. Wait a moment and try again.",
+    "de": "Zu viele Versuche. Warte kurz und versuche es erneut."
+  },
+  "login.deviceFailed": {
+    "en": "Signing in this device failed. Request a new code.",
+    "de": "Die Geräteanmeldung ist fehlgeschlagen. Fordere einen neuen Code an."
+  },
+  "login.deviceRevokeFailed": {
+    "en": "This device's sign-in could not be revoked.",
+    "de": "Die Geräteanmeldung konnte nicht widerrufen werden."
+  },
+  "login.enterEmail": {
+    "en": "Enter your email address.",
+    "de": "Gib deine E-Mail-Adresse ein."
+  },
+  "login.enterCode": {
+    "en": "Enter the six-digit code.",
+    "de": "Gib den sechsstelligen Code ein."
+  },
+  "login.interrupted": {
+    "en": "Signing in was interrupted.",
+    "de": "Die Anmeldung wurde unterbrochen."
+  },
+  "login.signOutNeedsServer": {
+    "en": "Zack needs a connection to the server to sign out.",
+    "de": "Zum Abmelden braucht Zack eine Verbindung zum Server."
+  },
+  "login.signedOutWithError": {
+    "en": "Signed out. {error}",
+    "de": "Abgemeldet. {error}"
+  },
+  "login.revokeToken": {
+    "en": "Revoke the device token under Agents.",
+    "de": "Widerrufe den Geräte-Token unter Agents."
+  },
+  "login.notAllowed": {
+    "en": "This email address is not allowed.",
+    "de": "Diese E-Mail-Adresse ist nicht zugelassen."
+  },
+  "login.deviceExpired": {
+    "en": "This device's sign-in has expired. Sign in again.",
+    "de": "Die Geräteanmeldung ist abgelaufen. Melde dich erneut an."
+  },
+  "login.linkIntro": {
+    "de": "Wir schicken dir einen Link per E-Mail.",
+    "en": "We’ll email you a sign-in link."
+  },
+  "login.sendLink": {
+    "de": "Link senden",
+    "en": "Send link"
+  },
+  "login.linkSent": {
+    "de": "Falls die Adresse freigeschaltet ist, kommt gleich ein Link. Oder gib den Code aus der Mail ein.",
+    "en": "If this address has access, you’ll get a link shortly. You can also enter the code from the email."
+  },
+  "login.linkExpired": {
+    "de": "Der Link ist abgelaufen oder wurde schon benutzt. Fordere einfach einen neuen an.",
+    "en": "That link has expired or has already been used. Ask for a new one."
+  },
+  "login.invitationExpired": {
+    "de": "Deine Einladung ist abgelaufen. Melde dich einfach mit deiner Adresse an.",
+    "en": "Your invitation has expired. Sign in with your email address."
+  },
+  "login.invitationUsed": {
+    "de": "Dieser Einladungslink gilt nicht mehr. Melde dich mit deiner Adresse an.",
+    "en": "That invitation link no longer works. Sign in with your email address."
+  },
+  "login.connecting": {
+    "de": "Ein Agent möchte sich verbinden. Melde dich an, danach entscheidest du.",
+    "en": "An agent wants to connect. Sign in to decide."
+  },
+  "login.linkFailed": {
+    "de": "Link konnte nicht gesendet werden.",
+    "en": "Couldn’t send the link."
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "connect.already": {
+    "en": "I’m already connected to Zack (@{handle}).",
+    "de": "Ich bin schon mit Zack verbunden (@{handle})."
+  },
+  "connect.read": {
+    "en": "read only",
+    "de": "nur lesen"
+  },
+  "connect.work": {
+    "en": "can contribute",
+    "de": "mitarbeiten"
+  },
+  "connect.admin": {
+    "en": "full access, including deletion",
+    "de": "alles, auch löschen"
+  },
+  "connect.connected": {
+    "en": "Connected to Zack as @{handle}{access}.{added, select, yes { The Zack tools are available in new sessions. Until then, I’ll use the Zack CLI.} other {}} To disconnect or change permissions, open Agents in Zack.",
+    "de": "Verbunden mit Zack als @{handle}{access}.{added, select, yes { Die Zack-Tools gibt es in neuen Sitzungen; bis dahin nutze ich die zack-Kommandozeile.} other {}} Trennen oder Rechte ändern: Zack → Agents."
+  },
+  "connect.trustHooks": {
+    "en": "Codex needs your permission to run Zack’s hooks. When Codex asks about hooks, choose “Trust all and continue”, or type /hooks and press t.",
+    "de": "Codex führt Zacks Hooks erst aus, wenn du sie freigibst: Wähle in Codex „Trust all and continue“, sobald es nach den Hooks fragt, oder tippe /hooks und drück t."
+  },
+  "connect.pairingExpired": {
+    "en": "This connection prompt has expired or has already been used. Copy a new prompt from Agents in Zack and give it to me.",
+    "de": "Dieser Verbindungs-Prompt gilt nicht mehr (abgelaufen oder schon benutzt). Kopier in Zack unter Agents einen neuen Prompt und gib ihn mir."
+  },
+  "connect.relayFallback": {
+    "en": "I couldn’t finish connecting to Zack. Please try again with a new connection prompt.",
+    "de": "Ich konnte die Verbindung zu Zack nicht herstellen. Bitte versuch es mit einem neuen Verbindungs-Prompt erneut."
+  },
+  "connect.signInFailed": {
+    "en": "Zack couldn't sign in the agent right now. Try again in a moment.",
+    "de": "Zack konnte den Agenten gerade nicht anmelden. Versuch es gleich noch einmal."
+  },
+  "connect.browserTitle": {
+    "en": "Connect to Zack",
+    "de": "Zack verbinden"
+  },
+  "connect.browserHeading": {
+    "en": "This link is for your agent",
+    "de": "Dieser Link ist für deinen Agent"
+  },
+  "connect.browserExplanation": {
+    "en": "Give this link to your agent. It will connect, and you’ll approve it once in Zack.",
+    "de": "Gib ihn deinem Agent. Er verbindet sich und du bestätigst ihn einmal in Zack."
+  },
+  "connect.browserAgents": {
+    "en": "Go to your agents",
+    "de": "Zu deinen Agents"
+  },
+  "connect.chatSetup": {
+    "en": "Add a custom connector in Settings. Use Zack as the name and {url} as the URL, then sign in and approve it.",
+    "de": "Füge in den Einstellungen einen eigenen Connector hinzu: Name Zack, URL {url}. Danach meldest du dich einmal an und bestätigst."
+  },
+  "connect.macNotification": {
+    "en": "Task Z-{task} is using the Mac in the background.",
+    "de": "Aufgabe Z-{task} nutzt den Mac im Hintergrund."
+  },
+  "connect.rateLimited": {
+    "en": "Too many attempts. Wait a minute.",
+    "de": "Zu viele Versuche. Warte eine Minute."
+  },
+  "connect.shellCapability": {
+    "en": "Shell for {host}",
+    "de": "Shell auf {host}"
+  }
+}

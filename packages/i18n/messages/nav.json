@@ -1,0 +1,122 @@
+{
+  "nav.today": {
+    "en": "Today",
+    "de": "Heute"
+  },
+  "nav.inbox": {
+    "en": "Inbox",
+    "de": "Inbox"
+  },
+  "nav.pinboard": {
+    "en": "Pinboard",
+    "de": "Pinnwand"
+  },
+  "nav.backlog": {
+    "en": "Backlog",
+    "de": "Backlog"
+  },
+  "nav.time": {
+    "en": "Time",
+    "de": "Zeit"
+  },
+  "nav.groupOverview": {
+    "en": "Overview",
+    "de": "Überblick"
+  },
+  "nav.projects": {
+    "en": "Projects",
+    "de": "Projekte"
+  },
+  "nav.ideas": {
+    "en": "Ideas",
+    "de": "Ideen"
+  },
+  "nav.aces": {
+    "en": "Aces",
+    "de": "Asse"
+  },
+  "nav.all": {
+    "en": "All",
+    "de": "Alle"
+  },
+  "nav.team": {
+    "en": "Team",
+    "de": "Team"
+  },
+  "nav.groupKnowledge": {
+    "en": "Knowledge and agents",
+    "de": "Wissen und Agents"
+  },
+  "nav.wiki": {
+    "en": "Wiki",
+    "de": "Wiki"
+  },
+  "nav.history": {
+    "en": "History",
+    "de": "Verlauf"
+  },
+  "nav.agents": {
+    "en": "Agents",
+    "de": "Agents"
+  },
+  "nav.todayHint": {
+    "en": "Your tasks for today. What was left over from yesterday stays where it is.",
+    "de": "Deine Aufgaben für heute. Was gestern liegen blieb, bleibt stehen."
+  },
+  "nav.inboxHint": {
+    "en": "What needs you: new tasks for you, drafts, questions.",
+    "de": "Was dich braucht: neue Aufgaben für dich, Entwürfe, Fragen."
+  },
+  "nav.pinboardHint": {
+    "en": "Tasks nobody has yet. Whoever has time takes one.",
+    "de": "Aufgaben, die noch niemand hat. Wer Zeit hat, nimmt sie."
+  },
+  "nav.backlogHint": {
+    "en": "Your tasks for later. Without a due date they move to the trash after 7 days, unless you extend them.",
+    "de": "Deine Aufgaben für später. Ohne Termin landen sie nach 7 Tagen im Papierkorb, außer du verlängerst."
+  },
+  "nav.projectsHint": {
+    "en": "Every task, sorted by company, products and consulting.",
+    "de": "Alle Aufgaben nach Firma, Produkten und Beratung geordnet."
+  },
+  "nav.allHint": {
+    "en": "Every open task in the team, as a list, board, table or graph.",
+    "de": "Jede offene Aufgabe im Team, als Liste, Board, Tabelle oder Graph."
+  },
+  "nav.teamHint": {
+    "en": "Who is working on what, people and agents.",
+    "de": "Wer gerade woran arbeitet, Menschen und Agents."
+  },
+  "nav.wikiHint": {
+    "en": "The team's knowledge, for people and agents.",
+    "de": "Wissen des Teams, für Menschen und Agents."
+  },
+  "nav.historyHint": {
+    "en": "Every change, agents' too. Whatever can be undone has an arrow back.",
+    "de": "Jede Änderung, auch von Agents. Was sich zurücknehmen lässt, hat einen Pfeil zurück."
+  },
+  "nav.timeHint": {
+    "en": "Log what you’re working on or what you worked on.",
+    "de": "Schreib, woran du arbeitest oder was war."
+  },
+  "nav.ideasHint": {
+    "en": "Capture ideas, test the riskiest assumption with an experiment, then build, park or drop.",
+    "de": "Ideen festhalten, die riskanteste Annahme mit einem Experiment prüfen, dann bauen, parken oder verwerfen."
+  },
+  "nav.agentsHint": {
+    "en": "Connect agents: copy a prompt, tokens, what they did last.",
+    "de": "Agents verbinden: Prompt kopieren, Tokens, was sie zuletzt taten."
+  },
+  "nav.keys": {
+    "de": "Schlüssel",
+    "en": "Keys"
+  },
+  "nav.keysHint": {
+    "en": "The team’s encrypted API keys. Agents ask for access and a person approves.",
+    "de": "API-Schlüssel des Teams, verschlüsselt. Agents fragen danach, eine Person gibt frei."
+  },
+  "nav.meetings": {
+    "de": "Meetings",
+    "en": "Meetings"
+  }
+}

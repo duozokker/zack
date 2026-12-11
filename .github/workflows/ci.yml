@@ -1,0 +1,124 @@
+# Public variant of .github/workflows/ci.yml. The export writes it in place of
+# the development repository's workflow. GitHub-hosted runners only; fork pull
+# requests get the read-only token and no secrets.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # The first run after Actions is switched on, and reruns of main.
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      runner-db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: zack
+          POSTGRES_PASSWORD: zack
+          POSTGRES_DB: zack_runner
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U zack -d zack_runner"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run i18n check
+      # Tests that need a real server with a pool (a second connection seeing
+      # an open transaction) make and drop their own database on the service.
+      - run: bun run test --maxWorkers=4
+        env:
+          ZACK_TEST_POSTGRES_URL: postgres://zack:zack@127.0.0.1:${{ job.services.runner-db.ports['5432'] }}/zack_runner
+      - name: Smoke-test the runner on Linux
+        timeout-minutes: 2
+        env:
+          DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.runner-db.ports['5432'] }}/zack_runner
+          BETTER_AUTH_SECRET: runner-ci-local-only-never-use-in-production
+          ZACK_ALLOWED_EMAILS: toni@example.test
+          ZACK_DEV_OTP: "424242"
+          ZACK_RUNNER_FOREGROUND: "1"
+        run: |
+          port=$(node -e 'const s = require("node:net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); });')
+          export BETTER_AUTH_URL="http://127.0.0.1:$port"
+          export ZACK_SMOKE_URL="$BETTER_AUTH_URL"
+          log=$(mktemp "$RUNNER_TEMP/runner-web.XXXXXX")
+          (cd apps/web && exec node node_modules/.bin/vite dev --host 127.0.0.1 --port "$port" --strictPort) >"$log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          bun scripts/smoke-runner.ts || { cat "$log"; exit 1; }
+      - run: bun run build
+      # The image is built from a filtered context (.dockerignore), so a file
+      # the build reads can be present here and missing in production.
+      - run: docker build --pull --build-arg "ZACK_GIT_SHA=$GITHUB_SHA" .
+
+  # Same commands as the release's Linux build, so a desktop test fails
+  # before the merge and not at release time.
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      CARGO_BUILD_JOBS: "4"
+      RUST_TEST_THREADS: "4"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: paths
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A pull request is checked out as its merge with the base, whose
+          # first parent is the base. pairing.ts is read by a desktop test.
+          inputs=(apps/desktop packages/core/src/pairing.ts .github/workflows/ci.yml .github/workflows/desktop-release.yml)
+          base=HEAD^1
+          if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then base=$BEFORE; fi
+          if git diff --quiet "$base" HEAD -- "${inputs[@]}"; then run=false; else run=true; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          # One Rust version for the pull request and the release.
+          version=$(sed -n 's/^ *RUST_VERSION: "\(.*\)"$/\1/p' .github/workflows/desktop-release.yml)
+          [ -n "$version" ] || { echo "RUST_VERSION is missing from desktop-release.yml." >&2; exit 1; }
+          echo "RUST_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Install Linux build tools
+        if: steps.paths.outputs.run == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends dbus-x11 gnome-keyring
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+      - name: Test the desktop app
+        if: steps.paths.outputs.run == 'true'
+        working-directory: apps/desktop
+        run: |
+          python3 -B scripts/test_mac_archive.py
+          export XDG_RUNTIME_DIR="$(mktemp -d "$RUNNER_TEMP/keyring-runtime.XXXXXX")"
+          export XDG_DATA_HOME="$(mktemp -d "$RUNNER_TEMP/keyring-data.XXXXXX")"
+          dbus-run-session -- bash -euc '
+            printf "%s" "local-test" | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            ZACK_TEST_KEYRING=1 cargo +"$RUST_VERSION" test --locked --release
+          '

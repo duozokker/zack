@@ -1,0 +1,62 @@
+{
+  "desktopMockHandoffs.export": {
+    "en": "Export the workshop inventory to CSV",
+    "de": "Export der Werkstatt-Inventur nach CSV"
+  },
+  "desktopMockHandoffs.grid": {
+    "en": "Should the Lichtpunkt grid stay at 8 points?",
+    "de": "Soll das Raster für lichtpunkt bei 8 Punkten bleiben?"
+  },
+  "desktopMockHandoffs.invoice": {
+    "en": "Which invoice template should Hafenblick use from January?",
+    "de": "Welche Rechnungsvorlage gilt für hafenblick ab Januar?"
+  },
+  "desktopMockHandoffs.measurementAnswer": {
+    "en": "Created a table with 14 measurement points.",
+    "de": "Tabelle mit 14 Messpunkten angelegt."
+  },
+  "desktopMockHandoffs.measurementPlan": {
+    "en": "Create the Hafenblick measurement plan as a table",
+    "de": "Messplan für hafenblick als Tabelle anlegen"
+  },
+  "desktopMockHandoffs.migration": {
+    "en": "Migration completes",
+    "de": "Migration läuft durch"
+  },
+  "desktopMockHandoffs.missingReason": {
+    "en": "Give a short reason for withdrawing.",
+    "de": "Gib einen kurzen Grund für den Rückzug an."
+  },
+  "desktopMockHandoffs.missingRequest": {
+    "en": "This request no longer exists.",
+    "de": "Diese Anfrage gibt es nicht mehr."
+  },
+  "desktopMockHandoffs.previewChecked": {
+    "en": "Checked the preview. All points have a date and room.",
+    "de": "Vorschau geprüft: alle Punkte mit Datum und Raum."
+  },
+  "desktopMockHandoffs.staging": {
+    "en": "Access to Lichtpunkt's staging database for the migration",
+    "de": "Zugang zur Staging-Datenbank von lichtpunkt für die Migration"
+  },
+  "desktopMockHandoffs.tableCreated": {
+    "en": "Table created",
+    "de": "Tabelle angelegt"
+  },
+  "desktopMockHandoffs.postgresQuestion": {
+    "en": "Which Postgres major version runs on staging?",
+    "de": "Welche Postgres-Hauptversion läuft auf Staging?"
+  },
+  "desktopMockHandoffs.postgresEvidence": {
+    "en": "Version with source",
+    "de": "Version mit Quelle"
+  },
+  "desktopMockHandoffs.postgresClarify": {
+    "en": "Staging or the preview environment?",
+    "de": "Staging oder die Vorschau-Umgebung?"
+  },
+  "desktopMockHandoffs.postgresAnswer": {
+    "en": "Postgres 18.1:\nSELECT version();\nPostgreSQL 18.1 on x86_64-pc-linux-gnu\npg_trgm 1.6 is active in the app database.",
+    "de": "Postgres 18.1:\nSELECT version();\nPostgreSQL 18.1 on x86_64-pc-linux-gnu\npg_trgm 1.6 ist in der Datenbank app aktiv."
+  }
+}

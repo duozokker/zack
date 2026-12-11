@@ -1,0 +1,70 @@
+{
+  "push.assigned": {
+    "en": "New task for you",
+    "de": "Neue Aufgabe für dich"
+  },
+  "push.draft": {
+    "en": "Draft awaiting approval",
+    "de": "Entwurf zur Freigabe"
+  },
+  "push.approval": {
+    "en": "Task awaiting approval",
+    "de": "Aufgabe zur Freigabe"
+  },
+  "push.suggestion": {
+    "en": "Suggestion awaiting approval",
+    "de": "Vorschlag zur Freigabe"
+  },
+  "push.mention": {
+    "en": "You were mentioned",
+    "de": "Du wurdest erwähnt"
+  },
+  "push.declined": {
+    "en": "Task handed back",
+    "de": "Aufgabe zurückgegeben"
+  },
+  "push.unblocked": {
+    "en": "Blocker cleared",
+    "de": "Blockade gelöst"
+  },
+  "push.answered": {
+    "en": "Your question was answered",
+    "de": "Deine Frage wurde beantwortet"
+  },
+  "push.experimentDue": {
+    "en": "Evaluate experiment",
+    "de": "Experiment auswerten"
+  },
+  "push.ideaRevisit": {
+    "en": "Revisit a parked idea",
+    "de": "Geparkte Idee wieder ansehen"
+  },
+  "push.ideaDraft": {
+    "en": "Idea suggested from a transcript",
+    "de": "Ideen-Vorschlag aus Transkript"
+  },
+  "push.ideaSuggestion": {
+    "en": "Suggested change to an idea",
+    "de": "Änderungsvorschlag zu einer Idee"
+  },
+  "push.ideaRevisitShort": {
+    "en": "Look at it again?",
+    "de": "Wieder ansehen?"
+  },
+  "push.ideaDraftShort": {
+    "en": "New idea to review",
+    "de": "Neue Idee zur Prüfung"
+  },
+  "push.ideaSuggestionShort": {
+    "en": "Suggested change to idea",
+    "de": "Änderungsvorschlag zu Idee"
+  },
+  "push.testTitle": {
+    "en": "Test notification from Zack",
+    "de": "Testbenachrichtigung von Zack"
+  },
+  "push.testBody": {
+    "en": "Notifications are active on this device.",
+    "de": "Benachrichtigungen sind auf diesem Gerät aktiv."
+  }
+}

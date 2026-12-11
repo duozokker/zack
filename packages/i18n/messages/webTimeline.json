@@ -1,0 +1,142 @@
+{
+  "webTimeline.titelDesEintrags": {
+    "de": "Titel des Eintrags",
+    "en": "Entry title"
+  },
+  "webTimeline.wasIstPassiert": {
+    "de": "Was ist passiert?",
+    "en": "What happened?"
+  },
+  "webTimeline.art": {
+    "de": "Art",
+    "en": "Type"
+  },
+  "webTimeline.datum": {
+    "de": "Datum",
+    "en": "Date"
+  },
+  "webTimeline.ebene": {
+    "de": "Ebene",
+    "en": "Scope"
+  },
+  "webTimeline.abbrechen": {
+    "de": "Abbrechen",
+    "en": "Cancel"
+  },
+  "webTimeline.eintragen": {
+    "de": "Eintragen",
+    "en": "Add"
+  },
+  "webTimeline.quelle": {
+    "de": "Quelle",
+    "en": "Source"
+  },
+  "webTimeline.von": {
+    "de": "von",
+    "en": "by"
+  },
+  "webTimeline.oeffnen": {
+    "de": "{taskId} öffnen",
+    "en": "Open {taskId}"
+  },
+  "webTimeline.entfernen": {
+    "de": "Entfernen",
+    "en": "Remove"
+  },
+  "webTimeline.seitNichts": {
+    "de": "Seit {sinceLabel} nichts",
+    "en": "No activity for {sinceLabel}"
+  },
+  "webTimeline.laengstePause": {
+    "de": "längste Pause {spanLabel}",
+    "en": "Longest gap: {spanLabel}"
+  },
+  "webTimeline.zoom": {
+    "de": "Zoom",
+    "en": "Zoom"
+  },
+  "webTimeline.eintrag": {
+    "de": "Eintrag",
+    "en": "Entry"
+  },
+  "webTimeline.callsMeetingsMailsUnd": {
+    "de": "Calls, Meetings, Mails und erledigte Aufgaben landen hier als kurze Einträge, mit Abstand nach Zeit.",
+    "en": "Calls, meetings, emails and completed tasks appear here as short entries, spaced by time."
+  },
+  "webTimeline.nochNichtsInDer": {
+    "de": "Noch nichts in der Timeline.",
+    "en": "No timeline entries yet."
+  },
+  "webTimeline.allesWichtige": {
+    "de": "Alles Wichtige",
+    "en": "Highlights"
+  },
+  "webTimeline.meeting": {
+    "de": "Meeting",
+    "en": "Meeting"
+  },
+  "webTimeline.call": {
+    "de": "Anruf",
+    "en": "Call"
+  },
+  "webTimeline.email": {
+    "de": "Mail",
+    "en": "Email"
+  },
+  "webTimeline.slack": {
+    "de": "Slack",
+    "en": "Slack"
+  },
+  "webTimeline.commit": {
+    "de": "Commit",
+    "en": "Commit"
+  },
+  "webTimeline.milestone": {
+    "de": "Meilenstein",
+    "en": "Milestone"
+  },
+  "webTimeline.decision": {
+    "de": "Entscheidung",
+    "en": "Decision"
+  },
+  "webTimeline.note": {
+    "de": "Notiz",
+    "en": "Note"
+  },
+  "webTimeline.milestones": {
+    "de": "Meilensteine",
+    "en": "Milestones"
+  },
+  "webTimeline.atomic": {
+    "de": "Atomar",
+    "en": "All details"
+  },
+  "webTimeline.important": {
+    "de": "Wichtig",
+    "en": "Important"
+  },
+  "webTimeline.hiddenEntries": {
+    "de": "{count, plural, one {# weiterer} other {# weitere}}",
+    "en": "{count, plural, other {# more}}"
+  },
+  "webTimeline.silence": {
+    "de": "{span} nichts",
+    "en": "No activity for {span}"
+  },
+  "webTimeline.gapWeeks": {
+    "de": "{count, plural, one {# Woche} other {# Wochen}}",
+    "en": "{count, plural, one {# week} other {# weeks}}"
+  },
+  "webTimeline.gapMonths": {
+    "de": "{form, select, since {{count, plural, other {# Monaten}}} other {{count, plural, other {# Monate}}}}",
+    "en": "{form, select, since {{count, plural, one {# month} other {# months}}} other {{count, plural, one {# month} other {# months}}}}"
+  },
+  "webTimeline.gapYears": {
+    "de": "{form, select, since {{count, plural, one {# Jahr} other {# Jahren}}} other {{count, plural, one {# Jahr} other {# Jahre}}}}",
+    "en": "{form, select, since {{count, plural, one {# year} other {# years}}} other {{count, plural, one {# year} other {# years}}}}"
+  },
+  "webTimeline.entryRemoved": {
+    "de": "„{title}“ entfernt",
+    "en": "Removed “{title}”"
+  }
+}

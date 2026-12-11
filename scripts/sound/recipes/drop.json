@@ -1,0 +1,31 @@
+{
+  "name": "zack_drop",
+  "says": "a glass piece set softly onto a wooden desk",
+  "dur": 0.055,
+  "layers": [
+    {
+      "sound": "glass/set",
+      "seed": 0,
+      "pitch": -3.0,
+      "cut": [0, 0.055],
+      "fade_in": 0.0008,
+      "decay": 0.044000000000000004,
+      "highpass": 90,
+      "lowpass": 4200,
+      "gain": 0.0,
+      "at": 0.0
+    },
+    {
+      "sound": "tick/wood",
+      "seed": 1,
+      "pitch": -5.0,
+      "cut": [0, 0.046],
+      "fade_in": 0.0008,
+      "decay": 0.039099999999999996,
+      "highpass": 120,
+      "lowpass": 2800,
+      "gain": -5.0,
+      "at": 0.0
+    }
+  ]
+}

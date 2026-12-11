@@ -1,0 +1,17 @@
+{
+  "name": "zack_end_resolve",
+  "says": "a calm low harmonic tone settling on an end card",
+  "dur": 0.82,
+  "layers": [
+    {
+      "sound": "success/done",
+      "seed": 0,
+      "pitch": -7.0,
+      "cut": [0, 0.71],
+      "decay": 0.68,
+      "highpass": 80,
+      "lowpass": 2400,
+      "gain": 0.0
+    }
+  ]
+}

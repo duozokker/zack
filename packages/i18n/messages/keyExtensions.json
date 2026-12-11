@@ -1,0 +1,78 @@
+{
+  "keyExtensions.alsoFor": {
+    "en": "Also for…",
+    "de": "Auch für …"
+  },
+  "keyExtensions.agentOnMachine": {
+    "en": "@{agent} on {machine}",
+    "de": "@{agent} auf {machine}"
+  },
+  "keyExtensions.anyMachine": {
+    "en": "Any installation of this agent",
+    "de": "Jede Installation dieses Agenten"
+  },
+  "keyExtensions.verifiedInstallation": {
+    "en": "{machine} (verified installation)",
+    "de": "{machine} (bestätigte Installation)"
+  },
+  "keyExtensions.machine": {
+    "en": "Machine",
+    "de": "Rechner"
+  },
+  "keyExtensions.unknownMachine": {
+    "en": "Missing an installation? Connect the agent on the new machine and ask from there.",
+    "de": "Fehlt eine Installation? Verbinde den Agenten auf dem neuen Rechner und lass ihn dort anfragen."
+  },
+  "keyExtensions.extended": {
+    "en": "Release extended.",
+    "de": "Freigabe erweitert."
+  },
+  "keyExtensions.prior": {
+    "en": "{collection} is already released for @{agent} ({machine}) until {until}.",
+    "de": "{collection} ist schon für @{agent} ({machine}) freigegeben, bis {until}."
+  },
+  "keyExtensions.extendPrompt": {
+    "en": "Also release for @{agent} ({machine}) with the same keys and end time?",
+    "de": "Auch für @{agent} ({machine}) freigeben, mit denselben Schlüsseln und derselben Endzeit?"
+  },
+  "keyExtensions.extendButton": {
+    "en": "Extend release",
+    "de": "Freigabe erweitern"
+  },
+  "keyExtensions.namesDiffer": {
+    "en": "Existing keys: {names}.",
+    "de": "Bisher freigegebene Schlüssel: {names}."
+  },
+  "keyExtensions.timeDiffers": {
+    "en": "The request asks for more time than remains.",
+    "de": "Die Anfrage braucht mehr Zeit, als noch übrig ist."
+  },
+  "keyExtensions.scopeDiffers": {
+    "en": "The request has a different task or run.",
+    "de": "Die Anfrage hat eine andere Aufgabe oder einen anderen Lauf."
+  },
+  "keyExtensions.machineDiffers": {
+    "en": "This request does not name a verified installation.",
+    "de": "Für diese Anfrage ist keine bestätigte Installation angegeben."
+  },
+  "keyExtensions.historyExtended": {
+    "en": "extended release {origin} for @{agent} ({machine}) until {until}",
+    "de": "hat Freigabe {origin} für @{agent} ({machine}) bis {until} erweitert"
+  },
+  "keyExtensions.historyTarget": {
+    "en": "@{agent} ({machine})",
+    "de": "@{agent} ({machine})"
+  },
+  "keyExtensions.historyReleased": {
+    "en": "released {names} for {target} until {until}",
+    "de": "hat {names} für {target} bis {until} freigegeben"
+  },
+  "keyExtensions.expiryUnchanged": {
+    "en": "Same end time",
+    "de": "Dieselbe Endzeit"
+  },
+  "keyExtensions.reportedMachine": {
+    "en": "{machine} (agent-reported, unverified)",
+    "de": "{machine} (vom Agenten angegeben, ungeprüft)"
+  }
+}
