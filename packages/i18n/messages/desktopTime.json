@@ -385,7 +385,7 @@
   },
   "desktopTime.connectAgentFirst": {
     "en": "Connect an agent in Settings first",
-    "de": "Verbinde zuerst einen Agenten unter Einstellungen"
+    "de": "Richte zuerst unter Einstellungen die Agent-Verbindung ein"
   },
   "desktopTime.copiedWeekday": {
     "en": "Logged the same as last {weekday}",
@@ -657,7 +657,7 @@
   },
   "desktopTime.findingAgentWritten": {
     "en": "Time logged by an agent",
-    "de": "Zeit von einem Agenten erfasst"
+    "de": "Ein Agent hat die Zeit erfasst"
   },
   "desktopTime.findingArchivedProject": {
     "en": "Time logged against an archived project",

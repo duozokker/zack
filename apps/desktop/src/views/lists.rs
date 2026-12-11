@@ -8,7 +8,7 @@ use chrono::Utc;
 use rune::ScrollSpec;
 use std::f32::consts::PI;
 
-pub fn view(state: &State, look: Look) -> El {
+pub fn view(state: &State, look: Look, window_width: f32) -> El {
     let screen = state.model.screen;
     let tasks = state.model.tasks();
     let data = state.model.data.as_ref();
@@ -83,7 +83,9 @@ pub fn view(state: &State, look: Look) -> El {
         }
         _ => header(
             messages::desktop_lists_all_tasks(),
-            Some(messages::desktop_lists_open_in_team(tasks.len())),
+            Some(messages::desktop_lists_open_in_team(if state.model.board {
+                tasks.iter().filter(|task| crate::list_tools::BOARD.contains(&task.status)).count()
+            } else { tasks.len() })),
             Some(
                 row()
                     .gap(8.0)
@@ -111,7 +113,8 @@ pub fn view(state: &State, look: Look) -> El {
             .child(board(state, &tasks, look))
             .child(super::list_tools::board_done(state))
     } else if screen == Screen::Alle && state.model.table {
-        super::list_tools::table(state, &tasks)
+        let rail = if state.shell.compact { COMPACT_RAIL } else { RAIL };
+        super::list_tools::table(state, &tasks, window_width - rail - 56.0)
     } else {
         list(state, &tasks, look)
     };

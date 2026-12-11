@@ -177,8 +177,8 @@ pub fn compact_rail(state: &State, look: Look, insets: rune::ChromeInsets) -> El
     clear(
         col()
             .key("rail")
-            .w(64.0)
-            .min_w(64.0)
+            .w(super::COMPACT_RAIL)
+            .min_w(super::COMPACT_RAIL)
             .h_full()
             .items_center()
             .gap(6.0)

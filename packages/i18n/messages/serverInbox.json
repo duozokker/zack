@@ -25,7 +25,7 @@
   },
   "serverInbox.keyEndedTitleOwnAgent": {
     "en": "Your agent @{handle}’s access to {list} ended",
-    "de": "Zugriff deines Agenten @{handle} auf {list} beendet"
+    "de": "Zugriff deines Agents @{handle} auf {list} beendet"
   },
   "serverInbox.keyEndedTitleOtherAgent": {
     "en": "@{handle} ({person}’s agent) access to {list} ended",
@@ -233,7 +233,7 @@
   },
   "serverInbox.handoffNoAgent": {
     "en": "No agent took over {capability}. Reply yourself or start an agent.",
-    "de": "Kein Agent hat {capability} übernommen. Antworte selbst oder starte einen Agenten."
+    "de": "Kein Agent hat {capability} übernommen. Antworte selbst oder starte eine Agent-Sitzung."
   },
   "serverInbox.handoffInstallationDisconnected": {
     "en": "The released installation was disconnected. Approve this handoff again to release it to the current installation on the named machine.",

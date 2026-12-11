@@ -17,7 +17,7 @@
   },
   "desktopWikiMemory.agentNotes": {
     "en": "Agent notes",
-    "de": "Agenten-Notizen"
+    "de": "Agent-Notizen"
   },
   "desktopWikiMemory.agentNotesPlaceholder": {
     "en": "IDs, paths, commands, pitfalls, failed attempts …",
@@ -209,11 +209,11 @@
   },
   "desktopWikiMemory.lockHint": {
     "en": "Agents can only suggest changes.",
-    "de": "Agenten schlagen Änderungen nur noch vor."
+    "de": "Agents schlagen Änderungen nur noch vor."
   },
   "desktopWikiMemory.lockStatus": {
     "en": "Locked: agents can only suggest changes",
-    "de": "Fest: Agenten schlagen nur vor"
+    "de": "Fest: Agents schlagen nur vor"
   },
   "desktopWikiMemory.needsApproval": {
     "en": "Needs approval",
@@ -305,7 +305,7 @@
   },
   "desktopWikiMemory.proposedAgentNotes": {
     "en": "Suggested agent notes",
-    "de": "Vorgeschlagene Agenten-Notizen"
+    "de": "Vorgeschlagene Agent-Notizen"
   },
   "desktopWikiMemory.proposedStatus": {
     "en": "Suggested summary",
@@ -413,7 +413,7 @@
   },
   "desktopWikiMemory.unlockHint": {
     "en": "Agents can edit the page directly again and cite their source.",
-    "de": "Agenten ändern die Seite wieder selbst, mit Quelle."
+    "de": "Agents ändern die Seite wieder selbst, mit Quelle."
   },
   "desktopWikiMemory.updatedAt": {
     "en": "updated {date}",

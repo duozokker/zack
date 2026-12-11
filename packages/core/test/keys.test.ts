@@ -1268,8 +1268,8 @@ it("tells the approving person what was fetched and lets an agent withdraw a pen
   await m("inbox.clear", { id: note.id, action: "read" });
   const history = async (who: Call) =>
     JSON.stringify(await who("history.list", { limit: 100 }));
-  expect(await history(m)).toContain("deines Agenten");
-  expect(await history(a)).not.toContain("deines Agenten");
+  expect(await history(m)).toContain("deines Agents");
+  expect(await history(a)).not.toContain("deines Agents");
   expect(await history(m)).not.toContain("(Agent von");
 
   const pending = await b("key.request", {

@@ -412,7 +412,7 @@ describe("fuer-agenten is reserved", () => {
     await expect(
       callOp(ctx(assistent, tick()), "doc.create", {
         slug: "fuer-agenten",
-        title: "Für Agenten",
+        title: "Für Agents",
       }),
     ).rejects.toThrow("Only people keep the team's rules for agents");
     const draft = await callOp(ctx(assistent, tick()), "doc.create", {

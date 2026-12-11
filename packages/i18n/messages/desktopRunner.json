@@ -112,8 +112,8 @@
     "de": "Online"
   },
   "desktopRunner.onlineSince": {
-    "en": "Online since {time}",
-    "de": "Online seit {time}"
+    "en": "Connected {time}",
+    "de": "Verbindungsbeginn · {time}"
   },
   "desktopRunner.optionalEffort": {
     "en": "Effort (optional, e.g. high)",

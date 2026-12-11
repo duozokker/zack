@@ -110,10 +110,6 @@ const texts = (t: Translate) => ({
   expiredApproval: t("webInbox.approvalExpired"),
   expiredHandoff: (fallback: string) =>
     t("webInbox.deadlinePassedFallback", { fallback }),
-  allowed: (to: string | null) =>
-    t("webInbox.allowedWaiting", { to: to ?? "" }),
-  waitingFor: (to: string | null) =>
-    t("webInbox.waitingApproval", { to: to ?? "" }),
   terminal: t("webInbox.answerInTerminal"),
   fallbackApplied: (fallback: string) =>
     t("webInbox.fallbackApplied", { fallback }),
@@ -138,16 +134,40 @@ function groupKey(item: InboxItem) {
   return item.requestId ? item.card : null;
 }
 
-function handoffLines(row: Request, t: Translate) {
-  if (!row.handoff) return [];
-  return [
-    row.to ? `@${row.from} → @${row.to}` : "",
-    row.handoff.capability
-      ? t("webInbox.capability", { capability: row.handoff.capability })
-      : "",
-    t("webInbox.doneWhen", { evidence: row.handoff.evidenceNeeded }),
-    t("webInbox.resultForm", { form: row.handoff.form }),
+type Detail = [string, string | null | undefined];
+
+export function handoffPresentation(row: Request, t: Translate) {
+  const h = row.handoff;
+  if (!h) return undefined;
+  const review = row.state === "pending" && !!row.to && !row.decision;
+  const fields: Detail[] = [
+    [t("webInbox.handoffReason"), row.question.activity],
+    [t("webInbox.handoffRecipient"), row.to && `@${row.to}`],
+    [
+      t("webInbox.handoffRouting"),
+      row.state === "fallback"
+        ? t("webInbox.deadlinePassed")
+        : row.state === "pending" && row.decision && row.to
+          ? t("webInbox.allowedWaiting", { to: row.to })
+          : row.question.blocker,
+    ],
+    [t("webInbox.handoffEvidence"), h.evidenceNeeded],
+  ];
+  const meta = [
+    h.capability && t("webInbox.capability", { capability: h.capability }),
+    t("webInbox.resultForm", { form: h.form }),
   ].filter(Boolean);
+  return {
+    badge: t(review ? "webInbox.eyebrowHandoff" : "webInbox.handoffLabel"),
+    fields,
+    meta,
+    lines: [
+      ...fields
+        .filter(([, value]) => value)
+        .map(([label, value]) => `${label} · ${value}`),
+      ...meta,
+    ],
+  };
 }
 
 function promptLines(row: Request, t: Translate) {
@@ -179,11 +199,21 @@ function answeredLine(row: Request, t: Translate, language: Language) {
   const at = (value: string) => dateTime(language, value);
   if (row.answeredAt) {
     const when = row.answeredBy
-      ? t("inboxWaiting.answeredBy", {
-          who: row.answeredBy,
-          at: at(row.answeredAt),
-        })
-      : t("inboxWaiting.answered", { at: at(row.answeredAt) });
+      ? t(
+          row.decision === "denied"
+            ? "inboxWaiting.deniedBy"
+            : "inboxWaiting.answeredBy",
+          {
+            who: row.answeredBy,
+            at: at(row.answeredAt),
+          },
+        )
+      : t(
+          row.decision === "denied"
+            ? "inboxWaiting.denied"
+            : "inboxWaiting.answered",
+          { at: at(row.answeredAt) },
+        );
     return row.answeredVia
       ? `${when} · ${t("inboxWaiting.door", { door: row.answeredVia })}`
       : when;
@@ -261,33 +291,118 @@ export function asRecord(card: Card, seen: CardOption): Card {
   };
 }
 
-function settledLines(row: Request, t: Translate, language: Language) {
-  return [
-    row.closedAt ? t("webInbox.closedTrash") : "",
-    row.question.withdrawal
-      ? t("webInbox.withdrawnBy", {
-          by: row.question.withdrawal.by,
-          reason: row.question.withdrawal.reason,
-        })
+/** Core attaches generated copy to administrative answers. Only a delivered value
+ * belongs under Result/Answer, including when its delivery was subsequently stopped. */
+export function linkedOutcome(row: Request, t: Translate, language: Language) {
+  const { withdrawal, generatedCopy } = row.question;
+  const at = dateTime(
+    language,
+    row.answeredAt ?? row.fallbackAt ?? row.deadline,
+  );
+  const statusOnly = (status: string) => ({ status, lines: [] as string[] });
+  if (row.handoff) {
+    if (withdrawal) return statusOnly(t("inbox.settledWithdrawn", withdrawal));
+    if (row.handoff.returnedAt)
+      return statusOnly(
+        t("serverInbox.handoffReturned", { reason: row.answer ?? "" }),
+      );
+    if (generatedCopy?.answer === "standingApprovalRemoved")
+      return statusOnly(t("serverInbox.standingApprovalRemoved"));
+    if (row.decision === "denied")
+      return statusOnly(
+        answeredLine(row, t, language) || t("webInbox.declined"),
+      );
+    const closure = row.closedAt
+      ? t("inbox.settledClosed")
       : row.stoppedAt
-        ? t("webInbox.handoverStopped")
-        : "",
-    row.verdict ? t("inbox.settledVerdict", { verdict: row.verdict }) : "",
-    ...keyLines(row, t),
-    row.question.multiple
-      ? row.selections?.join(" · ")
-      : row.answer
-        ? t("inbox.settledReply", { answer: row.answer })
-        : "",
-    ...(row.clarify ?? []).map(
-      (item, index) => `${item.question} · ${row.selections?.[index]}`,
-    ),
-    row.evidence ? t("webInbox.evidenceLine", { evidence: row.evidence }) : "",
-    row.credentialRef
-      ? t("webInbox.credentialLine", { ref: row.credentialRef })
-      : "",
-    answeredLine(row, t, language),
-  ].filter(Boolean);
+        ? t("serverInbox.handoffStopped")
+        : undefined;
+    if (
+      closure &&
+      (!row.answeredAt ||
+        generatedCopy?.answer === "handoffStopped" ||
+        generatedCopy?.answer === "requestTaskTrashed")
+    )
+      return statusOnly(closure);
+    if (row.answeredAt) {
+      return {
+        status: closure ?? t("inbox.settledAnswered", { at }),
+        lines: [
+          row.answer &&
+            t(
+              row.handoff.form === "question"
+                ? "inbox.settledReply"
+                : "inbox.handoverResult",
+              { answer: row.answer },
+            ),
+          row.evidence &&
+            t("webInbox.evidenceLine", { evidence: row.evidence }),
+          row.credentialRef &&
+            t("webInbox.credentialLine", { ref: row.credentialRef }),
+          answeredLine(row, t, language),
+        ].filter(Boolean),
+      };
+    }
+    if (row.state === "fallback")
+      return statusOnly(
+        row.fallbackAt && row.question.fallback
+          ? t("inbox.settledExpired", {
+              at,
+              agent: row.from,
+              fallback: row.question.fallback,
+            })
+          : t("webInbox.deadlinePassed"),
+      );
+    return statusOnly(t("inbox.linkReadOnly"));
+  }
+  return {
+    status: settledStatus(row, t, language),
+    lines: [
+      row.stoppedAt && t("webInbox.handoverStopped"),
+      row.verdict && t("inbox.settledVerdict", { verdict: row.verdict }),
+      ...keyLines(row, t),
+      row.question.multiple
+        ? row.selections?.join(" · ")
+        : row.answer &&
+          row.decision !== "denied" &&
+          t("inbox.settledReply", { answer: row.answer }),
+      ...(row.clarify ?? []).map(
+        (item, index) => `${item.question} · ${row.selections?.[index]}`,
+      ),
+      row.evidence && t("webInbox.evidenceLine", { evidence: row.evidence }),
+      row.credentialRef &&
+        t("webInbox.credentialLine", { ref: row.credentialRef }),
+      row.decision !== "denied" && answeredLine(row, t, language),
+    ].filter(Boolean),
+  };
+}
+
+function settledStatus(row: Request, t: Translate, language: Language) {
+  const at = dateTime(
+    language,
+    row.answeredAt ?? row.fallbackAt ?? row.deadline,
+  );
+  const withdrawal = row.question.withdrawal;
+  if (withdrawal)
+    return t("inbox.settledWithdrawn", {
+      by: withdrawal.by,
+      reason: withdrawal.reason,
+    });
+  if (row.closedAt) return t("inbox.settledClosed");
+  if (row.action && row.answeredAt)
+    return row.verdict === "no"
+      ? t("inbox.settledCannot", { at, reason: row.answer ?? "" })
+      : t("inbox.settledDone", { at, agent: row.from });
+  if (row.decision === "denied")
+    return answeredLine(row, t, language) || t("webInbox.declined");
+  if (row.answeredAt) return t("inbox.settledAnswered", { at });
+  if (row.state === "fallback")
+    return t("inbox.settledExpired", {
+      at,
+      agent: row.from,
+      fallback: row.question.fallback,
+    });
+  return t("inbox.linkReadOnly");
 }
 
 function RequestDetail({
@@ -303,13 +418,17 @@ function RequestDetail({
   const language = useLanguage();
   const text = texts(t);
   const q = row.question;
-  const parts: [string, string | null | undefined][] = [
-    [text.detail.why, why],
-    [text.detail.current, current],
+  const handoff = handoffPresentation(row, t);
+  const fields: Detail[] = handoff?.fields ?? [
     [text.detail.question, q.question],
     [text.detail.reason, q.reason],
     [text.detail.blocker, q.blocker],
     [text.detail.activity, q.activity],
+  ];
+  const parts: Detail[] = [
+    [text.detail.why, handoff ? undefined : why],
+    [text.detail.current, current],
+    ...fields,
     [text.detail.fallback, q.fallback],
     [text.detail.deadline, dateTime(language, row.deadline)],
   ];
@@ -327,6 +446,9 @@ function RequestDetail({
           ) : null,
         )}
       </dl>
+      {handoff?.meta.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
       {row.task != null && <TaskDetail num={row.task} />}
     </div>
   );
@@ -515,20 +637,23 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
       !!row.handoff && !!row.to && (row.reviewerId ?? row.ownerId) === me.id;
     const tookOver = takenOver(row) && row.targetId === me.id;
     const expired = row.state === "fallback";
+    const handoff = handoffPresentation(row, t);
     const kind = row.approval
       ? "approval"
       : row.action
         ? "action"
         : row.clarify
           ? "clarify"
-          : row.handoff && row.to && !tookOver
+          : row.handoff
             ? "handoff"
             : row.prompt
               ? "prompt"
               : "ask";
     const why = tookOver
       ? t("webInbox.whyTookOver")
-      : text.why[kind](row.from, q.activity);
+      : handoff
+        ? t("webInbox.handoffRequested", { who: row.from })
+        : text.why[kind](row.from, q.activity);
     const base = {
       key,
       type: "request",
@@ -537,7 +662,7 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
       due: row.deadline,
       // The Inbox row's arrival, as the server slices the pile (`cardOrder`).
       at: item.createdAt,
-      eyebrow: text.eyebrow[kind === "prompt" ? "prompt" : kind],
+      eyebrow: handoff?.badge ?? text.eyebrow[kind],
       chip: kind === "approval" ? ("gold" as const) : undefined,
       why,
       project: item.project ?? undefined,
@@ -727,7 +852,7 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
               }
             : undefined,
       });
-    } else if (kind === "handoff") {
+    } else if (kind === "handoff" && row.to && !tookOver) {
       const decide = (
         decision: "once" | "always" | "deny",
         undoLabel: string,
@@ -743,12 +868,8 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
         ...base,
         title: q.question,
         body: lines(
-          q.activity,
-          q.blocker,
-          ...handoffLines(row, t),
+          ...(handoff?.lines ?? []),
           expired && text.expiredHandoff(q.fallback),
-          !expired && row.decision && text.allowed(row.to),
-          !expired && !row.decision && !handoffMine && text.waitingFor(row.to),
         ),
         options:
           expired || row.decision || !handoffMine
@@ -790,7 +911,7 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
       add({
         ...base,
         title: q.question,
-        body: text.expiredHandoff(q.fallback),
+        body: lines(...(handoff?.lines ?? []), text.expiredHandoff(q.fallback)),
         options: [dismiss(item)],
       });
     } else if (q.multiple) {
@@ -833,14 +954,16 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
         ...base,
         question: !terminalOnly && q.options.length > 0,
         title: q.question,
-        eyebrow: row.recoveryRunId
-          ? t("webInbox.lostRun")
-          : tookOver
-            ? t("webInbox.handoverTakenOver")
-            : base.eyebrow,
+        eyebrow:
+          handoff?.badge ??
+          (row.recoveryRunId
+            ? t("webInbox.lostRun")
+            : tookOver
+              ? t("webInbox.handoverTakenOver")
+              : base.eyebrow),
         body: lines(
-          !tookOver && q.blocker,
-          ...handoffLines(row, t),
+          !handoff && !tookOver && q.blocker,
+          ...(handoff?.lines ?? []),
           q.reason,
           credentialAsked && destination,
           ...promptLines(row, t),
@@ -879,7 +1002,7 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
               credentialAsked
                 ? secretReply
                 : {
-                    ...(tookOver
+                    ...(row.handoff && row.handoff.form !== "question"
                       ? {
                           label: t("webInbox.deliver"),
                           placeholder: t("webInbox.handoverResult"),
@@ -918,37 +1041,20 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
   // shown on top as it is, saying what happened.
   const focusInStack = cards.some((card) => card.key === `request:${focusId}`);
   const settled = focusId && !focusInStack ? byId.get(focusId) : undefined;
-  const settledStatus = (row: Request) => {
-    const at = fullDate(row.answeredAt ?? row.fallbackAt ?? row.deadline);
-    const withdrawal = row.question.withdrawal;
-    if (withdrawal)
-      return t("inbox.settledWithdrawn", {
-        by: withdrawal.by,
-        reason: withdrawal.reason,
-      });
-    if (row.closedAt) return t("inbox.settledClosed");
-    if (row.action && row.answeredAt)
-      return row.verdict === "no"
-        ? t("inbox.settledCannot", { at, reason: row.answer ?? "" })
-        : t("inbox.settledDone", { at, agent: row.from });
-    if (row.answeredAt) return t("inbox.settledAnswered", { at });
-    if (row.state === "fallback")
-      return t("inbox.settledExpired", {
-        at,
-        agent: row.from,
-        fallback: row.question.fallback,
-      });
-    return t("inbox.linkReadOnly");
-  };
-  if (settled)
+  const settledHandoff = settled && handoffPresentation(settled, t);
+  const pendingHandoff =
+    settledHandoff &&
+    (settled?.state === "pending" || settled?.state === "fallback");
+  if (settled) {
+    const outcome = linkedOutcome(settled, t, language);
     cards.push({
       key: `request:${settled.id}`,
       type: "request",
       at: settled.createdAt,
-      eyebrow: text.eyebrow.settled,
+      eyebrow: settledHandoff?.badge ?? text.eyebrow.settled,
       from: { handle: settled.from, kind: "agent" },
       title: settled.question.question,
-      ask: settledStatus(settled),
+      ask: outcome.status,
       meta:
         settled.task == null
           ? []
@@ -960,16 +1066,13 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
                   })
                 : taskId(settled.task),
             ],
+      detail: pendingHandoff ? (
+        <RequestDetail row={settled} why="" />
+      ) : undefined,
       body:
-        settledLines(
-          {
-            ...settled,
-            closedAt: null,
-            question: { ...settled.question, withdrawal: undefined },
-          },
-          t,
-          language,
-        ).join("\n") || undefined,
+        [...(pendingHandoff ? settledHandoff.lines : []), ...outcome.lines]
+          .filter(Boolean)
+          .join("\n") || undefined,
       options: [
         {
           label: text.settled.close,
@@ -981,6 +1084,7 @@ function useCards(items: InboxItem[], env: CardEnv): Card[] {
       ],
       items: [],
     });
+  }
   // A link to a request outside the Inbox: a card while it loads, or fails.
   // One the server does not return (gone, or for someone else) says only
   // that, the same way for both, and leads back to the pile.

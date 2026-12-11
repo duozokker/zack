@@ -147,6 +147,7 @@ impl Mock {
             title: title.into(),
             body: Some(body.into()),
             preview: Some(body.chars().take(140).collect()),
+            updated_at: Some((Utc::now() - TimeDelta::hours(i64::from(num % 7).pow(2) + 1)).to_rfc3339()),
             creator_kind: kind_of(creator),
             creator_id: Some(creator.into()),
             creator: Some(creator.into()),
@@ -250,6 +251,8 @@ impl Mock {
             task(49, messages::desktop_mock_base_onboarding_video(), messages::desktop_mock_base_onboarding_video_body(), Status::Review, "lea", Some("lea"), "farnquadrat"),
         ];
         team[0].priority = Priority::High;
+        team[1].due_on = Some((Utc::now() + TimeDelta::days(3)).format("%Y-%m-%d").to_string());
+        team[2].due_on = Some((Utc::now() + TimeDelta::days(5)).format("%Y-%m-%d").to_string());
         team[2].blocker = Some(messages::desktop_mock_base_waiting_file().into());
         team[3].weight = Some("big".into());
         let mut free = vec![

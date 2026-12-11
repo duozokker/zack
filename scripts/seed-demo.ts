@@ -686,7 +686,7 @@ const kilnprofiles = await create({
 });
 const vertrag = await create({
   title: "Rahmenvertrag mit dem neuen Hosting-Anbieter prüfen",
-  body: "Die Bühne braucht die Lichtpartitur auch bei Gastspielen. Vor der Unterschrift klären wir, wer bei einem Ausfall erreichbar ist.",
+  body: "Vor der Unterschrift Kündigungsfrist und Reaktionszeiten prüfen. Der Anbieter muss noch den Kontakt für Störungen nennen.",
   project: "firma",
   weight: "hard",
 });

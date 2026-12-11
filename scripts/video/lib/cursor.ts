@@ -244,7 +244,7 @@ export async function showPluginTerminalOverlay(
         <div style="display:flex;align-items:center;gap:8px;padding:${isCompact ? "9px 14px" : "12px 18px"};background:rgba(255,255,255,0.04);border-bottom:1px solid rgba(255,255,255,0.08);font-family:'Instrument Sans Variable',sans-serif;font-size:${isCompact ? "12px" : "13.5px"};color:rgba(230,236,255,0.74);">
           <span style="width:9px;height:9px;border-radius:999px;background:#62e6b4;box-shadow:0 0 10px #62e6b4;"></span>
           <span style="font-weight:550;color:#f6f8fc;">${data.title}</span>
-          <span style="margin-left:auto;font-family:'Geist Mono Variable',monospace;font-size:11.5px;color:#7fe7ff;">⌘V</span>
+          <span style="margin-left:auto;font-family:'Geist Mono Variable',monospace;font-size:11.5px;color:#7fe7ff;">Ctrl+V</span>
         </div>
         <div style="padding:${pad};font-size:${fs};line-height:${lh};">
           <div id="__zack_term_cmd" style="color:#f6f8fc;opacity:0;transform:translateY(6px);transition:opacity 220ms ease-out,transform 220ms ease-out;">

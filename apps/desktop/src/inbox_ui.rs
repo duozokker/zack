@@ -70,6 +70,7 @@ pub struct InboxUi {
     pub key_decline: TextEdit,
     /// Debug scenes only: three cards side by side.
     pub gallery: bool,
+    pub linked_collapsed: bool,
     /// A request a link opened that no longer waits in the pile: its id, then how it stands.
     pub linked: Option<(String, Option<crate::api::Result<crate::requests::Request>>)>,
 }
@@ -407,6 +408,7 @@ impl State {
     /// by its id and shown above the pile as it ended.
     pub fn open_request(&mut self, id: &str, tx: &mut Tx) {
         self.inbox_ui.notiert = false;
+        self.inbox_ui.linked_collapsed = false;
         self.inbox_ui.linked = None;
         if let Some(card) = self.request_card(id) {
             self.bring_card(&card);
@@ -424,7 +426,7 @@ impl State {
         self.model
             .inbox()
             .iter()
-            .find(|item| item.request.as_ref().is_some_and(|r| r.id == id))
+            .find(|item| item.request.as_ref().is_some_and(|r| r.id == id && (r.handoff.is_none() || r.asks_you)))
             .map(|item| item.id.clone())
     }
 

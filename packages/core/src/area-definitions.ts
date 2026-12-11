@@ -43,12 +43,12 @@ export const areaDefinitions = {
   },
   runner: {
     name: "Agent-Ausführung",
-    description: "Lässt verbundene Agenten Aufgaben automatisch übernehmen.",
+    description: "Lässt verbundene Agents Aufgaben automatisch übernehmen.",
     hides: "Ausführungen werden ausgeblendet und neue Starts gesperrt.",
   },
   slack: {
     name: "Slack",
-    description: "Verbindet Slack mit Aufgaben, Inbox und dem Zack-Agenten.",
+    description: "Der Zack-Agent verbindet Slack mit Aufgaben und Inbox.",
     hides:
       "Der Slack-Agent, Slack-Nachrichten und Zusammenfassungen pausieren.",
   },

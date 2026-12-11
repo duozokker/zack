@@ -136,16 +136,16 @@
     "de": "Nächste"
   },
   "desktopInbox.mockShareQuestion": {
-    "en": "May the agent share the test note for Lichtpunkt?",
-    "de": "Darf der Agent die Testnotiz für Lichtpunkt teilen?"
+    "en": "Lighting cues for the guest performance",
+    "de": "Lichtwechsel für das Gastspiel"
   },
   "desktopInbox.mockShareFallback": {
-    "en": "The test note stays internal.",
-    "de": "Die Testnotiz bleibt intern."
+    "en": "The crew will mark the cues during rehearsal.",
+    "de": "Die Crew markiert die Einsätze bei der Probe."
   },
   "desktopInbox.mockEvidence": {
-    "en": "A short summary",
-    "de": "Eine kurze Zusammenfassung"
+    "en": "A cue list with scene numbers",
+    "de": "Eine Einsatzliste mit Szenennummern"
   },
   "desktopInbox.mockWidthQuestion": {
     "en": "How wide should the home page be?",
@@ -162,5 +162,9 @@
   "desktopInbox.mockSidebarQuestion": {
     "en": "With a sidebar?",
     "de": "Mit Seitenleiste?"
+  },
+  "desktopInbox.mockShareReason": {
+    "en": "The lighting crew needs the cues before rehearsal.",
+    "de": "Die Lichtcrew braucht die Einsätze vor der Probe."
   }
 }

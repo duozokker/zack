@@ -938,7 +938,7 @@ def main():
             assert "wiki-fixed-toggle" in keys(tree) and "wiki-fixed" not in keys(tree)
             fixed = capture("wiki-festgehalten", scene=scene, events=[tap(0.1, "wiki-fixed-toggle")])
             assert "wiki-fixed" in keys(fixed)
-            assert {"Fest: Agenten schlagen nur vor", "Lösen", "Seite festgehalten: Agenten schlagen nur noch vor."} <= texts(fixed)
+            assert {"Fest: Agents schlagen nur vor", "Lösen", "Seite festgehalten: Agents schlagen nur noch vor."} <= texts(fixed)
             assert {"Wissensseite", "Stand", "Vorgeschlagener Stand", "Verlauf (3)"} <= texts(tree)
         if scene == "wiki-playbook":
             assert {"wiki-playbook", "wiki-playbook-step-0", "wiki-playbook-step-2", "wiki-due", "wiki-playbook-run"} <= keys(tree).keys()
@@ -976,7 +976,9 @@ def main():
             assert {"keyboard-help", "help-close", "keys-Wiki", "key-time.toggle"} <= keys(tree).keys()
             assert "Transkript ablegen" in texts(tree)
         if scene == "table":
-            assert {"alle-table", "table-sort-0", "table-sort-8"} <= keys(tree).keys()
+            table = keys(tree)
+            assert {"alle-table", "table-sort-0", "table-sort-8"} <= table.keys()
+            assert table["alle-table"]["rect"][2] == max(720, table["table-viewport"]["rect"][2])
         if scene == "trash":
             assert "toggle-trash" in keys(tree)
             assert "Der Papierkorb ist leer." in texts(tree)
@@ -1482,7 +1484,10 @@ def main():
     linked_title_fits(short_link, short=True)
 
     shared = capture("inbox-shared-handoff", scene="inbox-shared-handoff")
-    assert {"Bis Mitternacht erlauben", "testnotiz"} <= texts(shared)
+    assert {"Bis Mitternacht erlauben", "lichtplan"} <= texts(shared)
+    detail = capture("inbox-shared-detail", scene="inbox-shared-handoff", events=[key(0.1, "d")])
+    assert {"Warum der Auftrag nötig ist", "Empfänger", "@claude-toni", "Vermittlungsstatus", "Erwarteter Beleg"} <= texts(detail)
+    assert "Was der Agent währenddessen tut" not in texts(detail)
     granted = capture("inbox-shared-allowed", scene="inbox-shared-handoff", events=[
         key(0.25, "3"), key(0.55, "3"),
     ], at=1.1)

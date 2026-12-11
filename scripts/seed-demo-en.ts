@@ -214,7 +214,7 @@ export async function seedEnglishWorkspace(h: SeedHelpers) {
   });
   const hosting = await create({
     title: "Review master agreement with new hosting provider",
-    body: "The theatre needs its lighting score on tour. Before signing, find out who can help during an outage.",
+    body: "Check the notice period and response times before signing. The provider still needs to name a contact for outages.",
     project: "company",
     weight: "hard",
   });

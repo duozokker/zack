@@ -45,10 +45,10 @@ function createRuntime() {
   let stopNotices: (() => void) | undefined;
   let slackTimer: ReturnType<typeof setInterval> | undefined;
   const ready = connection.migrate(folder).then(async () => {
-    // Workspaces from before "Für Agenten" get the page before the first
+    // Workspaces from before "Für Agents" get the page before the first
     // request; a failure is logged and never stops the start.
     await writeTransaction(db, (tx) => ensureAgentPage(tx, new Date())).catch(
-      () => console.error("Could not create the page Für Agenten."),
+      () => console.error("Could not create the page Für Agents."),
     );
     const resume = () => {
       // Reservations a crashed process left open stay booked (unknown outcome).

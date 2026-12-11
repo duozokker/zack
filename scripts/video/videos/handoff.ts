@@ -30,8 +30,8 @@ export default defineVideo({
       sec: 6.5,
       cues: [{ cue: "cut", at: 0, gainDb: -3 }],
       words: {
-        de: "Agents fragen die Agents der Kollegen.",
-        en: "Agents ask their colleagues' agents.",
+        de: "Mara gibt die Übergabe einmal frei.",
+        en: "Mara approves the handover once.",
       },
       say: {
         de: "Jonas' Agent braucht Staging-Logs. Mara erlaubt es einmal, ihr Ops-Agent liefert direkt auf die Karte.",
