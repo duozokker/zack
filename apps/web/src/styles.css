@@ -1062,9 +1062,15 @@
       inset 0 0 0 1px rgb(from var(--color-contrast) r g b / 0.13),
       inset 0 1px 0 rgb(from var(--color-contrast) r g b / 0.14);
   }
+  .day-blocks.fit {
+    --block: 13px;
+    --gap: 4px;
+    gap: var(--gap);
+    min-width: calc(var(--blocks) * (5px + var(--gap)) - var(--gap));
+    width: calc(var(--blocks) * (var(--block) + var(--gap)) - var(--gap));
+  }
   .day-blocks.fit i {
     flex-shrink: 1;
-    min-width: 5px;
   }
   .day-blocks i[data-state="done"] {
     background:

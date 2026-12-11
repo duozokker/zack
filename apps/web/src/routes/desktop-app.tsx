@@ -71,12 +71,17 @@ const installers: Record<
 
 /** A shell command in a well; the prompt sign is decoration and not selectable. */
 function Command({ prompt, children }: { prompt: string; children: string }) {
+  const [beforePath, path] = children.split(/(?=\/install-app\.)/);
   return (
-    <div className="well flex gap-2.5 rounded-[16px] px-4 py-3.5 font-mono text-meta leading-[21px]">
+    <div className="well flex gap-2.5 rounded-[16px] px-2.5 py-3.5 font-mono sm:px-4 text-meta leading-[21px]">
       <span aria-hidden="true" className="text-text-3 select-none">
         {prompt}
       </span>
-      <code className="min-w-0 break-all text-text select-all">{children}</code>
+      <code className="min-w-0 text-text wrap-anywhere select-all">
+        {beforePath}
+        <wbr />
+        {path}
+      </code>
     </div>
   );
 }

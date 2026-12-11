@@ -11678,6 +11678,10 @@ pub fn web_agents_autonomy_approval_in(l: Lang) -> &'static str { match l { Lang
 pub fn web_agents_autonomy_approval() -> &'static str { web_agents_autonomy_approval_in(lang()) }
 pub fn web_agents_autonomy_safe_in(l: Lang) -> &'static str { match l { Lang::En => "Independently, except moving money and permanently deleting", Lang::De => "Selbst, außer Geld bewegen und endgültig löschen" } }
 pub fn web_agents_autonomy_safe() -> &'static str { web_agents_autonomy_safe_in(lang()) }
+pub fn web_agents_autonomy_safe_hint_in(l: Lang) -> &'static str { match l { Lang::En => "“With exceptions” blocks money transfers and requires approval for permanent deletion. Other actions run independently by default.", Lang::De => "„Mit Ausnahmen“ sperrt Geldtransfers. Endgültiges Löschen braucht eine Freigabe. Alles andere dürfen Agents standardmäßig selbst." } }
+pub fn web_agents_autonomy_safe_hint() -> &'static str { web_agents_autonomy_safe_hint_in(lang()) }
+pub fn web_agents_autonomy_safe_short_in(l: Lang) -> &'static str { match l { Lang::En => "With exceptions", Lang::De => "Mit Ausnahmen" } }
+pub fn web_agents_autonomy_safe_short() -> &'static str { web_agents_autonomy_safe_short_in(lang()) }
 pub fn web_agents_background_ai_in(l: Lang) -> &'static str { match l { Lang::En => "Background AI", Lang::De => "KI im Hintergrund" } }
 pub fn web_agents_background_ai() -> &'static str { web_agents_background_ai_in(lang()) }
 pub fn web_agents_background_ai_help_in(l: Lang) -> &'static str { match l { Lang::En => "What Zack’s own analyses cost this month. An agent takes over once the budget runs out.", Lang::De => "Was Zacks eigene Auswertungen diesen Monat kosten. Ist das Budget aufgebraucht, übernimmt ein Agent." } }

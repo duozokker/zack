@@ -4,12 +4,13 @@ import { useMemo } from "react";
 import { RoutinesPage } from "../../asse/Routines";
 import { useLanguage, useT } from "../../i18n";
 import { opQuery } from "../../lib/api";
-import { useAreaOn } from "../../shell/areas";
+import { areasQuery } from "../../shell/areas";
+import { shellQueries } from "../../shell/data";
 import { FirstSteps } from "../../shell/FirstSteps";
 import { PageColumn, PageHeader } from "../../shell/PageHeader";
 import { useOpenTask } from "../../shell/shell-state";
 import { useTranscriptPage } from "../../sources/TranscriptDrop";
-import { DayBar } from "../../tasks/DayBar";
+import { DayBar, doneTodayQuery } from "../../tasks/DayBar";
 import {
   isoDate,
   plannedLater,
@@ -18,7 +19,7 @@ import {
 } from "../../tasks/model";
 import { useTasks } from "../../tasks/queries";
 import { TaskList, type TaskSection } from "../../tasks/TaskList";
-import { TodayTime } from "../../time/Timer";
+import { localDate, monday } from "../../time/model";
 
 const heute: TaskFilter = {
   mine: true,
@@ -29,8 +30,27 @@ const heute: TaskFilter = {
 export const Route = createFileRoute("/_app/")({
   validateSearch: (search: Record<string, unknown>): { routinen?: true } =>
     search.routinen === true ? { routinen: true } : {},
-  loader: ({ context }) =>
-    context.queryClient.query(opQuery("task.list", heute)),
+  loader: async ({ context: { queryClient } }) => {
+    const areas = queryClient.getQueryData(areasQuery.queryKey);
+    const me = queryClient.getQueryData(shellQueries.me.queryKey);
+    await Promise.all([
+      queryClient.query(opQuery("task.list", heute)),
+      queryClient.query(doneTodayQuery).catch(() => null),
+      me && areas?.some((area) => area.id === "time" && area.enabled)
+        ? queryClient
+            .query(opQuery("time.settings", {}))
+            .then(({ timezone }) =>
+              queryClient.query(
+                opQuery("time.week", {
+                  actor: me.handle,
+                  week: monday(localDate(new Date(), timezone)),
+                }),
+              ),
+            )
+            .catch(() => null)
+        : null,
+    ]);
+  },
   head: ({ match }) => ({
     meta: [
       { title: translate(match.context.language, "webRoutes.todayPageTitle") },
@@ -116,12 +136,7 @@ function Heute() {
             })}
           </time>
         }
-        aside={
-          <div className="flex flex-wrap items-center gap-3">
-            <DayBar open={open} />
-            <EnabledTodayTime />
-          </div>
-        }
+        aside={<DayBar open={open} />}
       />
       {routinen ? (
         <div className="asse">
@@ -140,8 +155,4 @@ function Heute() {
       )}
     </PageColumn>
   );
-}
-
-function EnabledTodayTime() {
-  return useAreaOn("time") ? <TodayTime /> : null;
 }

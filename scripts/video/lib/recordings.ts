@@ -9,6 +9,7 @@
  * Recordings emit frame-accurate Earshot sound cues via `env.cue(name)` at
  * the exact moment clicks land or answers arrive.
  */
+
 import { SQL } from "bun";
 import { bearer, type Client, op, signIn } from "./api.ts";
 import {
@@ -18,6 +19,7 @@ import {
   showPluginTerminalOverlay,
   smoothScroll,
 } from "./cursor.ts";
+import { showDemoValues } from "./demo-values.ts";
 import { resetInteractiveDemoState } from "./server.ts";
 import type { CueName } from "./sound.ts";
 
@@ -98,43 +100,6 @@ const cursorAt = (env: RecordingEnv, desktop: [number, number]) =>
  * so the 1920×1080 frame shows the interface a third larger and readable.
  */
 export const DESKTOP_ZOOM = 4 / 3;
-
-/** Scrubs localhost origins and any live token/pairing-code strings from DOM (and watches for React re-renders). */
-async function sanitizeScreen(env: RecordingEnv) {
-  await env.page.evaluate(
-    ({ from, to }: { from: string; to: string }) => {
-      const scrub = (s: string) =>
-        s
-          .replaceAll(from, to)
-          .replace(/https?:\/\/localhost:\d+/g, to)
-          .replace(/https?:\/\/127\.0\.0\.1:\d+/g, to)
-          .replace(/\bzk_[A-Za-z0-9_-]{12,}\b/g, "zk_demo_redacted");
-      const cleanTree = (root: Node) => {
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-        let node = walker.nextNode();
-        while (node) {
-          const val = node.nodeValue;
-          if (val) {
-            const next = scrub(val);
-            if (next !== val) node.nodeValue = next;
-          }
-          node = walker.nextNode();
-        }
-      };
-      cleanTree(document.body);
-      const w = window as unknown as { __zackSanitizer?: MutationObserver };
-      w.__zackSanitizer?.disconnect();
-      const obs = new MutationObserver(() => cleanTree(document.body));
-      obs.observe(document.body, {
-        subtree: true,
-        childList: true,
-        characterData: true,
-      });
-      w.__zackSanitizer = obs;
-    },
-    { from: env.baseUrl, to: env.demoOrigin },
-  );
-}
 
 // --- Session & API helpers ---------------------------------------------------
 
@@ -385,7 +350,7 @@ export const RECORDINGS: Record<string, Recording> = {
     async open(env) {
       await ready(env, "/agents");
       await env.page.waitForTimeout(350);
-      await sanitizeScreen(env);
+      await showDemoValues(env.page, env.baseUrl, env.demoOrigin);
       env.state.copy = env.page
         .getByRole("button", { name: /Prompt kopieren|Copy prompt/i })
         .first();
@@ -401,7 +366,7 @@ export const RECORDINGS: Record<string, Recording> = {
         180,
         () => env.cue("ui_copy"),
       );
-      await sanitizeScreen(env);
+      await showDemoValues(env.page, env.baseUrl, env.demoOrigin);
       await env.page.waitForTimeout(420);
       const stepsCount = Math.max(1, env.data.terminal?.steps?.length ?? 4);
       const stepIntervalMs = Math.round(
@@ -576,7 +541,7 @@ export const RECORDINGS: Record<string, Recording> = {
     async open(env) {
       await freshHandoff(env, { decide: true, deliver: true });
       await ready(env, "/agents");
-      await sanitizeScreen(env);
+      await showDemoValues(env.page, env.baseUrl, env.demoOrigin);
       await env.page
         .locator('section[aria-labelledby="agent-work"] li')
         .first()

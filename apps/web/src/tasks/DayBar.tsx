@@ -2,10 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { slot, useT } from "../i18n";
 import { opQuery } from "../lib/api";
+import { useAreaOn } from "../shell/areas";
+import { TodayTime } from "../time/Timer";
 import { type RingState, ringState } from "../ui/StateRing";
-import { isoDate, type TaskCard, type TaskFilter } from "./model";
+import { isoDate, type TaskCard } from "./model";
 
-const doneMine: TaskFilter = { mine: true, statuses: ["done"], limit: 100 };
+export const doneTodayQuery = opQuery("task.list", {
+  mine: true,
+  statuses: ["done"],
+  limit: 100,
+});
 const order: RingState[] = [
   "done",
   "doing",
@@ -14,7 +20,6 @@ const order: RingState[] = [
   "blocked",
   "open",
 ];
-const MAX_BLOCKS = 28;
 
 /**
  * The day as blocks: one per task of today, and a finished task turns to
@@ -22,7 +27,8 @@ const MAX_BLOCKS = 28;
  */
 export function DayBar({ open }: { open: TaskCard[] }) {
   const t = useT();
-  const { data } = useQuery(opQuery("task.list", doneMine));
+  const time = useAreaOn("time") ? <TodayTime /> : null;
+  const { data } = useQuery(doneTodayQuery);
   const today = isoDate(new Date());
   const done = (data ?? []).filter(
     (task) => isoDate(new Date(task.updatedAt)) === today,
@@ -38,18 +44,45 @@ export function DayBar({ open }: { open: TaskCard[] }) {
       setFlashFrom(seen.current);
     seen.current = count;
   }, [count, data]);
-  if (!total) return null;
+  const strip = useRef<HTMLDivElement>(null);
+  const summary = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const blocks = strip.current;
+    const controls = summary.current;
+    const header = blocks?.closest("header");
+    if (!total || !blocks || !controls || !header) return;
+    // The full header width is available when the date wraps onto its own line.
+    const measure = () => {
+      const minStrip = Number.parseFloat(getComputedStyle(blocks).minWidth);
+      const gap = Number.parseFloat(getComputedStyle(controls).columnGap);
+      blocks.hidden =
+        minStrip + gap + controls.getBoundingClientRect().width >
+        header.clientWidth;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    observer.observe(controls);
+    return () => observer.disconnect();
+  }, [total]);
+  if (!total) return time;
+  const [before, after] = t("webTasks.dayBarProgress", {
+    done: slot,
+    total,
+  }).split(slot);
   const states = [
     ...done.map((): RingState => "done"),
     ...open.map((task) => ringState(task)),
   ].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   return (
-    <div className="flex items-center gap-3 text-meta text-text-2 max-md:w-full max-md:text-[14.5px]">
+    <div className="flex min-w-0 max-w-full items-center gap-3 text-meta text-text-2 max-md:w-full max-md:text-[14.5px]">
       <div
-        className="day-blocks fit flex-1 max-md:gap-[5px] max-md:[--block:16px] md:flex-none"
+        ref={strip}
+        className="day-blocks fit max-md:[--gap:2px]"
+        style={{ "--blocks": total } as CSSProperties}
         aria-hidden="true"
       >
-        {states.slice(0, MAX_BLOCKS).map((state, index) => (
+        {states.map((state, index) => (
           <i
             // biome-ignore lint/suspicious/noArrayIndexKey: blocks have no identity, only an order
             key={index}
@@ -70,21 +103,14 @@ export function DayBar({ open }: { open: TaskCard[] }) {
           />
         ))}
       </div>
-      <span className="tabular whitespace-nowrap">
-        {(() => {
-          const [before, after] = t("webTasks.dayBarProgress", {
-            done: slot,
-            total,
-          }).split(slot);
-          return (
-            <>
-              {before}
-              <b className="font-semibold text-text">{done.length}</b>
-              {after}
-            </>
-          );
-        })()}
-      </span>
+      <div ref={summary} className="flex shrink-0 items-center gap-3">
+        <span className="tabular whitespace-nowrap">
+          {before}
+          <b className="font-semibold text-text">{count}</b>
+          {after}
+        </span>
+        {time}
+      </div>
     </div>
   );
 }

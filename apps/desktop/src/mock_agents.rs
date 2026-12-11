@@ -45,10 +45,10 @@ impl MockAgents {
                 capabilities: vec![messages::desktop_agents_api_shell_capability().into(), messages::desktop_agents_api_coding_capability().into()],
                 work_from: "owner".into(),
                 sessions: vec![],
-                wake_status: Some("hooks_untrusted".into()),
+                wake_status: Some("active".into()),
                 wake_enabled: Some(true),
                 agent_wake_enabled: Some(true),
-                hooks: vec![("claude-code".into(), "ready".into()), ("codex".into(), "review".into())],
+                hooks: vec![("claude-code".into(), "ready".into())],
             }],
             workers: vec![Worker {
                 id: "worker-1".into(),
@@ -56,7 +56,7 @@ impl MockAgents {
                 handle: "claude-toni".into(),
                 machine: "testbox".into(),
                 platform: "linux".into(),
-                version: "1.4.0".into(),
+                version: super::MOCK_VERSION.into(),
                 harnesses: vec!["claude".into(), "codex".into()],
                 concurrency: 1,
                 daily_cap: 20,
@@ -102,13 +102,19 @@ impl MockAgents {
         for number in 2..=count {
             let handle = format!("agent-{number}-toni");
             let name = messages::desktop_mock_agents_numbered_agent(number);
-            self.connections.push(Connection {
+            let mut connection = Connection {
                 id: format!("connection-{number}"),
                 agent: handle.clone(),
                 agent_name: name.clone(),
                 client: Some(messages::desktop_mock_agents_on_device(&name)),
                 ..template.clone()
-            });
+            };
+            if number == 2 {
+                connection.client = Some(messages::desktop_mock_agents_on_device("Codex"));
+                connection.hooks = vec![("codex".into(), "review".into())];
+                connection.wake_status = Some("hooks_untrusted".into());
+            }
+            self.connections.push(connection);
             data.actors.push(Actor {
                 id: handle.clone(),
                 handle,
@@ -148,12 +154,13 @@ impl MockAgents {
 
 impl Mock {
     pub(super) fn load_agents(&self, page: &AgentsPage) -> Result<AgentsData> {
+        let origin = "https://zack.farnquadrat.example";
         Ok(match page {
             AgentsPage::Prompt(language) => AgentsData::Prompt(
-                crate::i18n::messages::agents_connect_prompt_in(*language, "https://zack.example.test"),
+                crate::i18n::messages::agents_connect_prompt_in(*language, origin),
             ),
             AgentsPage::Setup => AgentsData::Setup(
-                "`https://zack.example.test/mcp`\n`https://zack.example.test/mcp/readonly`\n`curl -fsSL https://zack.example.test/install.sh | sh`\n`irm https://zack.example.test/install.ps1 | iex`".into(), // i18n-ignore: fixture names, code snippets or command output
+                format!("`{origin}/mcp`\n`{origin}/mcp/readonly`\n`curl -fsSL {origin}/install.sh | sh`\n`irm {origin}/install.ps1 | iex`"), // i18n-ignore: fixture names, code snippets or command output
             ),
             AgentsPage::Recent => AgentsData::Recent(self.history.iter()
                 .filter(|event| event.actor_kind.as_deref() == Some("agent")).take(6).cloned().collect()),

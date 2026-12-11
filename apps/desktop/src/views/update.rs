@@ -16,8 +16,9 @@ pub fn build_label() -> String {
 /// when they report a problem: the build, the updater's release number when this is a
 /// packaged build, and an update that is waiting.
 pub fn version_line(state: &State) -> El {
-    let mut text = format!("Zack {}", build_label());
-    if let Some(release) = option_env!("ZACK_DESKTOP_VERSION") {
+    let version = if state.mock.is_some() { crate::mock::MOCK_VERSION.into() } else { build_label() };
+    let mut text = format!("Zack {version}");
+    if let Some(release) = option_env!("ZACK_DESKTOP_VERSION").filter(|_| state.mock.is_none()) {
         text.push_str(&messages::desktop_update_desktop_version_suffix(release));
     }
     if let Some(next) = &state.update.version {

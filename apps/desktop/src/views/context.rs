@@ -300,7 +300,13 @@ pub(super) fn view(state: &State, cx: &mut Cx<State>, scope: Option<&str>) -> Op
     }
     let (width, height) = cx.window_size();
     let width_menu = 240.0_f32.min((width - 16.0).max(0.0));
-    let height_menu = (menu.items.len() as f32 * 33.0 + 14.0).min((height - 16.0).max(0.0));
+    // Keep agent actions inside the list below the fixed page heading.
+    let top = if scope.is_none() && cx.layout_in_with("agents-list", &menu.anchor, |_| ()).is_some() {
+        cx.window_layout("agents-list").map_or(8.0, |[_, y, _, _]| y + 8.0)
+    } else {
+        8.0
+    };
+    let height_menu = (menu.items.len() as f32 * 33.0 + 14.0).min((height - top - 8.0).max(0.0));
     let x = menu
         .position
         .x
@@ -310,7 +316,7 @@ pub(super) fn view(state: &State, cx: &mut Cx<State>, scope: Option<&str>) -> Op
     } else {
         menu.position.y
     }
-    .clamp(8.0, (height - height_menu - 8.0).max(8.0));
+    .clamp(top, (height - height_menu - 8.0).max(top));
     let popup = col()
         .key("context-menu")
         .role("menu")

@@ -13,6 +13,9 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import math
+import struct
+import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -52,7 +55,7 @@ SHOTS = {
     "inbox-shared-handoff": ("inbox-shared-handoff", None, None, None),
     "pinnwand": ("pinnwand", None, None, None),
     "board": ("board", None, None, None),
-    "table": ("table", None, None, None),
+    "table": ("table", None, [{"t": 0.3, "type": "wheel", "key": "table-body", "dy": -120}], 0.8),
     "detail": ("detail", None, None, None),
     "composer": ("composer", None, None, None),
     "palette": ("palette", None, None, None),
@@ -105,10 +108,7 @@ SHOTS = {
     "context-wiki": ("wiki", None, menu("doc-onboarding"), 0.65),
     "context-history": ("verlauf", None, menu("history-row-h-1"), 0.65),
     "context-timeline": ("timeline", None, menu("timeline-entry-demo-timeline-0"), 0.65),
-    "voice": ("today", None, [
-        key(0.1, "c"), tap(0.4, "record-voice"), tap(1.0, "record-voice"),
-        tap(1.55, "preview-voice"),
-    ], 2.15),
+    "voice": ("composer", None, None, 2.8),
     "context-wiki-collection": ("wiki", None, menu("wiki-section-__general"), 0.65),
     "project-add": ("projects", None, [tap(0.2, "new-project")], 0.9),
     "project-edit": ("project", None, [tap(0.2, "project-header-edit")], 0.9),
@@ -148,8 +148,23 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         for name in names:
             scene, size, events, at = SHOTS[name]
+            shot_env = {**env, "ZACK_URL": "https://zack.farnquadrat.example"} if scene == "agents" else env
             args = [str(options.binary.resolve()), "--mock", "--scale", "1", "--settle",
                     "--scene", scene, "--snap", str(DOCS / f"{name}.png")]
+            if name == "voice":
+                # Load a six-second clip, pause, then seek to the middle via the real player.
+                path = Path(work, "Sprachnotiz.wav")
+                rate = 8000
+                cycle = struct.pack("<80h", *(int(2400 * math.sin(2 * math.pi * i / 80)) for i in range(80)))
+                with wave.open(str(path), "wb") as clip:
+                    clip.setparams((1, 2, rate, 0, "NONE", ""))
+                    clip.writeframes(cycle * (6 * rate // 80))
+                events = [
+                    tap(0.2, "pick-voice"), {"t": 0.45, "type": "file-dialog", "path": str(path)},
+                    tap(0.8, "preview-voice"), tap(1.7, "preview-voice"), tap(2.1, "preview-position"),
+                    {"t": 2.4, "type": "move", "x": 260, "y": 260},
+                ]
+                args.append("--realtime")
             if size:
                 args += ["--size", size]
             if events:
@@ -158,7 +173,7 @@ def main():
                 args += ["--script", str(script), "--at", str(at or 1.5)]
             # A fresh home per shot: nothing from a real session leaks in.
             home = tempfile.mkdtemp(dir=work)
-            subprocess.run(args, cwd=ROOT, env={**env, "HOME": home, "XDG_CONFIG_HOME": home},
+            subprocess.run(args, cwd=ROOT, env={**shot_env, "HOME": home, "XDG_CONFIG_HOME": home},
                            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, check=True, timeout=120)
             print(f"docs/{name}.png")
 

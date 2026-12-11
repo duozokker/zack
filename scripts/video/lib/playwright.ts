@@ -41,7 +41,7 @@ export function loadPlaywright(): PlaywrightModule {
   );
 }
 
-export async function launchDemoBrowser() {
+export async function launchDemoBrowser(locale?: string) {
   const signal = captureSignal();
   signal?.throwIfAborted();
   const { chromium } = loadPlaywright();
@@ -49,11 +49,17 @@ export async function launchDemoBrowser() {
   const clean = () => rmSync(home, { recursive: true, force: true });
   try {
     const browser = await chromium.launch({
-      args: ["--disable-gpu-sandbox"],
+      args: ["--disable-gpu-sandbox", ...(locale ? [`--lang=${locale}`] : [])],
       // The capture lifecycle owns process signals.
       handleSIGINT: false,
       handleSIGTERM: false,
-      env: { HOME: home, PATH: process.env.PATH },
+      env: {
+        HOME: home,
+        PATH: process.env.PATH,
+        ...(locale
+          ? { LANGUAGE: locale, LANG: `${locale.replace("-", "_")}.UTF-8` }
+          : {}),
+      },
     });
     const interrupt = () => {
       void browser.close().catch(() => {});

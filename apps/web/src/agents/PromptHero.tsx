@@ -85,9 +85,11 @@ export function PromptHero() {
       >
         {t(copied ? "agentsConnect.copied" : "agentsConnect.copy")}
       </Button>
-      <p className="relative max-w-[460px] text-meta text-text-2">
+      <p className="relative max-w-[min(100%,460px)] text-meta text-text-2">
         {t("agentsConnect.shareLink")}{" "}
-        <code className="font-mono text-text select-all">{data?.link}</code>
+        <code className="font-mono text-text wrap-anywhere select-all">
+          {data?.link}
+        </code>
         <br />
         {t("agentsConnect.codeQuestion")}{" "}
         <Link

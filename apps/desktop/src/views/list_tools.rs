@@ -80,7 +80,6 @@ pub fn table(state: &State, tasks: &[&Task]) -> El {
         .gap(2.0)
         .grow(1.0)
         .min_h(0.0)
-        .pb(96.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -138,6 +137,7 @@ pub fn table(state: &State, tasks: &[&Task]) -> El {
     }
     col()
         .key("table-viewport")
+        .mb(78.0)
         .w_full()
         .grow(1.0)
         .min_h(0.0)
