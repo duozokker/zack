@@ -4774,7 +4774,9 @@ mod tests {
     #[test]
     fn closing_waits_one_short_deadline_for_all_pages_together() {
         let mut state = held();
-        state.wiki.settle_for = Duration::from_millis(300);
+        // Closing takes the one deadline, 600 ms here; a deadline per page would
+        // take a multiple of it. The bound leaves a busy machine 400 ms of slack.
+        state.wiki.settle_for = Duration::from_millis(600);
         open(&mut state, "onboarding");
         type_body(&mut state, "Neu in onboarding");
         for slug in ["release-prozess", "architektur"] {
@@ -4788,11 +4790,11 @@ mod tests {
             }
         }
         type_body(&mut state, "Neu in architektur");
-        mock(&mut state).delay = Duration::from_millis(200);
+        mock(&mut state).delay = Duration::from_millis(400);
         let started = std::time::Instant::now();
         assert_eq!(State::quit_requested(&mut state, &mut Tx::default()), rune::QuitResponse::Quit);
         let took = started.elapsed();
-        assert!(took < Duration::from_millis(450), "closing took {took:?}");
+        assert!(took < Duration::from_millis(1000), "closing took {took:?}");
         mock(&mut state).delay = Duration::ZERO;
         let kept: Vec<String> = state.wiki.own_drafts().map(|d| d.slug.clone()).collect();
         assert!(kept.contains(&"architektur".to_string()) && kept.contains(&"release-prozess".to_string()), "kept: {kept:?}");
