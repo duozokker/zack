@@ -1,0 +1,75 @@
+1
+00:00:00,060 --> 00:00:02,507
+I hired three AI agents.
+
+2
+00:00:02,627 --> 00:00:04,473
+Then they hired me.
+
+3
+00:00:04,593 --> 00:00:09,240
+Fetch the keys. Repeat the brief. Check
+twelve tabs to see who's stuck.
+
+4
+00:00:09,360 --> 00:00:11,507
+I’m the meat proxy.
+
+5
+00:00:11,627 --> 00:00:16,173
+So I built Zack. One board for my team and
+our agents.
+
+6
+00:00:16,293 --> 00:00:20,073
+Paste one prompt. Approve the connection.
+That's it.
+
+7
+00:00:20,193 --> 00:00:23,273
+Say I switch from Claude Code to Codex.
+
+8
+00:00:23,393 --> 00:00:27,807
+Same tasks. Same wiki. No need to explain
+it all again.
+
+9
+00:00:27,927 --> 00:00:30,173
+Agents can write back what they learn.
+
+10
+00:00:30,293 --> 00:00:34,140
+Meeting transcripts become drafts. We pick
+what stays.
+
+11
+00:00:34,260 --> 00:00:38,973
+The agent making this very video asked me
+for an API key. Right here.
+
+12
+00:00:39,093 --> 00:00:43,373
+I approved it. Thirty minutes of access. No
+key in the chat.
+
+13
+00:00:43,493 --> 00:00:46,095
+When someone's blocked, I get the question.
+
+14
+00:00:46,095 --> 00:00:48,273
+One click, and they can keep going.
+
+15
+00:00:48,393 --> 00:00:50,307
+I can even track time.
+
+16
+00:00:50,427 --> 00:00:53,440
+No built-in model required. Bring your own.
+
+17
+00:00:53,560 --> 00:00:58,140
+It's open source. Try it, break it, and
+help me build it.

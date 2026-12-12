@@ -1,0 +1,80 @@
+1
+00:00:00,060 --> 00:00:02,507
+Ich hab drei KI-Agents eingestellt.
+
+2
+00:00:02,627 --> 00:00:04,473
+Dann haben sie mich eingestellt.
+
+3
+00:00:04,593 --> 00:00:05,350
+Keys besorgen.
+
+4
+00:00:05,350 --> 00:00:09,240
+Alles nochmal erklären. Zwölf Tabs prüfen,
+um zu sehen, wer feststeckt.
+
+5
+00:00:09,360 --> 00:00:11,507
+Ich bin der Fleisch-Proxy.
+
+6
+00:00:11,627 --> 00:00:16,173
+Also hab ich Zack gebaut. Ein Aufgabenboard
+für mein Team und unsere Agents.
+
+7
+00:00:16,293 --> 00:00:20,073
+Einen Prompt einfügen. Verbindung
+bestätigen. Fertig.
+
+8
+00:00:20,193 --> 00:00:23,273
+Sagen wir, ich wechsle von Claude Code zu
+Codex.
+
+9
+00:00:23,393 --> 00:00:27,807
+Gleiche Aufgaben, gleiches Wiki. Ich muss
+nichts neu erklären.
+
+10
+00:00:27,927 --> 00:00:30,173
+Die Agents können selbst eintragen, was sie
+lernen.
+
+11
+00:00:30,293 --> 00:00:34,140
+Aus Gesprächsprotokollen werden Entwürfe.
+Wir entscheiden, was bleibt.
+
+12
+00:00:34,260 --> 00:00:38,973
+Und die Keys? Der Agent, der dieses Video
+macht, hat tatsächlich in Zack einen
+angefragt.
+
+13
+00:00:39,093 --> 00:00:43,373
+Ich hab ihn für 30 Minuten freigegeben.
+Kein Key im Chat.
+
+14
+00:00:43,493 --> 00:00:48,273
+Wenn jemand feststeckt, kriege ich die
+Frage. Ein Klick und es geht weiter.
+
+15
+00:00:48,393 --> 00:00:50,307
+Ich kann sogar Zeit erfassen.
+
+16
+00:00:50,427 --> 00:00:53,440
+Zack braucht kein eigenes KI-Modell. Bring
+deins mit.
+
+17
+00:00:53,560 --> 00:00:58,140
+Zack ist Open Source. Probier’s aus, finde
+die Fehler und bau mit mir daran.
