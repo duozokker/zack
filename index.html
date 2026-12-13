@@ -4,109 +4,105 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#030612">
+  <title>Zack — A shared task board for people and AI agents</title>
+  <meta name="description" content="Pass a task from Claude to Codex without copying the conversation. Watch the 25-second demo and try Zack on your own server.">
+  <meta property="og:title" content="Zack · One task board for people and AI agents">
+  <meta property="og:description" content="Your teammate uses Claude. You use Codex. See how one task makes it from one chat to the next.">
+  <meta property="og:image" content="https://duozokker.github.io/zack/social-preview.png">
+  <meta property="og:image:alt" content="Zack’s chrome wordmark between the Claude and Codex robots">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <title>New chat. Same job. A Zack demo</title>
-  <meta name="description" content="Watch a teammate, two AI assistants and an editor finish one task on Zack’s shared board.">
-  <meta property="og:image" content="https://duozokker.github.io/zack/Same-Job-GitHub.jpg">
-  <style>
-    * { box-sizing: border-box }
-    :root { background: #0c0f16; color: #fffcf8; font: 17px/1.5 system-ui,sans-serif; --mint:#95ffdb; --line:#363941 }
-    body { margin: auto; width: min(94%, 1180px); padding: 0 1.4vw }
-    header, footer, nav, .links { display:flex; align-items:center; gap:1.4rem; flex-wrap:wrap }
-    header,footer { justify-content:space-between; padding: 1.25rem 0 }
-    header { border-bottom:1px solid var(--line); font-size:.94rem }
-    header strong { font-size:1.6rem; letter-spacing:-.06em }
-    a { color:inherit; text-underline-offset:.2em }
-    a:hover, a:focus-visible, button:hover, button:focus-visible { color:var(--mint) }
-    :focus-visible { outline:2px solid var(--mint);outline-offset:4px }
-    main { padding: clamp(20px,4vh,60px) 0; display:grid; grid-template-columns: minmax(0,1.34fr) minmax(320px,1fr); align-items:center; gap:clamp(28px,5vw,84px) }
-    video { display:block; width:100%; aspect-ratio:1; background:black; border:1px solid var(--line) }
-    nav a { color:#b9bdc6; font-size:.92rem }
-    nav a[aria-current] { color:var(--mint); font-weight:650; text-decoration:none }
-    h1 { margin:.6em 0 .45em; font-size:clamp(2rem,4vw,3.8rem); line-height:1.04; letter-spacing:-.055em }
-    em { font:italic 1.15em/.98 Georgia,serif; color:var(--mint);letter-spacing:-.045em }
-    p { margin:0 0 1.4rem; color:#d5d7dc; max-width:42ch }
-    button { font:inherit; color:inherit; cursor:pointer; padding:.78rem 0; background:none; display:block; width:100%; text-align:left; border:none; border-top:1px solid var(--line) }
-    button span { color:var(--mint); margin-right:1rem; font: .9rem monospace }
-    footer { border-top:1px solid var(--line); font-size:.83rem;color:#c1c6ce }
-    .links { gap:1rem }
-    @media (max-width:760px) {
-      body {width:min(94%,570px)}
-      main {grid-template-columns:1fr;padding:1rem 0; gap:1.3rem}
-      header { padding:.65rem 0;font-size:.81rem;gap:.5rem }
-      header strong {font-size:1.45rem}
-      h1 {font-size:clamp(2rem,10vw,2.55rem)}
-      h1 em {white-space:nowrap}
-      nav {gap:1rem}
-    }
-  </style>
+  <link rel="preload" href="instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="player.js" defer></script>
+  <noscript><style>figcaption { display: none }</style></noscript>
 </head>
 <body>
-  <header>
-    <strong>Zack</strong>
-    <div class="links"><a href="https://github.com/duozokker/zack#try-it-with-docker">Try with Docker</a><a href="https://github.com/duozokker/zack">GitHub ↗</a></div>
+  <header class="wrap">
+    <a class="brand" href="./" aria-label="Zack home"><img src="app-icon.webp" width="38" height="38" alt=""> Zack</a>
+    <nav aria-label="Main">
+      <a href="https://github.com/duozokker/zack/blob/main/docs/README.md">Docs</a>
+      <a href="https://github.com/duozokker/zack/releases/latest">Downloads</a>
+      <a href="https://github.com/duozokker/zack" class="github">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 .7A11.55 11.55 0 0 0 8.35 23.2c.58.1.79-.25.79-.56v-2.15c-3.23.7-3.9-1.37-3.9-1.37-.52-1.35-1.29-1.71-1.29-1.71-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.27.74-1.56-2.58-.3-5.29-1.29-5.29-5.73 0-1.27.45-2.31 1.2-3.12-.12-.3-.52-1.48.11-3.08 0 0 .99-.31 3.19 1.19a11 11 0 0 1 5.81 0c2.21-1.5 3.18-1.19 3.18-1.19.64 1.6.24 2.78.12 3.08a4.49 4.49 0 0 1 1.19 3.12c0 4.46-2.72 5.43-5.3 5.72.42.36.79 1.06.79 2.14v3.2c0 .31.2.67.8.56A11.55 11.55 0 0 0 12 .7Z"/></svg>GitHub
+      </a>
+    </nav>
   </header>
   <main>
-    <video aria-label="Zack launch film" controls playsinline preload="none" width="1080" poster="Same-Job-Player.jpg" src="Zack-Same-Job-60.mp4">
-      <track kind="captions" label="English" srclang="en" src="Zack-Same-Job-60.en.vtt">
-      <track kind="subtitles" label="Deutsch" srclang="de" src="Zack-Same-Job-60.de.vtt">
-      <a href="Zack-Same-Job-60.mp4">Open the MP4</a>
-    </video>
-    <section>
-      <nav aria-label="Choose a cut">
-        <a href="./" aria-current="page">Short film · 1:00</a>
-        <a href="?cut=full">Full film · 1:44</a>
-      </nav>
-      <h1>One task.<br> <em>Three people.</em></h1>
-      <p>A teammate writes the script with Claude. You open Codex to record the voiceover. How does it know where to start?</p>
-      <div id="chapters" role="group" aria-label="Jump to a scene"></div>
-      <noscript><a href="Zack-Same-Job.mp4">Watch the full film</a></noscript>
+    <section class="stage" aria-labelledby="headline">
+      <div class="space" aria-hidden="true">
+        <svg viewBox="0 0 1440 620" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="light"><stop stop-color="#ffbf9b"/><stop offset=".46" stop-color="#f8a5ba" stop-opacity=".05"/><stop offset=".58" stop-color="#aeefff" stop-opacity=".06"/><stop offset="1" stop-color="#9dd8ff"/></linearGradient>
+            <path id="arc" d="M-50 80 C210 585 954 588 1500 302"/>
+          </defs>
+          <g stroke="url(#light)" stroke-width="1" fill="none" opacity=".58">
+            <use href="#arc"/><use href="#arc" y="12" opacity=".32"/><use href="#arc" y="28" opacity=".15"/>
+            <use href="#arc" transform="translate(1440,-30) scale(-1 1)"/>
+            <use href="#arc" transform="translate(1440,-48) scale(-1 1)" opacity=".23"/>
+          </g>
+        </svg>
+      </div>
+      <div class="cast" aria-hidden="true">
+        <div class="bot left"><img alt="" src="claude.webp" width="820" height="820"><i></i></div>
+        <div class="bot right"><img alt="" src="codex.webp" width="820" height="820"><i></i></div>
+      </div>
+      <div class="intro">
+        <h1 id="headline"><span class="mark"><img src="chrome.webp" alt="Zack"><i></i><i></i></span>
+          One task board for<br>people and AI agents.</h1>
+        <a class="play" data-film="demo" href="Zack-Last-Line.mp4"><svg viewBox="0 0 20 20" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M4 3a1 1 0 0 1 1.54-.84l11 7a1 1 0 0 1 0 1.68l-11 7A1 1 0 0 1 4 17z"/></svg> Watch demo <span>0:25</span></a>
+        <a class="install" href="https://github.com/duozokker/zack#try-it-with-docker">Self-host with Docker <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+    <section class="tour wrap" aria-label="Inside Zack">
+      <figure>
+        <div class="display">
+          <img class="board" src="board.webp" width="2009" height="1189" alt="The team board with Record the voiceover in the Draft column">
+          <picture class="task">
+            <source media="(max-width: 640px)" srcset="voiceover.webp">
+            <img src="voiceover-desktop.webp" width="2009" height="1189" alt="Task Z-20 with the last line of the video and the direction to whisper it">
+          </picture>
+        </div>
+        <figcaption>
+          <button type="button" aria-pressed="true" data-view="board">Team board</button>
+          <button type="button" aria-pressed="false" data-view="task">Task Z-20</button>
+        </figcaption>
+      </figure>
+      <div class="handoff">
+        <img src="task.webp" width="280" height="280" loading="lazy" alt="">
+        <div>
+          <h2>A new chat can pick up the task.</h2>
+          <p>Your teammate asks Claude to save the last line of this film on task Z-20. You give Codex the task number. It finds the line and one small instruction from your teammate. Listen for it at the end.</p>
+          <a href="https://github.com/duozokker/zack#try-the-handoff-from-the-film">Try it with your own sentence <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
     </section>
   </main>
-  <footer>
-    <span>Demo workspace · Voiceover request re-created</span>
-    <div class="links"><a id="download" href="Zack-Same-Job-60.mp4" download>Download MP4</a><a id="en" href="Zack-Same-Job-60.en.srt" download>English SRT</a><a id="de" href="Zack-Same-Job-60.de.srt" download>Deutsch SRT</a></div>
+  <footer class="wrap">
+    <span>Open source · <a href="https://github.com/duozokker/zack/blob/main/LICENSE">MIT License</a></span>
+    <nav aria-label="Watch more films">
+      <a data-film="short" href="Zack-Same-Job-60.mp4">60-second walkthrough</a>
+      <a data-film="full" href="Zack-Same-Job.mp4">Full film · 1:44</a>
+    </nav>
   </footer>
-  <script>
-    const full = new URLSearchParams(location.search).get("cut") === "full";
-    const film = document.querySelector("video");
-    if (full) {
-      const tabs = document.querySelectorAll("nav a");
-      tabs[0].removeAttribute("aria-current");
-      tabs[1].setAttribute("aria-current", "page");
-      for (const media of document.querySelectorAll("video, track")) media.src = media.src.replace("-60.", ".");
-      for (const link of document.querySelectorAll("footer a")) link.href = link.href.replace("-60.", ".");
-      film.load();
-    }
-    const scenes = [
-      [full ? 36.6 : 17.57, "Hand off the script"],
-      [full ? 41.2 : 22.17, "Connect a fresh chat"],
-      [full ? 52.07 : 33.04, "Approve access to the voice tool"],
-      [full ? 67.57 : 45.61, "Pass the job to the editor"]
-    ];
-    const names = ["handoff", "connect", "access", "editor"];
-    function cueFromLink() {
-      const index = names.indexOf(location.hash.slice(1));
-      if (index >= 0) {
-        film.preload = "metadata";
-        film.currentTime = scenes[index][0];
-      }
-    }
-    cueFromLink();
-    window.addEventListener("hashchange", cueFromLink);
-    for (const [index, [seconds, title]] of scenes.entries()) {
-      const button = document.createElement("button");
-      const time = document.createElement("span");
-      time.textContent = Math.floor(seconds/60)+":"+String(Math.floor(seconds%60)).padStart(2,"0");
-      button.append(time, title);
-      button.onclick = () => {
-        history.replaceState(null, "", "#" + names[index]);
-        film.currentTime = seconds;
-        film.play().catch(() => film.focus());
-        if (film.getBoundingClientRect().top < 0) film.scrollIntoView({block:"start"});
-      };
-      document.querySelector("#chapters").append(button);
-    }
-  </script>
+
+  <dialog aria-labelledby="title">
+    <button class="close" type="button" aria-label="Close player">×</button>
+    <div class="player">
+      <video aria-label="Zack demo" controls playsinline preload="none"></video>
+      <section>
+        <nav class="cuts" aria-label="Choose a cut">
+          <a data-film="demo" href="?cut=demo">0:25</a>
+          <a data-film="short" href="?cut=short">1:00</a>
+          <a data-film="full" href="?cut=full">1:44</a>
+        </nav>
+        <h2 id="title"></h2>
+        <div id="chapters" role="group" aria-label="Jump to a scene"></div>
+        <p id="disclosure"></p>
+        <div class="files"><a id="download" download>Download MP4</a><a id="en" download>EN SRT</a><a id="de" download>DE SRT</a></div>
+      </section>
+    </div>
+  </dialog>
 </body>
 </html>

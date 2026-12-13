@@ -1,0 +1,53 @@
+1
+00:00:00,035 --> 00:00:01,575
+Meine Kollegin nutzt Claude.
+
+2
+00:00:01,583 --> 00:00:02,708
+Ich nutze Codex.
+
+3
+00:00:02,763 --> 00:00:04,653
+Und wer darf alles hin und her kopieren?
+
+4
+00:00:04,733 --> 00:00:05,476
+Ich.
+
+5
+00:00:05,476 --> 00:00:06,746
+Also haben wir Zack gebaut.
+
+6
+00:00:06,796 --> 00:00:08,779
+Ein Aufgabenboard für uns vier.
+
+7
+00:00:08,815 --> 00:00:10,675
+Sie lässt Claude die letzte Zeile
+
+8
+00:00:10,685 --> 00:00:12,730
+dieses Videos in Aufgabe 20 speichern.
+
+9
+00:00:12,744 --> 00:00:15,614
+Ein Einrichtungsprompt, ein Klick,
+und ich bin verbunden.
+
+10
+00:00:15,647 --> 00:00:16,330
+Neuer Chat.
+
+11
+00:00:16,570 --> 00:00:18,065
+Nimm Aufgabe 20 auf.
+
+12
+00:00:18,113 --> 00:00:20,038
+Sogar ihre Anweisung ist angekommen.
+
+13
+00:00:20,253 --> 00:00:22,055
+[flüstert]
+Du kannst den Chat jetzt schließen.

@@ -1,0 +1,54 @@
+1
+00:00:00,035 --> 00:00:01,575
+My teammate uses Claude.
+
+2
+00:00:01,583 --> 00:00:02,708
+I use Codex.
+
+3
+00:00:02,763 --> 00:00:04,653
+Guess who gets to be the clipboard?
+
+4
+00:00:04,733 --> 00:00:05,476
+Me.
+
+5
+00:00:05,476 --> 00:00:06,746
+So we built Zack.
+
+6
+00:00:06,796 --> 00:00:08,779
+One task board for all four of us.
+
+7
+00:00:08,815 --> 00:00:10,675
+She asks Claude to save
+
+8
+00:00:10,685 --> 00:00:12,730
+the last line of this video
+to task twenty.
+
+9
+00:00:12,744 --> 00:00:15,614
+One setup prompt, one click,
+and I'm connected.
+
+10
+00:00:15,647 --> 00:00:16,330
+New chat.
+
+11
+00:00:16,570 --> 00:00:18,065
+Record task twenty.
+
+12
+00:00:18,113 --> 00:00:20,038
+It even found her note.
+
+13
+00:00:20,253 --> 00:00:22,055
+[whispering]
+You can close the chat now.
