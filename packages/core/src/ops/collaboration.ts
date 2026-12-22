@@ -84,6 +84,8 @@ export async function unsnoozeInboxForTarget(
     .where(and(isNotNull(s.inboxItem.snoozedUntil), target));
 }
 
+const unreadComment =
+  "Saved, but nobody gets a card for this comment. If you need an answer or a decision, ask with request.ask on this task now.";
 const commentAdd = defineOp({
   name: "comment.add",
   summary: "Comment on a task; @handle signals that agent.",
@@ -102,9 +104,22 @@ const commentAdd = defineOp({
       task.id,
       text,
     );
-    const created = await addComment(ctx, task, { body: status ?? text });
+    const mentions = { notified: [] as string[], unresolved: [] as string[] };
+    const created = await addComment(
+      ctx,
+      task,
+      { body: status ?? text },
+      mentions,
+    );
     await unsnoozeInboxForTarget(ctx.db, { taskId: task.id });
-    return { ...created, ...(recordedPrivately && { recordedPrivately }) };
+    return {
+      ...created,
+      ...(recordedPrivately && { recordedPrivately }),
+      // An agent that leaves its question here would wait for nobody.
+      ...(ctx.actor.kind === "agent" &&
+        !mentions.notified.length &&
+        task.status !== "done" && { reach: unreadComment }),
+    };
   },
 });
 const commentList = defineOp({

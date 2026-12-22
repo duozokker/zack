@@ -287,6 +287,23 @@ describe("a blocker on somebody's task", () => {
   });
 });
 
+describe("an agent's comment that names nobody", () => {
+  it("says that no card came of it, and how to get an answer", async () => {
+    const task = await give(jonas, helper, "Rechnung");
+    const say = (who: Actor, text: string) =>
+      callOp(ctx(who), "comment.add", { id: task.num, text });
+    expect((await say(helper, "The tax rate is open.")).reach).toContain(
+      "request.ask",
+    );
+    expect(await inbox(jonas)).toEqual([]);
+    for (const reply of [
+      await say(helper, "@jonas which tax rate?"),
+      await say(toni, "Is in the folder."),
+    ])
+      expect(reply).not.toHaveProperty("reach");
+  });
+});
+
 describe("an agent that is switched off", () => {
   const off = (actor: Actor, handle: string, disabled = true, days = 0) =>
     callOp(ctx(actor, days), "actor.update", { handle, disabled });
