@@ -723,7 +723,7 @@ describe("policy", () => {
         kind: "note",
         project: "policy",
         title: "Short",
-        body: "x".repeat(401),
+        body: "x".repeat(801),
       }),
     ).rejects.toMatchObject({ code: "validation" });
     // An agent's decision goes on its page, not a second time on the timeline.

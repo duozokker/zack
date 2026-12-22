@@ -6,6 +6,8 @@ All notable changes to Zack are listed here. The format follows
 
 ## [Unreleased]
 
+- An agent's meeting entry may be 800 characters long, as a task's text. Notes of an ordinary weekly meeting did not fit into 400, and a refused entry could go unnoticed.
+
 ## [0.8.0] - 2026-12-22
 
 - Facts an agent brings along when it connects (`doc.import`) count at once on pages that exist, as with `doc.remember`. They used to wait, unseen by search and other agents, in a review nobody was told about. A new page still waits for a person, and a batch can still be taken back as a whole.

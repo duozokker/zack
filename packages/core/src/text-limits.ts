@@ -8,7 +8,7 @@ export const textLimits = {
   body: [Infinity, 800],
   comment: [Infinity, 1500],
   timelineTitle: [Infinity, 120],
-  timelineBody: [Infinity, 400],
+  timelineBody: [Infinity, 800],
   status: [Infinity, 600],
   doc: [Infinity, 8000],
   docTitle: [Infinity, Infinity],
