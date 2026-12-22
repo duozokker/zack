@@ -201,7 +201,7 @@ function builtIn(input: ManualInput) {
     `  - what someone else promised → their draft${has("request.handoff") ? ", or a handoff to an agent" : ""}.`,
     ...(has("request.ask")
       ? [
-          "  - ask once on the task. Wait for the reply, apply it, then use `request.ack`. Reserve task.block for a separate obstacle.",
+          "  - a missing decision → `request.ask` on the task, once; comments give no card. Apply it, `request.ack`. For other obstacles task.block.",
         ]
       : []),
     "  - passing ideas → nowhere.",
