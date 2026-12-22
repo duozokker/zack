@@ -6,7 +6,6 @@ import {
   inArray,
   isNull,
   ne,
-  notInArray,
   sql,
 } from "drizzle-orm";
 import { queueSignal } from "../agent-signals.ts";
