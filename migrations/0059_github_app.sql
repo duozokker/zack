@@ -1,3 +1,6 @@
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '5s';
+
 -- The GitHub App a workspace registered with one button. The envelope holds its private key and
 -- its webhook secret, sealed like every other stored credential. It goes when the app is
 -- disconnected, the row stays as the record of who connected it.

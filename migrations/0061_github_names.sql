@@ -1,3 +1,6 @@
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '5s';
+
 -- A link that `Z-12` in a branch name or title made, and whether a merge finishes that issue.
 -- Links from a reviewed comment have neither.
 ALTER TABLE pr_links

@@ -1,3 +1,6 @@
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '5s';
+
 -- What GitHub says the app may see. Its ids never change, names and owners do.
 CREATE TABLE github_installations (
     workspace_id uuid NOT NULL REFERENCES workspaces(id),
