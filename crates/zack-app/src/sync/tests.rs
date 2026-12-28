@@ -357,6 +357,8 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
         )
     } else if f.down {
         (503, json!({"error": {"code": "unavailable"}}))
+    } else if line.ends_with("/fact.list") {
+        (200, json!({"data": {"items": []}}))
     } else if f.refuse {
         f.refuse = false;
         (
@@ -2763,4 +2765,53 @@ fn a_note_edited_before_it_was_sent_arrives_once_and_whole() {
     assert_eq!(notes[0].contact.unwrap().to_string(), C1);
     assert_eq!((last.contact, last.at), (None, None), "only the words");
     assert_ne!(last.expected.to_string(), "0");
+}
+
+/// A question is answered in memory: nothing is queued, nothing is written, and no write gets in
+/// this way.
+#[test]
+fn a_question_is_answered_and_a_write_is_none() {
+    let (url, fake) = serve();
+    let device = Device::new(&url);
+    let mut ui = window(&device);
+    wait(&mut ui, "the workspace", |s| !s.db.issues.is_empty());
+    let sent = |op: &str| posts(&fake).iter().any(|(_, line)| line.ends_with(op));
+
+    let page = json!({"page": uuid::Uuid::from_u128(1)});
+    let token = ui.state.ask("fact.list", page.clone());
+    assert!(ui.state.answer(token).is_none());
+    wait(&mut ui, "the answer", |s| s.answer(token).is_some());
+    assert_eq!(ui.state.answer(token), Some(&Ok(json!({"items": []}))));
+    assert_eq!(ui.state.queued, 0);
+
+    for op in ["issue.update", "key.revoke", "request.wait", "nothing.here"] {
+        let token = ui.state.ask(op, json!({}));
+        assert!(matches!(ui.state.answer(token), Some(Err(_))), "{op}");
+    }
+    // The line is in order, so what would have been sent has arrived before this answer.
+    let last = ui.state.ask("fact.list", page.clone());
+    wait(&mut ui, "the last answer", |s| s.answer(last).is_some());
+    assert!(!sent("/issue.update") && !sent("/key.revoke") && !sent("/request.wait"));
+
+    // A snapshot that comes while a question is on its way still counts.
+    {
+        let mut f = fake.lock().unwrap();
+        (f.title, f.rev) = ("New title".into(), 9);
+    }
+    round_now(&mut ui);
+    ui.state.ask("fact.list", page);
+    wait(&mut ui, "the new title", |s| {
+        s.db.issue("Z-42").is_some_and(|i| i.title == "New title")
+    });
+}
+
+#[test]
+fn an_old_question_gets_no_answer_and_offline_says_so_at_once() {
+    let mut s = State::mock();
+    let first = s.ask("search", json!({"q": "a"}));
+    assert_eq!(s.answer(first), Some(&Err("Offline".into())));
+    for _ in 0..40 {
+        s.ask("search", json!({"q": "b"}));
+    }
+    assert_eq!(s.answer(first), None);
 }

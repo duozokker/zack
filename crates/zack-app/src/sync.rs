@@ -2,7 +2,7 @@
 //! `GET /api/v1/stream` hints, and sends local writes in order with an idempotency key. The UI thread only
 //! exchanges messages with it and never waits.
 use crate::model::*;
-use crate::state::Snooze;
+use crate::state::{Snooze, Token};
 use crate::store::{self, Delta, Identity, Legacy, Pending, Row, Store};
 use crate::theme::Bead;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -30,6 +30,8 @@ pub enum News {
         text: String,
     },
     Say(String),
+    /// The answer to [`Handle::ask`], or why there is none.
+    Reply(Token, Result<Value, String>),
     /// The credentials are not those of this workspace identity. Nothing of it may stay on screen.
     Locked(String),
 }
@@ -41,6 +43,8 @@ enum Cmd {
     Retry(String, String),
     Keep(String, bool),
     Undo(Vec<String>),
+    /// A question. Asked now or not at all, and nothing on this device changes.
+    Ask(Token, String, Value),
 }
 
 /// The UI's end of the worker.
@@ -85,6 +89,17 @@ impl Handle {
             replaces,
         ));
         key
+    }
+    /// Ask a read operation. False when `op` is none, and then nothing leaves. A question changes
+    /// nothing, so it makes no snapshot stale and does not count as sent.
+    pub fn ask(&mut self, token: Token, op: &str, input: Value) -> bool {
+        // `request.wait` reads as well, and holds the line until somebody answers.
+        let read = op != "request.wait"
+            && zack_proto::operation(op).is_some_and(|o| o.kind == zack_proto::OpKind::Read);
+        if read && self.tx.send(Cmd::Ask(token, op.into(), input)).is_err() {
+            self.reported_stop = false;
+        }
+        read
     }
     pub fn save_key(&mut self, name: KeyName, value: Secret) {
         self.submit(Cmd::Key(name, value));
@@ -705,17 +720,26 @@ impl Worker {
             wait = if ok { 1 } else { (wait * 2).min(60) };
             let pause = if ok { 60 } else { wait };
             let pause = tokio::time::sleep(std::time::Duration::from_secs(pause));
-            tokio::select! {
-                c = cmds.recv() => {
-                    let Some(c) = c else { return };
-                    self.take(c).await;
-                    while let Ok(c) = cmds.try_recv() {
+            tokio::pin!(pause);
+            loop {
+                tokio::select! {
+                    c = cmds.recv() => {
+                        let Some(c) = c else { return };
+                        // A question changes nothing, so no round follows it.
+                        if let Cmd::Ask(token, op, input) = c {
+                            self.look(token, &op, &input).await;
+                            continue;
+                        }
                         self.take(c).await;
+                        while let Ok(c) = cmds.try_recv() {
+                            self.take(c).await;
+                        }
+                        self.publish();
                     }
-                    self.publish();
+                    Some(()) = hints.recv() => {}
+                    () = &mut pause => {}
                 }
-                Some(()) = hints.recv() => {}
-                () = pause => {}
+                break;
             }
         }
     }
@@ -813,7 +837,36 @@ impl Worker {
         false
     }
 
+    /// Answers a question from the window. Whatever goes wrong is said in the answer: the next round
+    /// finds out by itself whether the login still holds.
+    async fn look(&mut self, token: Token, op: &str, input: &Value) {
+        // The writes stand behind it in the same line.
+        let limit = std::time::Duration::from_secs(10);
+        let asked = async {
+            if !self.admit().await? || self.locked {
+                return Err(Fail::Lost(MISMATCH));
+            }
+            let body = input.to_string().into_bytes();
+            self.login.post(&self.http, op, None, body).await
+        };
+        let answer = tokio::time::timeout(limit, asked).await;
+        let answer = answer.unwrap_or_else(|_| Err(Fail::Later("no answer in time".into())));
+        let answer = match answer {
+            Ok(mut v) => Ok(v["data"].take()),
+            Err(Fail::No(e)) => Err(e["message"]
+                .as_str()
+                .unwrap_or("The server refused it")
+                .to_string()),
+            Err(Fail::Lost(why)) => Err(why.into()),
+            Err(Fail::Later(_) | Fail::Uncertain | Fail::Reset) => Err("Offline".into()),
+        };
+        self.tell(News::Reply(token, answer));
+    }
+
     async fn take(&mut self, c: Cmd) {
+        if let Cmd::Ask(token, op, input) = c {
+            return self.look(token, &op, &input).await;
+        }
         self.seen += 1;
         // A write only joins the queue here, and the next round asks the server before it sends. A
         // key value leaves at once, and a locked window first needs the right login back.
@@ -893,6 +946,7 @@ impl Worker {
                 };
                 return self.tell(News::Say(msg.into()));
             }
+            Cmd::Ask(..) => return,
             Cmd::Retry(key, new_key) => self.store.retry(&key, &new_key),
             Cmd::Keep(key, kept) => self.store.keep(&key, kept),
         };

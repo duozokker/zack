@@ -215,9 +215,11 @@ pub enum Act {
     Proposals(proposals::Do),
 }
 
+/// How many answers are kept at a time.
+const ASKED: usize = 32;
 /// Names one question to the server. See [`State::ask`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Token(u64);
+pub struct Token(pub(crate) u64);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ToastAct {
@@ -331,7 +333,7 @@ pub struct State {
     pub palette: palette::Local,
     pub proposals: proposals::Local,
     /// Answers to [`State::ask`], by token.
-    replies: HashMap<Token, Result<Value, String>>,
+    replies: HashMap<Token, Option<Result<Value, String>>>,
 
     pub reply: HashMap<String, TextEdit>,
     pub comment: TextEdit,
@@ -848,18 +850,30 @@ impl State {
     }
 
     /// Ask the server something. Only read operations, never queued. Look for the answer with
-    /// [`State::answer`] while drawing.
+    /// [`State::answer`] while drawing, and keep only the newest token: the answers to the last
+    /// [`ASKED`] questions are kept, later ones push out the oldest.
     #[allow(dead_code)] // the parts call it
-    pub(crate) fn ask(&mut self, _op: &str, _input: Value) -> Token {
+    pub(crate) fn ask(&mut self, op: &str, input: Value) -> Token {
         self.ids += 1;
         let token = Token(self.ids);
-        self.replies.insert(token, Err("Offline".into()));
+        while self.replies.len() >= ASKED
+            && let Some(old) = self.replies.keys().min_by_key(|t| t.0).copied()
+        {
+            self.replies.remove(&old);
+        }
+        let known = match &mut self.live {
+            Some(live) if !self.offline => {
+                (!live.ask(token, op, input)).then(|| Err("Only questions can be asked".into()))
+            }
+            _ => Some(Err("Offline".into())),
+        };
+        self.replies.insert(token, known);
         token
     }
     /// `None` as long as the answer is on its way.
     #[allow(dead_code)] // the parts call it
     pub(crate) fn answer(&self, t: Token) -> Option<&Result<Value, String>> {
-        self.replies.get(&t)
+        self.replies.get(&t)?.as_ref()
     }
 
     fn menu(&mut self, title: &str, anchor: &str, items: Vec<MenuItem>) {
@@ -1447,6 +1461,12 @@ impl State {
                     }
                 }
                 sync::News::Say(text) => self.say(text, ToastAct::None),
+                // Nobody waits for the answer to a question that was pushed out.
+                sync::News::Reply(token, answer) => {
+                    if let Some(slot) = self.replies.get_mut(&token) {
+                        *slot = Some(answer);
+                    }
+                }
             }
         }
         self.offer_conflict();
