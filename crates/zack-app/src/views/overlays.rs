@@ -1,7 +1,7 @@
 //! Everything that floats: palette, peek, menus, theme, dialogs, team, toast.
 use super::inspector::stand;
 use super::widgets::*;
-use super::{capture, new_issue, palette};
+use super::{capture, new_issue, palette, plan, props};
 use crate::icons;
 use crate::model::*;
 use crate::state::*;
@@ -61,9 +61,17 @@ const KEYS: [(&str, &[(&str, &str)]); 4] = [
 ];
 
 /// A press outside. Esc goes through `keys.rs`.
-fn close(s: &mut State, tx: &mut rune::Tx) {
+pub(super) fn close(s: &mut State, tx: &mut rune::Tx) {
     tx.instant();
     s.apply(Act::CloseOverlay);
+}
+/// Popovers opened by pointer grow in 120 ms. Keyboard opens are instant.
+pub(super) fn grow(s: &State, e: El) -> El {
+    let small = Transition::asymmetric(
+        Transition::scale(0.97).combined(Transition::opacity()),
+        Transition::none(),
+    );
+    e.transition(if s.pointer { small } else { Transition::none() })
 }
 fn layer(size: (f32, f32), e: El) -> El {
     el().key("layer")
@@ -101,6 +109,8 @@ pub fn view(s: &State, size: (f32, f32)) -> Option<El> {
         Overlay::Theme => theme(s),
         Overlay::NewIssue => dialog(s, size, "New issue", 560.0, new_issue::view(s)),
         Overlay::Capture => dialog(s, size, "New issue", 560.0, capture::view(s)),
+        Overlay::Props(x) => props::sheet(s, size, x),
+        Overlay::Plan(x) => plan::sheet(s, x),
         Overlay::NewProject => new_project(s, size),
         Overlay::AddKey { col } => add_key(s, size, col),
         Overlay::Keys => shortcuts(s, size),

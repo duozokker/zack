@@ -32,6 +32,8 @@ pub enum News {
     Say(String),
     /// The answer to [`Handle::ask`], or why there is none.
     Reply(Token, Result<Value, String>),
+    /// Text that was typed before the last restart and never sent.
+    Drafts(HashMap<String, String>),
     /// The credentials are not those of this workspace identity. Nothing of it may stay on screen.
     Locked(String),
 }
@@ -45,6 +47,8 @@ enum Cmd {
     Undo(Vec<String>),
     /// A question. Asked now or not at all, and nothing on this device changes.
     Ask(Token, String, Value),
+    /// Text somebody has not sent. It stays on this device.
+    Draft(String, String),
 }
 
 /// The UI's end of the worker.
@@ -100,6 +104,12 @@ impl Handle {
             self.reported_stop = false;
         }
         read
+    }
+    /// Keep unsent text over a restart. Like a question, it makes no snapshot stale.
+    pub fn draft(&mut self, key: &str, text: &str) {
+        if self.tx.send(Cmd::Draft(key.into(), text.into())).is_err() {
+            self.reported_stop = false;
+        }
     }
     pub fn save_key(&mut self, name: KeyName, value: Secret) {
         self.submit(Cmd::Key(name, value));
@@ -616,13 +626,19 @@ impl Worker {
         (self.locked, self.unanswered) = (false, false);
         if !std::mem::replace(&mut self.shown, true) {
             self.publish();
-            self.restore_conflicts();
+            self.restore();
         }
     }
 
-    fn restore_conflicts(&self) {
+    /// Hand back what the last run left behind: unsent text and refused edits.
+    fn restore(&self) {
         if !self.shown || !self.owned() {
             return;
+        }
+        match self.store.drafts() {
+            Ok(drafts) if !drafts.is_empty() => self.tell(News::Drafts(drafts)),
+            Ok(_) => {}
+            Err(e) => tracing::warn!("drafts not read: {e}"),
         }
         let Ok(rows) = self.store.conflicts() else {
             return self.tell(News::Say(
@@ -707,7 +723,7 @@ impl Worker {
         let known = self.login.reload().map(|l| l.installation());
         self.shown = known.is_some_and(|i| self.store.is_proven(&i).unwrap_or(false));
         self.publish();
-        self.restore_conflicts();
+        self.restore();
         let (hint, mut hints) = chan::channel::<()>(1);
         // Subscribe before the first pull, so nothing falls in between.
         tokio::spawn(stream(self.logins.subscribe(), self.http.clone(), hint));
@@ -725,9 +741,9 @@ impl Worker {
                 tokio::select! {
                     c = cmds.recv() => {
                         let Some(c) = c else { return };
-                        // A question changes nothing, so no round follows it.
-                        if let Cmd::Ask(token, op, input) = c {
-                            self.look(token, &op, &input).await;
+                        // These change nothing the server has to know, so no round follows.
+                        if matches!(c, Cmd::Ask(..) | Cmd::Draft(..)) {
+                            self.take(c).await;
                             continue;
                         }
                         self.take(c).await;
@@ -864,9 +880,18 @@ impl Worker {
     }
 
     async fn take(&mut self, c: Cmd) {
-        if let Cmd::Ask(token, op, input) = c {
-            return self.look(token, &op, &input).await;
-        }
+        let c = match c {
+            Cmd::Ask(token, op, input) => return self.look(token, &op, &input).await,
+            Cmd::Draft(key, text) => {
+                if self.owned()
+                    && let Err(e) = self.store.keep_draft(&key, &text)
+                {
+                    tracing::warn!("draft not kept: {e}");
+                }
+                return;
+            }
+            c => c,
+        };
         self.seen += 1;
         // A write only joins the queue here, and the next round asks the server before it sends. A
         // key value leaves at once, and a locked window first needs the right login back.
@@ -903,14 +928,15 @@ impl Worker {
                 };
             }
             Cmd::Write(mut p, replaces) => {
-                if matches!(p.op.as_str(), "page.save" | "project.save") {
-                    let Ok(rows) = self.store.rows() else {
+                if store::whole(&p.op).is_some() {
+                    let (Ok(rows), Ok(pending)) = (self.store.rows(), self.store.pending()) else {
                         return self.tell(News::Say(
                             "Not saved. Cannot read the local copy. Restart Zack and try again."
                                 .into(),
                         ));
                     };
-                    complete(&mut p, &rows);
+                    // What still waits counts as well, or the second edit takes the first one back.
+                    complete(&mut p, &overlay(rows, &pending));
                 }
                 if let Some(id) = p.input["id"].as_str()
                     && let Some((from, to)) = self.own_revs.get(id)
@@ -946,7 +972,7 @@ impl Worker {
                 };
                 return self.tell(News::Say(msg.into()));
             }
-            Cmd::Ask(..) => return,
+            Cmd::Ask(..) | Cmd::Draft(..) => return,
             Cmd::Retry(key, new_key) => self.store.retry(&key, &new_key),
             Cmd::Keep(key, kept) => self.store.keep(&key, kept),
         };
@@ -988,7 +1014,8 @@ impl Worker {
                             "No undo available. Check the original change.".into(),
                         ));
                     }
-                    if matches!(p.op.as_str(), "issue.create" | "issue.update" | "page.save")
+                    if (matches!(p.op.as_str(), "issue.create" | "issue.update")
+                        || p.op.ends_with(".save"))
                         && (v["data"]["type"] == "proposal" || v["data"].get("recipient").is_some())
                     {
                         self.tell(News::Say("Sent for review".into()));
@@ -1013,13 +1040,14 @@ impl Worker {
                     }
                     self.stale = true;
                     if e["code"] == "stale_revision"
-                        && matches!(p.op.as_str(), "issue.update" | "issue.transition")
+                        && (matches!(p.op.as_str(), "issue.update" | "issue.transition")
+                            || store::whole(&p.op).is_some())
                         && let Some(rev) = e["current_rev"].as_str().filter(|r| *r != p.base_rev)
                     {
                         // The current revision may already have arrived on a previous pull.
                         self.pull().await?;
                         if self.store.unchanged(&p, rev).map_err(sql)? {
-                            self.store.rebase(&p.key, rev).map_err(sql)?;
+                            self.store.rebase(&p, rev).map_err(sql)?;
                             continue;
                         }
                     }
@@ -1554,23 +1582,11 @@ pub(crate) fn slug(s: &str) -> String {
         .join("-")
 }
 
-/// `project.save` and `page.save` replace the whole object. Fill what the UI did not touch from the replica.
+/// Some saves replace the whole object. A field the window left out stays as `rows` has it, and one it
+/// set to null becomes empty.
 fn complete(p: &mut Pending, rows: &[Row]) {
-    let fields: &[&str] = match p.op.as_str() {
-        "project.save" => &[
-            "name",
-            "slug",
-            "tier",
-            "side",
-            "goal",
-            "lead_id",
-            "start_date",
-            "target_date",
-            "health",
-            "archived",
-        ],
-        "page.save" => &["slug", "title", "markdown", "project", "purpose", "scope"],
-        _ => return,
+    let Some((_, fields)) = store::whole(&p.op) else {
+        return;
     };
     let old = rows
         .iter()
@@ -1584,21 +1600,22 @@ fn complete(p: &mut Pending, rows: &[Row]) {
         .to_string();
     let fresh = json!({"slug": slug(&name), "tier": "firma", "health": "unknown", "archived": false,
         "purpose": "knowledge", "scope": "workspace"});
-    for f in fields {
-        if p.input.get(*f).is_none_or(Value::is_null) {
-            let v = old
-                .get(*f)
-                .or(fresh.get(*f))
-                .cloned()
-                .unwrap_or(Value::Null);
-            match v {
-                Value::Null => p.input.as_object_mut().and_then(|o| o.remove(*f)),
-                v => p
-                    .input
-                    .as_object_mut()
-                    .and_then(|o| o.insert((*f).into(), v)),
-            };
-        }
+    let Some(input) = p.input.as_object_mut() else {
+        return;
+    };
+    for (f, clears) in fields {
+        let value = match input.get(*f) {
+            Some(Value::Null) if *clears => None,
+            Some(v) if !v.is_null() => continue,
+            _ => [&old, &fresh]
+                .into_iter()
+                .find_map(|x| x.get(*f).filter(|v| !v.is_null()))
+                .cloned(),
+        };
+        match value {
+            Some(v) => input.insert((*f).into(), v),
+            None => input.remove(*f),
+        };
     }
     if p.input.get("id").is_none() {
         p.input["id"] = json!(uuid::Uuid::new_v4());
@@ -1651,6 +1668,19 @@ pub fn view_input(name: &str, f: &Filter, board: bool, db: &Db) -> Value {
     }
     if f.high {
         q["priority"] = json!(["high", "urgent"]);
+    }
+    let who = f.who.as_ref().and_then(|w| db.person(w)?.remote.as_ref());
+    if let Some(r) = who {
+        q["assignee"] = json!(r.id);
+    }
+    if let Some(m) = &f.milestone {
+        q["milestone"] = json!(m);
+    }
+    if let Some(c) = &f.cycle {
+        q["cycle"] = json!(c);
+    }
+    if f.private {
+        q["scope"] = json!("private");
     }
     json!({"id": uuid::Uuid::new_v4(), "expected": "0", "name": name, "filter": q,
         "layout": if board { "board" } else { "list" }, "visibility": "workspace"})
@@ -1721,6 +1751,11 @@ pub fn overlay(mut rows: Vec<Row>, pending: &[Pending]) -> Vec<Row> {
             | "cycle.save" | "label.save" | "view.save"
                 if at.is_some() =>
             {
+                // A queued whole save is complete, so what it leaves out is empty.
+                let (_, fields) = store::whole(&p.op).unwrap_or_default();
+                for (k, _) in fields.iter().filter(|f| f.1 && p.input[f.0].is_null()) {
+                    set(&mut rows, k, Value::Null);
+                }
                 for (k, v) in p
                     .input
                     .as_object()
@@ -1751,6 +1786,25 @@ pub fn overlay(mut rows: Vec<Row>, pending: &[Pending]) -> Vec<Row> {
                     rev: "0".into(),
                     data,
                 });
+            }
+            "issue.relate" => {
+                let (to, relation) = (&p.input["to"], &p.input["relation"]);
+                let same = |r: &Row| {
+                    r.kind == "issue_relation"
+                        && r.data["from"] == id
+                        && r.data["to"] == *to
+                        && r.data["relation"] == *relation
+                };
+                if p.input["remove"] == true {
+                    rows.retain(|r| !same(r));
+                } else if !rows.iter().any(same) {
+                    rows.push(Row {
+                        kind: "issue_relation".into(),
+                        id: p.key.clone(),
+                        rev: "0".into(),
+                        data: json!({"from": id, "to": to, "relation": relation}),
+                    });
+                }
             }
             "request.answer" | "key.grant" => set(&mut rows, "state", json!("answered")),
             "proposal.resolve" => set(&mut rows, "state", json!("accepted")),
@@ -1911,9 +1965,8 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
             from: d["start_date"]
                 .as_str()
                 .and_then(date)
-                .map_or(day(today), day)
-                .max(0),
-            to: target.map_or(0, day).clamp(0, db.timeline.span),
+                .map_or(day(today), day),
+            to: target.map_or(0, day),
             ms,
             undated,
             tier: s(&d["tier"]),
@@ -1946,6 +1999,14 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
         .iter()
         .map(|(id, name)| (name.clone(), (*id).to_owned()))
         .collect();
+    db.labels = all("label")
+        .map(|r| Label {
+            id: r.id.clone(),
+            name: s(&r.data["name"]),
+            remote: remote(r),
+        })
+        .collect();
+    db.labels.sort_by_key(|l| l.name.to_lowercase());
     let mut ids: HashMap<String, String> = HashMap::new();
     let fill = |d: &Value, i: &mut Issue| {
         i.desc = s(&d["body"]);
@@ -1975,6 +2036,7 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
         } else {
             Side::Product
         };
+        i.sided = d["side"].is_string();
         i.labels = d["labels"]
             .as_array()
             .into_iter()
@@ -1997,8 +2059,12 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
             Some((at("start")?, at("end")?, c))
         })
         .collect();
-    let running = |c: &&(NaiveDate, NaiveDate, &Row)| c.0 <= today && c.1 >= today;
-    let cycle = cycles.iter().find(running).map(|c| c.2);
+    // The one of the whole workspace comes before the one of a project.
+    let cycle = cycles
+        .iter()
+        .filter(|c| c.0 <= today && c.1 >= today)
+        .min_by_key(|c| c.2.data["project"].is_string())
+        .map(|c| c.2);
     cycles.sort_by_key(|c| (c.0, c.1));
     for (from, to, c) in cycles {
         let left = (to - today).num_days();
@@ -2049,6 +2115,12 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
                 .unwrap_or(Stored::Triage),
         );
         i.up = ago(d["updated_at"].as_str().unwrap_or_default());
+        // What waits for its first receipt was made here, just now.
+        i.changed = d["updated_at"]
+            .as_str()
+            .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
+            .map_or_else(|| Utc::now().timestamp(), |t| t.timestamp());
+        i.creator = person(&d["creator"]);
         fill(d, &mut i);
         i.remote = remote(r);
         if cycle.is_some_and(|c| d["cycle"] == c.id.as_str()) {
@@ -2078,6 +2150,7 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
         fill(fields, &mut i);
         i.draft = true;
         i.who = person(&r.data["author"]);
+        i.creator.clone_from(&i.who);
         i.remote = remote(r);
         db.issues.push(i);
     }
@@ -2090,12 +2163,15 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
             }
         }
     }
-    for r in all("issue_relation")
-        .filter(|r| r.data["relation"] == "blocks" && r.data["removed"] != true)
-    {
+    for r in all("issue_relation").filter(|r| r.data["removed"] != true) {
         let to = number(&r.data["to"]);
-        if let Some(i) = db.issue_mut(&number(&r.data["from"])) {
-            i.blocks.push(to);
+        let Some(i) = db.issue_mut(&number(&r.data["from"])) else {
+            continue;
+        };
+        match r.data["relation"].as_str() {
+            Some("blocks") => i.blocks.push(to),
+            Some("duplicate") => i.duplicate = to,
+            _ => {}
         }
     }
     let mut comments: Vec<&Row> = all("comment").collect();
@@ -2239,6 +2315,9 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
         .and_then(|id| who.get(&id.to_string()).cloned())
         .unwrap_or_default();
     // What still waits here has no author yet.
+    for i in db.issues.iter_mut().filter(|i| i.creator.is_empty()) {
+        i.creator.clone_from(&db.me);
+    }
     for c in &mut db.contacts {
         let notes = c.notes.iter_mut().map(|n| &mut n.who);
         for who in notes.chain([&mut c.creator]).filter(|w| w.is_empty()) {
@@ -2509,6 +2588,10 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
                 .and_then(|l| labels.get(l.as_str()?).cloned()),
             draft: f["include_drafts"] == true,
             high: list("priority").iter().any(|p| p == "high"),
+            who: Some(person(&f["assignee"])).filter(|w| !w.is_empty()),
+            milestone: f["milestone"].as_str().map(Into::into),
+            cycle: f["cycle"].as_str().map(Into::into),
+            private: f["scope"] == "private",
         };
         db.views.push(SavedView {
             id: r.id.clone(),

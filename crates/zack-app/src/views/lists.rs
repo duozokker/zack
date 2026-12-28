@@ -1,8 +1,20 @@
 //! Tools of the issue lists, and the list of saved views.
 use super::widgets::*;
 use crate::actions::{self, On};
+use crate::model::Side;
 use crate::state::{Act, State};
 use rune::{El, col, row};
+
+/// Where a dragged issue can land outside its list.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Place {
+    Project(String),
+    Side(Side),
+}
+/// Makes `e` such a place.
+pub fn place(e: El, _: Place) -> El {
+    e
+}
 
 /// Tools in the header of a list, before the layout switch.
 pub fn tools(_: &State) -> Vec<El> {

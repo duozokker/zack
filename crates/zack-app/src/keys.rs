@@ -53,6 +53,10 @@ fn spelled(e: &KeyEvent) -> Option<String> {
         Key::Enter => "enter".into(),
         Key::Backspace => "backspace".into(),
         Key::Delete => "delete".into(),
+        Key::Up => "up".into(),
+        Key::Down => "down".into(),
+        Key::Left => "left".into(),
+        Key::Right => "right".into(),
         _ => return None,
     };
     let mut out = String::new();
@@ -112,6 +116,7 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
         if matches!(k, K::Esc) {
             tx.instant();
             tx.blur();
+            s.leave_name();
             if s.editing.is_some() {
                 s.run(Act::EndEdit, tx);
             } else {
@@ -269,6 +274,8 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
                 _ => true,
             }
         }
+        Overlay::Props(_) => props::key(s, e, tx),
+        Overlay::Plan(_) => plan::key(s, e, tx),
         Overlay::Keys => {
             if matches!(k, K::Char("?")) {
                 return go(s, Act::CloseOverlay);
@@ -441,21 +448,7 @@ fn list(s: &mut State, k: &K, shift: bool, tx: &mut Tx) -> bool {
         return true;
     }
     if s.is_board() && matches!(k, K::Left | K::Right) {
-        let pool = s.pool();
-        let at =
-            s.db.issue(&s.cur)
-                .and_then(|i| St::ORDER.iter().position(|x| *x == i.st))
-                .unwrap_or(0);
-        let first = |st: &St| {
-            let open = !(*st == St::Done && s.fold.contains(st));
-            pool.iter()
-                .find(|i| i.st == *st && open)
-                .map(|i| i.id.clone())
-        };
-        let next = match k {
-            K::Right => St::ORDER[at + 1..].iter().find_map(first),
-            _ => St::ORDER[..at].iter().rev().find_map(first),
-        };
+        let next = s.beside(matches!(k, K::Right));
         if let Some(id) = next {
             tx.instant();
             tx.scroll_into_view(format!("row-{id}"));
@@ -478,7 +471,7 @@ fn list(s: &mut State, k: &K, shift: bool, tx: &mut Tx) -> bool {
         K::Char("s" | "S") => go(s, Act::PropMenu(Prop::Status, cur)),
         K::Char("p" | "P") => go(s, Act::PropMenu(Prop::Priority, cur)),
         K::Char("a" | "A") => go(s, Act::PropMenu(Prop::Who, cur)),
-        K::Char("f" | "F") if s.screen == Screen::Issues => go(s, Act::FilterMenu),
+        K::Char("f" | "F") if s.can_filter() => go(s, Act::FilterMenu),
         K::Char("v" | "V") if s.screen != Screen::Projects => go(s, Act::Board(!s.board)),
         _ => false,
     }

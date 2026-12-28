@@ -3,8 +3,8 @@ use chrono::NaiveDate;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use zack_app::actions::{self, On, Row as Action};
-use zack_app::model::{Db, Side, St};
-use zack_app::state::{Act, State};
+use zack_app::model::{Db, Filter, Side, St};
+use zack_app::state::{Act, Screen, State};
 use zack_app::store::{Pending, Row};
 use zack_app::sync;
 
@@ -336,4 +336,137 @@ fn only_the_cycle_of_the_old_project_is_left_behind() {
     s.apply(Act::Move(ids.clone(), "importer".into()));
     let cycle = |id: &str| s.db.issue(id).unwrap().cycle.clone();
     assert_eq!((&*cycle(&ids[0]), &*cycle(&ids[1])), ("", "cycle-27"));
+}
+
+#[test]
+fn moving_says_what_the_issue_lost() {
+    let mut s = State::mock();
+    let id =
+        s.db.issues
+            .iter()
+            .find(|i| !i.draft && i.project == "checkout" && i.subs.is_empty())
+            .map(|i| i.id.clone())
+            .unwrap();
+    let i = s.db.issue_mut(&id).unwrap();
+    (i.milestone, i.parent) = ("m-launch".into(), String::new());
+    s.apply(Act::Move(vec![id.clone()], "importer".into()));
+    let name = s.db.project("importer").unwrap().name.clone();
+    let text = s.toast.as_ref().unwrap().text.clone();
+    assert_eq!(text, format!("{id} moved to {name}, milestone cleared"));
+}
+
+#[test]
+fn relations_labels_and_authors_come_from_the_replica() {
+    let mut rows = full();
+    let edge = |from, to, relation| json!({"from": from, "to": to, "relation": relation});
+    rows.extend([
+        row("actor", "a1", json!({"name": "Ada", "kind": "human"})),
+        row("label", "l1", json!({"name": "unused"})),
+        row("issue_relation", "e1", edge("i1", "i2", "duplicate")),
+        row(
+            "issue",
+            "i3",
+            json!({"number": 3, "title": "Sided", "status": "todo", "project": "p1",
+                "side": "produkt", "creator": "a1", "updated_at": "2027-01-09T08:00:00Z"}),
+        ),
+    ]);
+    let before = db(rows.clone());
+    assert_eq!(before.labels[0].name, "unused");
+    assert_eq!(before.issue("Z-1").unwrap().duplicate, "Z-2");
+    let i = before.issue("Z-3").unwrap();
+    assert!(i.sided && !before.issue("Z-1").unwrap().sided);
+    assert_eq!((&*i.creator, i.changed), ("Ada", 1_799_481_600));
+
+    // What is still on its way counts already.
+    let relate = |to: &str, relation: &str, remove: bool| {
+        queued(
+            "issue.relate",
+            json!({"id": "i1", "expected": "3", "to": to, "relation": relation, "remove": remove}),
+        )
+    };
+    let queue = [
+        relate("i2", "duplicate", true),
+        relate("i3", "blocks", false),
+    ];
+    let after = db(sync::overlay(rows, &queue));
+    let i = after.issue("Z-1").unwrap();
+    assert_eq!((&*i.duplicate, &i.blocks[..]), ("", &["Z-3".into()][..]));
+}
+
+#[test]
+fn a_date_that_was_taken_away_is_gone_before_the_receipt() {
+    let mut rows = full();
+    rows[0].data["target_date"] = json!("2027-02-01");
+    assert!(!db(rows.clone()).project("shop").unwrap().target.is_empty());
+    let mut input = rows[0].data.clone();
+    input.as_object_mut().unwrap().remove("target_date");
+    (input["id"], input["expected"]) = (json!("p1"), json!("3"));
+    let p = db(sync::overlay(rows, &[queued("project.save", input)]));
+    let p = p.project("shop").unwrap();
+    assert!(p.target.is_empty() && p.to == 0);
+    assert_eq!(p.start, "Jan 4 2027");
+}
+
+#[test]
+fn the_cycle_of_the_workspace_comes_before_the_one_of_a_project() {
+    let mut rows = full();
+    rows.push(row(
+        "cycle",
+        "c3",
+        json!({"name": "All", "start": "2027-01-04", "end": "2027-01-17"}),
+    ));
+    assert_eq!(db(rows).cycle.unwrap().id, "c3");
+}
+
+#[test]
+fn every_part_of_a_filter_survives_the_server() {
+    let mut rows = full();
+    rows.push(row("actor", "a1", json!({"name": "Ada", "kind": "human"})));
+    let d = db(rows.clone());
+    let filter = Filter {
+        project: Some("shop".into()),
+        who: Some("Ada".into()),
+        milestone: Some("m1".into()),
+        cycle: Some("c2".into()),
+        private: true,
+        ..Filter::default()
+    };
+    let input = sync::view_input("All of it", &filter, false, &d);
+    rows.push(row("saved_view", "v2", input));
+    let d = db(rows);
+    let v = d.views.iter().find(|v| v.id == "v2").unwrap();
+    assert_eq!(v.filter, filter);
+    // Z-2 has everything but the person.
+    let i = d.issue("Z-2").unwrap();
+    assert!(!d.matches(i, &filter));
+    assert!(d.matches(
+        i,
+        &Filter {
+            who: None,
+            ..filter
+        }
+    ));
+}
+
+#[test]
+fn issues_of_an_archived_project_stay_out_of_the_lists() {
+    let mut s = State::mock();
+    s.apply(Act::Go(Screen::Issues));
+    s.apply(Act::SetFilter(Filter::default()));
+    let has = |s: &State| s.pool().iter().any(|i| i.project == "checkout");
+    assert!(has(&s));
+    let p = s.db.projects.iter_mut().find(|p| p.id == "checkout");
+    p.unwrap().archived = true;
+    assert!(!has(&s));
+}
+
+#[test]
+fn an_undo_brings_the_stamp_back_with_the_data() {
+    let mut s = State::mock();
+    let id = s.db.issues.iter().find(|i| !i.draft).unwrap().id.clone();
+    let old = s.db.stamp.0;
+    s.apply(Act::Priority(vec![id], 4));
+    assert_ne!(s.db.stamp.0, old);
+    s.apply(Act::Undo { sure: true });
+    assert_eq!(s.db.stamp.0, old);
 }
