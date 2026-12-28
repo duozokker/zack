@@ -641,12 +641,25 @@ fn new_project(s: &State, size: (f32, f32)) -> El {
 fn conflict(s: &State, size: (f32, f32), p: &crate::store::Pending) -> El {
     let t = &s.t;
     let patch = &p.input["patch"];
+    let current =
+        s.db.issues
+            .iter()
+            .find(|i| i.remote.as_ref().is_some_and(|r| p.input["id"] == r.id));
+    let heading = if current
+        .and_then(|i| i.remote.as_ref())
+        .is_some_and(|r| r.rev != p.base_rev)
+    {
+        "This issue changed"
+    } else {
+        "Edit not saved"
+    };
     let mut body = pane("conflict-text")
         .max_h(size.1 * 0.52)
         .px(20.)
         .pt(18.)
         .pb(14.)
-        .gap(8.);
+        .gap(8.)
+        .child(para(heading, SECTION, t.ink));
     let mut bar = foot(s).child(button(
         t,
         Kind::Quiet,
@@ -655,11 +668,92 @@ fn conflict(s: &State, size: (f32, f32), p: &crate::store::Pending) -> El {
         "",
         Act::CloseOverlay,
     ));
-    let current = s.db.issues.iter().find(|i| {
-        i.remote
-            .as_ref()
-            .is_some_and(|r| p.input["id"] == r.id && r.rev != p.base_rev)
-    });
+    let draft = p.draft_text();
+    if draft.is_some() {
+        bar = bar.child(button(
+            t,
+            Kind::Quiet,
+            None,
+            "Copy draft",
+            "",
+            Act::CopyDraft,
+        ));
+    }
+    if p.op != "issue.update" || (patch.get("title").is_none() && patch.get("body").is_none()) {
+        if let Some(text) = draft {
+            body = body
+                .child(para("Your draft", BODY, t.ink3))
+                .child(para(text, SECTION, t.ink));
+        } else {
+            // Several writes can be refused by a single restore. Give each
+            // one a decision, even if it has no editable text.
+            let action = match p.op.as_str() {
+                "issue.transition" => format!(
+                    "Change status to {}",
+                    p.input["status"]
+                        .as_str()
+                        .and_then(Stored::parse)
+                        .map_or("another status", |s| s.plain().name())
+                ),
+                "issue.update" if patch["priority"].is_string() => format!(
+                    "Change priority to {}",
+                    patch["priority"].as_str().unwrap_or_default()
+                ),
+                "issue.update" if patch.get("assignee").is_some() => "Change assignee".into(),
+                "issue.update" => "Change project".into(),
+                "issue.relate" => "Link issues".into(),
+                "event.undo" => "Undo a change".into(),
+                "view.save" => "Save view".into(),
+                "proposal.resolve" => "Resolve proposal".into(),
+                "request.answer" => "Answer request".into(),
+                "key.grant" => "Review access request".into(),
+                "key.extend" => "Extend access".into(),
+                "key.revoke" => "Revoke access".into(),
+                _ => "Retry unsaved change".into(),
+            };
+            body = body
+                .child(para("Workspace restored", BODY, t.ink3))
+                .child(para(action, SECTION, t.ink));
+            if let Some(i) =
+                s.db.issues
+                    .iter()
+                    .find(|i| i.remote.as_ref().is_some_and(|r| p.input["id"] == r.id))
+            {
+                body = body.child(para(format!("{}  {}", i.id, i.title), BODY, t.ink));
+            }
+        }
+        if p.op == "page.save"
+            && let Some(page) =
+                s.db.pages
+                    .iter()
+                    .find(|page| page.remote.as_ref().is_some_and(|r| p.input["id"] == r.id))
+        {
+            body = body.child(para("Current page", BODY, t.ink3)).child(para(
+                markdown(page),
+                SECTION,
+                t.ink,
+            ));
+        }
+        bar = bar.child(button(
+            t,
+            Kind::Primary,
+            None,
+            if p.op == "page.save" {
+                "Use mine"
+            } else {
+                "Retry"
+            },
+            "",
+            Act::Retry(p.key.clone()),
+        ));
+        return dialog(
+            s,
+            size,
+            "Edit not saved",
+            560.,
+            col().child(body).child(bar),
+        );
+    }
     for (field, label) in [("title", "title"), ("body", "description")] {
         if let Some(mine) = patch[field].as_str() {
             let theirs = current.map(|i| {
@@ -686,13 +780,7 @@ fn conflict(s: &State, size: (f32, f32), p: &crate::store::Pending) -> El {
             Act::Retry(p.key.clone()),
         ));
     }
-    dialog(
-        s,
-        size,
-        "This issue changed",
-        560.,
-        col().child(body).child(bar),
-    )
+    dialog(s, size, heading, 560., col().child(body).child(bar))
 }
 
 fn evidence(s: &State, size: (f32, f32)) -> El {

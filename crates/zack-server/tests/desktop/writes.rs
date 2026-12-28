@@ -397,10 +397,26 @@ async fn desktop_writes() {
                 matches!(s.ov, Some(Overlay::Evidence))
             })
             .await;
+            drop(agent);
+            agent = window(
+                &sync::Login::from_profile(&a.profile_path()).unwrap(),
+                &home.0.join("agent"),
+            );
+            until(&mut agent, "restore rejected proof", |s| {
+                matches!(s.ov, Some(Overlay::Evidence))
+            })
+            .await;
             assert_eq!(agent.state.evidence.text, "Check invoice details");
             assert_eq!(agent.state.draft.title.text, "Follow up");
         }
         send_proof(&mut agent, "Sent for review").await;
+        assert!(
+            Store::open(Some(&home.0.join("agent")))
+                .unwrap()
+                .conflicts()
+                .unwrap()
+                .is_empty()
+        );
         until(&mut ui, "draft", |s| s.db.issues.iter().any(|i| i.draft)).await;
         let draft_id = ui
             .state

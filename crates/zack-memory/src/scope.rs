@@ -181,6 +181,32 @@ pub fn standing(kind: &str, id: &str, actor: &str, reader: &str) -> String {
         own(kind, id)
     )
 }
+/// Those of the records that not everybody may open, each with the people who may. Nobody means that it
+/// is gone or hidden from all. Kinds that [`standing`] does not judge are passed over.
+pub async fn closed(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    records: &[(String, Id)],
+) -> Result<Vec<(Id, Option<Id>)>, ErrorCode> {
+    let judged = records
+        .iter()
+        .filter(|(kind, _)| OWN.contains(&format!("WHEN '{kind}' THEN")));
+    let (kinds, ids): (Vec<_>, Vec<_>) = judged.cloned().unzip();
+    let nobody = "'00000000-0000-0000-0000-000000000000'::uuid";
+    sqlx::query_as(&format!(
+        "WITH _all AS MATERIALIZED (SELECT DISTINCT kind,id FROM unnest($2::text[],$3::uuid[]) _u(kind,id)),
+            _shut AS MATERIALIZED (SELECT * FROM _all WHERE {}=2)
+         SELECT _shut.id,_h.id FROM _shut LEFT JOIN actors _h ON _h.workspace_id=$1 AND _h.kind='human' AND {}<2",
+        standing("_all.kind", "_all.id", nobody, nobody),
+        standing("_shut.kind", "_shut.id", "_h.id", "_h.id")
+    ))
+    .bind(workspace)
+    .bind(kinds)
+    .bind(ids)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)
+}
 /// Whether the human $2 may open the record. In this crate nobody asks about saved views.
 pub(crate) fn open(kind: &str, id: &str) -> String {
     format!("{}=0", standing(kind, id, "$2", "$2"))
