@@ -14,6 +14,9 @@ struct Ui(Runtime<State>);
 impl Ui {
     /// The list of all issues, after `change` to the sample data.
     fn with(change: impl FnOnce(&mut State)) -> Self {
+        Self::sized((1440.0, 900.0), change)
+    }
+    fn sized(size: (f32, f32), change: impl FnOnce(&mut State)) -> Self {
         let mut s = State::mock();
         s.apply(Act::Go(Screen::Issues));
         // Nothing holds it and it holds nothing.
@@ -25,7 +28,7 @@ impl Ui {
         (i.blocks, i.subs, i.parent) = (vec![], vec![], String::new());
         change(&mut s);
         s.db.derive();
-        let mut rt = Runtime::new(s, views::view, (1440.0, 900.0), Env::new(true, 1.0));
+        let mut rt = Runtime::new(s, views::view, size, Env::new(true, 1.0));
         rt.hooks.on_key_capture = Some(keys::capture);
         rt.enable_key_warnings();
         let mut ui = Self(rt);
@@ -64,6 +67,23 @@ impl Ui {
     fn key(&mut self, key: Key) {
         let mods = Mods::default();
         self.0.key(KeyEvent { key, mods });
+        self.draw();
+    }
+    /// Cmd K, then these letters.
+    fn find(&mut self, text: &str) {
+        let mods = Mods {
+            cmd: true,
+            ..Mods::default()
+        };
+        let key = Key::Command('k');
+        self.0.key(KeyEvent { key, mods });
+        self.draw();
+        self.keys(text);
+    }
+    fn right_click(&mut self, key: &str) {
+        let (x, y) = self.0.find(key).unwrap();
+        self.0.secondary_down(x, y);
+        self.0.secondary_up(x, y);
         self.draw();
     }
     fn keys(&mut self, text: &str) {
@@ -344,10 +364,19 @@ fn a_due_day_is_understood_before_it_is_taken() {
     ui.key(Key::Enter);
     assert_eq!(ui.label("prop-Due"), "Due: Jan 9");
 
-    // Nonsense changes nothing and says so.
+    // Nonsense changes nothing and says so. A day that is over is no nonsense.
+    let says = |ui: &Ui, what: &str| {
+        let all = ui.0.elements();
+        all.iter()
+            .any(|e| e.text.as_deref().is_some_and(|t| t.starts_with(what)))
+    };
+    ui.click("prop-Due");
+    ui.keys("2026-12-01");
+    assert!(ui.shown("choice-").is_empty() && says(&ui, "That day is over"));
+    ui.key(Key::Escape);
     ui.click("prop-Due");
     ui.keys("xyz");
-    assert!(ui.shown("choice-").is_empty());
+    assert!(ui.shown("choice-").is_empty() && says(&ui, "No day in that"));
     ui.key(Key::Enter);
     assert_eq!(ui.label("prop-Due"), "Due: Jan 9");
     ui.key(Key::Escape);
@@ -525,6 +554,11 @@ fn every_relation_can_be_made_and_removed() {
         let x = format!("unlink-{key}-Z-50");
         assert!(ui.has(&x), "{:?}", ui.shown("unlink"));
         assert!(ui.el(&x).label.unwrap().contains("Z-50"));
+        let all = ui.0.elements();
+        let titles = all
+            .iter()
+            .filter(|e| e.text.as_deref() == Some("Relations"));
+        assert_eq!(titles.count(), 1, "one list of relations");
         // A circle is not offered.
         if key != "duplicate-of" {
             ui.ask(Kind::Blocks);
@@ -602,7 +636,7 @@ fn everything_is_a_row_too() {
     s.db.me = "leo".into();
     let today = s.db.timeline.today;
     let i = s.db.issue_mut(ONE).unwrap();
-    (i.creator, i.stored) = ("leo".into(), Stored::Backlog);
+    (i.creator, i.who, i.stored) = ("leo".into(), "leo".into(), Stored::Backlog);
     i.expires = day("Dec 29", today + 2);
     s.db.derive();
     let rows = actions::rows(&s, &On::Issues(vec![ONE.into()]));
@@ -752,5 +786,412 @@ fn no_window_hides_behind_the_bar_of_the_selection() {
         if ui.has("props-sheet") {
             assert_eq!(ui.el("props-sheet").rect[1], y, "{key}");
         }
+    }
+}
+
+// ── From the review: everything by key, by click and in Cmd K ──────────────
+
+/// Three issues of one project that has milestones, and nothing on them.
+fn alike(s: &mut State) {
+    s.db.me = "leo".into();
+    for id in THREE {
+        let i = s.db.issue_mut(id).unwrap();
+        (i.creator, i.who) = ("leo".into(), "leo".into());
+        (i.parent, i.duplicate) = (String::new(), String::new());
+        (i.project, i.milestone) = ("checkout".into(), String::new());
+        (i.prio, i.due, i.stored) = (0, None, Stored::Todo);
+        i.labels.clear();
+    }
+    // Every issue as long as one of them is not picked.
+    for i in &mut s.db.issues {
+        i.subs.retain(|x| !THREE.contains(&x.as_str()));
+        i.blocks.retain(|x| !THREE.contains(&x.as_str()));
+    }
+}
+
+/// One issue under the cursor and three picked ones, by typing alone.
+#[test]
+fn cmd_k_sets_every_property_of_one_and_of_many() {
+    for ids in [&THREE[1..2], &THREE[..]] {
+        let start = || {
+            let mut ui = Ui::with(alike);
+            match ids {
+                [one] => ui.act(Act::Open(one.to_string())),
+                many => {
+                    for id in many {
+                        ui.act(Act::Pick(id.to_string()));
+                    }
+                }
+            }
+            ui
+        };
+        let all = |ui: &Ui, f: &dyn Fn(&zack_app::model::Issue) -> bool| {
+            THREE.iter().all(|id| f(ui.issue(id)) == ids.contains(id))
+        };
+        let mut ui = start();
+        ui.find("urgent");
+        // It says for what.
+        let head = match ids {
+            [one] => format!("{one} {}", ui.issue(one).title),
+            many => format!("{} issues", many.len()),
+        };
+        let texts: Vec<_> = ui.0.elements().into_iter().filter_map(|e| e.text).collect();
+        assert!(texts.contains(&head), "{head}: {texts:?}");
+        assert_eq!(ui.label("pal-0"), "Priority › Urgent");
+        ui.key(Key::Enter);
+        assert!(ui.s().ov.is_none() && all(&ui, &|i| i.prio == 4));
+
+        let tomorrow = ui.s().db.timeline.today + 1;
+        let mut ui = start();
+        ui.find("tomorrow");
+        ui.key(Key::Enter);
+        assert!(all(&ui, &|i| i
+            .due
+            .as_ref()
+            .is_some_and(|d| d.day == tomorrow)));
+
+        // By the name of the property, then one of its values.
+        let first = ui.s().db.project("checkout").unwrap().ms[0].id.clone();
+        let mut ui = start();
+        ui.find("milestone");
+        assert_eq!(ui.label("pal-0"), "Milestone");
+        ui.key(Key::Enter);
+        ui.key(Key::Enter);
+        assert!(ui.s().ov.is_none() && all(&ui, &|i| i.milestone == first));
+
+        let mut ui = start();
+        ui.find("backend");
+        assert_eq!(ui.label("pal-0"), "Labels › backend");
+        ui.key(Key::Enter);
+        assert!(all(&ui, &|i| i.labels == ["backend"]));
+
+        let mut ui = start();
+        ui.find("private");
+        ui.key(Key::Enter);
+        assert!(all(&ui, &|i| i.private));
+
+        // What needs a sentence opens its window on the same issues.
+        for (text, kind) in [("another day", Kind::Due), ("blocked by", Kind::BlockedBy)] {
+            let mut ui = start();
+            ui.find(text);
+            ui.key(Key::Enter);
+            let Some(Overlay::Props(x)) = &ui.s().ov else {
+                panic!("{text} opens nothing");
+            };
+            assert_eq!((&x.kind, x.ids.len()), (&kind, ids.len()));
+        }
+    }
+}
+
+#[test]
+fn a_right_click_and_more_offer_everything_for_the_whole_selection() {
+    // The same menu by both ways. A right-click beside the selection is about that row alone.
+    let mut ui = Ui::with(alike);
+    for id in THREE {
+        ui.act(Act::Pick(id.into()));
+    }
+    ui.click("bulk-more");
+    let menu = ui.shown("choice-");
+    let bar = ui.el("capsule").rect;
+    let [_, y, _, h] = ui.el("props-sheet").rect;
+    assert!(y >= 0.0 && y + h <= bar[1], "{y} {h} {bar:?}");
+    ui.key(Key::Escape);
+    ui.right_click("row-Z-40");
+    assert_eq!(ui.shown("choice-"), menu);
+    assert_eq!(ui.label("props-sheet"), "Actions, 3 issues");
+    ui.key(Key::Escape);
+    let other = ui.shown("row-").into_iter().find(|k| {
+        let id = &k["row-".len()..];
+        !THREE.contains(&id) && !ui.issue(id).draft
+    });
+    let other = other.unwrap();
+    ui.right_click(&other);
+    let id = &other["row-".len()..];
+    assert_eq!(ui.label("props-sheet"), format!("Actions, {id}"));
+    assert_eq!(ui.s().sel.len(), 3);
+    ui.key(Key::Escape);
+
+    // By mouse alone, each on three issues at once: the window, then the value.
+    for (row, value) in [
+        ("issue.status", "choice-in_review"),
+        ("issue.priority", "choice-4"),
+        ("issue.assign", "choice-"),
+        ("issue.move", "choice-importer"),
+        ("issue.labels", "choice-backend"),
+        ("issue.due", "choice-tomorrow"),
+        ("issue.milestone", "choice-m"),
+        ("issue.cycle", "choice-c"),
+        ("issue.private", ""),
+        ("issue.parent", "choice-Z"),
+        ("issue.blocked_by", "choice-Z"),
+        ("issue.blocks", "choice-Z"),
+        ("issue.duplicate", "choice-Z"),
+    ] {
+        let mut ui = Ui::with(|s| {
+            alike(s);
+            for id in THREE {
+                s.db.issue_mut(id).unwrap().cycle.clear();
+            }
+        });
+        for id in THREE {
+            ui.act(Act::Pick(id.into()));
+        }
+        let before = ui.s().db.clone();
+        ui.right_click("row-Z-40");
+        ui.click(&format!("choice-{row}"));
+        if !value.is_empty() {
+            let rows = ui.shown("choice-");
+            let exact = rows.iter().find(|k| *k == value);
+            let hit = exact.or_else(|| rows.iter().find(|k| k.starts_with(value)));
+            let hit = hit.unwrap_or_else(|| panic!("{row}: {value} not in {rows:?}"));
+            ui.click(&hit.clone());
+        }
+        for id in THREE {
+            assert!(ui.issue(id) != before.issue(id).unwrap(), "{row}: {id}");
+        }
+        ui.undo();
+        assert!(ui.s().db == before, "{row}: one undo for all");
+    }
+}
+
+#[test]
+fn the_menu_says_why_something_does_not_fit_all() {
+    let mut ui = Ui::with(|s| {
+        alike(s);
+        s.db.issue_mut("Z-50").unwrap().project = "importer".into();
+    });
+    for id in THREE {
+        ui.act(Act::Pick(id.into()));
+    }
+    ui.right_click("row-Z-40");
+    for (row, why) in [
+        (
+            "issue.milestone",
+            "Milestone, They are in different projects",
+        ),
+        (
+            "issue.parent",
+            "Make sub-issue of…, They are in different projects",
+        ),
+        ("issue.sub", "Add sub-issue, Only for one issue at a time"),
+    ] {
+        let e = ui.el(&format!("choice-{row}"));
+        assert!(e.disabled, "{row}");
+        assert_eq!(e.label.unwrap(), why);
+    }
+    // Its place is the same as when it can be chosen, and a press on it does nothing.
+    let rows = ui.shown("choice-");
+    let at = |id: &str| rows.iter().position(|k| *k == format!("choice-{id}"));
+    assert_eq!(at("issue.milestone"), at("issue.due").map(|n| n + 1));
+    ui.click("choice-issue.milestone");
+    assert!(matches!(&ui.s().ov, Some(Overlay::Props(x)) if x.kind == Kind::Menu));
+    // The letters of the keys work in here too.
+    ui.keys("p");
+    assert!(matches!(&ui.s().ov, Some(Overlay::Props(x)) if x.kind == Kind::Priority));
+    ui.keys("1");
+    assert!(THREE.iter().all(|id| ui.issue(id).prio == 4));
+    // Nothing of that is in Cmd K, because there is no dead entry in it.
+    let rows = actions::rows(ui.s(), &On::Issues(THREE.map(String::from).into()));
+    assert!(rows.iter().all(|r| r.id != "issue.milestone"));
+}
+
+#[test]
+fn the_menu_fits_every_window_and_copies_the_link() {
+    // From every row, also where it is too long to stand below or above.
+    for (wide, high) in [(960.0, 600.0), (1440.0, 900.0)] {
+        let mut ui = Ui::sized((wide, high), |_| ());
+        for row in ui.shown("row-").into_iter().step_by(4) {
+            let [_, y, _, h] = ui.el(&row).rect;
+            if y + h > high - 20.0 {
+                continue;
+            }
+            ui.right_click(&row);
+            let [x, y, w, h] = ui.el("props-sheet").rect;
+            let inside = x >= 0.0 && y >= 0.0 && x + w <= wide && y + h <= high;
+            assert!(inside, "{row}: {x} {y} {w} {h} in {wide} x {high}");
+            ui.key(Key::Escape);
+        }
+    }
+    let mut ui = Ui::sized((960.0, 600.0), |_| ());
+    ui.right_click("row-Z-40");
+    ui.key(Key::Up);
+    let Some(Overlay::Props(x)) = &ui.s().ov else {
+        panic!("no menu, but {:?}", ui.s().ov);
+    };
+    assert_eq!(
+        x.sel.as_deref(),
+        Some("issue.link"),
+        "{:?}",
+        ui.shown("choice-")
+    );
+    ui.key(Key::Enter);
+    assert!(ui.s().ov.is_none());
+    assert_eq!(ui.toast(), "Link copied", "open: {:?}", ui.s().open);
+    let copied = ui.0.take_copy_request().map(|w| w.to_string());
+    assert_eq!(copied.as_deref(), Some("zack://issue/Z-40"));
+}
+
+/// The menu at the pointer can reach over the bar of the selection. Then it is the one on top.
+#[test]
+fn the_bar_never_covers_the_menu() {
+    let mut ui = Ui::sized((1200.0, 900.0), |_| ());
+    // Of three projects, so the menu has a reason in many rows and is as long as it gets.
+    for id in ["Z-39", "Z-55", "Z-59"] {
+        ui.act(Act::Pick(id.into()));
+    }
+    let bar = ui.el("capsule").rect;
+    // Again and again, as it is a new menu every time.
+    for _ in 0..3 {
+        ui.right_click("row-Z-39");
+        let under = ui.shown("choice-").into_iter().filter(|k| {
+            let [x, y, w, h] = ui.el(k).rect;
+            let (x, y) = (x + w / 2.0, y + h / 2.0);
+            x > bar[0] && x < bar[0] + bar[2] && y > bar[1] && y < bar[1] + bar[3]
+        });
+        let under: Vec<_> = under.collect();
+        assert!(!under.is_empty());
+        for k in under {
+            assert!(ui.0.find(&k).is_some(), "{k} is under the bar");
+        }
+        ui.key(Key::Escape);
+    }
+}
+
+/// An issue that has the value already is left alone: no line in its history, nothing to undo.
+#[test]
+fn who_has_the_value_already_is_left_alone() {
+    let mut ui = Ui::with(|s| {
+        alike(s);
+        s.db.issue_mut("Z-39").unwrap().prio = 2;
+        s.db.issue_mut("Z-50").unwrap().who.clear();
+    });
+    let lines = |ui: &Ui| THREE.map(|id| ui.issue(id).act.len());
+    let pick = |ui: &mut Ui| {
+        for id in THREE {
+            ui.act(Act::Pick(id.into()));
+        }
+    };
+    let [a, b, c] = lines(&ui);
+    pick(&mut ui);
+    ui.keys("p");
+    ui.click("choice-2");
+    assert_eq!(lines(&ui), [a, b + 1, c + 1]);
+    assert_eq!(ui.toast(), "2 issues set to Medium");
+    ui.keys("z");
+    pick(&mut ui);
+    ui.keys("a");
+    ui.click("choice-leo");
+    assert_eq!(lines(&ui), [a, b, c + 1]);
+    assert_eq!(ui.toast(), "Z-50 assigned to Leo");
+}
+
+/// The list and the open issue can be two different ones.
+#[test]
+fn a_window_names_the_issue_it_is_for() {
+    let mut ui = Ui::with(|_| ());
+    ui.act(Act::Pick("Z-39".into()));
+    ui.act(Act::Open(ONE.into()));
+    ui.keys("p");
+    assert_eq!(ui.label("props-sheet"), "Priority, Z-39");
+    ui.key(Key::Escape);
+    ui.click("prop-Status");
+    assert_eq!(ui.label("props-sheet"), "Status, Z-40");
+    let texts: Vec<_> = ui.0.elements().into_iter().filter_map(|e| e.text).collect();
+    assert!(texts.contains(&"Z-40".into()));
+}
+
+#[test]
+fn a_window_closes_with_the_last_issue_it_is_for() {
+    let mut ui = Ui::with(|_| ());
+    for id in THREE {
+        ui.act(Act::Pick(id.into()));
+    }
+    ui.keys("p");
+    let gone = |ui: &mut Ui, ids: &[&str]| {
+        ui.0.update(|s, tx| {
+            s.db.issues.retain(|i| !ids.contains(&i.id.as_str()));
+            s.poll(tx.clock(), tx);
+        });
+        ui.draw();
+    };
+    gone(&mut ui, &THREE[..2]);
+    assert_eq!(ui.label("props-sheet"), "Priority, Z-50");
+    gone(&mut ui, &THREE[2..]);
+    assert!(ui.s().ov.is_none());
+    let before = ui.s().db.clone();
+    ui.keys("4");
+    assert!(ui.s().db == before, "a late key goes nowhere");
+}
+
+#[test]
+fn half_a_title_waits_under_its_own_issue() {
+    let mut ui = Ui::with(|_| ());
+    let text = |ui: &Ui| ui.s().props.sub.text.clone();
+    ui.act(Act::Open(ONE.into()));
+    ui.click("prop-more");
+    ui.click("choice-sub");
+    ui.keys("Ask first");
+    // No Enter. Another issue, and another half title.
+    ui.act(Act::Open("Z-50".into()));
+    ui.click("prop-more");
+    ui.click("choice-sub");
+    assert_eq!(text(&ui), "");
+    ui.keys("Later");
+    ui.act(Act::Open(ONE.into()));
+    assert_eq!(ui.label("sub-add"), "Go on with Ask first, not added yet");
+    ui.click("sub-add");
+    assert_eq!(text(&ui), "Ask first");
+    ui.keys(" of all");
+    ui.key(Key::Enter);
+    let sub = ui.issue(ONE).subs[0].clone();
+    assert_eq!(ui.issue(&sub).title, "Ask first of all");
+    // Added, so nothing waits here. The other one still does.
+    ui.act(Act::Open("Z-50".into()));
+    ui.click("sub-add");
+    assert_eq!(text(&ui), "Later");
+    ui.act(Act::Open(ONE.into()));
+    assert_eq!(ui.label("sub-add"), "Add sub-issue");
+}
+
+#[test]
+fn half_a_label_waits_too_but_a_search_does_not() {
+    let mut ui = Ui::open(bare);
+    ui.keys("l");
+    ui.keys("infra");
+    ui.key(Key::Escape);
+    ui.keys("l");
+    // Out of the way: the field is empty and every label is there.
+    assert!(ui.has("choice-backend") && ui.s().props.find.text.is_empty());
+    assert_eq!(ui.label("choice-new"), "New label “infra”");
+    ui.click("choice-new");
+    assert_eq!(ui.issue(ONE).labels, ["infra"]);
+    ui.key(Key::Escape);
+    ui.keys("l");
+    assert!(!ui.has("choice-new"));
+    ui.keys("back");
+    ui.key(Key::Escape);
+    ui.keys("l");
+    assert!(!ui.has("choice-new"));
+}
+
+/// A label may be as long as a sentence. The title keeps its part of the row.
+#[test]
+fn long_labels_leave_the_title_its_room() {
+    let long = "A label that somebody wrote like a whole sentence, all of it";
+    for width in [960.0, 1200.0, 1440.0] {
+        let ui = Ui::sized((width, 900.0), |s| {
+            let i = s.db.issue_mut(ONE).unwrap();
+            i.title = "A title that is long enough to need all the room it can get here".into();
+            i.labels = (1..6).map(|n| format!("{n} {long}")).collect();
+        });
+        let title = ui.issue(ONE).title.clone();
+        let all = ui.0.elements();
+        let e = all.iter().find(|e| e.text.as_ref() == Some(&title));
+        let row = ui.el("row-Z-40").rect;
+        let title = e.unwrap().rect;
+        assert!(title[2] >= row[2] * 0.38, "{width}: {title:?} in {row:?}");
+        let end = all.iter().filter(|e| e.text.as_deref() == Some("+2"));
+        let end = end.map(|e| e.rect[0] + e.rect[2]).next().unwrap();
+        assert!(end <= row[0] + row[2], "{width}");
     }
 }

@@ -825,44 +825,43 @@ fn the_bar_of_a_selection_fits_and_hides_nothing() {
         let [x, _, w, _] = rect(&ui, "capsule");
         let end = width - if open { 480.0 } else { 0.0 };
         assert!(x >= 220.0 && x + w <= end, "{x} {w} at {width}");
-        let more = ui.has("bulk-more");
-        assert_eq!(more, open, "at {width}");
         for key in all {
             let [bx, _, bw, _] = rect(&ui, key);
             assert!(bx >= x && bx + bw <= x + w, "{key} sticks out at {width}");
         }
-        // Every action is there, by its button or behind the "…".
-        let bar = ui.s().bar();
-        assert_eq!(bar.len(), all.len());
-        if more {
-            let (x, y) = ui.at("bulk-more");
-            ui.0.pointer_move(x, y);
-            ui.0.pointer_down(x, y);
-            ui.0.pointer_up(x, y);
-            ui.settle();
-            let Some(Overlay::Menu(m)) = &ui.s().ov else {
-                panic!("no menu");
+        // The button is what one sees of its place in the bar.
+        let shown = ui.0.elements().into_iter().any(|e| {
+            e.key.as_deref() == Some("bulk-issue.due") && e.label.as_deref() == Some("Due date")
+        });
+        assert_eq!(shown, !open, "at {width}");
+        let window = |ui: &Ui, kind: Kind| {
+            let Some(Overlay::Props(sheet)) = &ui.s().ov else {
+                panic!("no window at {width}");
             };
-            let [_, my, _, mh] = rect(&ui, "menu");
-            assert!(
-                my + mh <= rect(&ui, "capsule")[1],
-                "the menu covers the bar"
-            );
-            let last: Vec<&str> = m.items.iter().map(|i| i.text.as_str()).collect();
-            assert!(last.ends_with(&["Label", "Due date"]), "{last:?}");
-            let n = m.items.len() - 1;
-            ui.run(Act::MenuRun(n));
-        } else {
-            ui.run(bar.into_iter().next_back().unwrap().2);
-        }
-        let Some(Overlay::Props(sheet)) = &ui.s().ov else {
-            panic!("no window at {width}");
+            assert_eq!((&sheet.kind, sheet.ids.len()), (&kind, 12));
+            let [_, top, _, _] = rect(ui, "capsule");
+            let [sx, sy, sw, sh] = rect(ui, "props-sheet");
+            assert!(sy >= 0.0 && sy + sh <= top, "{sy} {sh} over {top}");
+            assert!(sx >= 0.0 && sx + sw <= width, "{sx} {sw} at {width}");
         };
-        assert_eq!((&sheet.kind, sheet.ids.len()), (&Kind::Due, 12));
-        let [_, top, _, _] = rect(&ui, "capsule");
-        let [sx, sy, sw, sh] = rect(&ui, "props-sheet");
-        assert!(sy >= 0.0 && sy + sh <= top, "{sy} {sh} over {top}");
-        assert!(sx >= 0.0 && sx + sw <= width, "{sx} {sw} at {width}");
+        // "More" is always there and has every action, also those without a button.
+        let (x, y) = ui.at("bulk-more");
+        ui.0.pointer_move(x, y);
+        ui.0.pointer_down(x, y);
+        ui.0.pointer_up(x, y);
+        ui.settle();
+        window(&ui, Kind::Menu);
+        let Some(Overlay::Props(menu)) = &ui.s().ov else {
+            unreachable!();
+        };
+        let rows = ui.s().choices(menu);
+        for id in ["issue.status", "issue.labels", "issue.due"] {
+            assert!(rows.iter().any(|c| c.id == id), "no {id} at {width}");
+        }
+        ui.run(Act::CloseOverlay);
+        let last = ui.s().bar().into_iter().next_back().unwrap().2;
+        ui.run(last);
+        window(&ui, Kind::Due);
     }
 }
 

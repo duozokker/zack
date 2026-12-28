@@ -182,8 +182,6 @@ pub enum Do {
     /// The list of archived issues.
     Archived,
     Restore(Remote, String),
-    /// What the bar of a selection has no room for, from this button on.
-    Rest(usize),
 }
 
 /// What this part remembers while the window is open.
@@ -368,17 +366,6 @@ impl State {
     }
     pub(super) fn lists(&mut self, act: Do) {
         match act {
-            Do::Rest(n) => {
-                let rest = self.bar().into_iter().skip(n);
-                let item = |(_, name, act): (String, &str, Act)| MenuItem {
-                    glyph: Glyph::None,
-                    text: name.into(),
-                    on: false,
-                    act,
-                };
-                let items = rest.map(item).collect();
-                self.menu("", "bulk-more", items);
-            }
             Do::Group(g) => self.set_how(|how| how.0 = g),
             Do::Sort(x) => self.set_how(|how| how.1 = x),
             Do::Fold(Part::Status(st)) => self.fold_group(st),

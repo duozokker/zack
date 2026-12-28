@@ -870,6 +870,13 @@ impl State {
         ids
     }
 
+    /// Without the issues that have the value already: an edit that changes nothing has no undo.
+    /// Drafts stay, so that [`State::set`] can say what they wait for.
+    fn unlike(&self, mut ids: Vec<String>, same: impl Fn(&Issue) -> bool) -> Vec<String> {
+        ids.retain(|id| self.db.issue(id).is_some_and(|i| i.draft || !same(i)));
+        ids
+    }
+
     /// The one way to change fields of issues: one toast, one undo step, one write each.
     /// `patch` is what the server gets, `f` the same change on this device.
     #[allow(dead_code)] // the parts call it
@@ -1040,33 +1047,6 @@ impl State {
                     .to_vec(),
             ),
         }
-    }
-    fn issue_menu(&mut self, p: Prop, ids: Vec<String>, anchor: &str) {
-        if ids.is_empty() || self.props_menu(p, &ids, anchor) {
-            return;
-        }
-        let now = match &ids[..] {
-            [one] => self.db.issue(one).map(|i| match p {
-                Prop::Status => i.st.name().into(),
-                Prop::Priority => i.prio.to_string(),
-                Prop::Who => i.who.clone(),
-                _ => i.project.clone(),
-            }),
-            _ => None,
-        };
-        let (title, items) = self.pick_items(p, now, |v| match p {
-            Prop::Status => Act::Status(
-                ids.clone(),
-                St::ORDER
-                    .into_iter()
-                    .find(|s| s.name() == v)
-                    .unwrap_or(St::Todo),
-            ),
-            Prop::Priority => Act::Priority(ids.clone(), v.parse().unwrap_or(0)),
-            Prop::Who => Act::Assign(ids.clone(), v),
-            _ => Act::Move(ids.clone(), v),
-        });
-        self.menu(title, anchor, items);
     }
 
     /// Write inspector text back once the person leaves the field.
@@ -1433,6 +1413,19 @@ impl State {
         if self.stops(&act, tx) {
             return;
         }
+        let before = (
+            self.screen,
+            self.open.clone(),
+            self.page.clone(),
+            self.field(),
+        );
+        let act = match act {
+            Act::PaletteRun(n) => match self.palette_pick(n) {
+                Some(a) => a,
+                None => return self.arm(tx),
+            },
+            a => a,
+        };
         if let Act::CopyDraft = act
             && let Some(Overlay::Conflict(p)) = &self.ov
             && let Some(text) = p.draft_text()
@@ -1477,14 +1470,11 @@ impl State {
         {
             tracing::warn!("link not opened: {e:?}");
         }
-        let before = (
-            self.screen,
-            self.open.clone(),
-            self.page.clone(),
-            self.field(),
-        );
         self.newcomer = None;
         self.stepping = None;
+        if let Act::Palette(palette::Do::Copy(text, _)) = &act {
+            tx.copy(text.clone());
+        }
         let edit = matches!(act, Act::Edit(_));
         let comment = matches!(act, Act::EditComment(_));
         let confirm = matches!(act, Act::Sure(Some(_))) && !self.pointer;
@@ -1513,7 +1503,9 @@ impl State {
         } else if field.is_some() && field != before.3 {
             tx.focus_when_shown(field.unwrap_or_default(), false);
         } else if (before.0, &before.1, &before.2) != (self.screen, &self.open, &self.page)
-            || (before.3.is_some() && field.is_none())
+            || (before.3.is_some()
+                && field.is_none()
+                && !(before.3 == Some("palette-input") && self.ov.is_none()))
         {
             tx.blur();
         }
@@ -1607,8 +1599,10 @@ impl State {
         if self.newcomer != newcomer {
             crate::views::motion::unasked(tx);
         }
+        changed |= self.palette_poll(now, tx);
         self.offer_conflict();
         self.close_stale_menu(tx);
+        self.props_tidy();
         self.arm(tx);
         changed
     }
@@ -2204,36 +2198,25 @@ impl State {
                 self.cur = id;
             }
             Act::Unselect => self.sel.clear(),
-            Act::BulkMenu(p) => {
-                let ids = self.sel.iter().cloned().collect();
-                self.issue_menu(p, ids, &format!("bulk-{p:?}"));
-            }
+            Act::BulkMenu(p) => self.props_menu(p, self.sel.iter().cloned().collect()),
             Act::PropMenu(p, id) => {
                 let ids = if self.sel.is_empty() {
                     vec![id]
                 } else {
                     self.sel.iter().cloned().collect()
                 };
-                let anchor = if self.open.is_some() {
-                    format!("prop-{p:?}")
-                } else {
-                    format!("row-{}", self.cur)
-                };
-                self.issue_menu(p, ids, &anchor);
+                self.props_menu(p, ids);
             }
-            Act::IssueMenu(p, ids) => {
-                let anchor = match &ids[..] {
-                    [one] if self.open.as_ref() == Some(one) => format!("prop-{p:?}"),
-                    [one] => format!("row-{one}"),
-                    _ => format!("bulk-{p:?}"),
-                };
-                self.issue_menu(p, ids, &anchor);
-            }
+            Act::IssueMenu(p, ids) => self.props_menu(p, ids),
             Act::Status(ids, st) => match st.writes() {
                 Some(stored) => self.write_status(ids, stored),
                 None => self.set_status(ids, st),
             },
             Act::Priority(ids, p) => {
+                let ids = self.unlike(ids, |i| i.prio == p);
+                if ids.is_empty() {
+                    return;
+                }
                 let name = PRIORITY[p as usize];
                 let done = self.set(
                     &ids,
@@ -2251,6 +2234,10 @@ impl State {
                 }
             }
             Act::Assign(ids, who) => {
+                let ids = self.unlike(ids, |i| i.who == who);
+                if ids.is_empty() {
+                    return;
+                }
                 let name = self.db.name(&who).to_string();
                 let done = self.set(
                     &ids,
@@ -2536,9 +2523,7 @@ impl State {
             }
             Act::OpenPalette => self.open_palette(),
             Act::PaletteRun(n) => {
-                let act = self.results().into_iter().flatten().nth(n).map(|i| i.act);
-                self.ov = None;
-                if let Some(a) = act {
+                if let Some(a) = self.palette_pick(n) {
                     self.apply(a);
                 }
             }

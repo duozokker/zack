@@ -8,58 +8,6 @@ use crate::state::*;
 use crate::theme::{Accent, Theme, Tokens};
 use rune::{Align, El, ScrollSpec, Side as Edge, col, el, row, text_input};
 
-const KEYS: [(&str, &[(&str, &str)]); 4] = [
-    (
-        "Everywhere",
-        &[
-            ("Search or run", "cmd"),
-            ("New issue", "C"),
-            ("Undo", "Z"),
-            ("Theme", "Shift V"),
-            ("Sidebar", "["),
-            ("Close", "Esc"),
-            ("Shortcuts", "?"),
-        ],
-    ),
-    (
-        "Go to, press G first",
-        &[
-            ("Inbox", "I"),
-            ("My Issues", "M"),
-            ("All Issues", "A"),
-            ("Projects", "P"),
-            ("Views", "V"),
-            ("Wiki & Memory", "W"),
-            ("Agents & Vault", "K"),
-        ],
-    ),
-    (
-        "Inbox",
-        &[
-            ("Answer", "1 2 3"),
-            ("Take the recommended one", "ret"),
-            ("Reply", "R"),
-            ("Snooze", "H"),
-            ("Dismiss", "E"),
-            ("Next, previous", "J K"),
-        ],
-    ),
-    (
-        "Issues",
-        &[
-            ("Peek", "Space"),
-            ("Open", "ret"),
-            ("Select", "X"),
-            ("Status", "S"),
-            ("Priority", "P"),
-            ("Assign", "A"),
-            ("Filter", "F"),
-            ("List or board", "V"),
-            ("Add a contact, on Contacts", "N"),
-        ],
-    ),
-];
-
 /// A press outside. Esc goes through `keys.rs`.
 pub(super) fn close(s: &mut State, tx: &mut rune::Tx) {
     tx.instant();
@@ -116,7 +64,7 @@ fn sheet(s: &State, size: (f32, f32), ov: &Overlay) -> Option<El> {
         Overlay::Props(x) => props::sheet(s, size, x),
         Overlay::Plan(x) => plan::sheet(s, x),
         Overlay::NewProject => new_project(s, size),
-        Overlay::Keys => shortcuts(s, size),
+        Overlay::Keys => palette::sheet(s, size),
         Overlay::Connect => connect(s, size),
         Overlay::Conflict(p) => conflict(s, size, p),
         Overlay::Evidence => evidence(s, size),
@@ -790,38 +738,6 @@ fn connect(s: &State, size: (f32, f32)) -> El {
         420.0,
         col().child(body).child(bar),
     )
-}
-
-fn shortcuts(s: &State, size: (f32, f32)) -> El {
-    let t = &s.t;
-    let group = |(title, rows): (&str, &[(&str, &str)])| {
-        col()
-            .w(0.0)
-            .grow(1.0)
-            .child(txt(title, MEDIUM, t.ink).mb(6.0))
-            .children(rows.iter().map(|(l, k)| {
-                row()
-                    .h(28.0)
-                    .gap(4.0)
-                    .items_center()
-                    .child(txt(*l, BODY, t.ink2).grow(1.0))
-                    .children(caps(t, k))
-            }))
-    };
-    let pair = |a: usize| {
-        row()
-            .gap(40.0)
-            .child(group(KEYS[a]))
-            .child(group(KEYS[a + 1]))
-    };
-    let body = pane("shortcuts")
-        .shrink()
-        .px(24.0)
-        .py(20.0)
-        .gap(20.0)
-        .child(pair(0))
-        .child(pair(2));
-    dialog(s, size, "Keyboard shortcuts", 680.0, body)
 }
 
 /// Who does what right now. People and agents, waiting ones first.

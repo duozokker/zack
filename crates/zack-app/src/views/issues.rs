@@ -1,11 +1,10 @@
 //! All Issues and My Issues: list, board, filters, selection.
 use super::lists;
 use super::widgets::*;
-use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
 use crate::state::lists::{Do, Over, Part};
-use crate::state::{Act, Screen, State};
+use crate::state::{Act, Screen, State, props};
 use crate::theme::Tokens;
 use rune::{Cx, El, GrowthSpec, col, el, row};
 use std::cell::RefCell;
@@ -393,6 +392,8 @@ fn pick_edge(s: &State, i: &Issue, shown: bool) -> El {
         e.focusable(false)
     }
 }
+/// More labels than this are a number in the list. The issue itself shows all of them.
+const LABELS: usize = 3;
 pub fn issue_row(s: &State, i: &Issue) -> El {
     let t = &s.t;
     let (cur, sel) = (s.cur == i.id, s.sel.contains(&i.id));
@@ -424,7 +425,8 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
                 .items_center()
                 .child(number(t, i, META, t.ink3)),
         )
-        .child(cut(&i.title, style, ink));
+        // However long the labels are, the title is what the row is about.
+        .child(cut(&i.title, style, ink).min_w_frac(0.4));
     if i.draft {
         e = e.child(low(txt(format!("by {}", s.db.name(&i.who)), META, t.ink3)));
     }
@@ -432,7 +434,22 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
     if i.draft {
         e = e.child(approve(s, i));
     } else {
-        e = e.children(i.labels.iter().map(|l| tag(t, l)));
+        let more = i.labels.len().saturating_sub(LABELS);
+        let few = i.labels.iter().take(LABELS);
+        // They give way before the title does.
+        e = e.children(few.map(|l| {
+            row()
+                .h(20.0)
+                .px(6.0)
+                .min_w(24.0)
+                .max_w(160.0)
+                .shrink()
+                .items_center()
+                .radius(4.0)
+                .border(1.0, t.line)
+                .child(cut(l, META, t.ink3))
+        }));
+        e = e.children((more > 0).then(|| txt(format!("+{more}"), num(META), t.ink3)));
     }
     if let Some((n, st)) = i.pr {
         e = e.child(pr_chip(t, n, st, false));
@@ -661,32 +678,25 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
 
 /// What a right-click on a row is about: the whole selection, when the row is part of it.
 fn menu(e: El, id: String) -> El {
-    actions::menu(e, move |s| {
-        On::Issues(if s.sel.contains(&id) {
+    super::props::menu(e, move |s| {
+        if s.sel.contains(&id) {
             s.sel.iter().cloned().collect()
         } else {
             vec![id.clone()]
-        })
+        }
     })
 }
 
-/// How many of these buttons fit beside the count and the ×. If not all do, the "…" needs room too.
+/// How many of these buttons fit beside the count, "More" and the ×.
 fn fitting(names: &[&str], count: &str, room: f32) -> usize {
     let wide = |s: &str, style| rune::text::measure(s, &[], style, None).0.ceil();
-    // Border, padding, the count and the ×, then each button with its gap.
-    let ends = 2.0 + 22.0 + wide(count, num(BOLD)) + 6.0 + 34.0;
-    let mut used = ends;
-    let ends: Vec<f32> = names
-        .iter()
-        .map(|n| {
-            used += wide(n, MEDIUM) + 20.0 + 6.0;
-            used
-        })
-        .collect();
-    match ends.last() {
-        Some(all) if *all > room => ends.iter().take_while(|x| **x + 34.0 <= room).count(),
-        _ => names.len(),
-    }
+    // Border, padding, the count and the two icons, then each button with its gap.
+    let mut used = 2.0 + 22.0 + wide(count, num(BOLD)) + 6.0 + 2.0 * 34.0;
+    let fits = names.iter().take_while(|n| {
+        used += wide(n, MEDIUM) + 20.0 + 6.0;
+        used <= room
+    });
+    fits.count()
 }
 
 /// Floating bar for the selection.
@@ -705,7 +715,13 @@ fn capsule(s: &State, width: f32) -> El {
         .by_ref()
         .take(n)
         .map(|(key, name, act)| button(t, Kind::Quiet, None, name, "", act).key(key));
-    let mut bar = row()
+    // The windows of the buttons without room hang on the last one, also when a key opens them.
+    let rest: Vec<El> = all
+        .map(|(key, ..)| el().absolute(0.0, 0.0).size(28.0, 28.0).inert().key(key))
+        .collect();
+    let ids = s.sel.iter().cloned().collect();
+    let more = Act::Props(props::Do::Open(props::Kind::Menu, ids));
+    let bar = row()
         .key("capsule")
         .h(44.0)
         .pl(14.0)
@@ -715,23 +731,21 @@ fn capsule(s: &State, width: f32) -> El {
         .role("toolbar")
         .label("Selection")
         .child(txt(count, num(BOLD), t.ink).mr(6.0))
-        .children(shown);
-    let rest: Vec<El> = all
-        .map(|(key, ..)| el().absolute(0.0, 0.0).size(28.0, 28.0).inert().key(key))
-        .collect();
-    if !rest.is_empty() {
-        // The windows of the hidden buttons hang on this one, also when a key opens them.
-        let more = icon_button(t, &icons::MORE, "More", Act::Lists(Do::Rest(n)));
-        // As high as the bar, so that its menu opens above the bar like the other windows.
-        let more = row().h(44.0).items_center().child(more.children(rest));
-        bar = bar.child(more.key("bulk-more"));
-    }
-    let bar = bar.child(icon_button(
-        t,
-        &icons::X,
-        "Clear selection, Esc",
-        Act::Unselect,
-    ));
+        .children(shown)
+        // As high as the bar, so that every window that hangs on it stands above the bar.
+        .child(
+            row()
+                .key("bulk-more")
+                .h(44.0)
+                .items_center()
+                .child(icon_button(t, &icons::MORE, "More", more).children(rest)),
+        )
+        .child(icon_button(
+            t,
+            &icons::X,
+            "Clear selection, Esc",
+            Act::Unselect,
+        ));
     row()
         .pin(Some(0.0), None, Some(drawer), Some(16.0))
         .justify_center()
