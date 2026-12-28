@@ -321,13 +321,17 @@ fn contacts_follow_the_same_rule() {
             assert_eq!(d.title(), "");
         }
 
-        // Enter on a contact nobody can see only shows it. Not on the board: there this scroll stops
-        // debug builds of Rune fe9b5cf with "clean span own mismatch". Release builds go on.
-        if board {
-            continue;
-        }
+        // Enter on a contact nobody can see only shows it. On the board this scroll stopped debug
+        // builds of Rune fe9b5cf with "clean span own mismatch", see `widgets::several_lists`.
         let mut d = open();
-        d.pane("contacts", 600.0);
+        d.pane(
+            if board {
+                "stage-cards-Lead"
+            } else {
+                "contacts"
+            },
+            5000.0,
+        );
         d.enter();
         assert!(d.ui.state.contacts.open.is_none());
         assert!(d.toast().contains(UNSEEN));
@@ -433,6 +437,109 @@ fn nothing_stays_marked_that_nobody_sees() {
     d.wait(0.0);
     d.keys("1");
     d.wrote("issue.update", &["Z-200"]);
+}
+
+/// Far down in a long list no row is built, so a row is in view only once a key brought it there.
+#[test]
+fn a_row_that_is_not_built_follows_the_same_rule() {
+    fn long(board: bool) -> Desk {
+        let mut d = Desk::issues(board);
+        d.sync(|db| {
+            for n in 0..5000 {
+                let stored = [Stored::Todo, Stored::InProgress][n % 2];
+                let mut i = Issue::new(&format!("Z-{}", 1000 + n), &format!("Long {n}"), stored);
+                i.remote = Some(Remote {
+                    id: i.id.clone(),
+                    rev: "1".into(),
+                });
+                db.issues.push(i);
+            }
+        });
+        d.wait(0.0);
+        d.sent();
+        d
+    }
+    let away = |d: &mut Db| {
+        let i = issue(d, "Z-4001");
+        (i.stored, i.st) = (Stored::Backlog, St::Backlog);
+    };
+    for board in [true, false] {
+        let mut d = long(board);
+        d.ui.update(|s, _| s.go_to("Z-4001".into()));
+        d.next(1.0 / 60.0);
+        assert!(d.ui.find("row-Z-4001").is_none(), "board {board}");
+        // The menu brings its row along. Before the row stands there, a digit does nothing.
+        d.keys("s");
+        d.wait(0.0);
+        assert_eq!(d.title(), "Status, Z-4001");
+        assert!(d.ui.find("row-Z-4001").is_some(), "board {board}");
+        d.sync(away);
+        d.keys("2");
+        assert_eq!(d.writes(), [], "board {board}");
+
+        // The same with a mark on it.
+        let mut d = long(board);
+        d.at("Z-4001");
+        d.keys("xs");
+        d.down(Key::Text("2".into()));
+        d.sync(away);
+        d.next(1.0 / 60.0);
+        assert_eq!(d.writes(), [], "board {board}");
+
+        // A smaller window leaves the cursor somewhere out of sight. The key shows it first.
+        let mut d = long(board);
+        d.at("Z-4001");
+        d.ui.set_viewport((1000.0, 640.0), 1.0);
+        d.wait(0.0);
+        d.keys("p");
+        d.wait(0.0);
+        assert!(d.ui.find("row-Z-4001").is_some(), "board {board}");
+        d.keys("1");
+        d.wrote("issue.update", &["Z-4001"]);
+    }
+
+    // Its group is folded away. The menu is for a row that is there.
+    let mut d = long(false);
+    d.at("Z-4001");
+    d.act(Act::Fold(St::Working));
+    d.wait(0.0);
+    let cur = d.ui.state.cur.clone();
+    assert_ne!(cur, "Z-4001");
+    d.keys("p");
+    d.wait(0.0);
+    assert_eq!(d.title(), format!("Priority, {cur}"));
+    assert!(d.ui.find(&format!("row-{cur}")).is_some());
+    d.keys("1");
+    d.wrote("issue.update", &[&cur]);
+}
+
+/// The pointer left a contact marked, and End took the list somewhere else.
+#[test]
+fn a_contact_the_pointer_passed_is_shown_before_it_changes() {
+    for board in [false, true] {
+        let mut d = Desk::issues(false);
+        d.act(Act::OpenProject("checkout".into()));
+        d.act(Act::Contact(ContactAct::Tab(true)));
+        d.act(Act::Contact(ContactAct::Board(board)));
+        d.wait(0.5);
+        d.sent();
+        let (x, y) = d.ui.find("contact-c3").unwrap();
+        d.ui.pointer_move(x, y);
+        d.wait(0.0);
+        assert_eq!(d.ui.state.contacts.cur, "c3");
+        d.ui.pointer_move(60.0, 700.0);
+        d.key(Key::End);
+        d.wait(0.5);
+        d.keys("s");
+        d.wait(0.0);
+        let cur = d.ui.state.contacts.cur.clone();
+        let name = d.ui.state.db.contact(&cur).unwrap().name.clone();
+        assert_eq!(d.title(), format!("Stage, {name}"), "board {board}");
+        let at = d.ui.find(&format!("contact-{cur}")).expect("it is built");
+        assert!(at.1 > 52.0 && at.1 < 900.0, "board {board}: {at:?}");
+        d.keys("3");
+        d.wrote("contact.save", &[&cur]);
+    }
 }
 
 #[test]
@@ -1331,7 +1438,7 @@ fn people(d: &mut Desk, board: bool) {
     d.act(Act::Contact(ContactAct::Board(board)));
 }
 
-/// The only lists that build no more than what is near the window.
+/// Lists that build no more than what is near the window.
 #[test]
 fn contacts_that_arrive_can_all_be_reached() {
     let steps = [13, 72, 5, 72];

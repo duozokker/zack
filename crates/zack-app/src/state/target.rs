@@ -31,11 +31,11 @@ pub enum About {
 
 impl State {
     /// IDs of the rows of the list or board on screen, in the order they are drawn.
-    fn rows(&self) -> Vec<String> {
+    fn rows(&self) -> Vec<&str> {
         if self.on_contacts() {
-            self.contact_order()
+            self.contact_rows()
         } else if self.is_list() {
-            self.order()
+            self.ordered().into_iter().map(|i| i.id.as_str()).collect()
         } else {
             vec![]
         }
@@ -72,18 +72,21 @@ impl State {
         Some(format!("{kind}-{}", self.cursor()))
     }
     pub(super) fn place(&self) -> Option<usize> {
-        self.rows().iter().position(|id| id == self.cursor())
+        self.rows().iter().position(|id| *id == self.cursor())
     }
     /// Nothing stays selected that nobody can see any more. A cursor whose row went away stays at
     /// its place in the list.
     pub(super) fn tidy(&mut self, place: Option<usize>) {
         let rows = self.rows();
-        self.sel.retain(|id| rows.contains(id));
-        if self.cursor_row().is_none() || rows.contains(self.cursor()) {
+        let gone = |id: &String| !rows.contains(&id.as_str());
+        let lost: Vec<String> = self.sel.iter().filter(|id| gone(id)).cloned().collect();
+        let stays = self.cursor_row().is_none() || !gone(self.cursor());
+        let n = place.unwrap_or(0).min(rows.len().saturating_sub(1));
+        let cur = rows.get(n).map_or_else(String::new, ToString::to_string);
+        self.sel.retain(|id| !lost.contains(id));
+        if stays {
             return;
         }
-        let n = place.unwrap_or(0).min(rows.len().saturating_sub(1));
-        let cur = rows.get(n).cloned().unwrap_or_default();
         if self.on_contacts() {
             self.contacts.cur = cur;
         } else {
@@ -110,12 +113,12 @@ impl State {
         let here = |id: &String| {
             let open = self.open.as_ref() == Some(id);
             let i = self.db.issue(id)?;
-            (open || self.is_list() && self.order().contains(id)).then_some(i)
+            (open || self.is_list() && self.rows().contains(&id.as_str())).then_some(i)
         };
         let contact = |id: &String| {
             let open = self.contacts.open.as_ref() == Some(id);
             let c = self.db.contact(id)?;
-            (open || self.on_contacts() && self.contact_order().contains(id)).then_some(c)
+            (open || self.on_contacts() && self.rows().contains(&id.as_str())).then_some(c)
         };
         match about {
             About::Nothing => {}
@@ -124,7 +127,7 @@ impl State {
                 let rows = self.rows();
                 for id in ids {
                     let i = self.db.issue(id)?;
-                    if self.open.as_ref() != Some(id) && !rows.contains(id) {
+                    if self.open.as_ref() != Some(id) && !rows.contains(&id.as_str()) {
                         return None;
                     }
                     i.draft.hash(&mut h);

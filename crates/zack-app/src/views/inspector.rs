@@ -4,7 +4,7 @@ use crate::icons;
 use crate::model::*;
 use crate::state::{Act, Looked, Prop, State};
 use crate::theme::Tokens;
-use rune::{Color, El, Icon, Transition, col, el, row, text_input};
+use rune::{Color, El, Icon, col, el, row, text_input};
 
 pub fn view(s: &State) -> El {
     let t = &s.t;
@@ -25,6 +25,8 @@ pub fn view(s: &State) -> El {
         ))
         .child(icon_button(t, &icons::X, "Close, Esc", Act::Close));
     let commit = |s: &mut State, tx: &mut rune::Tx| {
+        tx.instant();
+        s.pointer = false;
         s.commit_inspector();
         tx.blur();
     };
@@ -142,6 +144,7 @@ pub fn view(s: &State) -> El {
         .on_edit(|s: &mut State| &mut s.comment)
         .on_submit(|s: &mut State, tx| {
             tx.instant();
+            s.pointer = false;
             s.run(Act::Comment, tx);
         });
     let foot = col()
@@ -167,20 +170,15 @@ pub(super) fn drawer(s: &State, key: &'static str, label: String, parts: [El; 3]
         .border_sides([0.0, 0.0, 0.0, 1.0], t.line2)
         .role("complementary")
         .label(label)
-        .children(parts);
+        .child(motion::slide(
+            s.pointer,
+            col().grow(1.0).min_h(0.0).children(parts),
+        ));
     for x in t.overlay_shadow() {
         e = e.box_shadow(x);
     }
     if t.glass() {
         e = e.backdrop_blur(t.overlay_blur());
-    }
-    if s.pointer {
-        e = e.transition(Transition::asymmetric(
-            Transition::offset(16.0, 0.0).combined(Transition::opacity()),
-            Transition::none(),
-        ));
-    } else {
-        e = e.transition(Transition::none());
     }
     sheen(t, solid(e))
 }
@@ -213,7 +211,8 @@ pub(super) fn line(s: &State, id: &str) -> El {
         .gap(8.0)
         .items_center()
         .radius(6.0)
-        .hover_fill(t.hover);
+        .hover_fill(t.hover)
+        .held(t.pressed);
     focusable(
         e.role("button")
             .label(name)
@@ -331,7 +330,7 @@ fn facts(t: &Tokens, label: &str, rows: Vec<(&'static str, String, Color)>) -> E
         .children(rows.into_iter().map(|(k, v, c)| {
             row()
                 .gap(8.0)
-                .child(txt(k, META.lh(20.0), t.ink3).w(52.0))
+                .child(low20(txt(k, META.lh(20.0), t.ink3)).w(52.0))
                 .child(
                     para(v, if k == "Needs" { MEDIUM } else { BODY }, c)
                         .grow(1.0)
@@ -395,6 +394,6 @@ fn activity(s: &State, i: &Issue) -> El {
                 t,
             ));
         }
-        e.child(txt(&a.at, num(META).lh(20.0), t.ink3))
+        e.child(low20(txt(&a.at, num(META).lh(20.0), t.ink3)))
     }))
 }

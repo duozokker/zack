@@ -922,6 +922,7 @@ fn inbox() -> Vec<Ask> {
             kind: AskKind::Handoff,
             from: s("claude-macbook"),
             to: s("codex-hetzner"),
+            asked: s("leo"),
             at: s("4m"),
             q: s("Hand Stripe webhooks to codex-hetzner?"),
             cx: s(
@@ -954,6 +955,7 @@ fn inbox() -> Vec<Ask> {
             kind: AskKind::Single,
             from: s("codex-mini"),
             to: s(""),
+            asked: s("leo"),
             at: s("22m"),
             q: s("What should happen to contacts that already exist?"),
             cx: s("1,284 of 9,610 rows in the sample file match a contact by email."),
@@ -988,6 +990,7 @@ fn inbox() -> Vec<Ask> {
             kind: AskKind::Keys,
             from: s("hermes-fra"),
             to: s(""),
+            asked: s("leo"),
             at: s("41m"),
             q: s("Give hermes-fra the preview deploy keys?"),
             cx: s("It uses them for the first preview deploy. hermes-fra receives these values."),
@@ -1022,6 +1025,7 @@ fn inbox() -> Vec<Ask> {
             kind: AskKind::Multi,
             from: s("mara"),
             to: s(""),
+            asked: s("leo"),
             at: s("2h"),
             q: s("Which regions go live on January 30?"),
             cx: s(

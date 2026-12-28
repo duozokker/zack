@@ -37,6 +37,8 @@ rune-highlights = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd54
 rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 
 [dev-dependencies]
+# Rune's counting allocator: tests count what a frame costs, because time depends on the machine.
+procwatch = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 tear-pbt.workspace = true
 
 [build-dependencies]

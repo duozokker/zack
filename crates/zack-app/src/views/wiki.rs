@@ -373,7 +373,7 @@ fn tree(s: &State, width: f32) -> El {
         e = if cur || over {
             e.fill(t.selected)
         } else {
-            e.hover_fill(t.hover)
+            e.hover_fill(t.hover).held(t.pressed)
         };
         if over {
             e = e.outline(1.0, 0.0, t.accent.mark);
@@ -406,11 +406,13 @@ fn tree(s: &State, width: f32) -> El {
         let e = e
             .on_press(on(Act::OpenPage(p.id.clone())))
             .on_secondary_press(move |s: &mut State, _, tx| {
+                tx.instant();
                 s.pointer = true;
                 s.run(act(Do::Menu(menu.clone())), tx);
             })
             .drag_payload(Moved(p.id.clone()))
-            .on_payload_hover(move |s: &mut State, h, _| {
+            .on_payload_hover(move |s: &mut State, h, tx| {
+                tx.instant();
                 if h.downcast_ref::<Moved>().is_none() {
                     return;
                 }
@@ -421,6 +423,7 @@ fn tree(s: &State, width: f32) -> El {
                 }
             })
             .on_payload_drop_as::<State, Moved>(move |s, m, _, tx| {
+                tx.instant();
                 s.wiki.nest = None;
                 s.pointer = true;
                 s.run(act(Do::Move(m.0.clone(), Some(to.clone()))), tx);
@@ -447,7 +450,8 @@ fn tree(s: &State, width: f32) -> El {
         rest = rest.child(el().h(2.0).w_full().fill(t.accent.mark));
     }
     let rest = rest
-        .on_payload_hover(|s: &mut State, h, _| {
+        .on_payload_hover(|s: &mut State, h, tx| {
+            tx.instant();
             if h.downcast_ref::<Moved>().is_none() {
                 return;
             }
@@ -458,6 +462,7 @@ fn tree(s: &State, width: f32) -> El {
             }
         })
         .on_payload_drop_as::<State, Moved>(|s, m, _, tx| {
+            tx.instant();
             s.wiki.nest = None;
             s.pointer = true;
             s.run(act(Do::Move(m.0.clone(), None)), tx);
@@ -703,7 +708,7 @@ fn fact(s: &State, f: &Fact) -> El {
     if let Some(d) = &f.superseded {
         let mark = if below { "" } else { "· " };
         let note = format!("{mark}Superseded {d}");
-        middle = middle.child(txt(note, META.lh(20.0), t.ink2));
+        middle = middle.child(low20(txt(note, META.lh(20.0), t.ink2)));
     }
     row()
         .py(9.0)
@@ -714,7 +719,7 @@ fn fact(s: &State, f: &Fact) -> El {
         .child(
             row()
                 .max_w(160.0)
-                .child(cut(&f.source, META.lh(20.0), t.ink3)),
+                .child(low20(cut(&f.source, META.lh(20.0), t.ink3))),
         )
 }
 

@@ -80,6 +80,7 @@ pub(super) fn card(
         kind: AskKind::Proposal,
         from: person(&d["author"]),
         to: person(&d["reviewer"]),
+        asked: person(&d["reviewer"]),
         at: String::new(),
         q,
         cx: String::new(),

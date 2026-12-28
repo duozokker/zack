@@ -148,9 +148,9 @@ impl Default for Sight {
     }
 }
 
-/// Everything on the card that a decision rests on. Left out are the age, which ticks, the revision,
-/// which nobody sees, and the person's own ticks. For a suggestion the revision counts: approving one
-/// applies exactly that version.
+/// Everything on the card that a decision rests on. Left out are the age, which ticks, the revision
+/// and who is asked, which nobody sees, and the person's own ticks. For a suggestion the revision
+/// counts: approving one applies exactly that version.
 fn card(db: &Db, a: &Ask) -> Card {
     let Ask {
         id,
@@ -158,6 +158,7 @@ fn card(db: &Db, a: &Ask) -> Card {
         kind,
         from,
         to,
+        asked: _,
         at: _,
         q,
         cx,

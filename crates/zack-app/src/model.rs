@@ -452,7 +452,9 @@ pub struct Ask {
     pub issue: String,
     pub kind: AskKind,
     pub from: String,
+    /// The agent a handoff goes to. Who decides is `asked`.
     pub to: String,
+    pub asked: String,
     pub at: String,
     pub q: String,
     pub cx: String,

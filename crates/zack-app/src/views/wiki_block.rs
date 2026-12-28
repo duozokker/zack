@@ -34,7 +34,8 @@ pub fn mark(t: &Tokens) -> El {
 }
 /// Let blocks be dropped on this element: above it in its upper half, below it in its lower one.
 pub fn target(e: El, n: usize) -> El {
-    e.on_payload_hover(move |s: &mut State, h, _| {
+    e.on_payload_hover(move |s: &mut State, h, tx| {
+        tx.instant();
         if h.downcast_ref::<Moved>().is_none() {
             return;
         }
@@ -52,6 +53,7 @@ pub fn target(e: El, n: usize) -> El {
         }
     })
     .on_payload_drop_as::<State, Moved>(|s, m, _, tx| {
+        tx.instant();
         s.wiki_grab(m.0);
         s.pointer = true;
         s.wiki_drop(tx);
@@ -452,6 +454,7 @@ pub fn row(s: &State, b: &Block, n: usize, column: f32) -> El {
     }
     if s.wiki.press.is_some() {
         e = e.on_pointer_move_local(move |s: &mut State, p, tx| {
+            tx.instant();
             s.wiki_dragged(id, p.pressing, tx);
         });
     }

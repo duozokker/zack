@@ -581,7 +581,7 @@ fn growing() -> Vec<(&'static str, Box<Runtime<State>>)> {
     ]
 }
 
-/// It never goes up and down again under the pointer, and the panel still slides in.
+/// It never goes up and down again under the pointer, and what the panel holds still slides in.
 #[test]
 fn a_pressed_row_never_bounces() {
     for (list, mut rt) in growing() {
@@ -595,8 +595,14 @@ fn a_pressed_row_never_bounces() {
     let mut rt = ui(SIZES[0], go([Act::OpenProject("checkout".into())]));
     let [x, y, _, h] = by_key(&rt, "row-Z-42");
     press(&mut rt, x + 120.0, y + h / 2.0);
-    let panel = frames(&mut rt, "inspector", 0.0);
-    assert!(panel[0][0] > panel[28][0] + 1.0, "it slides: {panel:?}");
+    // The panel stands there at once, and what it holds slides in.
+    let mut held = vec![];
+    for n in 1..30 {
+        rt.frame(f64::from(n) / 60.0);
+        held.push(["inspector", "issue-title"].map(|k| rt.presented(k).expect("it is drawn").0[0]));
+    }
+    assert!(held.iter().all(|x| x[0] == held[0][0]), "{held:?}");
+    assert!(held[0][1] > held[28][1] + 1.0, "it slides: {held:?}");
 }
 
 /// Opening and closing an issue leaves the page of the project where it was.

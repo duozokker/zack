@@ -49,6 +49,17 @@ fn revoke(s: &State, id: String, what: &str, act: Act) -> Vec<El> {
     }
 }
 
+/// Actions at the end of a row. The padding of the last one hangs over, so its word ends on the
+/// column's edge, and the columns keep the width the table head has.
+fn hang(width: f32) -> El {
+    row()
+        .w(width)
+        .gap(8.0)
+        .items_center()
+        .justify_end()
+        .offset(8.0, 0.0)
+}
+
 fn agents(s: &State) -> El {
     let t = &s.t;
     let live = s.live.is_some();
@@ -83,7 +94,7 @@ fn agents(s: &State) -> El {
         ("Access", 0.17),
         ("", 126.0),
     ];
-    let rows = s.db.agents.iter().map(|a| {
+    let rows = s.agents().into_iter().map(|a| {
         let mut state = row()
             .child(state_dot(s, a.state))
             .child(cut(a.state.name(), BODY, t.ink));
@@ -95,7 +106,7 @@ fn agents(s: &State) -> El {
         } else {
             a.id.clone()
         };
-        table_row(t)
+        let e = table_row(t)
             .key(format!("agent-{}", a.id))
             .child(cell(
                 0.25,
@@ -107,12 +118,13 @@ fn agents(s: &State) -> El {
             .child(cell(0.15, row().child(cut(&a.machine, BODY, t.ink2))))
             .child(cell(0.16, row().child(cut(&a.wake, BODY, t.ink2))))
             .child(cell(0.17, row().child(cut(&a.access, BODY, t.ink3))))
-            .child(row().w(126.0).gap(8.0).justify_end().children(revoke(
+            .child(hang(126.0).children(revoke(
                 s,
                 format!("a:{}", a.id),
                 &what,
                 Act::RevokeAgent(a.id.clone()),
-            )))
+            )));
+        motion::fade(s.newcomer.as_ref() == Some(&a.id), e)
     });
     let (outer, inner) = tables("agents");
     let mut inner = inner
@@ -192,7 +204,7 @@ fn vault(s: &State) -> El {
             l.machine.clone()
         };
         let ends = if l.min < 10 { t.needs.ink } else { t.ink };
-        let acts = row().w(ACTS_W).items_center().gap(8.0).justify_end();
+        let acts = hang(ACTS_W);
         table_row(t)
             .key(format!("lease-{}", l.id))
             .child(cell(KEY_W, row().child(cut(&l.key, MONO, t.ink))))

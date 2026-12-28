@@ -127,25 +127,21 @@ pub fn view(s: &State, room: Room) -> El {
     let fit = Fit::new(s, room, one);
     let t = &s.t;
     let d = &s.db;
-    let mut list = if one {
-        scroll("inbox-list")
-    } else {
-        pane("inbox-list").w(LIST)
-    };
-    list = list
-        .pt(4.0)
+    let title = head(t)
+        .child(txt("Inbox", BOLD, t.ink).role("heading"))
+        .child(txt(d.inbox.len().to_string(), num(BODY), t.ink3));
+    let mut list = scroll("inbox-list")
+        .pt(8.0)
         .pb(8.0)
-        .border_sides([0.0, 1.0, 0.0, 0.0], t.line)
         .role("listbox")
-        .label("Inbox")
-        .child(group(s, "Needs you", d.inbox.len(), None).window_drag());
+        .label("Inbox");
     for a in &d.inbox {
         list = list.child(entry(s, &a.id, &a.from, &a.q, &a.issue, &a.at, false));
     }
     if d.inbox.is_empty() {
         list = list.child(txt("All answered.", BODY, t.ink3).px(16.0).pt(6.0).pb(14.0));
     }
-    list = list.child(group(s, "Handled", d.quiet.len(), Some(s.fold_quiet)).mt(8.0));
+    list = list.child(handled(s).mt(12.0));
     if !s.fold_quiet {
         for q in &d.quiet {
             list = list.child(entry(s, &q.id, &q.from, &q.q, &q.issue, &q.at, true));
@@ -172,10 +168,15 @@ pub fn view(s: &State, room: Room) -> El {
             empty(t, "Nobody is waiting for you", &body, line)
         }
     };
+    let body = motion::step(s.stepping.is_some() && s.stepping == s.item, body);
+    let list = col()
+        .key("inbox-side")
+        .min_h(0.0)
+        .child(title)
+        .child(motion::still(list));
     let page = row().grow(1.0).min_h(0.0);
     if one && s.listing {
-        let list = col().grow(1.0).min_w(0.0).min_h(0.0).child(list);
-        return page.child(list.child(foot(s, fit, false)));
+        return page.child(list.grow(1.0).min_w(0.0).child(foot(s, fit, false)));
     }
     let pane = scroll(&s.pane())
         .fill(t.recess)
@@ -202,6 +203,7 @@ pub fn view(s: &State, room: Room) -> El {
     if one {
         return page.child(side);
     }
+    let list = list.w(LIST).border_sides([0.0, 1.0, 0.0, 0.0], t.line);
     page.child(list).child(side)
 }
 
@@ -270,36 +272,45 @@ fn read_on(t: &Tokens) -> El {
     focusable(
         line.role("button")
             .label("Read on")
-            .on_press(|s: &mut State, tx: &mut Tx| s.read_on(tx)),
+            .on_press(|s: &mut State, tx: &mut Tx| {
+                tx.instant();
+                s.read_on(tx);
+            }),
         t,
     )
 }
 
-fn group(s: &State, name: &str, n: usize, folded: Option<bool>) -> El {
+/// The questions that are behind you, folded away until you want them.
+fn handled(s: &State) -> El {
     let t = &s.t;
-    let mut e = row()
+    let n = s.db.quiet.len();
+    let open = !s.fold_quiet;
+    let e = row()
         .h(32.0)
         .px(16.0)
         .gap(10.0)
         .items_center()
-        .child(txt(name, MEDIUM, t.ink2))
+        .hover_fill(t.hover)
+        .held(t.pressed)
+        .child(txt("Handled", MEDIUM, t.ink2))
         .child(txt(n.to_string(), num(BODY), t.ink3))
-        .child(gap());
-    if let Some(f) = folded {
-        let e2 = e.child(ic(
-            if f { &icons::CHEV } else { &icons::DOWN },
-            12.0,
-            t.ink3,
-        ));
-        e = focusable(
-            e2.role("button")
-                .label(format!("Handled, {n}"))
-                .expanded(!f)
-                .on_press(on(Act::FoldQuiet)),
-            t,
-        );
-    }
-    e
+        .child(gap())
+        .child(motion::turn(open, ic(&icons::CHEV, 14.0, t.ink3)));
+    focusable(
+        e.key("handled")
+            .role("button")
+            .label(format!("Handled, {n}"))
+            .expanded(open)
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                s.pointer = !tx.by_keys();
+                // By pointer the chevron turns. All else in the list is told to stand still.
+                if !s.pointer {
+                    tx.instant();
+                }
+                s.run(Act::FoldQuiet, tx);
+            }),
+        t,
+    )
 }
 
 fn entry(s: &State, id: &str, from: &str, q: &str, issue: &str, at: &str, quiet: bool) -> El {
@@ -331,6 +342,7 @@ fn entry(s: &State, id: &str, from: &str, q: &str, issue: &str, at: &str, quiet:
     // Enough to know which one it is. The card beside it has the rest.
     let glance = glance(q);
     let e = e
+        .held(t.pressed)
         .child(badge(s, from))
         .child(
             col()
@@ -344,7 +356,7 @@ fn entry(s: &State, id: &str, from: &str, q: &str, issue: &str, at: &str, quiet:
                 )
                 .child(cut(spelled(&who), META.lh(20.0), t.ink3)),
         )
-        .child(txt(at, num(META).lh(20.0), t.ink3));
+        .child(low20(txt(at, num(META).lh(20.0), t.ink3)));
     // Last and with a key, so the rest of the row keeps its place and its identity.
     let e = if cur { e.child(tick(t).key("tick")) } else { e };
     e.key(format!("item-{id}"))
@@ -371,7 +383,7 @@ fn surface(s: &State) -> El {
 }
 fn footer(s: &State) -> El {
     row()
-        .px(12.0)
+        .px(14.0)
         .py(10.0)
         .gap(4.0)
         .items_center()
@@ -541,6 +553,7 @@ fn decision(s: &State, a: &Ask, fit: Fit) -> El {
     let line = interrupted(s, tight).map(|e| {
         e.key("interrupted")
             .on_press(move |s: &mut State, tx: &mut Tx| {
+                tx.instant();
                 s.go_on();
                 if !mute {
                     tx.focus_when_shown("reply", false);
@@ -651,10 +664,10 @@ fn interrupted(s: &State, tight: bool) -> Option<El> {
             " Your text is kept."
         };
         let copy = hint("copy", "Copy").key("copy-reply").role("button");
-        keys = keys.child(
-            copy.label("Copy")
-                .on_press(|s: &mut State, tx: &mut Tx| s.held_back(true, tx)),
-        );
+        keys = keys.child(copy.label("Copy").on_press(|s: &mut State, tx: &mut Tx| {
+            tx.instant();
+            s.held_back(true, tx);
+        }));
     }
     let label = words.clone();
     let words = para(words, BODY, t.ink);
@@ -671,7 +684,10 @@ pub fn interrupted_alone(s: &State) -> Option<El> {
     let line = interrupted(s, true)?;
     let line = line
         .key("interrupted")
-        .on_press(|s: &mut State, _: &mut Tx| s.go_on());
+        .on_press(|s: &mut State, tx: &mut Tx| {
+            tx.instant();
+            s.go_on();
+        });
     Some(col().pt(14.0).child(line.w(300.0)))
 }
 
@@ -919,17 +935,22 @@ fn option(sheet: &Sheet, n: usize, a: &Answer, fit: Fit, act: Act) -> El {
         .pr(13.0)
         .gap(10.0)
         .items_center()
-        .radius(8.0)
-        .press_scale(0.98);
+        .radius(8.0);
     let (ink, sub) = if a.filled {
         (t.on, t.on2)
     } else {
         (t.ink, t.ink3)
     };
     e = if a.filled {
-        e.pr(10.0).fill(t.accent.solid).hover_fill(t.accent.hover)
+        e.pr(10.0)
+            .fill(t.accent.solid)
+            .hover_fill(t.accent.hover)
+            .held(t.accent.solid)
     } else {
-        e.fill(t.control).border(1.0, t.line2).hover_fill(t.hover)
+        e.fill(t.control)
+            .border(1.0, t.line2)
+            .hover_fill(t.hover)
+            .held(t.pressed)
     };
     e = e
         .child(cap(t, Cap::T(&(n + 1).to_string()), a.filled))
@@ -1018,7 +1039,7 @@ fn ticks(sheet: &Sheet, a: &Ask, fit: Fit) -> El {
                 .gap(10.0)
                 .items_center()
                 .radius(8.0)
-                .press_scale(0.98);
+                .held(t.pressed);
             e = if o.on {
                 e.fill(t.accent.tint).border(1.0, t.accent.mark)
             } else {

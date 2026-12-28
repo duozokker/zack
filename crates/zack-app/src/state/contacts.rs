@@ -557,13 +557,16 @@ impl State {
     }
     /// Contact IDs in the order they are drawn, folded groups left out.
     pub fn contact_order(&self) -> Vec<String> {
+        self.contact_rows().into_iter().map(str::to_owned).collect()
+    }
+    pub(super) fn contact_rows(&self) -> Vec<&str> {
         let c = &self.contacts;
         let lists = self.stage_lists();
         Stage::ALL
             .into_iter()
             .zip(lists)
             .filter(|(s, _)| !c.fold.contains(s) || (c.board && *s != Stage::Lost))
-            .flat_map(|(_, l)| l.into_iter().map(|c| c.id.clone()))
+            .flat_map(|(_, l)| l.into_iter().map(|c| c.id.as_str()))
             .collect()
     }
     /// Contacts that match, the ones called `q` first.

@@ -26,14 +26,13 @@ fn words(t: &Tokens, title: &str, body: &str) -> El {
 }
 /// The one filled button of this screen, larger than those inside the workspace.
 fn main_button(t: &Tokens, label: &str, act: Act) -> El {
-    let e = row()
+    let e = motion::press(row())
         .key("sign-in")
         .h(40.0)
         .w(240.0)
         .items_center()
         .justify_center()
         .radius(8.0)
-        .press_scale(0.98)
         .fill(t.accent.solid)
         .hover_fill(t.accent.hover)
         .child(txt(label, LEAD, t.on));
