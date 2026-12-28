@@ -79,7 +79,7 @@ async fn a_line_typed_offline_becomes_exactly_one_issue_after_a_restart() {
 }
 
 #[tokio::test]
-async fn the_server_takes_every_new_field_of_the_dialog_and_a_new_collection() {
+async fn the_server_takes_every_new_field_of_the_dialog() {
     let stack = Stack::new().await;
     let home = Temp::new();
     let label = Id::new_v4();
@@ -106,17 +106,6 @@ async fn the_server_takes_every_new_field_of_the_dialog_and_a_new_collection() {
     assert_eq!(got["scope"], "private", "{got}");
     assert_eq!(got["due_on"], "2030-05-06", "{got}");
     assert_eq!(got["labels"], json!([label]), "{got}");
-
-    ui.state.apply(Act::AddKey);
-    ui.state.apply(Act::Capture(Do::NewCollection));
-    ui.state.capture.collection.as_mut().unwrap().text = "Deploy keys".into();
-    ui.state.apply(Act::Capture(Do::CreateCollection));
-    const KEPT: &str =
-        "SELECT count(*) FROM key_collections WHERE workspace_id=$1 AND slug='deploy-keys'";
-    until(&mut ui, "the collection", async |_| {
-        stack.count(KEPT).await == 1
-    })
-    .await;
 }
 
 #[tokio::test]

@@ -180,16 +180,7 @@ fn vault(s: &State) -> El {
             l.machine.clone()
         };
         let ends = if l.min < 10 { t.needs.ink } else { t.ink };
-        let mut acts = row().w(ACTS_W).items_center().gap(8.0).justify_end();
-        if !l.all && s.sure.as_ref() != Some(&id) {
-            let e = ghost(t, "Grant machine access", t.ink2, Act::Extend(l.id.clone()));
-            acts = acts
-                .child(
-                    e.label(format!("Grant {} to every agent on {}", l.key, l.machine))
-                        .key(format!("extend-{}", l.id)),
-                )
-                .child(el().size(1.0, 14.0).mx(2.0).fill(t.line2));
-        }
+        let acts = row().w(ACTS_W).items_center().gap(8.0).justify_end();
         table_row(t)
             .key(format!("lease-{}", l.id))
             .child(cell(KEY_W, row().child(cut(&l.key, MONO, t.ink))))
@@ -297,7 +288,7 @@ fn vault(s: &State) -> El {
                     t,
                     Kind::Secondary,
                     Some(&icons::PLUS),
-                    "Add key",
+                    "Add key in browser",
                     "",
                     Act::AddKey,
                 )

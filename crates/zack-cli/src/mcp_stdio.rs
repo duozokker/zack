@@ -2,6 +2,7 @@
 use crate::{
     client::{Client, MAX_RESULT, Reply},
     dir::{Dir, effective_uid},
+    door::own,
     error::{Error, Result},
     jsonc,
     profile::Store,
@@ -20,7 +21,8 @@ use tokio::{
     time::Instant,
 };
 use zack_proto::{
-    ErrorCode, Kind, MCP_CODE_TOOLS_LIST_JSON, MCP_GROUPED_TOOLS_LIST_JSON, OpChannel, Operation,
+    Brief, ErrorCode, Id, Kind, MCP_CODE_TOOLS_LIST_JSON, MCP_GROUPED_TOOLS_LIST_JSON, OpChannel,
+    Operation,
 };
 
 /// Newest first. 2025-03-26 is left out because it requires JSON-RPC batches.
@@ -35,6 +37,42 @@ const EXECUTE_DEADLINE: Duration = Duration::from_secs(10);
 const MAX_LINE: u64 = 16 * 1024 * 1024;
 /// Longest wait that still leaves room to answer inside the execute deadline.
 const EXECUTE_WAIT: u64 = 8;
+
+/// The client name of `zack connect` when it checks an installed entry.
+pub const CHECK: &str = "zack-connect";
+/// A client waits for the handshake, so a slow server costs the briefing and not the session.
+const BRIEFING_LIMIT: Duration = Duration::from_millis(1200);
+/// Ids named per kind. The counts say how many there are.
+const BRIEFING_IDS: usize = 3;
+
+fn briefing_text(brief: &Brief) -> Option<String> {
+    let part = |ids: &[Id], one: &str, many: &str, op: &str| {
+        let named: Vec<String> = ids.iter().take(BRIEFING_IDS).map(Id::to_string).collect();
+        let more = if brief.more { "+" } else { "" };
+        let what = if ids.len() == 1 { one } else { many };
+        (!ids.is_empty())
+            .then(|| format!(" {}{more} {what} ({op}): {}.", ids.len(), named.join(", ")))
+    };
+    let open = part(
+        &brief.open,
+        "open issue assigned to you",
+        "open issues assigned to you",
+        "issue.get",
+    );
+    let unread = part(
+        &brief.unread,
+        "unread request",
+        "unread requests",
+        "request.list",
+    );
+    (open.is_some() || unread.is_some()).then(|| {
+        format!(
+            "Waiting in Zack:{}{}",
+            unread.unwrap_or_default(),
+            open.unwrap_or_default()
+        )
+    })
+}
 
 pub struct Server {
     store: Store,
@@ -134,7 +172,15 @@ impl Server {
                 continue;
             };
             if method != "tools/call" {
-                write_line(&output, &self.answer(&id, &method, &message["params"])).await?;
+                let brief = match &*method {
+                    // `zack connect` only checks that this process answers.
+                    "initialize" if message["params"]["clientInfo"]["name"] != CHECK => {
+                        self.briefing().await
+                    }
+                    _ => None,
+                };
+                let reply = self.answer(&id, &method, &message["params"], brief);
+                write_line(&output, &reply).await?;
                 continue;
             }
             // Calls run side by side, so a long wait never blocks a ping or a cancellation.
@@ -164,7 +210,21 @@ impl Server {
         Ok(())
     }
 
-    fn answer(&self, id: &Value, method: &str, params: &Value) -> String {
+    /// What waits for this connection, for the instructions that a client shows its model when a
+    /// session starts. None when nothing waits, nobody is signed in or the server is slow. Only
+    /// counts and ids, because a title is text from somebody else.
+    async fn briefing(self: &Arc<Self>) -> Option<String> {
+        let server = self.clone();
+        // Not cancelled at the limit, because it may be in the middle of renewing the sign-in.
+        let brief = tokio::spawn(async move {
+            let reply = server.client()?.call_op("prime", &json!({}), None).await?;
+            reply.parse::<Brief>()
+        });
+        let brief = tokio::time::timeout(BRIEFING_LIMIT, brief).await;
+        briefing_text(&brief.ok()?.ok()?.ok()?)
+    }
+
+    fn answer(&self, id: &Value, method: &str, params: &Value, brief: Option<String>) -> String {
         match method {
             "initialize" => {
                 let asked = params["protocolVersion"].as_str();
@@ -172,8 +232,11 @@ impl Server {
                     .iter()
                     .find(|v| Some(**v) == asked)
                     .unwrap_or(&VERSIONS[0]);
-                let result = json!({"protocolVersion":version,"capabilities":{"tools":{}},
+                let mut result = json!({"protocolVersion":version,"capabilities":{"tools":{}},
                     "serverInfo":{"name":"zack","version":SERVER_VERSION}});
+                if let Some(brief) = brief {
+                    result["instructions"] = brief.into();
+                }
                 success(id, &result.to_string())
             }
             "ping" => success(id, "{}"),
@@ -543,7 +606,7 @@ pub fn purge_offloads(profile: &Dir, max_age: Duration) {
         // An unreadable or future timestamp counts as new.
         let age = meta.modified().ok().and_then(|t| t.elapsed().ok());
         if age.unwrap_or_default() >= max_age {
-            let _ = dir.remove(&name);
+            let _ = own::remove(&dir, &name);
         }
     }
 }

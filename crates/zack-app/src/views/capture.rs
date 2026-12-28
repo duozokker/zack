@@ -136,6 +136,11 @@ fn line(s: &State, window: bool) -> El {
     let under = under
         .child(gap())
         .children(undo)
+        .children(
+            s.welcome
+                .is_some()
+                .then(|| txt("Sign in to save", META, t.ink3)),
+        )
         .child(txt("Tab where", META, t.ink3))
         .children(caps(t, "ret"));
     let mut hash = DefaultHasher::new();
@@ -184,45 +189,6 @@ fn line(s: &State, window: bool) -> El {
     )
 }
 
-/// The name of a new collection, below the collection choice of the Add key sheet.
-pub fn collection(s: &State) -> Option<El> {
-    let t = &s.t;
-    let typed = s.capture.collection.as_ref()?;
-    let input = text_input(typed, BODY)
-        .key("collection-name")
-        .label("Collection name")
-        .placeholder("Name of the new collection", t.ink3)
-        .color(t.ink)
-        .autofocus()
-        .on_edit(|s: &mut State| s.capture.collection.get_or_insert_default())
-        .on_submit(on(Act::Capture(Do::CreateCollection)));
-    let top = row()
-        .gap(6.0)
-        .items_center()
-        .child(field(t, input, typed.focused).grow(1.0))
-        .child(button(
-            t,
-            Kind::Secondary,
-            None,
-            "Create collection",
-            "",
-            Act::Capture(Do::CreateCollection),
-        ));
-    let name = s.collection_name();
-    let note = (!name.is_empty() && name != typed.text)
-        .then(|| txt(format!("Saved as {name}"), META, t.ink3));
-    Some(col().gap(4.0).child(top).children(note))
-}
-
-/// A project's bead, or the lock of a private issue.
-fn mark(s: &State, place: &str) -> El {
-    if place.is_empty() {
-        ic(&icons::LOCK, 13.0, s.t.ink3)
-    } else {
-        project_bead(s, place)
-    }
-}
-
 /// A chip under the line. The pointer leaves the caret in the field.
 fn chip(s: &State, key: &'static str, name: String, g: El, l: &str, d: Do) -> El {
     let t = &s.t;
@@ -246,4 +212,13 @@ fn chip(s: &State, key: &'static str, name: String, g: El, l: &str, d: Do) -> El
         }),
         t,
     )
+}
+
+/// A project's bead, or the lock of a private issue.
+fn mark(s: &State, place: &str) -> El {
+    if place.is_empty() {
+        ic(&icons::LOCK, 13.0, s.t.ink3)
+    } else {
+        project_bead(s, place)
+    }
 }

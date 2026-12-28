@@ -3,7 +3,7 @@
 //! exchanges messages with it and never waits.
 use crate::model::*;
 use crate::state::{Snooze, Token};
-use crate::store::{self, Delta, Identity, Legacy, Pending, Row, Store};
+use crate::store::{self, Delta, Identity, Legacy, Pending, Restored, Row, Store, Was};
 use crate::theme::Bead;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Datelike, Days, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 use tokio::sync::{Notify, mpsc as chan, watch};
-use zack_proto::{Id, KeyName, KeySetInput, Rev, Secret, Seq};
+use zack_proto::{Id, Seq};
 
 /// Worker to UI.
 pub enum News {
@@ -43,8 +43,6 @@ pub enum News {
 enum Cmd {
     Vault(bool),
     Write(Pending, Option<String>, Seen),
-    /// Never queued: a key value goes to the server now or not at all.
-    Key(KeyName, Secret),
     Retry(String, String),
     Keep(String, bool),
     Undo(Vec<String>),
@@ -95,10 +93,10 @@ impl Seen {
 /// The UI's end of the worker.
 pub struct Handle {
     pub origin: String,
-    /// Requests carry an installation proof, so the server takes key values from us.
-    pub bound: bool,
     /// Older caches next to the replica that still hold unsent edits.
     pub legacy: Vec<Legacy>,
+    /// What the last sign-in left open about the agents on this computer.
+    pub agents: Option<String>,
     tx: chan::UnboundedSender<Cmd>,
     hurry: Arc<Notify>,
     rx: mpsc::Receiver<(u64, News, Frame)>,
@@ -193,9 +191,6 @@ impl Handle {
             self.reported_stop = false;
         }
     }
-    pub fn save_key(&mut self, name: KeyName, value: Secret) {
-        self.submit(Cmd::Key(name, value));
-    }
     pub fn retry(&mut self, key: String) -> String {
         let new_key = uuid::Uuid::new_v4().to_string();
         self.submit(Cmd::Retry(key, new_key.clone()));
@@ -241,7 +236,7 @@ impl Handle {
 
 pub const MISMATCH: &str =
     "Credentials do not match this workspace identity — reconnect or restart Zack";
-pub const SIGNED_OUT: &str = "Not signed in. Run zack connect again.";
+pub const SIGNED_OUT: &str = "Your sign-in has ended. What you changed waits on this device.";
 pub const UNCONFIRMED: &str = "The server did not confirm this sign-in.";
 
 /// What a proof in the store stands for: whoami named exactly this workspace, actor and connection,
@@ -278,7 +273,7 @@ pub fn canonical_origin(url: &str) -> Result<String, String> {
         .filter(|u| matches!(u.scheme(), "http" | "https"))
         .map_or_else(|| "this".into(), |u| u.origin().ascii_serialization());
     let bad = |why: &str| format!("Cannot use {shown} as the Zack URL. {why}");
-    let example = "Example: https://zack.artesiana.de";
+    let example = "Example: https://zack.example.com";
     let parsed = parsed.ok_or_else(|| bad(example))?;
     if !parsed.username().is_empty() || parsed.password().is_some() {
         return Err(bad("Leave out user name and password."));
@@ -292,7 +287,7 @@ pub fn canonical_origin(url: &str) -> Result<String, String> {
     Ok(parsed.origin().ascii_serialization())
 }
 /// Never follows a redirect, and speaks plain HTTP to this machine only.
-fn http_client(origin: &str) -> Result<reqwest::Client, String> {
+pub fn http_client(origin: &str) -> Result<reqwest::Client, String> {
     let url = Url::parse(origin).map_err(|e| e.to_string())?;
     let builder = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -325,7 +320,8 @@ pub struct Login {
     pub profile: Option<Profile>,
 }
 impl Login {
-    /// The profile file `zack connect` writes. The app reads it and never writes it.
+    /// A profile file: the person's own, which `signin` writes and renews, or one named by a flag,
+    /// which belongs to the CLI and is only read here.
     pub fn from_profile(path: &std::path::Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let v: Value =
@@ -528,10 +524,11 @@ pub fn start(
         return Err(format!("{} belongs to another login", file.display()));
     }
     let legacy = file.parent().map(|dir| store::legacy(dir, &file));
+    let profile = login.profile.as_ref();
+    let agents = profile.and_then(|p| crate::signin::still_open(&p.path));
     let (tx, cmds) = chan::unbounded_channel();
     let (out, rx) = mpsc::channel();
     let origin = login.origin.clone();
-    let bound = login.key.is_some();
     let hurry = Arc::new(Notify::new());
     let hurried = hurry.clone();
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -548,8 +545,8 @@ pub fn start(
         .map_err(|e| e.to_string())?;
     Ok(Handle {
         origin,
-        bound,
         legacy: legacy.unwrap_or_default(),
+        agents,
         tx,
         rx,
         sent: 0,
@@ -573,10 +570,14 @@ struct Worker {
     rejected: Vec<News>,
     /// Server receipts keyed by the exact local write that produced them.
     done: HashMap<String, String>,
+    /// What each of these events changed, to tell whether an undo has anything left to do.
+    was: HashMap<String, Was>,
     uncertain: HashSet<String>,
     // A second command can arrive while the first is already in flight.
     // By object: the revisions our own writes replaced one after the other, and the newest one.
     own_revs: HashMap<String, (Vec<String>, String)>,
+    /// What our own undos put back, by object, with the last revision that did not know of it.
+    restored: HashMap<String, Vec<(u64, Restored)>>,
     // Live metadata from key.list. Never persisted in the replica.
     leases: HashMap<String, Value>,
     vault_open: bool,
@@ -651,8 +652,10 @@ impl Worker {
             deferred: Vec::new(),
             rejected: Vec::new(),
             done: HashMap::new(),
+            was: HashMap::new(),
             uncertain: HashSet::new(),
             own_revs: HashMap::new(),
+            restored: HashMap::new(),
             leases: HashMap::new(),
             vault_open: false,
             leases_dirty: true,
@@ -699,12 +702,28 @@ impl Worker {
     /// Take over what the profile file has now, once the server confirmed whose it is. Every request
     /// comes after this. False when the credentials are not those of this replica. Shows nothing yet.
     async fn admit(&mut self) -> Res<bool> {
+        let file = self.login.profile.as_ref().map(|p| p.path.clone());
+        if let Some(file) = &file {
+            crate::signin::renew(&self.http, file, None).await;
+        }
         let Some(new) = self.login.reload().filter(|_| self.owned()) else {
             return Ok(false);
         };
         if !self.proven || !new.same_credentials(&self.login) {
             let http = self.http.clone();
-            let confirmed = self.receiving(new.confirm(&http)).await;
+            let mut new = new;
+            let mut confirmed = self.receiving(new.confirm(&http)).await;
+            // The clock may be wrong, or the server ended this token early.
+            if matches!(&confirmed, Err(Fail::No(e)) if signed_out(e))
+                && let Some(file) = &file
+            {
+                self.receiving(crate::signin::renew(&http, file, Some(&new.token)))
+                    .await;
+                if let Some(next) = self.login.reload().filter(|n| n.token != new.token) {
+                    new = next;
+                    confirmed = self.receiving(new.confirm(&http)).await;
+                }
+            }
             if matches!(confirmed, Ok(None) | Err(Fail::No(_))) {
                 self.disprove(&new);
             }
@@ -875,9 +894,8 @@ impl Worker {
                 result = &mut reply => return result,
                 () = self.hurry.notified(), if self.shown => {
                     while self.shown && let Ok(c) = self.cmds.try_recv() {
-                        // A key needs its own live authorization after this round, and a question
-                        // would hold up this reply.
-                        if matches!(c, Cmd::Key(..) | Cmd::Ask(..)) {
+                        // A question would hold up this reply.
+                        if matches!(c, Cmd::Ask(..)) {
                             self.deferred.push(c);
                         } else {
                             Box::pin(self.take(c)).await;
@@ -913,7 +931,6 @@ impl Worker {
             }
             self.link();
             for cmd in std::mem::take(&mut self.deferred) {
-                self.stale |= !matches!(cmd, Cmd::Ask(..));
                 self.take(cmd).await;
             }
             // An edit may have arrived after the last flush, during the pull.
@@ -969,7 +986,7 @@ impl Worker {
             // login was never confirmed for are not on screen, and stay as they are until then.
             match self.confirmed() {
                 Ok(true) => {
-                    self.own_revs.clear();
+                    self.forget_own();
                     if let Err(e) = self.store.refresh_snapshot() {
                         return self.failed(sql(e));
                     }
@@ -1090,40 +1107,28 @@ impl Worker {
         };
         self.seen += 1;
         // A write only joins the queue here, and the next round asks the server before it sends. A
-        // key value leaves at once, and a locked window first needs the right login back.
-        let now = self.locked || matches!(c, Cmd::Key(..));
-        let admitted = if now {
+        // locked window first needs the right login back.
+        let admitted = if self.locked {
             self.admit().await
         } else {
             Ok(self.login.reload().is_some())
         };
-        match (&admitted, &c) {
-            (Ok(true), _) => {}
-            (Err(Fail::Later(_) | Fail::Reset), Cmd::Key(name, _)) if !self.locked => {
-                let why = refusal(&admitted);
-                return self.tell(News::Say(format!("{name} was not saved. {why}")));
-            }
-            _ => {
-                self.lock(format!("Not saved. {}", refusal(&admitted)));
-                self.unanswered = matches!(admitted, Err(Fail::Later(_) | Fail::Reset));
-                return;
-            }
+        if !matches!(admitted, Ok(true)) {
+            self.lock(format!("Not saved. {}", refusal(&admitted)));
+            self.unanswered = matches!(admitted, Err(Fail::Later(_) | Fail::Reset));
+            return;
         }
         let write = match c {
             Cmd::Vault(open) => {
                 self.vault_open = open;
                 return;
             }
-            Cmd::Key(name, value) => {
-                return match self.save_key(name, value).await {
-                    Ok(text) => self.tell(News::Say(text)),
-                    Err(text) => {
-                        self.disprove(&self.login.clone());
-                        self.lock(text);
-                    }
-                };
-            }
-            Cmd::Write(mut p, replaces, seen) => {
+            Cmd::Write(mut p, replaces, mut seen) => {
+                if let Some(row) = &mut seen.row
+                    && let Some(back) = self.restored.get(&row.id)
+                {
+                    put_back(row, back);
+                }
                 if let Some(row) = seen.row.as_deref() {
                     complete(&mut p, std::slice::from_ref(row));
                 } else if store::whole(&p.op).is_some() {
@@ -1195,6 +1200,24 @@ impl Worker {
         }
     }
 
+    /// The server starts anew, so its revisions say nothing about ours.
+    fn forget_own(&mut self) {
+        self.own_revs.clear();
+        self.restored.clear();
+    }
+
+    /// Whether an own event changed nothing, or all of it has its old value again.
+    async fn nothing_left(&mut self, event: &Value) -> Res<bool> {
+        let Some(was) = event.as_str().and_then(|e| self.was.get(e)).cloned() else {
+            return Ok(false);
+        };
+        if was.nothing() {
+            return Ok(true);
+        }
+        self.pull().await?;
+        self.store.is_back(&was).map_err(sql)
+    }
+
     async fn flush(&mut self) -> Res<()> {
         // A receipt can atomically enqueue an inverse. Drain it now, even
         // when there is no stream hint to wake another round.
@@ -1224,14 +1247,25 @@ impl Worker {
                     }
                     let rev = own_revision(&p, &v);
                     let advance = rev.as_deref().map(|to| (id, p.base_rev.as_str(), to));
-                    self.leases_dirty |=
-                        p.op.starts_with("key.") || p.input["reply"]["type"] == "release_with_key";
+                    self.leases_dirty |= p.op.starts_with("key.");
                     let undoable = !p.op.starts_with("key.") && p.op != "event.undo";
                     if let (true, Some(e)) = (undoable, v["event_id"].as_str()) {
                         self.done.insert(p.key.clone(), e.into());
+                        if let Some(was) = self.store.was(&p).map_err(sql)? {
+                            self.was.insert(e.into(), was);
+                        }
                     }
                     self.uncertain.remove(&p.key);
                     let event = v["event_id"].as_str();
+                    if p.op == "event.undo" {
+                        for (id, back) in put_backs(&v["data"]) {
+                            let at = self.store.restored(&p.key, &id, &back).map_err(sql)?;
+                            if let Some(at) = at {
+                                let all = self.restored.entry(id).or_default();
+                                all.extend(back.into_iter().map(|f| (at, f)));
+                            }
+                        }
+                    }
                     let inverse = self.store.settle(&p.key, event, advance).map_err(sql)?;
                     if let Some(to) = rev {
                         // A window can still show the start of several of our own
@@ -1275,7 +1309,17 @@ impl Worker {
                     self.stale = true;
                     if e["code"] == "cursor_expired" {
                         self.store.refresh_snapshot().map_err(sql)?;
-                        self.own_revs.clear();
+                        self.forget_own();
+                    }
+                    // These two also stand for undos that are really refused, so look for ourselves.
+                    if p.op == "event.undo"
+                        && (e["code"] == "invalid_transition" || e["code"] == "stale_revision")
+                        && self.nothing_left(&p.input["event_id"]).await?
+                    {
+                        self.store.retire(&p).map_err(sql)?;
+                        self.uncertain.remove(&p.key);
+                        self.tell(News::Say("Undone".into()));
+                        continue;
                     }
                     let rev = e["current_rev"].as_str().filter(|r| {
                         e["code"] == "stale_revision"
@@ -1386,7 +1430,6 @@ impl Worker {
         let input = &p.input;
         let body = input.to_string().into_bytes();
         // Check the final bytes after completion and rebasing, including old offline edits.
-        // Private key.set has its own typed, memory-only path.
         if !zack_proto::operation(&p.op).is_some_and(|op| op.parse(&body, false).is_ok()) {
             let fields = &input["fields"];
             let message = if fields["title"]
@@ -1407,56 +1450,6 @@ impl Worker {
         let (login, http) = (self.login.clone(), self.http.clone());
         self.receiving(login.post(&http, &p.op, Some(attempt), restores, body))
             .await
-    }
-
-    /// One try, held in memory only. Returns what to tell the person, as an error when the server
-    /// refused the login itself.
-    async fn save_key(&mut self, name: KeyName, value: Secret) -> Result<String, String> {
-        let what = name.to_string();
-        // Checked before the value is written into a request at all, and again for its address.
-        if let Err(e) = canonical_origin(&self.login.origin) {
-            return Ok(format!("{what} was not saved. {e}"));
-        }
-        // Revision 0 only ever adds. Replacing a key would end the access of every agent using it.
-        let input = KeySetInput {
-            r#ref: name,
-            expected: Rev::from(0),
-            value,
-        };
-        // Room for the longest value with every byte escaped, so growing leaves no copy behind.
-        let mut body = Vec::with_capacity(64 * 1024);
-        if serde_json::to_writer(&mut body, &input).is_err() {
-            return Ok(format!("{what} was not saved"));
-        }
-        drop(input);
-        let key = uuid::Uuid::new_v4().to_string();
-        let (login, http) = (self.login.clone(), self.http.clone());
-        Ok(
-            match self
-                .receiving(login.post(&http, "key.set", Some(&key), None, body))
-                .await
-            {
-                Ok(_) => format!("{what} is in the vault"),
-                Err(Fail::No(e)) => match e["code"].as_str() {
-                    Some("stale_revision") => {
-                        format!("{what} already exists. Nothing was changed.")
-                    }
-                    Some("forbidden") => match self.recheck().await {
-                        Ok(()) => format!("{what} was not saved, you may not write there."),
-                        Err(Fail::Lost(why)) => return Err(format!("{what} was not saved. {why}")),
-                        Err(_) => format!("{what} was not saved. {UNCONFIRMED}"),
-                    },
-                    Some("unauthenticated") => {
-                        return Err(format!("{what} was not saved. {SIGNED_OUT}"));
-                    }
-                    _ => format!(
-                        "{what} was not saved: {}",
-                        e["message"].as_str().unwrap_or("the server refused it")
-                    ),
-                },
-                Err(_) => format!("No answer for {what}. Look in the vault before you try again."),
-            },
-        )
     }
 
     /// Whether the server confirmed this login for the rows the store has.
@@ -1531,7 +1524,7 @@ impl Worker {
                     if page.next.is_none() {
                         let (through, epoch) = (page.through.to_string(), page.epoch.to_string());
                         if saved_restores != page.restores {
-                            self.own_revs.clear();
+                            self.forget_own();
                         }
                         self.store
                             .replace_from(WS, all, &through, &epoch, page.restores.as_deref())
@@ -1549,7 +1542,11 @@ impl Worker {
                         return Err(invalid());
                     }
                     self.leases_dirty |= deltas.iter().any(|d| match d {
-                        Delta::Upsert(row) => row.kind == "key_collection",
+                        // A release in the browser changes the request only.
+                        Delta::Upsert(row) => {
+                            row.kind == "key_collection"
+                                || row.kind == "request" && row.data["kind"] == "key"
+                        }
                         Delta::Remove { kind, .. } => kind == "key_collection",
                     });
                     if saved_restores.is_some() && page.restores != saved_restores {
@@ -1857,6 +1854,35 @@ fn escape(s: &str) -> String {
         })
         .collect()
 }
+/// What an undo put back, by object. Its receipt lists the changes, but no revision.
+fn put_backs(event: &Value) -> HashMap<String, Vec<Restored>> {
+    let mut all: HashMap<String, Vec<Restored>> = HashMap::new();
+    for c in event["changes"].as_array().into_iter().flatten() {
+        if let (Some((_, id)), Some(field)) = (
+            c["subject"].as_str().and_then(|s| s.split_once(':')),
+            c["field"].as_str(),
+        ) {
+            all.entry(id.into()).or_default().push(Restored {
+                field: field.into(),
+                from: c["before"].clone(),
+                to: c["after"].clone(),
+            });
+        }
+    }
+    all
+}
+/// The window has not drawn our own undo yet. What it put back is what the next edit stands on.
+fn put_back(row: &mut Arc<Row>, back: &[(u64, Restored)]) {
+    let Ok(shown) = row.rev.parse::<u64>() else {
+        return;
+    };
+    for (_, f) in back.iter().filter(|(at, _)| shown <= *at) {
+        if row.data[&f.field] == f.from {
+            Arc::make_mut(row).data[&f.field] = f.to.clone();
+        }
+    }
+}
+
 /// Only an exact successor can lend its revision to edits still based on
 /// our old screen. A merge, even a successful one, needs a fresh comparison.
 fn own_revision(p: &Pending, reply: &Value) -> Option<String> {

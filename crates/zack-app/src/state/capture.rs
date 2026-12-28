@@ -94,9 +94,6 @@ pub enum Do {
     Label(String),
     /// Create what the dialog holds and keep it open for the next one.
     CreateMore,
-    /// "New collection…" in the Add key sheet, then its Create.
-    NewCollection,
-    CreateCollection,
 }
 
 /// What this part remembers while the window is open.
@@ -109,8 +106,6 @@ pub struct Local {
     pub plain: String,
     /// The row under the pointer of the keys while the list of places is open.
     pub list: Option<usize>,
-    /// The name being typed for a new collection.
-    pub collection: Option<TextEdit>,
     /// The small window of the shortcut is open.
     pub window: bool,
     /// Another program holds [`SHORTCUT`].
@@ -130,23 +125,6 @@ pub fn rows(s: &State, on: &On) -> Vec<Row> {
         group: 2,
         danger: false,
         act: Act::Capture(Do::Open),
-        more: vec![],
-    }]
-}
-
-/// Extra rows of the collection choice in the Add key sheet.
-pub fn key_rows(s: &State) -> Vec<Row> {
-    if s.capture.collection.is_some() {
-        return vec![];
-    }
-    vec![Row {
-        id: "key.collection",
-        name: "New collection…".into(),
-        words: &[],
-        keys: None,
-        group: 2,
-        danger: false,
-        act: Act::Capture(Do::NewCollection),
         more: vec![],
     }]
 }
@@ -238,11 +216,6 @@ impl State {
                     self.ov = Some(Overlay::NewIssue);
                 }
             }
-            Do::NewCollection => {
-                self.capture.collection = Some(TextEdit::default());
-                self.focus = Some("collection-name");
-            }
-            Do::CreateCollection => self.create_collection(),
         }
     }
 
@@ -287,6 +260,10 @@ impl State {
     }
     /// False if there is nothing to save.
     fn save_line(&mut self) -> bool {
+        // Signed out there is nowhere to save to, so the words stay.
+        if self.welcome.is_some() {
+            return false;
+        }
         let found = self.line_day();
         let title = found.as_ref().map_or(&self.capture.text.text, |f| &f.rest);
         let title = title.trim().to_string();
@@ -554,43 +531,5 @@ impl State {
             .flatten()
             .map_or_else(String::new, |f| d.title.text[f.range].trim().into());
         d
-    }
-
-    // ── Key collections ────────────────────────────────────────────────────
-
-    /// The name as the server takes it: small letters, digits and dashes.
-    pub fn collection_name(&self) -> String {
-        let typed = self.capture.collection.as_ref();
-        let mut out = String::new();
-        for c in typed.map_or("", |t| &t.text).to_lowercase().chars() {
-            if c.is_ascii_alphanumeric() {
-                out.push(c);
-            } else if !out.is_empty() && !out.ends_with('-') {
-                out.push('-');
-            }
-        }
-        out.trim_end_matches('-').chars().take(180).collect()
-    }
-    fn create_collection(&mut self) {
-        let name = self.collection_name();
-        if name.is_empty() || !self.bound {
-            return;
-        }
-        if !self.db.vault.iter().any(|c| c.name == name) {
-            self.secure(|db| {
-                db.vault.push(Collection {
-                    name: name.clone(),
-                    keys: vec![],
-                    last: String::new(),
-                });
-            });
-            let input = json!({"id": uuid::Uuid::new_v4(), "expected": "0", "slug": name,
-                "purpose": "", "visible_to": [], "writers": [], "approvers": []});
-            self.send("key.collection", None, input);
-        }
-        self.capture.collection = None;
-        if let Some(Overlay::AddKey { col }) = &mut self.ov {
-            *col = name;
-        }
     }
 }

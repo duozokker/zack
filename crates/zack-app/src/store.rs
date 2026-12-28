@@ -255,6 +255,32 @@ pub(crate) struct Delivery {
     pub restores: Option<String>,
 }
 
+/// Parts of an `issue.update` that are no fields of the row: one changes expires_at, a move names a
+/// neighbour.
+const COMMANDS: [&str; 3] = ["renew_backlog", "after", "first"];
+
+/// What a write changed: each field with its value before and after.
+#[derive(Clone, Debug)]
+pub(crate) struct Was {
+    kind: &'static str,
+    id: String,
+    fields: Vec<(String, Value, Value)>,
+}
+impl Was {
+    /// Everything had that value before.
+    pub fn nothing(&self) -> bool {
+        self.fields.iter().all(|(_, before, after)| before == after)
+    }
+}
+
+/// A field that an own `event.undo` has put back.
+#[derive(Clone, Debug)]
+pub(crate) struct Restored {
+    pub field: String,
+    pub from: Value,
+    pub to: Value,
+}
+
 pub(crate) enum Resolution {
     Done,
     Rebase,
@@ -302,8 +328,7 @@ impl Pending {
         match self.op.as_str() {
             "issue.transition" => fields.retain(|k, _| k == "status"),
             "issue.update" => {
-                // A command that changes expires_at, never a row field.
-                fields.remove("renew_backlog");
+                fields.retain(|k, _| !COMMANDS.contains(&k.as_str()));
                 if let Some(labels) = fields.get_mut("labels")
                     && labels.is_array()
                 {
@@ -344,6 +369,14 @@ impl Pending {
             _ => {}
         }
         Some(fields)
+    }
+
+    /// A new place in the list and nothing else. The neighbour it names says where on any version.
+    fn only_moves(&self) -> bool {
+        let patch = &self.input["patch"];
+        self.op == "issue.update"
+            && (patch.get("after").is_some() || patch.get("first").is_some())
+            && self.patch().is_some_and(|fields| fields.is_empty())
     }
 
     /// `patch` of a queued write. A field that a whole save leaves out is empty on purpose.
@@ -834,6 +867,9 @@ impl Store {
         let Some((false, before)) = queued else {
             return Ok(Resolution::Done);
         };
+        if rev.is_some() && p.only_moves() {
+            return Ok(Resolution::Rebase);
+        }
         let Some(mut fields) = p.stored().filter(|m| !m.is_empty()) else {
             return Ok(Resolution::Compare);
         };
@@ -885,6 +921,90 @@ impl Store {
             }
         }
         Ok(Resolution::Compare)
+    }
+
+    /// The server took a change of ours back because we asked. Its receipt names no revision, so the
+    /// next edit is refused once, but what it was based on is what we put back, not somebody else's
+    /// word. Returns the revision this device had until now: every window that shows it, or an older
+    /// one, still shows the state from before.
+    pub(crate) fn restored(&self, undo: &str, id: &str, back: &[Restored]) -> Result<Option<u64>> {
+        let mut later = self.db.prepare_cached(
+            "SELECT key,before_json FROM pending WHERE order_no >
+             (SELECT order_no FROM pending WHERE key=?1) AND json_extract(input,'$.id')=?2
+             AND before_json IS NOT NULL ORDER BY order_no",
+        )?;
+        let later = later
+            .query_map([undo, id], |r| Ok((r.get(0)?, json(r.get(1)?))))?
+            .collect::<Result<Vec<(String, Value)>>>()?;
+        // Only the first edit of a field stands on it. The next one stands on that edit.
+        let mut open: Vec<&Restored> = back.iter().collect();
+        for (key, mut before) in later {
+            let mut moved = false;
+            open.retain(|f| match before.get_mut(&f.field) {
+                Some(v) => {
+                    if *v == f.from {
+                        v.clone_from(&f.to);
+                        moved = true;
+                    }
+                    false
+                }
+                None => true,
+            });
+            if moved {
+                self.db.execute(
+                    "UPDATE pending SET before_json=?2 WHERE key=?1",
+                    [key, before.to_string()],
+                )?;
+            }
+        }
+        let rev: Option<String> = self
+            .db
+            .query_row("SELECT rev FROM replica WHERE id=?1", [id], |r| r.get(0))
+            .optional()?;
+        Ok(rev.and_then(|r| r.parse().ok()))
+    }
+
+    /// What a queued write changes, as far as rows can tell. None if it does something else as well.
+    pub(crate) fn was(&self, p: &Pending) -> Result<Option<Was>> {
+        let (Some(kind), Some(after)) = (replacement(&p.op), p.stored()) else {
+            return Ok(None);
+        };
+        if COMMANDS.iter().any(|c| p.input["patch"].get(c).is_some()) {
+            return Ok(None);
+        }
+        let before = self
+            .db
+            .query_row(
+                "SELECT before_json FROM pending WHERE key=?1",
+                [&p.key],
+                |r| Ok(r.get::<_, Option<String>>(0)?.map(json)),
+            )
+            .optional()?
+            .flatten();
+        let Some(Value::Object(before)) = before else {
+            return Ok(None);
+        };
+        let fields = before.into_iter().map(|(field, old)| {
+            let new = after.get(&field).cloned().unwrap_or_default();
+            (field, old, new)
+        });
+        Ok(Some(Was {
+            kind,
+            id: p.subject().into(),
+            fields: fields.collect(),
+        }))
+    }
+    /// Whether every field of that write has its old value again.
+    pub(crate) fn is_back(&self, was: &Was) -> Result<bool> {
+        let row: Option<Value> = self
+            .db
+            .query_row(
+                "SELECT json FROM replica WHERE kind=?1 AND id=?2",
+                [was.kind, &was.id],
+                |r| r.get(0).map(json),
+            )
+            .optional()?;
+        Ok(row.is_some_and(|row| was.fields.iter().all(|(f, before, _)| row[f] == *before)))
     }
 
     /// The row an edit is about, if it is at `rev`.
@@ -1864,6 +1984,132 @@ mod tests {
                     (&json!("Store"), &json!("store"), &json!("at_risk"))
                 );
             }
+        }
+    }
+
+    fn issue_edit(key: &str, rev: &str, patch: Value) -> Pending {
+        Pending {
+            key: key.into(),
+            op: "issue.update".into(),
+            input: json!({"id": A, "expected": rev, "patch": patch}),
+            base_rev: rev.into(),
+        }
+    }
+
+    /// Whoever chooses again right after an Undo is in no clash with that Undo. Somebody else's
+    /// choice in between is one.
+    #[test]
+    fn an_edit_after_an_own_undo_is_no_clash_with_it() {
+        for (now, clash) in [("none", false), ("low", true)] {
+            let mut s = Store::open(None).unwrap();
+            let at = |rev: &str, prio: &str| {
+                let mut r = row(A, rev);
+                r.data["priority"] = json!(prio);
+                r
+            };
+            s.replace(MAIN, &[at("2", "urgent")], "2", "1").unwrap();
+            let undo = Pending {
+                key: "undo".into(),
+                op: "event.undo".into(),
+                input: json!({"event_id": B}),
+                base_rev: "0".into(),
+            };
+            s.push(&undo).unwrap();
+            s.push(&issue_edit("again", "2", json!({"priority": "high"})))
+                .unwrap();
+            s.push(&issue_edit("last", "2", json!({"priority": "medium"})))
+                .unwrap();
+            let back = Restored {
+                field: "priority".into(),
+                from: json!("urgent"),
+                to: json!("none"),
+            };
+            assert_eq!(s.restored("undo", A, &[back]).unwrap(), Some(2));
+            s.settle("undo", None, None).unwrap();
+
+            s.replace(MAIN, &[at("3", now)], "3", "1").unwrap();
+            let again = next(&s);
+            if clash {
+                // The last edit wants the same field, so that is the one to compare.
+                assert!(matches!(
+                    s.resolve(&again, Some("3")).unwrap(),
+                    Resolution::Done
+                ));
+                s.retire(&again).unwrap();
+                assert!(matches!(
+                    s.resolve(&next(&s), Some("3")).unwrap(),
+                    Resolution::Compare
+                ));
+                continue;
+            }
+            assert!(matches!(
+                s.resolve(&again, Some("3")).unwrap(),
+                Resolution::Rebase
+            ));
+            s.rebase(&again, "3").unwrap();
+            s.settle("again", None, Some((A, "3", "4"))).unwrap();
+            // The last one stands on the one before it, not on what the Undo put back.
+            assert!(matches!(
+                s.resolve(&next(&s), Some("4")).unwrap(),
+                Resolution::Rebase
+            ));
+        }
+    }
+
+    /// The server refuses to undo what changed nothing, and what somebody has already put back. Then
+    /// there is nothing left to do. A move changes a place that no row field tells.
+    #[test]
+    fn a_write_knows_whether_anything_is_left_to_undo() {
+        let mut s = Store::open(None).unwrap();
+        let at = |rev: &str, prio: &str| {
+            let mut r = row(A, rev);
+            r.data["priority"] = json!(prio);
+            r
+        };
+        s.replace(MAIN, &[at("1", "high")], "1", "1").unwrap();
+        let same = issue_edit("same", "1", json!({"priority": "high"}));
+        let raise = issue_edit("raise", "1", json!({"priority": "urgent"}));
+        let place = issue_edit("place", "1", json!({"priority": "high", "after": B}));
+        for p in [&same, &raise, &place] {
+            s.push(p).unwrap();
+        }
+        assert!(s.was(&same).unwrap().unwrap().nothing());
+        assert!(s.was(&place).unwrap().is_none());
+        let was = s.was(&raise).unwrap().unwrap();
+        assert!(!was.nothing());
+        for (rev, now, back) in [
+            ("2", "urgent", false),
+            ("3", "low", false),
+            ("4", "high", true),
+        ] {
+            s.replace(MAIN, &[at(rev, now)], rev, "1").unwrap();
+            assert_eq!(s.is_back(&was).unwrap(), back, "{now}");
+        }
+        s.replace(MAIN, &[], "5", "1").unwrap();
+        assert!(!s.is_back(&was).unwrap());
+    }
+
+    /// `after` and `first` tell the server where to put an issue. They are nothing to compare.
+    #[test]
+    fn a_move_goes_on_over_any_change() {
+        for patch in [json!({"after": B}), json!({"first": true})] {
+            let mut s = Store::open(None).unwrap();
+            s.replace(MAIN, &[row(A, "1")], "1", "1").unwrap();
+            let p = issue_edit("move", "1", patch.clone());
+            assert!(p.patch().unwrap().is_empty());
+            s.push(&p).unwrap();
+            s.replace(MAIN, &[row(A, "2")], "2", "1").unwrap();
+            assert!(matches!(
+                s.resolve(&p, Some("2")).unwrap(),
+                Resolution::Rebase
+            ));
+            s.rebase(&p, "2").unwrap();
+            let p = next(&s);
+            assert_eq!(p.input, issue_edit("move", "2", patch).input);
+            s.settle("move", None, Some((A, "2", "3"))).unwrap();
+            let row = s.rows().unwrap().pop().unwrap();
+            assert_eq!(row.rev, "3");
+            assert!(row.data.get("after").is_none() && row.data.get("first").is_none());
         }
     }
 

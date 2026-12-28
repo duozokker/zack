@@ -4,6 +4,10 @@ use crate::argv;
 type Parsed<T> = Result<T, String>;
 
 struct Statement {
+    /// Where its line starts, indentation included.
+    start: usize,
+    /// Behind its line break.
+    end: usize,
     /// Full key path from the document root.
     path: Vec<String>,
     kind: Kind,
@@ -155,6 +159,7 @@ fn scan(text: &str) -> Parsed<Vec<Statement>> {
     let mut table = vec![];
     let mut found = vec![];
     while s.at < text.len() {
+        let start = s.at;
         s.blanks();
         if s.rest().starts_with(['#', '\n', '\r']) || s.rest().is_empty() {
             s.end_line()?;
@@ -166,6 +171,8 @@ fn scan(text: &str) -> Parsed<Vec<Statement>> {
             }
             s.end_line()?;
             found.push(Statement {
+                start,
+                end: s.at,
                 path: table.clone(),
                 kind: if array { Kind::ArrayTable } else { Kind::Table },
             });
@@ -178,6 +185,8 @@ fn scan(text: &str) -> Parsed<Vec<Statement>> {
             let value = s.value()?;
             s.end_line()?;
             found.push(Statement {
+                start,
+                end: s.at,
                 path,
                 kind: Kind::Pair { value },
             });
@@ -246,6 +255,12 @@ fn string_items(text: &str, array: std::ops::Range<usize>) -> Option<Vec<argv::I
             return None;
         }
     }
+}
+
+/// The strings of an array such as `["a", 'b']`.
+pub fn strings(array: &str) -> Option<Vec<String>> {
+    let items = string_items(array, 0..array.len())?;
+    Some(items.into_iter().map(|i| i.value).collect())
 }
 
 pub fn read(text: &str, table: &[&str]) -> Parsed<Entry> {
@@ -347,6 +362,46 @@ pub fn write(text: &str, table: &[&str], command: &str, args: &[String]) -> Pars
     })
 }
 
+/// Removes the lines of the table and its subtables, and `note` in front of it if that line is
+/// there. Blank lines and comments around them stay, because the next line may need them.
+pub fn remove(text: &str, table: &[&str], note: &str) -> Parsed<String> {
+    if !matches!(read(text, table)?, Entry::Table { .. }) {
+        return Ok(text.into());
+    }
+    let mut parts: Vec<std::ops::Range<usize>> = vec![];
+    let mut ours = false;
+    for s in scan(text)? {
+        if matches!(s.kind, Kind::Pair { .. }) {
+            // A pair belongs to the header above it.
+            if let Some(part) = parts.last_mut().filter(|_| ours) {
+                part.end = s.end;
+            }
+            continue;
+        }
+        let path = s.path.iter().take(table.len());
+        ours = path.map(String::as_str).eq(table.iter().copied());
+        if ours {
+            parts.push(s.start..s.end);
+        }
+    }
+    let mut out = text.to_owned();
+    for mut part in parts.into_iter().rev() {
+        let above = &text[..part.start];
+        if let Some(rest) = above.strip_suffix('\n').unwrap_or(above).strip_suffix(note)
+            && !note.is_empty()
+            && (rest.is_empty() || rest.ends_with('\n'))
+        {
+            part.start = rest.len();
+            // At the end of the file the blank line in front came with the note.
+            if part.end == text.len() && rest.ends_with("\n\n") {
+                part.start -= 1;
+            }
+        }
+        out.replace_range(part, "");
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -397,6 +452,27 @@ mod tests {
         );
         for text in ["a = \"x", "[a", "a", "a = [1", "a = 1 2]", "a = \"\"\"x"] {
             assert!(read(text, T).is_err(), "{text}");
+        }
+    }
+    #[test]
+    fn removes_one_table_and_its_subtables() {
+        let gone = |t: &str| remove(t, &["m", "zack"], "# note").unwrap();
+        for (before, after) in [
+            (
+                "a = 1 # x\n\n# note\n[m.zack]\ncommand = \"z\"\n[m.zack.env]\nA = \"1\"\n\n# mine\n[m.other]\nb = 2\n",
+                "a = 1 # x\n\n\n# mine\n[m.other]\nb = 2\n",
+            ),
+            ("a = 1\n\n# note\n[m.zack]\nb = 2\n", "a = 1\n"),
+            ("a = 1\n\n[m.zack]\nb = 2\n", "a = 1\n\n"),
+            ("a = 1\n\n[m.zack]\nb = 2\n[m.x]\n", "a = 1\n\n[m.x]\n"),
+            ("[m.zack]\nb = 2\n", ""),
+            ("[m.zacky]\nb = 2\n", "[m.zacky]\nb = 2\n"),
+            (
+                "s = \"\"\"\n[m.zack]\n\"\"\"\n",
+                "s = \"\"\"\n[m.zack]\n\"\"\"\n",
+            ),
+        ] {
+            assert_eq!(gone(before), after, "{before}");
         }
     }
 }

@@ -20,7 +20,7 @@ Use `dispatch(Principal, Envelope, Deadline)` with a server-created principal. D
 
 ## Physical inventory
 
-Postgres has **48 application tables** including 42 core domain tables, 3 derived indexes and 3 v1-compat tables (`api_tokens`, `removed_logins`, `files`). This excludes sqlx migration metadata, extension internals, indexes, views, temporary staging and the separate local SQLite cache. Keep one ordered SQL chain under workspace `migrations/`. Run `sqlx::migrate::Migrator` from disk under the migration lock before readiness. Bundle the directory alongside the server. Local target `127.0.0.1:54517` uses pgvector (extension `vector` 1.0.0), `pg_trgm` 1.6 and built-in `tsvector`. Check extension versions at startup. No embedding key is required.
+Postgres has **49 application tables** including 42 core domain tables, 3 derived indexes and 4 v1-compat tables (`api_tokens`, `removed_logins`, `files`, `legacy_records`). This excludes sqlx migration metadata, extension internals, indexes, views, temporary staging and the separate local SQLite cache. Keep one ordered SQL chain under workspace `migrations/`. Run `sqlx::migrate::Migrator` from disk under the migration lock before readiness. Bundle the directory alongside the server. Local target `127.0.0.1:54517` uses pgvector (extension `vector` 1.0.0), `pg_trgm` 1.6 and built-in `tsvector`. Check extension versions at startup. No embedding key is required.
 
 All tenant rows have workspace_id, globally random UUID id and created_at unless a composite key below subsumes id. Mutable domain objects have rev starting at 1, updated_at and optional archived_at. Common fields and matching [wire fields](API_CONTRACT.md) are implicit below. Use composite tenant foreign keys, unique constraints scoped to workspace, timestamptz, bigint counters and checked text enums. Use transaction-local principal settings with forced RLS and a non-owner runtime role. Separate administrative migration credentials.
 
@@ -74,6 +74,7 @@ All tenant rows have workspace_id, globally random UUID id and created_at unless
 | 46 | search_postings | Document ID and distinct lexeme or trigram. Workspace and term lead the lookup index. |
 | 47 | contacts | project_id, name, company, email, phone, stage, owner_id, next_id, scope, creator_id. The next step is the issue in next_id. Index (project_id,lower(name),id) |
 | 48 | contact_notes | contact_id, kind, at, text, attendees, author_id. Audience of the contact. Index (contact_id,at,id) |
+| 49 | legacy_records | v1 rows without a place in v2: unique(source_table,source_id,private_to), at, actor_id, subject, data. Read by workspace owners or the one person it belongs to, written only by the import. `private_to` is from that day, so whoever builds a reader also asks `standing` when it reads, because something can turn private later |
 
 The three derived tables store lookup keys without timestamps. Triggers keep them current within the source transaction. They have the same forced tenant isolation as the source tables. Matching keys confer no permission to read an object.
 
@@ -162,6 +163,26 @@ Use a single common approver authorized for all refs and target. Reject incompat
 
 `UNIQUE(caller_connection_id,idempotency_key)` is enforced in both key_batches and operation_receipts. Authenticate the caller connection independently of the requested destination. Digest the canonical typed body with sorted unique versioned refs and explicit defaults, including issue, target, reason and duration. Concurrent callers using the same pair serialize on a single receipt. Equal payload returns the same batch ID with its current decision and leases, including after expiry. Different payload returns idempotency_conflict even if the old card closed. Do not infer duplicates from titles or similar reasons.
 
+### Who releases a key
+
+The app keeps a person's sign-in and its proof key in a file. Every agent of the same user can read that file, so this sign-in proves no person where a key is at stake. A test puts every operation on one side of this table.
+
+| Path | With the sign-in of the app |
+|---|---|
+| `key.grant` approve, `key.extend`, `request.answer` with `release_with_key` | refused. The answer names `/approve/{id}`, and the app opens that page |
+| `key.ssh` with `verified` | refused, needs a browser session |
+| `key.collection`, new or changed, since it names who approves, writes and sees | refused, needs a browser session. The same for a v1 token of a person |
+| `key.set`, a new key or a new value | refused. The answer names `/keys`, the page where a person stores a key, and the app opens it |
+| `key.grant` reject, `key.revoke`, `request.stop` | allowed, they only end or deny access |
+| `key.request`, `request.handoff`, `request.claim` | allowed, a person still releases in the browser |
+| `key.redeem`, `key.receive` | allowed, only for what was released or sent to this very connection |
+| `event.undo`, `proposal.resolve`, a button in Slack | cannot touch keys |
+| A browser session or another device out of the saved sign-in | impossible. `/approve` and `/connect` take the session cookie only, and a session starts with a mailed code. No operation changes a person's address |
+
+The sign-in itself is one approval on `/connect`, for the client `zack-app`. It acts as that person everywhere else: it reads, writes issues and pages, resolves proposals, answers questions and releases work without keys.
+
+An agent has a name of its own. It may make and change its own collections and store keys where a collection names it as writer. A browser session can be stolen by the same user too, but not by reading one file.
+
 ### OAuth token rotation
 
 | From | Event and guard | To and effect |
@@ -179,7 +200,7 @@ Use signed generation identifiers and a random refresh secret with keyed digest.
 ## Vault boundary
 
 - Keep a random 32-byte root outside Postgres, with versioned key epochs. Derive a wrapping key per version via ring HKDF-SHA256 with fresh salt and length-delimited workspace, epoch, object, version and purpose. Generate a fresh 32-byte DEK per stored value with the OS RNG. Use ring AES-256-GCM with distinct keys and fresh 96-bit nonces for data and DEK. Bind workspace, collection, immutable ID, name, version and purpose as canonical length-prefixed AAD. Authenticate before release. On any failure return a generic error and zero temporary buffers. Rewrap DEKs transactionally for root rotation, verify before retiring old epochs. Back up roots separately from data.
-- Accept `key.set` only from a scoped writer over a private authenticated route. Expected zero creates, otherwise compare the current version. Append immutable ciphertext and invalidate prior leases. Public actor SSH keys are Ed25519, parsed and fingerprinted in Rust. Replacing a key clears verification. A separate human administrator confirms the displayed fingerprint against a trusted channel. SSH registration confers no lease.
+- Accept `key.set` only from a scoped writer over a private authenticated route: an agent's proven installation, or the page `/keys` with a person's browser session. Expected zero creates, otherwise compare the current version. Append immutable ciphertext and invalidate prior leases. Public actor SSH keys are Ed25519, parsed and fingerprinted in Rust. Replacing a key clears verification. A separate human administrator confirms the displayed fingerprint against a trusted channel. SSH registration confers no lease.
 - For text delivery, `key_ref` is optional. When present lock the exact stored version and require current version, same workspace, and metadata visibility for both claimant and recipient. On wait, prime expansion, list and replay recheck both parties. Return unavailable=true without ref on loss or rotation. No value is requested to finish a text handoff. No delivery implies permission to redeem. A plain sentence stays plain text.
 - A credential handoff accepts private bytes only in the private delivery variant, bound to the original requester connection. Store a separate one-use envelope with deadline min(request deadline, now + 1 h). `key.receive` atomically consumes and erases the wrapped key and ciphertext before replying once. Race losers, expiry, stop and replays never retrieve bytes. Disallow one-use values in key batches.
 - Use separate private request/response types without Debug, tracing, tool serialization, persistence to receipts or automatic retries of consumption. Apply allowlists to errors, traces, crash reports, events, history, outbox, search, snapshots and MCP. No plaintext secrets, auth material or raw bodies there. Public references contain only name and version. Trust ends at the server process, OS account and authorized child. Revocation prevents future retrieval and cannot erase a previously delivered copy.
@@ -202,7 +223,7 @@ Fuse by source with `RRF(d) = sum(1 / (60 + rank_channel(d)))` over contributing
 
 ## Migration and acceptance
 
-`zack migrate-v1 --from <old_pg> --dry-run` reads a consistent read-only source snapshot using a DSN without inline credentials. Report counts, unresolved owners, ACL or relation conflicts, excluded rows and unreadable encrypted versions. No target writes or secret output. Map draft to proposal, doing to in_progress, review to in_review, trash to archived canceled, mid to medium. Preserve issue numbers, timestamps, links, sourced history and privacy. Read v1 envelopes with the original current and previous root epochs and exact source AAD (workspace identity, bundle ID, name and version). Preserve each identifier and version, verify decryption in memory and re-encrypt through the v2 vault. Do not copy ciphertext into a different AAD format. Never import old sessions or grants. Apply mode uses a local target, migration_map and checked batches. Stop on unmapped live data. Validate counts and digests against a restored copy before cutover. Retain the old store and rollback point. `--contacts` brings only the contacts and what was said to them into a workspace that was imported before. Other changes in v1 do not stop it, and a contact that arrived once is never touched again. New notes on it still arrive. Text over a limit is not lost: a name, company, address or number is cut and its full text opens the timeline, a note over 20,000 characters is split. The dry run counts both.
+`zack migrate-v1 --from <old_pg> --dry-run` reads a consistent read-only source snapshot using a DSN without inline credentials. Report counts, unresolved owners, ACL or relation conflicts, excluded rows and unreadable encrypted versions. No target writes or secret output. Map draft to proposal, doing to in_progress, review to in_review, trash to archived canceled, mid to medium. Preserve issue numbers, timestamps, links, sourced history and privacy. Read v1 envelopes with the original current and previous root epochs and exact source AAD (workspace identity, bundle ID, name and version). Preserve each identifier and version, verify decryption in memory and re-encrypt through the v2 vault. Do not copy ciphertext into a different AAD format. Never import old sessions or grants. Apply mode uses a local target, migration_map and checked batches. Stop on unmapped live data. Validate counts and digests against a restored copy before cutover. Retain the old store and rollback point. `--contacts` brings only the contacts and what was said to them into a workspace that was imported before. Other changes in v1 do not stop it, and a contact that arrived once is never touched again. New notes on it still arrive. Text over a limit is not lost: a name, company, address or number is cut and its full text opens the timeline, a note over 20,000 characters is split. The dry run counts both. `zack migrate-v1-rest --from <old_pg> --target <database>` completes a workspace that an earlier importer brought over: additive, repeatable, a dry run unless `--apply` is given. It brings the contacts too.
 
 For tear-pbt enumerate every state × event pair above, including both sides of each guard, boundary clocks (deadline − 1 ms, equal, + 1 ms), wrong principals, stale bases and repeated keys. Model-check short traces and shrink failing long concurrent schedules. Compare reducer effects to committed Postgres state through the same public operations. Acceptance requires these witnesses.
 

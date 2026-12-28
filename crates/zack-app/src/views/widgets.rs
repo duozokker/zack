@@ -336,6 +336,8 @@ pub fn caps(t: &Tokens, keys: &str) -> Vec<El> {
         "" => vec![],
         "cmd" if cfg!(target_os = "macos") => vec![pair(&icons::CMD, "K")],
         "cmd" => vec![cap(t, Cap::T("Ctrl K"), false)],
+        "copy" if cfg!(target_os = "macos") => vec![pair(&icons::CMD, "C")],
+        "copy" => vec![cap(t, Cap::T("Ctrl C"), false)],
         "Shift V" if cfg!(target_os = "macos") => vec![pair(&icons::SHIFT, "V")],
         "Shift V" => vec![cap(t, Cap::T("Shift V"), false)],
         "ret" => vec![cap(t, Cap::I(&icons::REPLY), false)],
@@ -538,6 +540,8 @@ pub fn issue_chip(s: &State, id: &str, title: bool) -> El {
 /// Border, focus halo and padding around a text input.
 pub fn field(t: &Tokens, input: El, focused: bool) -> El {
     let e = row()
+        // A click beside the text goes into the text too.
+        .role("textbox")
         .min_h(36.0)
         .pl(12.0)
         .pr(8.0)

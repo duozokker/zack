@@ -12,12 +12,10 @@ struct Ui(Runtime<State>);
 impl Ui {
     /// The demo workspace, which stands on Sunday 27 December 2026.
     fn new() -> Self {
-        let mut rt = Runtime::new(
-            State::mock(),
-            views::view,
-            (1440.0, 900.0),
-            Env::new(true, 1.0),
-        );
+        Self::of(State::mock())
+    }
+    fn of(state: State) -> Self {
+        let mut rt = Runtime::new(state, views::view, (1440.0, 900.0), Env::new(true, 1.0));
         rt.hooks.on_key_capture = Some(keys::capture);
         rt.enable_key_warnings();
         rt.frame(0.0);
@@ -334,15 +332,12 @@ fn create_and_more_keeps_the_dialog_and_its_choices() {
 }
 
 #[test]
-fn a_new_collection_is_named_and_chosen() {
-    let mut ui = Ui::new();
-    ui.run(Act::AddKey);
-    ui.click("key.collection");
-    ui.0.state.capture.collection = Some(rune::TextEdit::new("Deploy Keys "));
-    ui.capture(Do::CreateCollection);
-    assert!(ui.state().db.vault.iter().any(|c| c.name == "deploy-keys"));
-    assert!(matches!(&ui.state().ov, Some(Overlay::AddKey { col }) if col == "deploy-keys"));
-    assert!(ui.state().capture.collection.is_none());
+fn signed_out_the_line_keeps_its_words_and_saves_nothing() {
+    let mut ui = Ui::of(State::welcome(None, None));
+    ui.0.state.capture.text = rune::TextEdit::new("Call the printer");
+    ui.capture(Do::Save);
+    assert_eq!(ui.count(), 0);
+    assert_eq!(ui.state().capture.text.text, "Call the printer");
 }
 
 #[test]

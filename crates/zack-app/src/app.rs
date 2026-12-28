@@ -1,7 +1,7 @@
 //! Window, fonts and wiring.
 use crate::state::{State, capture};
 use crate::sync::Login;
-use crate::{keys, scenes, store, sync, views};
+use crate::{keys, scenes, signin, store, sync, views};
 use rune::{App, AppHandle, AppSpec, Tx, Waker};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -30,8 +30,8 @@ pub struct Args {
 pub enum Start {
     /// The demo workspace, asked for by a flag. Always looks the same.
     Mock,
-    /// Nothing is connected yet: the demo workspace, and it says so. With what went wrong, if anything did.
-    Demo(Option<String>),
+    /// Nobody is signed in. With the server the agents here use, and what went wrong, if anything did.
+    Welcome(Option<String>, Option<String>),
     Live(Box<Login>),
 }
 impl Args {
@@ -62,7 +62,7 @@ impl Args {
         }
         Ok(out)
     }
-    /// Flags win. Without any, the workspace `zack connect` saved on this device opens. `still` is
+    /// Flags win. Without any, the person's own sign-in on this device opens. `still` is
     /// set for scenes and snapshots, which must not depend on this device.
     pub fn start(
         self,
@@ -92,11 +92,7 @@ impl Args {
             if still {
                 return Ok(Start::Mock);
             }
-            return Ok(match discover(env) {
-                Ok(Some(login)) => Start::Live(login.into()),
-                Ok(None) => Start::Demo(None),
-                Err(e) => Start::Demo(Some(e)),
-            });
+            return Ok(discover(env));
         };
         let origin = sync::canonical_origin(&origin)?;
         let token = self
@@ -114,30 +110,24 @@ impl Args {
     }
 }
 
-/// The profile `zack connect` saved here, looked up in the same places as the CLI.
-fn discover(env: impl Fn(&str) -> Option<OsString>) -> Result<Option<Login>, String> {
-    let dir = |k: &str, tail: &str| {
-        env(k)
-            .filter(|v| !v.is_empty())
-            .map(|v| PathBuf::from(v).join(tail))
+/// The person's sign-in on this device. The profiles of agents never open here, because the app
+/// would act as an agent. They only tell which server to ask.
+fn discover(env: impl Fn(&str) -> Option<OsString>) -> Start {
+    let Some(root) = signin::root(env) else {
+        return Start::Welcome(None, None);
     };
-    let homes = match dir("ZACK_HOME", "") {
-        Some(home) => vec![home],
-        None => [
-            dir("XDG_CONFIG_HOME", "zack"),
-            dir("HOME", ".config/zack"),
-            dir("HOME", ".zack"),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
+    let origin = || {
+        let agent = || Login::from_profile(&saved(&root).ok()??).ok();
+        agent().map(|a| a.origin).or_else(|| signin::server(&root))
     };
-    for home in homes {
-        if let Some(file) = saved(&home)? {
-            return Login::from_profile(&file).map(Some);
-        }
+    let file = signin::file(&root);
+    if !file.exists() {
+        return Start::Welcome(origin(), None);
     }
-    Ok(None)
+    match Login::from_profile(&file) {
+        Ok(login) => Start::Live(login.into()),
+        Err(e) => Start::Welcome(origin(), Some(e)),
+    }
 }
 /// The default profile below `home`, or the only one. The CLI writes `default-profile` and
 /// `profiles/<id>/profile.json`; the flat `default` and `profiles/<id>.json` work too.
@@ -194,6 +184,17 @@ fn replica(login: &Login) -> Option<PathBuf> {
 }
 
 static WAKER: OnceLock<Waker> = OnceLock::new();
+/// Asks the window to look for news. Runs on worker threads.
+pub fn wake() {
+    if let Some(w) = WAKER.get() {
+        w();
+    }
+}
+/// Starts the replica of this login.
+pub fn open(login: Login) -> Result<sync::Handle, String> {
+    let path = replica(&login);
+    sync::start(login, path, wake)
+}
 
 fn setup(_: &mut State, waker: Waker) {
     // The first poll arms timers and drains what the worker already has.
@@ -249,16 +250,8 @@ pub fn run(args: Args) -> Result<(), String> {
     let prefs = data_dir().filter(|_| !still).map(|d| d.join("theme"));
     let mut state = match args.start(still, |k| std::env::var_os(k))? {
         Start::Mock => State::mock(),
-        Start::Demo(problem) => State::demo(problem),
-        Start::Live(login) => {
-            let path = replica(&login);
-            let handle = sync::start(*login, path, || {
-                if let Some(w) = WAKER.get() {
-                    w();
-                }
-            })?;
-            State::live(handle)
-        }
+        Start::Welcome(origin, problem) => State::welcome(origin, problem),
+        Start::Live(login) => State::live(open(*login)?),
     };
     if let Some(p) = prefs {
         state = state.with_prefs(p);
@@ -324,54 +317,64 @@ mod tests {
         match start {
             Start::Live(l) => *l,
             Start::Mock => panic!("mock"),
-            Start::Demo(e) => panic!("demo: {e:?}"),
+            Start::Welcome(_, e) => panic!("welcome: {e:?}"),
         }
     }
     /// 32 bytes of 7.
     const KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
 
     #[test]
-    fn a_bare_launch_opens_the_saved_workspace() {
+    fn a_bare_launch_opens_the_persons_own_sign_in() {
         let home = Home::new();
-        home.profile("profiles/one-00000001/profile.json", "first", KEY);
-        // The only profile needs no default.
-        assert_eq!(live(home.start("")).token, "first");
-        home.profile("profiles/two-00000002/profile.json", "second", KEY);
-        assert!(matches!(home.start(""), Start::Demo(Some(e)) if e.contains("--profile")));
-        home.write("default-profile", "two-00000002");
+        // What an agent uses never opens as the person. It only names the server.
+        home.profile("profiles/one-00000001/profile.json", "agent", KEY);
+        let start = home.start("");
+        let Start::Welcome(origin, None) = start else {
+            panic!("opened an agent's profile")
+        };
+        assert_eq!(origin.as_deref(), Some("http://127.0.0.1:1"));
+        home.profile("app/profile.json", "person", KEY);
         let login = live(home.start(""));
         assert_eq!(
             (login.token.as_str(), login.key.is_some()),
-            ("second", true)
+            ("person", true)
         );
         let s = State::live(sync::start(login, None, || {}).unwrap());
-        assert!(s.live.is_some() && s.bound && !s.demo);
+        assert!(s.live.is_some() && !s.demo && s.welcome.is_none());
     }
     #[test]
-    fn flat_profiles_work_and_no_installation_key_means_unbound() {
+    fn a_named_profile_opens_without_an_installation_key() {
         let home = Home::new();
         home.profile("profiles/work.json", "flat", "");
-        home.profile("profiles/other.json", "other", KEY);
-        home.write("default", "work\n");
-        let login = live(home.start(""));
+        let file = home.0.join("profiles/work.json");
+        let login = live(home.start(&format!("--profile {}", file.display())));
         assert_eq!(login.token, "flat");
         let s = State::live(sync::start(login, None, || {}).unwrap());
-        assert!(s.live.is_some() && !s.bound);
+        assert!(s.live.is_some());
     }
     #[test]
-    fn without_a_profile_the_demo_says_so() {
+    fn the_first_start_asks_for_a_sign_in_and_invents_nothing() {
         let home = Home::new();
         // Zack v1 kept its files in the same folder.
         home.write("config.json", "{}");
-        assert!(matches!(home.start(""), Start::Demo(None)));
-        assert!(State::demo(None).demo);
-        home.write("profiles/bad.json", "{");
-        assert!(matches!(home.start(""), Start::Demo(Some(e)) if e.contains("bad.json")));
+        assert!(matches!(home.start(""), Start::Welcome(None, None)));
+        // The installer leaves the address of the server it came from. Garbage is no address.
+        home.write("server", "https://zack.example/\n");
+        let known =
+            |s: Start| matches!(s, Start::Welcome(Some(o), None) if o == "https://zack.example");
+        assert!(known(home.start("")));
+        home.write("server", "ftp://zack.example");
+        assert!(matches!(home.start(""), Start::Welcome(None, None)));
+        let s = State::welcome(None, None);
+        assert!(s.db.issues.is_empty() && s.db.who.is_empty() && !s.demo);
+        assert!(State::demo().demo);
+        home.write("app/profile.json", "{");
+        assert!(matches!(home.start(""), Start::Welcome(_, Some(e)) if e.contains("profile.json")));
     }
     #[test]
     fn mock_and_scenes_never_look_at_this_device() {
         let home = Home::new();
-        home.profile("profiles/work.json", "t", KEY);
+        home.profile("app/profile.json", "t", KEY);
         assert!(matches!(home.start("--mock"), Start::Mock));
         assert!(matches!(
             home.start("--mock --url https://z.example"),
@@ -384,7 +387,7 @@ mod tests {
     }
     #[test]
     fn a_replica_belongs_to_an_identity_not_to_a_file_name() {
-        const FILE: &str = "profiles/work.json";
+        const FILE: &str = "app/profile.json";
         let origin = "https://z.example";
         let open = |origin: &str, ids| {
             let home = Home::new();
@@ -415,7 +418,9 @@ mod tests {
             FILE,
             r#"{"origin": "https://z.example", "access_token": "t"}"#,
         );
-        assert!(matches!(home.start(""), Start::Demo(Some(e)) if e.contains("no workspace_id")));
+        assert!(
+            matches!(home.start(""), Start::Welcome(_, Some(e)) if e.contains("no workspace_id"))
+        );
     }
     #[test]
     fn a_profile_keeps_its_server_and_cleartext_stays_on_this_machine() {
