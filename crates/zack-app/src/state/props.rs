@@ -726,15 +726,22 @@ impl State {
                 }
                 out
             }
-            Kind::Project => self
-                .db
-                .active()
-                .map(|p| {
-                    let act = Act::Move(ids.clone(), p.id.clone());
-                    Choice::new(&p.id, Mark::Bead(p.bead), &p.name, act)
-                        .on(all(&|i| i.project == p.id))
-                })
-                .collect(),
+            Kind::Project => {
+                let mut out: Vec<Choice> = self
+                    .db
+                    .active()
+                    .map(|p| {
+                        let act = Act::Move(ids.clone(), p.id.clone());
+                        Choice::new(&p.id, Mark::Bead(p.bead), &p.name, act)
+                            .on(all(&|i| i.project == p.id))
+                    })
+                    .collect();
+                if list.iter().any(|i| !i.project.is_empty()) {
+                    let act = Act::Move(ids.clone(), String::new());
+                    out.push(Choice::new("", Mark::None, "No project", act).line());
+                }
+                out
+            }
             Kind::Due => self.days(ids, &list, find),
             Kind::Labels => {
                 let mut out: Vec<Choice> = self

@@ -443,7 +443,7 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
         .raise()
         .role("menu")
         .label(x.title())
-        .modal(true, close)
+        .modal_tx(true, close)
         .on_layout_tx(move |s: &mut State, [x, y, ..], tx| {
             if s.props.top.is_none() {
                 s.props.top = Some([x, y]);

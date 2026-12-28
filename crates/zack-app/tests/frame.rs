@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 use zack_app::actions::{self, On, Row as Action};
 use zack_app::model::{Db, Filter, Side, St};
+use zack_app::state::props::Has;
 use zack_app::state::{Act, Overlay, Prop, Screen, State};
 use zack_app::store::{Pending, Row};
 use zack_app::{keys, sync, views};
@@ -327,25 +328,39 @@ fn issues_can_leave_their_project() {
         ui.key(rune::KeyEvent { key, mods });
         ui.frame(0.2);
     };
-    for (n, ids) in [&all[..1], &all[1..2], &all[2..]].into_iter().enumerate() {
-        ui.state.apply(Act::IssueMenu(Prop::Project, ids.to_vec()));
-        ui.frame(0.2);
-        ui.frame(0.2);
-        let Some(Overlay::Menu(m)) = &ui.state.ov else {
-            panic!("no menu");
+    // What the list says, and what is ticked in it.
+    let offered = |s: &State| -> Vec<(String, bool)> {
+        let Some(Overlay::Props(x)) = &s.ov else {
+            panic!("no list");
         };
-        assert_eq!(m.items.len(), last + 1);
-        assert!(!m.items[last].on && m.items[last].text == "No project");
+        let rows = s.choices(x).into_iter();
+        rows.map(|c| (c.text, c.has == Has::All)).collect()
+    };
+    for (n, ids) in [&all[..1], &all[1..2], &all[2..]].into_iter().enumerate() {
+        ui.update(|s, _| s.apply(Act::IssueMenu(Prop::Project, ids.to_vec())));
+        ui.frame(0.2);
+        ui.frame(0.2);
+        let rows = offered(&ui.state);
+        assert_eq!(rows.len(), last + 1);
+        assert!(!rows[last].1 && rows[last].0 == "No project");
         match n {
             0 => {
-                let (x, y) = ui.find(&format!("menu-{last}")).unwrap();
+                let (x, y) = ui.find("choice-").unwrap();
                 ui.pointer_down(x, y);
                 ui.pointer_up(x, y);
                 ui.frame(0.2);
             }
             1 => press(&mut ui, rune::Key::Text((last + 1).to_string())),
             _ => {
-                press(&mut ui, rune::Key::Up);
+                for _ in 0..last {
+                    press(&mut ui, rune::Key::Down);
+                    let Some(Overlay::Props(x)) = &ui.state.ov else {
+                        panic!("no list");
+                    };
+                    if x.sel.as_deref() == Some("") {
+                        break;
+                    }
+                }
                 press(&mut ui, rune::Key::Enter);
             }
         }
@@ -362,10 +377,11 @@ fn issues_can_leave_their_project() {
             );
         }
     }
-    // The menu ticks it for an issue without a project, and one Undo brings both back.
+    // Without a project there is nothing to leave, and one Undo brings both back.
     ui.state
         .apply(Act::IssueMenu(Prop::Project, all[..1].to_vec()));
-    assert!(matches!(&ui.state.ov, Some(Overlay::Menu(m)) if m.sel == last && m.items[last].on));
+    let rows = offered(&ui.state);
+    assert!(rows.len() == last && rows.iter().all(|r| !r.1));
     ui.state.apply(Act::CloseOverlay);
     ui.state.apply(Act::Undo { sure: true });
     let back = |id: &String| !ui.state.db.issue(id).unwrap().project.is_empty();

@@ -130,7 +130,6 @@ async fn each_property_reaches_the_server_and_comes_back() {
                 count(&stack, what).await == 0
             })
             .await;
-            settled(&stack, &mut ui, what).await;
         }
     }
 }
