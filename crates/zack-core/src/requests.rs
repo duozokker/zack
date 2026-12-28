@@ -2400,10 +2400,12 @@ pub(crate) async fn wait(
     let end = start + asked.min(budget);
     loop {
         let last = Instant::now() >= end;
+        let slot = crate::read_slot().await;
         let mut tx = core.read(auth).await?;
         let viewer = Viewer::load(&mut tx, auth).await?;
         let (page, settled) = look(&mut tx, core, &viewer, auth, &input).await?;
         tx.commit().await.map_err(db)?;
+        drop(slot);
         if settled || last {
             return Ok(page);
         }

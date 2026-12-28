@@ -22,6 +22,17 @@ pub use zack_proto::AuthContext as Principal;
 use zack_proto::{ErrorCode, Hint, Input, Kind, Secret, SecretMap};
 use zack_vault::VaultRoot;
 
+// Only sibling reads of a single MCP execute share this gate. They can
+// wait for hints concurrently without reserving any database slots.
+tokio::task_local! {
+    pub static READ_BATCH: std::sync::Arc<tokio::sync::Semaphore>;
+}
+
+pub async fn read_slot() -> Option<tokio::sync::OwnedSemaphorePermit> {
+    let gate = READ_BATCH.try_with(std::sync::Arc::clone).ok()?;
+    Some(gate.acquire_owned().await.expect("batch gate stays open"))
+}
+
 pub type Deadline = tokio::time::Instant;
 pub type AppState = std::sync::Arc<Core>;
 pub type Tx<'a> = sqlx::Transaction<'a, sqlx::Postgres>;
@@ -156,6 +167,7 @@ impl Core {
     ) -> Result<Output, ErrorCode> {
         let kind = permitted(p, &envelope.input)?;
         if kind == Kind::Read {
+            let _slot = read_slot().await;
             let mut tx = self.read(p).await?;
             // A revoked connection reads nothing, whatever the operation checks itself.
             access::Viewer::load(&mut tx, p).await?;

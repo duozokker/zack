@@ -500,6 +500,33 @@ async fn health_tells_the_truth() {
         "slack":{"running":false,"oldest_due_seconds":null} });
     assert_eq!(body, json!({ "status": "ok", "meta": meta }));
 
+    // A queued write can occupy every request slot. Readiness still checks the database.
+    let mut held = Vec::new();
+    for _ in 0..lab.core.pool.options().get_max_connections() {
+        held.push(lab.core.pool.acquire().await.unwrap());
+    }
+    lab.get("/api/health", "").await.is(200);
+    drop(held);
+
+    // Shadow the migrated table on every probe connection without disturbing other tests.
+    let old = PgPoolOptions::new()
+        .max_connections(1)
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::query("CREATE TEMP TABLE page_versions(id uuid)")
+                    .execute(conn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .connect(&std::env::var("DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    lab.restarted(Core::new(old, None), ServerConfig::default())
+        .get("/api/health", "")
+        .await
+        .is(503);
+
     let dead = PgPoolOptions::new()
         .acquire_timeout(Duration::from_millis(300))
         .connect_lazy("postgres://nobody:x@127.0.0.1:1/none")
@@ -1082,6 +1109,53 @@ async fn mcp_grouped_checks_group_and_privacy() {
     for name in ["key.set", "key.redeem", "key.receive"] {
         assert!(!all.contains(name), "{name}");
     }
+}
+
+#[tokio::test]
+async fn execute_shares_slots_without_serializing_its_reads() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    let lab = Lab::new().await;
+    let (_, cookie) = lab.owner().await;
+    let device = lab.connect(&cookie, "Codex", "zack-cli").await;
+
+    // Hold each checkout briefly, including the head lookup of each read.
+    // The pool itself has room for all eight reads at once.
+    let active = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    let observed = peak.clone();
+    let pool = PgPoolOptions::new()
+        .min_connections(8)
+        .max_connections(8)
+        .before_acquire(move |_, _| {
+            let (active, peak) = (active.clone(), observed.clone());
+            Box::pin(async move {
+                peak.fetch_max(active.fetch_add(1, SeqCst) + 1, SeqCst);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                active.fetch_sub(1, SeqCst);
+                Ok(true)
+            })
+        })
+        .connect_with((*lab.core.pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let mut core = Core::new(pool, Some(root()));
+    core.public_origin = ORIGIN.into();
+    core.dev_mode = true;
+    let lab = lab.restarted(core, ServerConfig::default());
+    let reads = vec![json!({"op":"ops","input":{"name":"issue.get"}}); 8];
+    let (out, error) = device
+        .tool_full(&lab, "/mcp/code", "execute", json!({"reads":reads}))
+        .await;
+    assert!(!error, "{out}");
+    assert!(
+        out["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v.get("data").is_some()),
+        "{out}"
+    );
+    assert_eq!(peak.load(SeqCst), 4);
 }
 
 #[tokio::test]
@@ -1716,6 +1790,26 @@ async fn proofs_are_fresh_exact_and_single_use() {
 }
 
 #[tokio::test]
+async fn fresh_and_cached_tokens_need_only_one_slot() {
+    let lab = Lab::new().await;
+    let (owner, _) = lab.owner().await;
+    let token = lab.v1_token(owner).await;
+    let pool = zack_server::pool::runtime()
+        .max_connections(1)
+        .connect_with((*lab.core.pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let mut core = Core::new(pool, Some(root()));
+    core.dev_mode = true;
+    let one = lab.restarted(core, ServerConfig::default());
+    for _ in 0..2 {
+        one.bare_op(&token, "project.list", &json!({}))
+            .await
+            .is(200);
+    }
+}
+
+#[tokio::test]
 async fn v1_api_tokens_still_work() {
     let lab = Lab::new().await;
     let (owner, _) = lab.owner().await;
@@ -2234,6 +2328,23 @@ async fn sync_serves_a_snapshot_then_deltas() {
     let stale = format!("/api/v1/sync?since={through}&epoch=999");
     let stale = device.read(&lab, &stale).await.is(410).json();
     assert_eq!(stale["error"]["code"], "cursor_expired");
+    // The restored sequence can catch up to a client's old position. Exercise
+    // the operator's epoch step against a copy isolated from concurrent labs.
+    let mut tx = lab.pool.begin().await.unwrap();
+    sqlx::query("CREATE TEMP TABLE restored ON COMMIT DROP AS SELECT id,access_epoch FROM workspaces WHERE id=$1")
+        .bind(lab.ws).execute(&mut *tx).await.unwrap();
+    let reset = include_str!("../../../scripts/restore-epoch.sql")
+        .replace("public.workspaces", "pg_temp.restored");
+    sqlx::raw_sql(&reset).execute(&mut *tx).await.unwrap();
+    sqlx::query("UPDATE workspaces w SET access_epoch=r.access_epoch FROM pg_temp.restored r WHERE w.id=r.id")
+        .execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let expired = device.read(&lab, &path).await.is(410).json();
+    assert_eq!(expired["error"]["code"], "cursor_expired");
+    let fresh = device.read(&lab, "/api/v1/sync").await.is(200).json();
+    assert_ne!(fresh["epoch"], epoch);
+    assert_eq!(fresh["mode"], "snapshot");
+    assert!(fresh.to_string().contains(label["id"].as_str().unwrap()));
     device.read(&lab, "/api/v1/sync?surprise=1").await.is(400);
     lab.get("/api/v1/sync", "").await.is(401);
 }
@@ -3713,8 +3824,36 @@ async fn github_deliveries_are_signed_and_counted_once() {
     let seq = lab
         .count("SELECT sync_seq FROM workspaces WHERE id=$1")
         .await;
+    // Lose the first database lookup. No second delivery from GitHub is needed.
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let flaky = PgPoolOptions::new()
+        .max_connections(1)
+        .after_connect(move |conn, _| {
+            let fail = first.swap(false, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async move {
+                if fail {
+                    sqlx::query("SET search_path=nowhere").execute(conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .after_release(|_, _| Box::pin(async { Ok(false) }))
+        .connect_lazy_with((*lab.core.pool.connect_options()).clone());
+    let mut core = Core::new(flaky, Some(root()));
+    core.dev_mode = lab.core.dev_mode;
+    let retry = lab.restarted(
+        core,
+        ServerConfig {
+            github_webhook_secret: Some(GITHUB.into()),
+            ..ServerConfig::default()
+        },
+    );
     assert_eq!(
-        lab.github("d-1", &body, &sign(&body)).await.is(200).json()["status"],
+        retry
+            .github("d-1", &body, &sign(&body))
+            .await
+            .is(200)
+            .json()["status"],
         "accepted"
     );
     assert_eq!(

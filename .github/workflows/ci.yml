@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+    # `ready_for_review` runs everything once more, because a draft leaves out the image.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -75,6 +77,25 @@ jobs:
         run: cargo test --locked --workspace --no-fail-fast -- --test-threads=4
         env:
           DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
+      # Whoever tries out a branch takes the programs this job tested instead of building them again.
+      # That is a service, so its failure never decides about the pull request.
+      - name: Collect the programs
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          mkdir programs
+          for name in zack zack-server zack-app; do
+            if [ -f "target/debug/$name" ]; then strip --strip-debug -o "programs/$name" "target/debug/$name"; fi
+          done
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          name: programs
+          path: programs/
+          retention-days: 3
+          if-no-files-found: ignore
       - name: Keep shrunk tear-pbt failures
         if: failure()
         uses: actions/upload-artifact@v7
@@ -131,6 +152,7 @@ jobs:
   # The image builds from a filtered context (.dockerignore), so a file the
   # build reads can be present in the other jobs and missing in production.
   image:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -147,7 +169,8 @@ jobs:
           docker compose exec -T zack zack --version
 
   # Required status check aggregator for main. Runs even if a job failed or was
-  # cancelled, because GitHub counts a skipped required check as passed.
+  # cancelled, because GitHub counts a skipped required check as passed. A draft
+  # leaves out the image, so this fails on a draft until a full run has passed.
   check:
     needs: [lint, test, image]
     if: always()

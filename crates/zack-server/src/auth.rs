@@ -425,8 +425,9 @@ async fn api_token(app: &App, token: &str) -> Result<Caller, ErrorCode> {
             .execute(&mut *tx)
             .await
             .map_err(db)?;
-        tx.commit().await.map_err(db)?;
     }
+    // Release even a fresh token lookup before session opens its transaction.
+    tx.commit().await.map_err(db)?;
     Ok(session(app, workspace, id, None, Via::ApiToken)
         .await?
         .caller)

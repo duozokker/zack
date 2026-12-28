@@ -110,6 +110,7 @@ fn review(mut value: Value) -> Result<Value, ErrorCode> {
 }
 
 async fn head(app: &App, caller: &Caller) -> Result<Seq, ErrorCode> {
+    let _slot = zack_core::read_slot().await;
     let p = caller.principal;
     let mut tx = app.scoped(p.workspace, p.actor).await?;
     let seq: i64 = sqlx::query_scalar("SELECT sync_seq FROM workspaces WHERE id=$1")

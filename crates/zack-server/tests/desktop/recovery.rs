@@ -418,7 +418,7 @@ async fn undo_of_announced_work_says_to_reopen_it() {
     })
     .await;
     until(&mut ui, "the finished issue again", |s| {
-        s.db.issue("Z-1").is_some_and(|i| i.status == St::Done)
+        s.db.issue("Z-1").is_some_and(|i| i.st == St::Done)
     })
     .await;
     write(&stack, &mut ui, &file, status(St::Todo)).await;
