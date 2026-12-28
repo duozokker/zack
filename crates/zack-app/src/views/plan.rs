@@ -153,10 +153,10 @@ pub fn settings(s: &State, p: &Project) -> Option<El> {
     })
 }
 fn away_since(p: &Project, word: &str) -> String {
-    match (p.quiet, word) {
-        (true, "") => "went quiet".into(),
-        (true, _) => format!("{word}, went quiet"),
-        (false, _) => word.into(),
+    match (p.quiet_since.as_str(), word) {
+        ("", _) => word.into(),
+        (day, "") => format!("quiet since {day}"),
+        (day, _) => format!("{word}, quiet since {day}"),
     }
 }
 

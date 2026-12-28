@@ -1144,6 +1144,7 @@ impl State {
                 let msg = format!("{} restored", brief(&p.name));
                 self.save_project(&p, msg, json!({"archived": false}), |p| {
                     (p.archived, p.quiet) = (false, false);
+                    p.quiet_since.clear();
                 });
             }
             Do::NewMilestone(project) => {

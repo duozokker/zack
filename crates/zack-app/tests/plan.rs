@@ -373,6 +373,21 @@ fn an_archived_project_leaves_the_lists_and_comes_back() {
 }
 
 #[test]
+fn a_project_that_stepped_aside_says_since_when() {
+    let mut s = State::mock();
+    s.db.projects[1].archived = true;
+    s.db.projects[1].quiet = true;
+    s.db.projects[1].quiet_since = "Dec 12".into();
+    let mut ui = Ui::of(s, 1200.0);
+    ui.run(Act::Go(Screen::Projects));
+    ui.click("projects-archived");
+    assert!(ui.says("quiet since Dec 12"));
+    ui.click("restore-importer");
+    let p = ui.project("importer");
+    assert!(!p.archived && !p.quiet && p.quiet_since.is_empty());
+}
+
+#[test]
 fn an_open_question_comes_before_the_archive() {
     let mut ui = Ui::page("checkout");
     let issue = ui.s().db.inbox.iter().map(|a| a.issue.clone());
