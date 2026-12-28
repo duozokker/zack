@@ -530,7 +530,7 @@ impl State {
         self.plan.was.clone_from(&text);
         self.plan.words = TextEdit::new(text);
         self.plan.typing = Some((id, what));
-        self.contacts.focus = Some(key);
+        self.focus = Some(key);
     }
     /// Write back the name or the goal once the person leaves the field.
     pub(super) fn commit_project(&mut self) {
@@ -1124,7 +1124,7 @@ impl State {
                 };
                 let msg = format!("{} restored", brief(&p.name));
                 self.save_project(&p, msg, json!({"archived": false}), |p| {
-                    (p.archived, p.quiet) = (false, None);
+                    (p.archived, p.quiet) = (false, false);
                 });
             }
             Do::NewMilestone(project) => {

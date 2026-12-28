@@ -18,4 +18,12 @@ impl State {
     pub(super) fn history(&mut self, act: Do) {
         match act {}
     }
+    /// Another issue is open now, or none. The comment box belongs to the one that is.
+    pub(super) fn history_switch(&mut self) {
+        if self.open.is_some() {
+            self.comment.clear();
+        }
+    }
+    /// The server refused to undo a change. The toast already says so.
+    pub(super) fn history_refused(&mut self, _: &Pending) {}
 }

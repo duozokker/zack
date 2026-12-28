@@ -1,7 +1,6 @@
 //! Every action exists once, as a [`Row`]. Right-click, Cmd K and one key read the same rows.
 //!
 //! Each part writes its rows in its own `state/<part>.rs`. This file only puts them together.
-use crate::model::St;
 use crate::state::{
     Act, Prop, Screen, State, capture, history, lists, palette, plan, proposals, props,
 };
@@ -17,6 +16,11 @@ pub enum On {
     View(String),
     Page(String),
     Agent(String),
+    /// One line in the history of an issue. The part `history` names the lines.
+    Line {
+        issue: String,
+        line: String,
+    },
     /// `collection/NAME`, the collection as the vault shows it.
     Key(String),
     Nothing,
@@ -131,10 +135,6 @@ fn today(s: &State, on: &On) -> Vec<Row> {
         choose("issue.assign", "Assign to…", Prop::Who, Some("a")),
         choose("issue.move", "Move to project…", Prop::Project, None),
     ]);
-    if let [id] = &ids[..] {
-        let act = Act::Status(vec![id.clone()], St::Blocked);
-        out.push(row("issue.block", "Blocked by…", 1, act));
-    }
     out
 }
 
