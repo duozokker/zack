@@ -1275,6 +1275,8 @@ impl State {
         let (go, mut always): (Vec<Key>, Vec<Key>) = of(&On::Nothing)
             .into_iter()
             .partition(|k| k.1.starts_with("g "));
+        // The filter is a row of the list, and it stands among the keys of this screen.
+        always.retain(|k| here.iter().all(|h| h.1 != k.1));
         always.insert(0, ("Search or run".into(), "mod+k"));
         always.push(("Close, go back".into(), "escape"));
 

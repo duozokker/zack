@@ -326,7 +326,11 @@ async fn half_a_title_is_still_there_after_a_restart() {
         ui.hooks.on_key_capture = Some(zack_app::keys::capture);
         ui
     };
-    let draw = |ui: &mut Window| (0..3).for_each(|_| ui.frame(1. / 60.));
+    let draw = |ui: &mut Window| {
+        for _ in 0..3 {
+            ui.frame(1. / 60.);
+        }
+    };
     let mut ui = start();
     until(&mut ui, "two issues", async |s| s.db.issues.len() == 2).await;
     ui.update(|s, tx| s.run(Act::Props(Do::Adding("Z-1".into())), tx));

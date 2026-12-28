@@ -1246,7 +1246,7 @@ impl State {
             if self.can_filter() {
                 out.push(Row {
                     keys: Some("f"),
-                    ..row("list.filter", "Filter…", 1, Act::FilterMenu)
+                    ..row("list.filter", "Filter", 1, Act::FilterMenu)
                 });
             }
             if self.screen == Screen::Issues && self.can_save_view() && !self.filter.is_empty() {
