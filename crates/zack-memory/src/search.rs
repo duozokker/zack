@@ -3,7 +3,7 @@
 use crate::{
     Tx,
     index::{self, FOLDED},
-    scope::{self, HIDDEN, OBJECTS, Viewer, object_ref},
+    scope::{self, OBJECTS, Viewer, object_ref, open},
     wire::{Cursor, count, db, from_micros, instant, nonblank, page_size, rev, word},
 };
 use std::cmp::Ordering;
@@ -55,20 +55,43 @@ impl PartialEq for Rrf {
 }
 impl Eq for Rrf {}
 
+/// For a plain query a lexical match shares a lexeme with at least one of
+/// the three dictionaries. A trigram match must share at least 30% of the
+/// query's distinct grams, even if the best extent contains no other grams.
+/// Combining title and body can only add candidates. All are rechecked below.
+const CANDIDATES: &str = r#"terms AS MATERIALIZED (
+    SELECT tsvector_to_array(to_tsvector('german',$6)||to_tsvector('english',$6)||to_tsvector('simple',$6)) AS words,
+           show_trgm(fuzzy) AS grams FROM q
+), candidates AS (
+    SELECT object_id FROM search_sources WHERE workspace_id=$1 AND rev IS DISTINCT FROM document_rev
+    UNION ALL
+    SELECT e.object_id FROM (
+        SELECT p.document_id FROM search_postings p
+        WHERE p.workspace_id=$1 AND p.term=ANY(ARRAY(
+            SELECT 'w'||unnest(words) FROM terms UNION ALL SELECT 't'||unnest(grams) FROM terms
+        ))
+        GROUP BY p.document_id
+        HAVING bool_or(left(p.term,1)='w') OR count(*)*10 >= 3*(SELECT cardinality(grams) FROM terms)
+    ) matches
+    JOIN search_documents d ON d.workspace_id=$1 AND d.id=matches.document_id
+    JOIN memory_entities e ON e.workspace_id=$1 AND e.id=d.entity_id
+), "#;
+
 /// `document`: the search form of every eligible object. Objects written without a
 /// refresh have no current document and are folded on the fly, so nothing visible is missing.
-const DOCUMENTS: &str = r#"eligible AS MATERIALIZED (
-    SELECT o.*,o.kind||':'||o.id AS ref,d.id AS doc FROM objects o
-    LEFT JOIN (memory_entities e JOIN search_documents d ON d.workspace_id=$1 AND d.entity_id=e.id)
-        ON e.workspace_id=$1 AND e.kind=o.kind AND e.object_id=o.id AND d.source_rev=o.rev
-    WHERE NOT o.archived AND ($3::uuid IS NULL OR o.project_id=$3) AND ($4::text[] IS NULL OR o.kind=ANY($4))
-    AND (o.valid_from IS NULL OR o.valid_from<=$5) AND (o.valid_until IS NULL OR o.valid_until>$5)
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind=o.kind AND h.id=o.id)
-), q AS MATERIALIZED (
+const DOCUMENTS: &str = r#"q AS MATERIALIZED (
     SELECT websearch_to_tsquery('german',$6)||websearch_to_tsquery('english',$6)||websearch_to_tsquery('simple',$6) AS multi,
         websearch_to_tsquery('simple',$6) AS plain,
         websearch_to_tsquery('german',$8)||websearch_to_tsquery('english',$8)||websearch_to_tsquery('simple',$8) AS excluded,
         btrim(lower(regexp_replace(normalize($7),'\s+',' ','g'))) AS fuzzy
+), CANDIDATE_CTE
+eligible AS MATERIALIZED (
+    SELECT o.*,o.kind||':'||o.id AS ref,d.id AS doc FROM objects o
+    LEFT JOIN (memory_entities e JOIN search_documents d ON d.workspace_id=$1 AND d.entity_id=e.id)
+        ON e.workspace_id=$1 AND e.kind=o.kind AND e.object_id=o.id AND d.source_rev=o.rev
+    WHERE CANDIDATE_FILTER NOT o.archived AND ($3::uuid IS NULL OR o.project_id=$3) AND ($4::text[] IS NULL OR o.kind=ANY($4))
+    AND (o.valid_from IS NULL OR o.valid_from<=$5) AND (o.valid_until IS NULL OR o.valid_until>$5)
+    AND ELIGIBLE_OPEN
 ), loose AS MATERIALIZED (
     SELECT o.ref,f.title,f.body,setweight(to_tsvector('simple',f.title),'A')||setweight(to_tsvector('simple',f.body),'B') AS search,
         to_tsvector('german',f.title||' '||f.body)||to_tsvector('english',f.title||' '||f.body)||to_tsvector('simple',f.title||' '||f.body) AS ts_multi
@@ -80,13 +103,18 @@ const DOCUMENTS: &str = r#"eligible AS MATERIALIZED (
     SELECT o.ref,ts_rank_cd(d.ts_multi,q.multi)+ts_rank_cd(d.search,q.plain) FROM q
         JOIN search_documents d ON d.workspace_id=$1 AND (d.ts_multi @@ q.multi OR d.search @@ q.plain)
         JOIN eligible o ON o.doc=d.id
-), trigram AS (
-    SELECT ref,greatest(similarity(lower(title),q.fuzzy),word_similarity(q.fuzzy,lower(title)),word_similarity(q.fuzzy,body)) AS score
-        FROM loose,q WHERE (lower(title) % q.fuzzy OR q.fuzzy <% lower(title) OR q.fuzzy <% body) AND NOT ts_multi @@ q.excluded
+), similarities AS MATERIALIZED (
+    SELECT ref,similarity(lower(title),q.fuzzy) AS whole,word_similarity(q.fuzzy,lower(title)) AS heading,
+           word_similarity(q.fuzzy,body) AS passage
+        FROM loose,q WHERE NOT ts_multi @@ q.excluded
     UNION ALL
-    SELECT o.ref,greatest(similarity(lower(d.title),q.fuzzy),word_similarity(q.fuzzy,lower(d.title)),word_similarity(q.fuzzy,d.normalized_text)) FROM q
-        JOIN search_documents d ON d.workspace_id=$1 AND (lower(d.title) % q.fuzzy OR q.fuzzy <% lower(d.title) OR q.fuzzy <% d.normalized_text)
-        JOIN eligible o ON o.doc=d.id WHERE NOT d.ts_multi @@ q.excluded
+    SELECT o.ref,similarity(lower(d.title),q.fuzzy),word_similarity(q.fuzzy,lower(d.title)),
+           word_similarity(q.fuzzy,d.normalized_text)
+        FROM eligible o JOIN search_documents d ON d.workspace_id=$1 AND d.id=o.doc,q
+        WHERE NOT d.ts_multi @@ q.excluded
+), trigram AS (
+    SELECT ref,greatest(whole,heading,passage) AS score FROM similarities
+        WHERE whole>=0.3::float8 OR heading>=0.35::float8 OR passage>=0.35::float8
 )"#;
 /// Model and dimension are filtered before any distance is computed.
 const NEAREST: &str = r#", comparable AS MATERIALIZED (
@@ -140,14 +168,27 @@ pub async fn search(
     }
 
     let (included, excluded) = split_query(&input.query);
-    // Below these similarities a shared trigram or two is noise, not a typo.
-    sqlx::query(
-        "SELECT set_config('pg_trgm.similarity_threshold','0.3',true),set_config('pg_trgm.word_similarity_threshold','0.35',true)",
-    )
-    .execute(&mut **tx)
-    .await
-    .map_err(db)?;
-    let documents = DOCUMENTS.replace("ELIGIBLE_FOLDED", FOLDED);
+    // Score each body once. Evaluating the trigram operators and then the
+    // scores for all survivors would parse the same large text twice.
+    // Operators, phrases, negations and vectors can match without a shared
+    // input word. Keep the general retrieval path for those queries.
+    let plain = nearest.is_none()
+        && input
+            .query
+            .chars()
+            .all(|c| c.is_alphanumeric() || c.is_whitespace());
+    let documents = DOCUMENTS
+        .replace("ELIGIBLE_FOLDED", FOLDED)
+        .replace("ELIGIBLE_OPEN", &open("o.kind", "o.id"))
+        .replace("CANDIDATE_CTE", if plain { CANDIDATES } else { "" })
+        .replace(
+            "CANDIDATE_FILTER",
+            if plain {
+                "o.id=ANY(ARRAY(SELECT object_id FROM candidates)) AND"
+            } else {
+                ""
+            },
+        );
     let channel = |number: u8, table: &str, order: &str| {
         format!(
             "(SELECT ref,{number} AS channel,row_number() OVER (ORDER BY score {order},ref COLLATE \"C\") AS rank FROM {table} ORDER BY rank LIMIT 100)"
@@ -160,7 +201,7 @@ pub async fn search(
         channels.push(channel(3, "nearest", "ASC"));
     }
     let sql = format!(
-        "WITH RECURSIVE {HIDDEN}, {OBJECTS}, {documents}{extra}, ranked AS ({})
+        "WITH {OBJECTS}, {documents}{extra}, ranked AS ({})
          SELECT o.kind,o.id,o.rev,o.title,o.at,o.source_ref,r.ranks FROM
             (SELECT ref,array_agg(rank ORDER BY channel) AS ranks FROM ranked GROUP BY ref) r JOIN eligible o USING (ref)",
         channels.join(" UNION ALL ")
@@ -253,12 +294,13 @@ async fn excerpts(
     let kinds: Vec<_> = hits.iter().map(|(_, h)| h.kind.clone()).collect();
     let ids: Vec<_> = hits.iter().map(|(_, h)| h.id).collect();
     let rows: Vec<(String, String)> = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}, {OBJECTS}
+        "WITH {OBJECTS}
          SELECT o.kind||':'||o.id,ts_headline('german',left(coalesce(o.body,''),60000),
             websearch_to_tsquery('german',$5)||websearch_to_tsquery('english',$5)||websearch_to_tsquery('simple',$5),
             'StartSel=**,StopSel=**,MaxFragments=2,MinWords=10,MaxWords=30,FragmentDelimiter=\" … \"')
          FROM objects o JOIN unnest($3::text[],$4::uuid[]) t(kind,id) ON o.kind=t.kind AND o.id=t.id
-         WHERE NOT EXISTS (SELECT FROM hidden h WHERE h.kind=o.kind AND h.id=o.id)"
+         WHERE o.id=ANY($4) AND {}",
+        open("o.kind", "o.id")
     ))
     .bind(viewer.workspace)
     .bind(viewer.reader)
@@ -363,12 +405,13 @@ pub async fn embed(
     let private = scope::is_private(tx, viewer.workspace, &source).await?;
     let audience = if private { viewer.reader } else { Id::nil() };
     let conflict: bool = sqlx::query_scalar(&format!(
-        "WITH RECURSIVE {HIDDEN}, known AS (
+        "WITH known AS (
             SELECT vector_dims(d.embedding) AS dimensions FROM search_documents d
             JOIN memory_entities e ON e.workspace_id=$1 AND e.id=d.entity_id
             WHERE d.workspace_id=$1 AND d.model=$3 AND d.embedding IS NOT NULL
-            AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind=e.kind AND h.id=e.object_id)
-         ) SELECT EXISTS (SELECT FROM known) AND NOT EXISTS (SELECT FROM known WHERE dimensions=$4)"
+            AND {}
+         ) SELECT EXISTS (SELECT FROM known) AND NOT EXISTS (SELECT FROM known WHERE dimensions=$4)",
+        open("e.kind", "e.object_id")
     ))
     .bind(viewer.workspace)
     .bind(audience)

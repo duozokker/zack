@@ -146,18 +146,22 @@ pub fn view(s: &State) -> El {
         .pb(12.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.line)
         .child(field(t, input, s.comment.focused).children(caps(t, "ret")));
+    let label = format!("{} {}", i.number(), i.title);
+    drawer(s, "inspector", label, [head, body, foot])
+}
+/// The panel over the right side of a list, with its header, its scrolling body and its foot.
+pub(super) fn drawer(s: &State, key: &'static str, label: String, parts: [El; 3]) -> El {
+    let t = &s.t;
     let mut e = col()
-        .key("inspector")
+        .key(key)
         .pin(None, Some(0.0), Some(0.0), Some(0.0))
         .w(480.0)
         .max_w_full()
         .fill(t.drawer)
         .border_sides([0.0, 0.0, 0.0, 1.0], t.line2)
         .role("complementary")
-        .label(format!("{} {}", i.number(), i.title))
-        .child(head)
-        .child(body)
-        .child(foot);
+        .label(label)
+        .children(parts);
     for x in t.overlay_shadow() {
         e = e.box_shadow(x);
     }
@@ -175,7 +179,7 @@ pub fn view(s: &State) -> El {
     sheen(t, e)
 }
 
-fn section(s: &State, title: &str, note: &str) -> El {
+pub(super) fn section(s: &State, title: &str, note: &str) -> El {
     let t = &s.t;
     let head = row()
         .mb(8.0)
@@ -190,7 +194,7 @@ fn section(s: &State, title: &str, note: &str) -> El {
     col().mt(24.0).child(head)
 }
 /// Pressable line that opens another issue.
-fn line(s: &State, id: &str) -> El {
+pub(super) fn line(s: &State, id: &str) -> El {
     let t = &s.t;
     let name =
         s.db.issue(id)
@@ -212,26 +216,27 @@ fn line(s: &State, id: &str) -> El {
     )
 }
 
+/// A property with its value. Pressing it opens the choices.
+pub(super) fn prop_chip(s: &State, key: String, name: String, g: El, l: &str, act: Act) -> El {
+    let t = &s.t;
+    let e = row()
+        .h(26.0)
+        .px(9.0)
+        .gap(6.0)
+        .items_center()
+        .radius(6.0)
+        .border(1.0, t.line)
+        .hover_fill(t.hover)
+        .child(g)
+        .child(txt(l, META_M, t.ink2));
+    focusable(e.key(key).role("button").label(name).on_press(on(act)), t)
+}
+
 fn props(s: &State, i: &Issue) -> El {
     let t = &s.t;
     let chip = |p: Prop, g: El, l: &str| {
-        let e = row()
-            .h(26.0)
-            .px(9.0)
-            .gap(6.0)
-            .items_center()
-            .radius(6.0)
-            .border(1.0, t.line)
-            .hover_fill(t.hover)
-            .child(g)
-            .child(txt(l, META_M, t.ink2));
-        focusable(
-            e.key(format!("prop-{p:?}"))
-                .role("button")
-                .label(format!("{p:?}: {l}"))
-                .on_press(on(Act::PropMenu(p, i.id.clone()))),
-            t,
-        )
+        let act = Act::PropMenu(p, i.id.clone());
+        prop_chip(s, format!("prop-{p:?}"), format!("{p:?}: {l}"), g, l, act)
     };
     let mut e = row()
         .flex_wrap()

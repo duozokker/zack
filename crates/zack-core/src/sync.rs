@@ -4,8 +4,8 @@
 //! under the single sequence number the dispatcher allocates before commit.
 
 use crate::access::{
-    Cursor, Viewer, accountable, canonical, concealed, concealed_among, db, json, now, object,
-    provenance, redact, resolve, unjson, visible, visible_facts,
+    Cursor, Viewer, accountable, canonical, concealed, concealed_among, db, json, object,
+    provenance, redact, resolve_many, unjson, visible, visible_facts, withheld,
 };
 use crate::backlinks::{self, Around};
 use crate::{Call, Output, Tx, human_of, issue_visible};
@@ -596,13 +596,11 @@ pub(crate) struct Progress {
     signals: usize,
 }
 pub(crate) async fn progress(tx: &mut Tx<'_>, workspace: Id) -> Result<Progress, ErrorCode> {
-    let seq = pending_seq(tx, workspace).await?;
     let (events, touches, signals): (i32, i32, i32) = sqlx::query_as(
         "SELECT COALESCE(max(cardinality(event_ids)),0),COALESCE(max(jsonb_array_length(mutations)),0),
-                COALESCE(max(jsonb_array_length(signals)),0) FROM sync_log WHERE workspace_id=$1 AND sync_seq=$2",
+                COALESCE(max(jsonb_array_length(signals)),0) FROM sync_log WHERE workspace_id=$1 AND sync_seq=(SELECT sync_seq+1 FROM workspaces WHERE id=$1)",
     )
     .bind(workspace)
-    .bind(seq.get())
     .fetch_one(&mut **tx)
     .await
     .map_err(db)?;
@@ -622,20 +620,22 @@ pub(crate) async fn attributed(
     op: &str,
     before: Progress,
 ) -> Result<Id, ErrorCode> {
-    if progress(tx, auth.workspace).await?.events == before.events {
-        let mut frame = Frame::default();
-        let id = frame.event(op, vec![], vec![], false, Audience::actors([auth.actor]));
-        frame.stage(tx, auth).await?;
+    let staged: Option<Option<Id>> = sqlx::query_scalar(
+        "SELECT event_ids[$2] FROM sync_log WHERE workspace_id=$1
+        AND sync_seq=(SELECT sync_seq+1 FROM workspaces WHERE id=$1)",
+    )
+    .bind(auth.workspace)
+    .bind(i32::try_from(before.events + 1).map_err(|_| Unavailable)?)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)?;
+    if let Some(id) = staged.flatten() {
         return Ok(id);
     }
-    let seq = pending_seq(tx, auth.workspace).await?;
-    sqlx::query_scalar("SELECT event_ids[$3] FROM sync_log WHERE workspace_id=$1 AND sync_seq=$2")
-        .bind(auth.workspace)
-        .bind(seq.get())
-        .bind(i32::try_from(before.events + 1).map_err(|_| Unavailable)?)
-        .fetch_one(&mut **tx)
-        .await
-        .map_err(db)
+    let mut frame = Frame::default();
+    let id = frame.event(op, vec![], vec![], false, Audience::actors([auth.actor]));
+    frame.stage(tx, auth).await?;
+    Ok(id)
 }
 
 /// Take the sequence number everything was staged under and name the keys that caused it.
@@ -1196,7 +1196,11 @@ pub(crate) async fn edge_audience(
          UNION SELECT ",
         human_of!("i.workspace_id", "i.creator_id"),
         " FROM issues i WHERE i.workspace_id=$1 AND i.scope='private' AND (i.id=ANY($5)
-             OR i.id IN (SELECT issue_id FROM comments WHERE workspace_id=$1 AND id=ANY($6)))"
+             OR i.id IN (SELECT issue_id FROM comments WHERE workspace_id=$1 AND id=ANY($6)))
+         UNION SELECT ",
+        human_of!("k.workspace_id", "k.creator_id"),
+        " FROM contacts k WHERE k.workspace_id=$1 AND k.scope='private' AND (k.id=ANY($7)
+             OR k.id IN (SELECT contact_id FROM contact_notes WHERE workspace_id=$1 AND id=ANY($8)))"
     ))
     .bind(workspace)
     .bind(edge)
@@ -1204,6 +1208,8 @@ pub(crate) async fn edge_audience(
     .bind(of("fact"))
     .bind(of("issue"))
     .bind(of("comment"))
+    .bind(of("contact"))
+    .bind(of("contact_note"))
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
@@ -1229,6 +1235,8 @@ const KINDS: &[(&str, &str)] = &[
     ("issue_relation", "issue_relations"),
     ("comment", "comments"),
     ("pr_link", "pr_links"),
+    ("contact", "contacts"),
+    ("contact_note", "contact_notes"),
     ("proposal", "proposals"),
     ("request", "requests"),
     ("page", "pages"),
@@ -1296,6 +1304,8 @@ async fn rows(
         "saved_view" => each!(crate::projects::views(tx, viewer, ids).await?, View),
         "issue" => each!(crate::issues::issues(tx, viewer, ids).await?, Issue),
         "comment" => each!(crate::issues::comments(tx, viewer, ids).await?, Comment),
+        "contact" => each!(crate::contacts::contacts(tx, viewer, ids).await?, Contact),
+        "contact_note" => each!(crate::contacts::notes(tx, viewer, ids).await?, ContactNote),
         "issue_relation" => {
             for (id, edge) in crate::issues::relations(tx, viewer, ids).await? {
                 push(id, Rev::from(1), PublicDto::Edge(Box::new(edge)));
@@ -1312,22 +1322,10 @@ async fn rows(
             crate::connectors::connectors(tx, viewer.workspace, ids).await?,
             Connector
         ),
-        "page" => {
-            for id in ids {
-                if !visible(tx, viewer, kind, *id).await? {
-                    continue;
-                }
-                let input = PageGetInput {
-                    r#ref: object("page", *id),
-                    version: None,
-                };
-                match zack_memory::pages::get(tx, auth_of(viewer), input).await {
-                    Ok(page) => push(page.id, page.rev, PublicDto::Page(Box::new(page))),
-                    Err(NotFound) => {}
-                    Err(e) => return Err(e),
-                }
-            }
-        }
+        "page" => each!(
+            zack_memory::pages::current(tx, auth_of(viewer), ids).await?,
+            Page
+        ),
         "fact" => {
             let found = facts(tx, viewer.workspace, ids).await?;
             let named: Vec<Id> = found
@@ -1343,10 +1341,17 @@ async fn rows(
             }
         }
         "memory_edge" => {
-            for edge in edges(tx, viewer.workspace, ids, Some(viewer.reader())).await? {
-                if resolve(tx, viewer, &edge.from).await.is_ok()
-                    && resolve(tx, viewer, &edge.to).await.is_ok()
-                    && resolve(tx, viewer, &edge.source_ref).await.is_ok()
+            let edges = edges(tx, viewer.workspace, ids, Some(viewer.reader())).await?;
+            let references = edges
+                .iter()
+                .flat_map(|edge| [&edge.from, &edge.to, &edge.source_ref])
+                .cloned()
+                .collect();
+            let open = resolve_many(tx, viewer, &references).await?;
+            for edge in edges {
+                if [&edge.from, &edge.to, &edge.source_ref]
+                    .iter()
+                    .all(|r| open.contains_key(*r))
                 {
                     push(edge.id, edge.rev, PublicDto::GraphEdge(Box::new(edge)));
                 }
@@ -1730,6 +1735,16 @@ async fn versions(
             Comment,
             |c: &Comment| own(c.id)
         ),
+        "contact" => each!(
+            crate::contacts::stored(tx, workspace, ids).await?,
+            Contact,
+            |c: &Contact| own(c.id)
+        ),
+        "contact_note" => each!(
+            crate::contacts::stored_notes(tx, workspace, ids).await?,
+            ContactNote,
+            |n: &ContactNote| own(n.id)
+        ),
         "fact" => each!(facts(tx, workspace, ids).await?, Fact, |f: &Fact| own(f.id)),
         "memory_edge" => each!(
             edges(tx, workspace, ids, None).await?,
@@ -1860,29 +1875,21 @@ async fn versioned(
         return Ok(None);
     }
     for source in &version.rests_on {
-        if concealed(tx, viewer, source).await? {
+        let closed = match source {
+            // The record itself or what it belongs to. Archived is a state that its reader has to hear
+            // of. A fact and an edge are taken from other texts, and those have to be open.
+            Ref::Object { kind: of, id } if !matches!(&*kind, "fact" | "memory_edge") => {
+                withheld(tx, viewer, of, *id).await?
+            }
+            _ => concealed(tx, viewer, source).await?,
+        };
+        if closed {
             return Ok(None);
         }
     }
     let mut data = decode_replica_data(&kind, version.data)?;
     match &mut data {
-        PublicDto::View(_) => {
-            let withdrawn: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT FROM saved_views WHERE workspace_id=$1 AND id=$2
-                   AND NOT (visibility='workspace' OR owner_id=$3 OR ($5 AND owner_id=$4)))",
-            )
-            .bind(viewer.workspace)
-            .bind(id)
-            .bind(viewer.actor)
-            .bind(viewer.owner)
-            .bind(viewer.delegated)
-            .fetch_one(&mut **tx)
-            .await
-            .map_err(db)?;
-            if withdrawn {
-                return Ok(None);
-            }
-        }
+        PublicDto::View(_) if withheld(tx, viewer, &kind, id).await? => return Ok(None),
         // These are never archived, and who takes part in them changes.
         PublicDto::Collection(_) | PublicDto::Proposal(_) | PublicDto::Request(_)
             if !visible(tx, viewer, &kind, id).await? =>
@@ -1895,6 +1902,14 @@ async fn versioned(
             **r = crate::requests::versioned(tx, viewer, (**r).clone(), read).await?;
         }
         PublicDto::Comment(c) => redact(tx, viewer, &mut c.evidence).await?,
+        // The next step has its own rights, and they may have narrowed since.
+        PublicDto::Contact(c) => {
+            if let Some(next) = c.next
+                && concealed(tx, viewer, &object("issue", next)).await?
+            {
+                c.next = None;
+            }
+        }
         PublicDto::Fact(f) => {
             // A hidden successor stays unnamed. The end of validity is no secret.
             if let Some(next) = f.superseded_by
@@ -2149,6 +2164,24 @@ const SNAPSHOTS_PER_CONNECTION: usize = 2;
 const SNAPSHOTS: usize = 64;
 const SNAPSHOT_ROWS: usize = 500_000;
 
+// Cold loads wait before borrowing a connection. Retries on the same
+// installation can use the copy already being built. A weak reference
+// keeps this rendezvous alive only while callers actually overlap.
+static BUILDERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+type Building = tokio::sync::Mutex<Option<(Viewer, Id)>>;
+fn building(connection: Id) -> Arc<Building> {
+    use std::sync::{LazyLock, Weak};
+    static ACTIVE: LazyLock<Mutex<HashMap<Id, Weak<Building>>>> = LazyLock::new(Mutex::default);
+    let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(slot) = active.get(&connection).and_then(Weak::upgrade) {
+        return slot;
+    }
+    active.retain(|_, slot| slot.strong_count() > 0);
+    let slot = Arc::new(Building::default());
+    active.insert(connection, Arc::downgrade(&slot));
+    slot
+}
+
 /// One authorized view of the workspace, frozen with its high-water mark until it was handed out.
 struct Snapshot {
     connection: Id,
@@ -2255,9 +2288,14 @@ pub async fn sync_page(
         n @ 1..=500 => n as usize,
         _ => return Err(InvalidInput),
     };
-    if since == Seq::ZERO && cursor.is_none() {
+    let (mut first, _permit) = if since == Seq::ZERO && cursor.is_none() {
+        let first = building(auth.connection).lock_owned().await;
+        let permit = BUILDERS.acquire().await.map_err(|_| Unavailable)?;
         boundary(pool, auth).await?;
-    }
+        (Some(first), Some(permit))
+    } else {
+        (None, None)
+    };
     let mut tx = pool.begin().await.map_err(db)?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ,READ ONLY")
         .execute(&mut *tx)
@@ -2268,7 +2306,13 @@ pub async fn sync_page(
     if epoch.is_some_and(|e| e != viewer.epoch) || (epoch.is_none() && since > Seq::ZERO) {
         return Err(CursorExpired);
     }
-    let time = now(&mut tx).await?;
+    let (time, generation): (Time, i64) =
+        sqlx::query_as("SELECT clock_timestamp(), restores FROM workspaces WHERE id=$1")
+            .bind(auth.workspace)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(db)?;
+    let restores = Some(Seq::new(generation)?);
     let position = match cursor {
         Some(cursor) => Some(Position::read(&viewer, since, time, cursor).ok_or(CursorExpired)?),
         None => None,
@@ -2283,7 +2327,16 @@ pub async fn sync_page(
                 let snapshot = kept(id, viewer.connection).ok_or(CursorExpired)?;
                 (Some((id, snapshot)), start)
             }
-            None => (None, 0),
+            None => {
+                // Reload authorization, policy, epoch and head in each caller's
+                // own transaction. Never share across a change or an eviction.
+                let shared = first
+                    .as_deref()
+                    .and_then(Option::as_ref)
+                    .filter(|(prior, _)| prior == &viewer)
+                    .and_then(|(_, id)| kept(*id, viewer.connection).map(|copy| (*id, copy)));
+                (shared, 0)
+            }
         };
         let (id, snapshot) = match held {
             Some((id, snapshot)) => (Some(id), snapshot),
@@ -2309,6 +2362,9 @@ pub async fn sync_page(
         }
         let cursor = if more {
             let id = id.unwrap_or_else(|| keep(snapshot));
+            if let Some(slot) = first.as_deref_mut() {
+                *slot = Some((viewer.clone(), id));
+            }
             let next = Position {
                 since,
                 high_water: through,
@@ -2320,6 +2376,7 @@ pub async fn sync_page(
             None
         };
         SyncPage {
+            restores,
             mode: SyncMode::Snapshot,
             epoch: viewer.epoch,
             through: if more { Seq::ZERO } else { through },
@@ -2381,6 +2438,7 @@ pub async fn sync_page(
             expires,
         };
         SyncPage {
+            restores,
             mode: SyncMode::Delta,
             epoch: viewer.epoch,
             through,
@@ -2400,8 +2458,9 @@ async fn everything(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<Vec<ReplicaRow>,
     let mut out = vec![];
     for (name, table) in KINDS {
         let archived = match *name {
-            // An archived project is still a project. Its rows carry the flag.
-            "issue_relation" | "project" => "",
+            // An archived project is still a project, and so is a contact. Their rows carry the flag.
+            // Removed notes stay out: this may be the first time that somebody sees the contact.
+            "issue_relation" | "project" | "contact" => "",
             _ => "AND archived_at IS NULL",
         };
         let ids: Vec<Id> = sqlx::query_scalar(&format!(
@@ -2572,6 +2631,11 @@ async fn in_project(
             "SELECT EXISTS(SELECT FROM milestones WHERE workspace_id=$1 AND id=$2 AND project_id=$3)"
         }
         "cycle" => "SELECT EXISTS(SELECT FROM cycles WHERE workspace_id=$1 AND id=$2 AND project_id=$3)",
+        "contact" => "SELECT EXISTS(SELECT FROM contacts WHERE workspace_id=$1 AND id=$2 AND project_id=$3)",
+        "contact_note" => {
+            "SELECT EXISTS(SELECT FROM contact_notes n JOIN contacts k ON k.workspace_id=n.workspace_id AND k.id=n.contact_id
+              WHERE n.workspace_id=$1 AND n.id=$2 AND k.project_id=$3)"
+        }
         _ => return Ok(false),
     };
     sqlx::query_scalar(sql)

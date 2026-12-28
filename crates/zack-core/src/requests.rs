@@ -1,8 +1,8 @@
 //! Questions, handoffs, takeovers and the inbox that carries them.
 
 use crate::access::{
-    Cursor, Get, Viewer, actor_sees_issue, check_proof, concealed, db, json, now, object,
-    page_size, person, redact, resolve, total, unjson, visible, wire,
+    Cursor, Get, Viewer, actor_sees_issue, check_proof, db, json, now, object, page_size, person,
+    redact, resolve, total, unjson, visible, wire, withheld,
 };
 use crate::auth::{mac, process_key};
 use crate::sync::{Audience, Frame, batch_changed};
@@ -169,9 +169,7 @@ impl Record {
     /// Whether the linked issue closes the content to this viewer. Key requests stay open.
     async fn withheld(&self, tx: &mut Tx<'_>, v: &Viewer) -> Result<bool, ErrorCode> {
         match self.issue {
-            Some(issue) if self.kind != RequestKind::Key => {
-                concealed(tx, v, &object("issue", issue)).await
-            }
+            Some(issue) if self.kind != RequestKind::Key => withheld(tx, v, "issue", issue).await,
             _ => Ok(false),
         }
     }
@@ -386,7 +384,7 @@ pub(crate) async fn masked(
     mut batch: Batch,
 ) -> Result<Batch, ErrorCode> {
     if let Some(issue) = batch.issue
-        && concealed(tx, viewer, &object("issue", issue)).await?
+        && withheld(tx, viewer, "issue", issue).await?
     {
         batch.issue = None;
         batch.reason = HIDDEN_REASON.into();
@@ -752,7 +750,7 @@ pub(crate) async fn versioned(
         && !visible(tx, viewer, "issue", issue).await?
     {
         if saved.kind == RequestKind::Key
-            && concealed(tx, viewer, &object("issue", issue)).await?
+            && withheld(tx, viewer, "issue", issue).await?
             && let Some(card) = &mut saved.card
         {
             // The same words as in `masked`.
@@ -2353,10 +2351,12 @@ pub(crate) async fn wait(
     let end = start + asked.min(budget);
     loop {
         let last = Instant::now() >= end;
+        let slot = crate::read_slot().await;
         let mut tx = core.read(auth).await?;
         let viewer = Viewer::load(&mut tx, auth).await?;
         let (page, settled) = look(&mut tx, core, &viewer, auth, &input).await?;
         tx.commit().await.map_err(db)?;
+        drop(slot);
         if settled || last {
             return Ok(page);
         }

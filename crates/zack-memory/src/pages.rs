@@ -1,18 +1,15 @@
 //! Compiled pages: current Markdown, immutable versions, reserved slugs and agent suggestions.
 use crate::{
     Tx,
-    graph::EDGES,
+    graph::edges,
     index, links,
-    scope::{self, HIDDEN, Viewer, object_ref},
+    scope::{self, Viewer, object_ref, open_ref},
     wire::{Cursor, count, db, json, nonblank, page_size, rev, unword, word},
 };
+use std::collections::HashMap;
 use zack_proto::*;
 
 const MAX_MARKDOWN: usize = 256 * 1024;
-/// Whether the evidence of version `v` may be shown. Needs `hidden`, which only finds
-/// canonical references. Older forms the migration could not resolve stay out.
-const PROOF_VISIBLE: &str = "(v.evidence->>'source_ref' !~ '^(wiki:|Z-|ZCK-)'
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.ref=v.evidence->>'source_ref'))";
 
 pub async fn get(
     tx: &mut Tx<'_>,
@@ -36,7 +33,30 @@ async fn load(
     id: Id,
     version: Option<Rev>,
 ) -> Result<Page, ErrorCode> {
+    load_many(tx, viewer, &[id], version)
+        .await?
+        .pop()
+        .ok_or(ErrorCode::NotFound)
+}
+
+/// A snapshot block uses one viewer, one link resolution and one reverse lookup.
+pub async fn current(
+    tx: &mut Tx<'_>,
+    auth: AuthContext,
+    ids: &[Id],
+) -> Result<Vec<Page>, ErrorCode> {
+    let viewer = Viewer::load(tx, auth).await?;
+    load_many(tx, &viewer, ids, None).await
+}
+
+async fn load_many(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    ids: &[Id],
+    version: Option<Rev>,
+) -> Result<Vec<Page>, ErrorCode> {
     type Row = (
+        Id,
         i64,
         String,
         String,
@@ -47,60 +67,76 @@ async fn load(
         Id,
         Time,
     );
-    let row: Option<Row> = sqlx::query_as(
-        "SELECT coalesce(v.rev,p.rev),coalesce(v.slug,p.slug),coalesce(v.title,p.title),coalesce(v.markdown,p.markdown),
+    let rows: Vec<Row> = sqlx::query_as(&format!(
+        "SELECT p.id,coalesce(v.rev,p.rev),coalesce(v.slug,p.slug),coalesce(v.title,p.title),coalesce(v.markdown,p.markdown),
             p.project_id,p.purpose,p.scope,coalesce(v.author_id,p.author_id),coalesce(v.created_at,p.updated_at)
          FROM pages p LEFT JOIN page_versions v ON v.workspace_id=$1 AND v.page_id=p.id AND v.rev=$3
             AND (v.scope='workspace' OR v.owner_id=$4)
-         WHERE p.workspace_id=$1 AND p.id=$2 AND ($3 IS NULL OR v.rev IS NOT NULL)",
-    )
+         WHERE p.workspace_id=$1 AND p.id=ANY($2) AND {}=0
+         AND ($3 IS NULL OR v.rev IS NOT NULL) ORDER BY p.id",
+        scope::standing("'page'", "p.id", "$4", "$4")
+    ))
     .bind(viewer.workspace)
-    .bind(id)
+    .bind(ids)
     .bind(version.map(Rev::get))
     .bind(viewer.reader)
-    .fetch_optional(&mut **tx)
+    .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
-    let (number, slug, title, markdown, project, purpose, scope, author, updated_at) =
-        row.ok_or(ErrorCode::NotFound)?;
-    let targets = links::parse(&markdown);
-    let links = links::visible(tx, viewer, &targets).await?;
-    Ok(Page {
-        id,
-        rev: rev(number)?,
-        slug,
-        title,
-        markdown,
-        project,
-        purpose: unword(purpose)?,
-        scope: unword(scope)?,
-        author,
-        updated_at,
-        links,
-        backlinks: backlinks(tx, viewer, id).await?,
-    })
+    let mut pages = Vec::with_capacity(rows.len());
+    if rows.is_empty() {
+        return Ok(pages);
+    }
+    let mut incoming = backlinks(tx, viewer, ids).await?;
+    for (id, number, slug, title, markdown, project, purpose, scope, author, updated_at) in rows {
+        pages.push(Page {
+            id,
+            rev: rev(number)?,
+            slug,
+            title,
+            markdown,
+            project,
+            purpose: unword(purpose)?,
+            scope: unword(scope)?,
+            author,
+            updated_at,
+            links: Vec::new(),
+            backlinks: incoming.remove(&id).unwrap_or_default(),
+        });
+    }
+    links::visible(tx, viewer, &mut pages).await?;
+    Ok(pages)
 }
 
 /// Objects pointing at the page, by distinct visible supporting sources, then newest
 /// supporting revision, then stable id.
-async fn backlinks(tx: &mut Tx<'_>, viewer: &Viewer, page: Id) -> Result<Vec<Ref>, ErrorCode> {
-    let rows: Vec<(String, Id)> = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}, {EDGES}
-         SELECT e.from_kind,e.from_object FROM edges e
-         WHERE e.to_kind='page' AND e.to_object=$3 AND e.from_object<>$3
-         GROUP BY e.from_kind,e.from_object
-         ORDER BY count(DISTINCT e.source_ref) DESC,max(e.source_at) DESC,e.from_object"
+async fn backlinks(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    ids: &[Id],
+) -> Result<HashMap<Id, Vec<Ref>>, ErrorCode> {
+    let rows: Vec<(Id, String, Id)> = sqlx::query_as(&format!(
+        "WITH {}
+         SELECT e.to_object,e.from_kind,e.from_object FROM edges e
+         WHERE e.to_kind='page' AND e.to_object=ANY($3) AND e.from_object<>e.to_object
+         GROUP BY e.to_object,e.from_kind,e.from_object
+         ORDER BY e.to_object,count(DISTINCT e.source_ref) DESC,max(e.source_at) DESC,e.from_object",
+        edges()
     ))
     .bind(viewer.workspace)
     .bind(viewer.reader)
-    .bind(page)
+    .bind(ids)
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
-    Ok(rows
-        .iter()
-        .map(|(kind, id)| object_ref(kind, *id))
-        .collect())
+    let mut incoming = HashMap::<Id, Vec<Ref>>::new();
+    for (page, kind, id) in rows {
+        incoming
+            .entry(page)
+            .or_default()
+            .push(object_ref(&kind, id));
+    }
+    Ok(incoming)
 }
 
 struct Stored {
@@ -362,7 +398,7 @@ pub async fn history(
         Some([rev]) => Some(rev.parse::<i64>().map_err(|_| ErrorCode::InvalidInput)?),
         None => None,
     };
-    scope::resolve(tx, viewer, &object_ref("page", input.page)).await?;
+    scope::known(tx, viewer, "page", input.page).await?;
     let total: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM page_versions WHERE workspace_id=$1 AND page_id=$2 AND (scope='workspace' OR owner_id=$3)",
     )
@@ -381,13 +417,14 @@ pub async fn history(
         Time,
         Option<serde_json::Value>,
     );
+    // Older forms of a reference the migration could not resolve name no record, so they stay out.
     let rows: Vec<Row> = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}
-         SELECT v.rev,v.title,v.slug,v.markdown,v.author_id,v.created_at,
-            CASE WHEN {PROOF_VISIBLE} THEN v.evidence END
+        "SELECT v.rev,v.title,v.slug,v.markdown,v.author_id,v.created_at,
+            CASE WHEN v.evidence IS NULL THEN NULL WHEN {} THEN v.evidence END
          FROM page_versions v WHERE v.workspace_id=$1 AND v.page_id=$3 AND (v.scope='workspace' OR v.owner_id=$2)
             AND ($4::bigint IS NULL OR v.rev<$4)
-         ORDER BY v.rev DESC LIMIT $5"
+         ORDER BY v.rev DESC LIMIT $5",
+        open_ref("(v.evidence->>'source_ref')")
     ))
     .bind(viewer.workspace)
     .bind(viewer.reader)

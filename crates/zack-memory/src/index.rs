@@ -14,7 +14,7 @@ pub(crate) const FOLDED: &str = r"CASE WHEN o.kind IN ('fact','comment') THEN ''
 
 /// Reads the stored object and brings its graph node, search document and derived
 /// wikilinks up to its current revision. Call after any insert or content update of an
-/// issue, project, actor or comment; pages and facts call it themselves.
+/// issue, project, actor, comment or contact; pages and facts call it themselves.
 /// Returns the entity id.
 pub async fn refresh(
     tx: &mut Tx<'_>,
@@ -53,7 +53,7 @@ pub async fn refresh(
     .map_err(db)?;
     let first = document(tx, workspace, entity, rev, &title, &body).await?;
     match kind {
-        EntityKind::Page | EntityKind::Issue | EntityKind::Comment => {
+        EntityKind::Page | EntityKind::Issue | EntityKind::Comment | EntityKind::Contact => {
             let text = links::Text {
                 entity,
                 source: &source,

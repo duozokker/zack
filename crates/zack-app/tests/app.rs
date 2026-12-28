@@ -276,7 +276,7 @@ fn revoking_asks_once_and_the_secret_never_stays() {
 
 #[test]
 fn every_scene_renders_named_and_without_warnings() {
-    assert_eq!(scenes::SCENES.len(), 26);
+    assert_eq!(scenes::SCENES.len(), 29);
     for (name, scene) in scenes::SCENES {
         let mut ui = Ui::new();
         ui.0.update(|s, _| scene(s));
@@ -484,4 +484,476 @@ fn an_older_cache_with_unsent_edits_stays_in_sight_until_hidden() {
     ui.0.frame(0.0);
     assert_eq!(ui.label("legacy-0"), text("1 unsent offline edit"));
     assert!(!ui.has("legacy-1"));
+}
+
+// ── Contacts ───────────────────────────────────────────────────────────────
+
+impl Ui {
+    fn contact(&self, name: &str) -> &Contact {
+        let all = &self.s().db.contacts;
+        all.iter()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("no contact {name}"))
+    }
+    fn type_into(&mut self, key: &str, text: &str) {
+        self.click(key);
+        self.keys(text);
+        self.key(Key::Enter);
+        self.0.frame(1.0 / 60.0);
+    }
+}
+
+#[test]
+fn a_project_shows_contacts_once_it_has_one() {
+    let mut ui = Ui::new();
+    ui.0.update(|s, tx| s.run(Act::OpenProject("importer".into()), tx));
+    ui.0.frame(0.0);
+    let tabs = |ui: &Ui| {
+        let all = ui.0.elements();
+        all.iter()
+            .filter(|e| e.text.as_deref() == Some("Contacts"))
+            .count()
+    };
+    assert_eq!(
+        tabs(&ui),
+        0,
+        "a project without contacts says nothing of them"
+    );
+    ui.click("project-menu");
+    ui.key(Key::Enter);
+    ui.0.frame(1.0 / 60.0);
+    // The caret is in the line already.
+    ui.keys("Anna Berg, anna@example.com, Example GmbH");
+    ui.key(Key::Enter);
+    let anna = ui.contact("Anna Berg");
+    assert_eq!(
+        (&*anna.email, &*anna.company, &*anna.project, anna.stage),
+        ("anna@example.com", "Example GmbH", "importer", Stage::Lead)
+    );
+    assert_eq!(anna.owner, ui.s().db.me);
+
+    // The next one goes the same way. The same address is no second contact.
+    ui.keys("Ben");
+    ui.key(Key::Enter);
+    ui.keys("Maximiliane von Hohenstein-Wittelsbach zu Oberammergau");
+    ui.key(Key::Enter);
+    assert!(ui.label("toast").ends_with("… added"));
+    let count = ui.s().db.contacts.len();
+    ui.keys("anna@example.com");
+    ui.key(Key::Enter);
+    assert_eq!(ui.s().db.contacts.len(), count);
+    assert_eq!(ui.label("toast"), "Anna Berg is already here");
+    assert!(ui.has("contact"), "it opens instead");
+
+    ui.0.update(|s, tx| {
+        use zack_app::state::contacts::ContactAct;
+        s.run(Act::Contact(ContactAct::Tab(false)), tx)
+    });
+    ui.0.frame(0.0);
+    assert_eq!(tabs(&ui), 1, "from now on the tab is there");
+    assert!(!ui.has("project-menu"));
+}
+
+#[test]
+fn a_next_step_is_an_ordinary_issue() {
+    let mut ui = scene("contacts-list");
+    ui.click("contact-sofia");
+    let issues = ui.s().db.issues.len();
+    ui.type_into("contact-step", "Send the offer on Friday");
+    let s = ui.s();
+    assert_eq!(s.db.issues.len(), issues + 1);
+    let step = s.db.issue(&ui.contact("Sofia Marin").next).unwrap();
+    assert_eq!(step.title, "Sofia Marin: Send the offer");
+    assert_eq!(step.due.as_ref().unwrap().label, "Jan 1");
+    assert_eq!((step.side, &*step.project), (Side::Sales, "checkout"));
+    assert!(ui.has("contact-next") && !ui.has("contact-step"));
+
+    // Done, and the line is free for what follows.
+    let id = step.id.clone();
+    ui.0.update(|s, _| s.db.issues.iter_mut().find(|i| i.id == id).unwrap().st = St::Done);
+    ui.0.frame(0.0);
+    assert!(ui.has("contact-step"));
+}
+
+#[test]
+fn only_a_product_tells_sales_from_product_work() {
+    let mut ui = scene("contacts-open");
+    ui.0.update(|s, _| {
+        let all = s.db.projects.iter_mut();
+        all.for_each(|p| p.product = false);
+        s.db.contact_mut("lena").unwrap().next.clear();
+    });
+    ui.0.frame(0.0);
+    ui.type_into("contact-step", "Call back");
+    let step = ui.s().db.issue(&ui.contact("Lena Vogt").next).unwrap();
+    assert_eq!(step.side, Side::Product);
+}
+
+#[test]
+fn a_name_in_the_palette_finds_the_person_first() {
+    let mut ui = scene("contacts-open");
+    let cmd = Mods {
+        cmd: true,
+        ..Mods::default()
+    };
+    ui.key(Key::Escape);
+    ui.0.update(|s, _| s.db.issues[0].title = "Sofia Marin: Send the offer".into());
+    for (typed, first) in [("sofia", "Sofia Marin, Marin Books"), ("offer", "Z-")] {
+        ui.press(Key::Command('k'), cmd);
+        ui.0.frame(1.0 / 60.0);
+        ui.keys(typed);
+        assert!(ui.label("pal-0").starts_with(first), "{typed}");
+        ui.key(Key::Escape);
+    }
+}
+
+#[test]
+fn a_contact_moves_and_keeps_notes_by_keyboard_and_undo_takes_each_back() {
+    let mut ui = scene("contacts-list");
+    // The first one of the list is Sofia, a lead.
+    ui.keys("s");
+    ui.keys("3");
+    assert_eq!(ui.contact("Sofia Marin").stage, Stage::Offer);
+    ui.keys("z");
+    assert_eq!(ui.contact("Sofia Marin").stage, Stage::Lead);
+
+    ui.key(Key::Enter);
+    assert!(ui.has("contact"));
+    ui.type_into("contact-note", "Wants a call in January.");
+    let note = &ui.contact("Sofia Marin").notes[0];
+    assert_eq!(
+        (&*note.text, note.meeting),
+        ("Wants a call in January.", false)
+    );
+
+    // A meeting asks who was there and knows the likely answer.
+    ui.0.update(|s, tx| {
+        use zack_app::state::contacts::ContactAct;
+        s.run(Act::Contact(ContactAct::Meeting(true)), tx)
+    });
+    ui.0.frame(0.0);
+    ui.0.frame(0.0);
+    ui.click("contact-day");
+    ui.keys("2");
+    ui.type_into("contact-note", "Two shops, starts in March.");
+    let note = &ui.contact("Sofia Marin").notes[0];
+    assert!(note.meeting);
+    assert_eq!(
+        (&*note.at, note.with[0].as_str()),
+        ("Dec 26", "Sofia Marin")
+    );
+    assert_eq!(note.with.len(), 2);
+
+    // Esc leaves the field first, then the contact, and Z takes back one note at a time.
+    ui.key(Key::Escape);
+    assert!(ui.has("contact"));
+    ui.key(Key::Escape);
+    assert!(!ui.has("contact"));
+    let had = ui.contact("Sofia Marin").notes.len();
+    ui.keys("z");
+    assert_eq!(ui.contact("Sofia Marin").notes.len(), had - 1);
+    ui.keys("z");
+    assert_eq!(ui.contact("Sofia Marin").notes.len(), had - 2);
+}
+
+#[test]
+fn fields_of_a_contact_are_saved_when_left() {
+    let mut ui = scene("contacts-open");
+    ui.type_into("contact-phone", "1");
+    assert!(ui.contact("Lena Vogt").phone.contains('1'));
+    // An empty company is allowed, an empty name is not.
+    ui.0.update(|s, _| {
+        s.contacts.company.clear();
+        s.contacts.name.clear();
+        s.commit_inspector();
+    });
+    let lena = ui.contact("Lena Vogt");
+    assert!(lena.company.is_empty());
+    // The fields show what was kept, so the next save brings nothing else back.
+    ui.0.update(|s, _| {
+        assert_eq!(s.contacts.name.text, "Lena Vogt");
+        s.contacts.phone.text = "1".repeat(70);
+        s.commit_inspector();
+        assert_eq!(s.contacts.phone.text, "1".repeat(60));
+    });
+    assert_eq!(ui.contact("Lena Vogt").phone, "1".repeat(60));
+    // Mara looks after Lena. Whoever added a contact makes it private once it is theirs.
+    ui.0.update(|s, _| s.db.contact_mut("lena").unwrap().owner = "leo".into());
+    ui.click("contact-more");
+    ui.keys("1");
+    assert!(ui.contact("Lena Vogt").private);
+    ui.click("contact-more");
+    ui.keys("2");
+    assert!(ui.s().db.contact("lena").is_none());
+    assert!(!ui.has("contact"));
+    ui.keys("z");
+    assert!(ui.s().db.contact("lena").is_some());
+}
+
+#[test]
+fn typing_in_one_field_leaves_the_others_to_a_colleague() {
+    let mut ui = scene("contacts-open");
+    ui.0.update(|s, _| {
+        s.contacts.phone.text = "+49 30 999888".into();
+        let mut db = s.db.clone();
+        let theirs = db.contact_mut("lena").unwrap();
+        (theirs.company, theirs.phone) = ("Vogt & Sons".into(), "0".into());
+        s.replace_db(db);
+        assert_eq!(s.contacts.company.text, "Vogt & Sons", "the news shows");
+        assert_eq!(s.contacts.phone.text, "+49 30 999888", "the typing stays");
+        s.commit_inspector();
+    });
+    let lena = ui.contact("Lena Vogt");
+    assert_eq!(
+        (&*lena.company, &*lena.phone),
+        ("Vogt & Sons", "+49 30 999888")
+    );
+    // What was saved is no longer typing: undo shows in the field as well.
+    ui.key(Key::Escape);
+    ui.keys("z");
+    ui.0.update(|s, tx| {
+        use zack_app::state::contacts::ContactAct;
+        s.run(Act::Contact(ContactAct::Open("lena".into())), tx)
+    });
+    assert_eq!(ui.s().contacts.phone.text, "0");
+}
+
+#[test]
+fn several_pasted_lines_are_several_contacts_and_one_undo() {
+    let mut ui = scene("contacts-list");
+    let had = ui.s().db.contacts.len();
+    ui.click("contact-add");
+    ui.0.paste("Anna, anna@example.com, met at a fair\nBen\nLena, Lena@Example.com\n");
+    ui.0.frame(1.0 / 60.0);
+    ui.key(Key::Enter);
+    assert_eq!(ui.s().db.contacts.len(), had + 2);
+    assert_eq!(
+        ui.label("toast"),
+        "2 contacts added, Lena Vogt is already here"
+    );
+    assert_eq!(ui.contact("Anna").notes[0].text, "met at a fair");
+    ui.key(Key::Escape);
+    ui.keys("z");
+    assert_eq!(ui.s().db.contacts.len(), had);
+    // A whole document in the clipboard is a mistake.
+    ui.0.update(|s, _| {
+        s.contacts.add.text = "x\n".repeat(101);
+        s.apply(Act::Contact(zack_app::state::contacts::ContactAct::Add));
+    });
+    assert_eq!(ui.s().db.contacts.len(), had);
+    assert!(!ui.s().contacts.add.text.is_empty(), "nothing gets lost");
+}
+
+#[test]
+fn c_creates_an_issue_and_n_a_contact() {
+    let mut ui = scene("contacts-list");
+    ui.keys("c");
+    assert!(matches!(ui.s().ov, Some(Overlay::NewIssue)));
+    ui.key(Key::Escape);
+    ui.keys("n");
+    ui.0.frame(1.0 / 60.0);
+    ui.keys("Anna");
+    ui.key(Key::Enter);
+    assert_eq!(ui.contact("Anna").stage, Stage::Lead);
+    // The shortcut sheet says so.
+    ui.key(Key::Escape);
+    ui.keys("?");
+    ui.0.frame(1.0 / 60.0);
+    let all = ui.0.elements();
+    let said = |x: &str| all.iter().any(|e| e.text.as_deref() == Some(x));
+    assert!(said("Add a contact, on Contacts") && said("New issue"));
+}
+
+#[test]
+fn a_note_is_changed_by_its_author_and_removed_by_the_keeper_too() {
+    use zack_app::state::contacts::ContactAct;
+    let items = |ui: &mut Ui, id: &str| {
+        ui.click(&format!("note-more-{id}"));
+        let Some(Overlay::Menu(m)) = &ui.s().ov else {
+            panic!("no menu")
+        };
+        let l: Vec<String> = m.items.iter().map(|i| i.text.clone()).collect();
+        l
+    };
+    // Lena is looked after by Mara. Leo wrote none of her notes.
+    let mut ui = scene("contacts-open");
+    assert!(!ui.has("note-more-mara Dec 9"));
+    ui.0.update(|s, _| s.db.me = "mara".into());
+    ui.0.frame(0.0);
+    // Her agent speaks for her.
+    assert_eq!(items(&mut ui, "claude-mara Dec 22"), ["Edit", "Remove"]);
+    ui.key(Key::Escape);
+    assert_eq!(items(&mut ui, "mara Dec 9"), ["Edit", "Remove"]);
+    ui.keys("1");
+    ui.0.frame(1.0 / 60.0);
+    ui.keys(" In May.");
+    ui.key(Key::Enter);
+    let text = "Found us through the trade fair. Two shops, one online store. In May.";
+    assert_eq!(ui.contact("Lena Vogt").notes[1].text, text);
+    ui.0.frame(1.0 / 60.0);
+    assert!(!ui.has("contact-fix"));
+    ui.keys("z");
+    assert_ne!(ui.contact("Lena Vogt").notes[1].text, text);
+
+    // An emptied note keeps its words: removing is its own act.
+    ui.0.update(|s, _| {
+        s.apply(Act::Contact(ContactAct::FixNote("mara Dec 9".into())));
+        s.contacts.words.clear();
+        s.commit_inspector();
+    });
+    assert!(!ui.contact("Lena Vogt").notes[1].text.is_empty());
+
+    // Whoever looks after the contact removes the note of a colleague, but does not rewrite it.
+    ui.0.update(|s, _| {
+        s.db.me = "leo".into();
+        s.db.contact_mut("lena").unwrap().owner.clear();
+    });
+    ui.0.frame(0.0);
+    assert_eq!(items(&mut ui, "mara Dec 9"), ["Remove"]);
+    ui.keys("1");
+    assert_eq!(ui.contact("Lena Vogt").notes.len(), 1);
+    ui.keys("z");
+    assert_eq!(ui.contact("Lena Vogt").notes.len(), 2);
+}
+
+#[test]
+fn a_private_contact_is_offered_to_nobody_else() {
+    use zack_app::state::contacts::ContactAct::*;
+    let mut s = State::mock();
+    s.apply(Act::OpenProject("checkout".into()));
+    let texts = |s: &mut State, a| {
+        s.apply(Act::Contact(a));
+        let Some(Overlay::Menu(m)) = s.ov.take() else {
+            panic!("no menu")
+        };
+        m.items.into_iter().map(|i| i.text).collect::<Vec<_>>()
+    };
+    // Mara looks after Lena, so nobody makes Lena private.
+    assert_eq!(
+        texts(&mut s, MoreMenu("lena".into())),
+        ["Remove from project"]
+    );
+    assert!(texts(&mut s, OwnerMenu("sofia".into())).len() > 1);
+    let more = texts(&mut s, MoreMenu("sofia".into()));
+    assert_eq!(more, ["Make private", "Remove from project"]);
+    s.apply(Act::Contact(Private("sofia".into(), true)));
+    assert_eq!(texts(&mut s, OwnerMenu("sofia".into())), ["Leo"]);
+    let more = texts(&mut s, MoreMenu("sofia".into()));
+    assert_eq!(more[0], "Share with everyone");
+}
+
+#[test]
+fn the_contact_board_works_by_keyboard() {
+    let mut ui = scene("contacts-board");
+    ui.key(Key::Right);
+    ui.key(Key::Right);
+    assert_eq!(ui.s().contacts.cur, "tom");
+    ui.key(Key::Left);
+    assert_eq!(ui.s().contacts.cur, "lena");
+    ui.keys("v");
+    assert!(!ui.s().contacts.board);
+}
+
+#[test]
+fn long_and_missing_contact_fields_stay_inside_the_window() {
+    let long = "Maximiliane-Alexandra von Hohenstein-Wittelsbach ".repeat(3);
+    for (w, h) in [(960.0, 600.0), (1440.0, 900.0)] {
+        for (board, open) in [(false, false), (true, false), (false, true)] {
+            let mut s = State::mock();
+            for c in &mut s.db.contacts {
+                if c.id == "lena" {
+                    (c.name, c.company) = (long.trim().into(), long.trim().into());
+                } else {
+                    (c.company, c.email, c.owner, c.next) = Default::default();
+                }
+            }
+            s.apply(Act::OpenProject("checkout".into()));
+            use zack_app::state::contacts::ContactAct::*;
+            s.apply(Act::Contact(Tab(true)));
+            s.apply(Act::Contact(Board(board)));
+            if open {
+                s.apply(Act::Contact(Open("lena".into())));
+            }
+            let mut ui = Ui::of(s, w, h);
+            ui.0.frame(0.0);
+            if open {
+                let all = ui.0.elements();
+                let of = |key: &str| all.iter().find(|e| e.key.as_deref() == Some(key));
+                let [company, email] =
+                    ["contact-company", "contact-email"].map(|k| of(k).unwrap().rect);
+                assert!(
+                    company[1] + company[3] <= email[1],
+                    "the company runs into the address"
+                );
+            }
+            for e in ui.0.elements() {
+                let key = e.key.as_deref().unwrap_or_default();
+                if key == "contact-lena" || key == "contact-name" || key == "contact-next" {
+                    assert!(e.rect[0] + e.rect[2] <= w, "{key} leaves a {w} window");
+                }
+            }
+        }
+    }
+}
+
+/// Not a test of right or wrong: prints what one whole frame costs, in CPU time, because a busy
+/// machine would only measure itself. Linux only. Run it with `--release`.
+#[test]
+#[ignore = "a measurement"]
+fn how_long_a_frame_takes_with_two_thousand_contacts() {
+    let mut s = State::mock();
+    let one = s.db.contact("lena").unwrap().clone();
+    s.db.contacts = (0..2000)
+        .map(|n| Contact {
+            id: format!("c{n}"),
+            name: format!("Contact number {n}"),
+            stage: Stage::ALL[n % 5],
+            ..one.clone()
+        })
+        .collect();
+    let issue = s.db.issues[0].clone();
+    s.db.issues.extend((0..5000).map(|n| Issue {
+        id: format!("Z-{}", 1000 + n),
+        ..issue.clone()
+    }));
+    s.apply(Act::OpenProject("checkout".into()));
+    use zack_app::state::contacts::ContactAct::*;
+    s.apply(Act::Contact(Tab(true)));
+    let mut ui = Ui::of(s, 1440.0, 900.0);
+    let cpu = || {
+        let all = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
+        let ns = all.split(' ').next().unwrap().parse::<f64>().unwrap();
+        ns / 1e6
+    };
+    let time = |what: &str, ui: &mut Ui, f: &dyn Fn(&mut Ui, usize)| {
+        let mut all: Vec<f64> = (0..60)
+            .map(|n| {
+                let t = cpu();
+                f(ui, n);
+                cpu() - t
+            })
+            .collect();
+        all.sort_by(f64::total_cmp);
+        println!("{what}: median {:.1} ms, p95 {:.1} ms", all[30], all[57]);
+    };
+    time("list, next row", &mut ui, &|ui, _| ui.key(Key::Down));
+    time("list, open and close", &mut ui, &|ui, n| {
+        ui.key(if n % 2 == 0 { Key::Enter } else { Key::Escape })
+    });
+    time("list, typing a contact", &mut ui, &|ui, n| {
+        if n == 0 {
+            ui.click("contact-add");
+        }
+        ui.keys("a");
+    });
+    ui.key(Key::Escape);
+    ui.keys("v");
+    time("board, next card", &mut ui, &|ui, _| ui.key(Key::Down));
+    ui.0.update(|s, tx| s.run(Act::Go(Screen::Issues), tx));
+    ui.0.frame(0.0);
+    time(
+        "for comparison, 5,000 issues, next row",
+        &mut ui,
+        &|ui, _| ui.key(Key::Down),
+    );
 }
