@@ -228,6 +228,7 @@ pub fn db() -> Db {
             SavedView {
                 id: s("view-1"),
                 private: false,
+                mine: true,
                 remote: None,
                 board: false,
                 name: s("Agent drafts"),
@@ -240,6 +241,7 @@ pub fn db() -> Db {
             SavedView {
                 id: s("view-2"),
                 private: false,
+                mine: true,
                 remote: None,
                 board: false,
                 name: s("Checkout agents"),
@@ -253,6 +255,7 @@ pub fn db() -> Db {
             SavedView {
                 id: s("view-3"),
                 private: false,
+                mine: true,
                 remote: None,
                 board: false,
                 name: s("High and urgent"),

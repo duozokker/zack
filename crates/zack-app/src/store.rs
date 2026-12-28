@@ -185,6 +185,16 @@ pub(crate) fn whole(op: &str) -> Option<Whole> {
                 ("end", false),
             ],
         ),
+        "view.save" => (
+            "saved_view",
+            &[
+                ("name", false),
+                ("filter", false),
+                ("layout", false),
+                ("visibility", false),
+            ],
+        ),
+        "label.save" => ("label", &[("name", false), ("color", false)]),
         "page.save" => (
             "page",
             &[
@@ -888,11 +898,11 @@ mod tests {
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(tables, "checkpoint,conflicts,pending,replica");
+        assert_eq!(tables, "checkpoint,conflicts,drafts,pending,replica");
     }
 
     #[test]
-    fn four_tables_round_trip_across_a_restart() {
+    fn the_tables_round_trip_across_a_restart() {
         let dir = std::env::temp_dir().join(format!("zack-app-{}", uuid::Uuid::new_v4()));
         let path = dir.join("replica.db");
         let write = |n: &str| Pending {
