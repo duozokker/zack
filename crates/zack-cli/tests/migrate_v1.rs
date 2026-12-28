@@ -1,5 +1,6 @@
 //! The `zack migrate-v1` binary between two temporary databases. Needs `DATABASE_URL`.
 #![cfg(feature = "migration")]
+#![allow(clippy::disallowed_methods)]
 use serde_json::Value;
 use sqlx::PgPool;
 use std::{path::Path, process::Output};

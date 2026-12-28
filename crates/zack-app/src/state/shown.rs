@@ -182,6 +182,7 @@ impl State {
     fn covered(&self) -> bool {
         self.screen != Screen::Inbox
             || self.locked.is_some()
+            || self.welcome.is_some()
             || self.ov.is_some()
             || self.team
             || self.open.is_some()

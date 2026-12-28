@@ -937,6 +937,7 @@ async fn grouped(
     let deadline = Deadline::now() + DEADLINE;
     let id = api::object_id(raw.as_bytes());
     let wanted = rights::outline(&input);
+    let needs = auth::needs(&input);
     match api::run(
         app,
         caller,
@@ -952,7 +953,7 @@ async fn grouped(
             value: entry(reply)?,
             ops: vec![op.name],
         }),
-        Err(code) => Err(api::failure(app, caller, op, code, id, wanted.as_ref()).await),
+        Err(code) => Err(api::failure(app, caller, (op, needs), code, id, wanted.as_ref()).await),
     }
 }
 fn check_key(key: Option<&str>) -> Result<(), ApiError> {
@@ -1072,28 +1073,22 @@ async fn apply(app: &App, caller: &Caller, arguments: &str) -> Result<Answer, Ap
             error.next_step = "Send reads through execute.".into();
             return Err(error);
         }
-        if !caller.permits(op) || !caller.may_send(&input) {
-            return Err(at(api::failure(
-                app,
-                caller,
-                op,
-                ErrorCode::Forbidden,
-                None,
-                None,
-            )
-            .await));
+        let id = api::object_id(item.input.get().as_bytes());
+        let needs = auth::needs(&input);
+        if !caller.permits(op) || !caller.meets(needs) {
+            let code = ErrorCode::Forbidden;
+            return Err(at(api::failure(app, caller, (op, needs), code, id, None).await));
         }
         if total > 1 && alone(op, &input) {
             let mut error = at(invalid(format!("{} needs its own call.", op.name)));
             error.next_step = "Send this item alone with its own idempotency_key.".into();
             return Err(error);
         }
-        let id = api::object_id(item.input.get().as_bytes());
         if id.is_some_and(|id| !touched.insert(id)) {
             return Err(at(invalid("Two items change the same object.")));
         }
         let about = (id, rights::outline(&input));
-        parsed.push((op, input, about));
+        parsed.push(((op, needs), input, about));
     }
     let ops: Vec<_> = parsed.iter().map(|(op, ..)| *op).collect();
     // A single item keeps the outer key, so it is the same write on every transport.
@@ -1122,7 +1117,7 @@ async fn apply(app: &App, caller: &Caller, arguments: &str) -> Result<Answer, Ap
             return Err(rejected(app, caller, (n, total), ops[n], code, &about[n]).await);
         }
     };
-    let names = ops.iter().map(|op| op.name).collect();
+    let names = ops.iter().map(|(op, _)| op.name).collect();
     let mut results = Vec::with_capacity(total);
     for (n, output) in outputs.into_iter().enumerate() {
         let reply = api::written(app, caller, output, &key(n)).await?;
@@ -1147,11 +1142,11 @@ async fn rejected(
     app: &App,
     caller: &Caller,
     (n, total): (usize, usize),
-    op: &Operation,
+    (op, needs): (&Operation, auth::Needs),
     code: ErrorCode,
     (id, wanted): &(Option<Id>, Option<Outline>),
 ) -> ApiError {
-    let mut error = api::failure(app, caller, op, code, *id, wanted.as_ref()).await;
+    let mut error = api::failure(app, caller, (op, needs), code, *id, wanted.as_ref()).await;
     let mut saved = "Nothing was applied.";
     match code {
         // The answer to a commit can get lost, so only a retry tells.

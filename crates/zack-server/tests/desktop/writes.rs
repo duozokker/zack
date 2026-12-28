@@ -170,6 +170,10 @@ async fn desktop_writes() {
     // preceding comment has already been acknowledged and is undoable.
     proxy.abort();
     assert!(proxy.await.unwrap_err().is_cancelled());
+    // The relay's open connections end a little later. A comment sent on one of them could have
+    // arrived, and would rightly stay queued.
+    ui.state.live.as_mut().unwrap().vault(false);
+    until(&mut ui, "offline", |s| s.offline).await;
     ui.state.comment.text = "Cancelled".into();
     ui.state.apply(Act::Comment);
     until(&mut ui, "offline comment", |s| s.offline && s.queued == 1).await;
@@ -474,10 +478,22 @@ async fn desktop_writes() {
         !s.db.vault.is_empty() && !s.db.agents.is_empty()
     })
     .await;
-    ui.state.apply(Act::AddKey);
-    ui.state.key_name.text = "BUILD".into();
-    ui.state.key_value.insert(CANARY);
-    act!(Act::SaveKey);
+    // The app opens the page and takes no value itself.
+    ui.update(|s, tx| s.run(Act::AddKey, tx));
+    assert!(ui.state.ov.is_none());
+    let csrf = stack.get("/keys").await.is(200).hidden("csrf");
+    let fields = [
+        ("csrf", csrf.as_str()),
+        ("action", "save"),
+        ("collection", "ci"),
+        ("name", "BUILD"),
+        ("value", CANARY),
+    ];
+    stack.submit("/keys", &fields).await.is(200);
+    until(&mut ui, "the stored key", |s| {
+        s.db.vault.iter().any(|c| !c.keys.is_empty())
+    })
+    .await;
     assert_eq!(ui.state.db.vault[0].keys[0].0, "BUILD");
     let key = json!({"ref":"ci/BUILD","version":"1"});
     let request = json!({"refs":[key],"target":{"actor":agents[0],"connection":a.field("connection_id")},"minutes":30,"reason":"Build"});
@@ -487,7 +503,19 @@ async fn desktop_writes() {
     let ask = ui.state.ask(&batch).unwrap();
     assert_eq!(ask.keys.len(), 1);
     assert_eq!(ui.state.access_of(ask), 30);
-    act!(Act::Choose(batch, 0));
+    release(&stack, &mut ui, &batch, "approve").await;
+    check(&stack, &mut ui, "released").await;
+    // Everything the app wrote, SQLite's log included, while the key is in use: its name is there,
+    // the value typed in the browser and the sign-in are not.
+    let disk: Vec<u8> = fs::read_dir(&home.0)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|path| path.is_file())
+        .flat_map(|path| fs::read(path).unwrap())
+        .collect();
+    let on_disk = |text: &str| disk.windows(text.len()).any(|w| w == text.as_bytes());
+    assert!(on_disk("BUILD"));
+    assert!(!on_disk(CANARY) && !on_disk(&login.token));
     let root = ui.state.db.leases[0].id.clone();
     let runner = ui
         .state
@@ -498,8 +526,12 @@ async fn desktop_writes() {
         .unwrap()
         .id
         .clone();
-    act!(Act::ExtendTo(root.clone(), runner.clone()));
-    assert_eq!(ui.state.db.leases.len(), 2);
+    // Letting another agent use it too is a release as well, so the browser does that.
+    let lease = stack.op("key.list", json!({})).await["items"][0]["leases"][0].clone();
+    let extend = json!({"id":root,"expected":lease["rev"],
+        "target":{"actor":agents[1],"connection":b.field("connection_id")}});
+    stack.op("key.extend", extend).await;
+    until(&mut ui, "second agent", |s| s.db.leases.len() == 2).await;
     act!(Act::RevokeAgent(runner));
     assert_eq!(ui.state.db.leases.len(), 1);
     act!(Act::Revoke(root));
@@ -521,7 +553,12 @@ async fn desktop_writes() {
         if with_key {
             assert_eq!(ui.state.access_of(ask), 60);
         }
-        act!(Act::Choose(request_id.clone(), 0));
+        if with_key {
+            release(&stack, &mut ui, &request_id, "with_key").await;
+            check(&stack, &mut ui, "released with key").await;
+        } else {
+            act!(Act::Choose(request_id.clone(), 0));
+        }
         assert!(ui.state.ask(&request_id).is_none());
         assert_eq!(ui.state.db.leases.len(), usize::from(with_key));
     }
@@ -552,6 +589,31 @@ async fn write(stack: &Stack, ui: &mut Window, file: &Path, act: Act) {
     .await;
     check(stack, ui, &what).await;
 }
+
+/// The card of the app opens the page, and a click there decides. The app sends nothing itself.
+async fn release(stack: &Stack, ui: &mut Window, id: &str, button: &str) {
+    let path = format!("/approve/{id}");
+    let page = ui.state.release_page(id).unwrap();
+    assert!(page.starts_with("http://127.0.0.1:") && page.ends_with(&path));
+    let (id, before) = (id.to_owned(), stack.count(LEASES).await);
+    let act = Act::Choose(id.clone(), 0);
+    ui.update(|s, tx| s.run(act, tx));
+    assert!(ui.state.ask(&id).is_some(), "it waits for the decision");
+    assert_eq!(stack.count(LEASES).await, before);
+    let page = stack.get(&path).await.is(200);
+    let (csrf, rev) = (page.hidden("csrf"), page.hidden("rev"));
+    let minutes = ui.state.access_of(ui.state.ask(&id).unwrap()).to_string();
+    let press = [
+        ("csrf", csrf.as_str()),
+        ("rev", &rev),
+        ("action", button),
+        ("minutes", &minutes),
+    ];
+    stack.submit(&path, &press).await.is(303);
+    assert_eq!(stack.count(LEASES).await, before + 1);
+    until(ui, "the decision", |s| s.ask(&id).is_none()).await;
+}
+const LEASES: &str = "SELECT count(*) FROM key_leases WHERE workspace_id=$1";
 
 async fn check(stack: &Stack, ui: &mut Window, what: &str) {
     let snapshot = stack

@@ -1,0 +1,9 @@
+model: anthropic/claude-opus-5-6
+# servers I use
+mcp_servers:
+  filesystem:
+    command: "npx"
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "/home/ada"]
+
+toolsets:
+  - all

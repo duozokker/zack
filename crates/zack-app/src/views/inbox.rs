@@ -454,6 +454,11 @@ fn route(s: &State, a: &Ask) -> El {
 fn access(s: &State, a: &Ask, standalone: bool, tight: bool) -> El {
     let t = &s.t;
     let now = s.access_of(a);
+    if s.in_browser(a) {
+        let time = format!("{} asked for, then it ends by itself", access_label(now));
+        let e = txt(time, BODY, t.ink);
+        return if standalone { e.mt(12.0) } else { e };
+    }
     let parts = ACCESS
         .map(|m| {
             (
@@ -628,6 +633,10 @@ fn options(s: &State, a: &Ask, tight: bool) -> El {
         .gap(6.0)
         .children(a.opts.iter().enumerate().map(|(n, o)| {
             let act = Act::Choose(a.id.clone(), n);
+            if n == 0 && s.in_browser(a) {
+                let words = ["Release in browser", "Opens the decision page"];
+                return option(s, 0, words, true, tight, act);
+            }
             if a.kind == AskKind::Keys {
                 let blocked = format!("{} stays blocked", a.issue);
                 return match (n, picked) {
@@ -673,22 +682,23 @@ fn keys(s: &State, a: &Ask) -> El {
         .radius(8.0)
         .border(1.0, t.line)
         .children(a.keys.iter().enumerate().map(|(n, k)| {
-            let mut e = row()
-                .h(40.0)
-                .px(12.0)
-                .gap(10.0)
-                .items_center()
-                .hover_fill(t.hover);
+            let mut e = row().h(40.0).px(12.0).gap(10.0).items_center();
             if n > 0 {
                 e = e.border_sides([1.0, 0.0, 0.0, 0.0], t.line);
             }
+            // All keys of a request are released together, so there is nothing to tick.
+            let whole = s.in_browser(a);
+            let e = if whole { e } else { e.child(checkbox(t, k.on)) };
             let e = e
-                .child(checkbox(t, k.on))
                 .child(cut(&k.name, MONO, t.ink))
                 .child(gap())
                 .child(txt(&k.right, META, t.ink3));
+            if whole {
+                return e;
+            }
             focusable(
-                e.role("checkbox")
+                e.hover_fill(t.hover)
+                    .role("checkbox")
                     .checked(k.on)
                     .label(format!("{}, {}", k.name, k.right))
                     .on_press(on(Act::TickKey(a.id.clone(), n))),

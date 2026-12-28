@@ -92,6 +92,9 @@ pub(crate) struct Purpose {
     pub scopes: Vec<String>,
     /// The client named a workspace, so only its people may approve.
     pub pinned: bool,
+    /// The agents' request from the same computer, decided together with this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with: Option<Id>,
 }
 #[derive(Deserialize)]
 struct DeviceInput {
@@ -107,6 +110,9 @@ struct DeviceInput {
     #[serde(alias = "public_key")]
     proof_public_key: String,
     workspace: Option<Id>,
+    /// Device code of a waiting request for agents. One approval then answers both. Only
+    /// who started that request knows the code, and the approval page names both.
+    with: Option<String>,
 }
 fn label(text: &str) -> bool {
     (1..=120).contains(&text.trim().chars().count()) && !text.chars().any(char::is_control)
@@ -150,11 +156,15 @@ async fn start_device(app: &App, request: Request) -> Result<Response, Refusal> 
         Some(agent) => Some(agent.trim().to_owned()),
         None => (input.client_id != "zack-app").then(|| name.clone()),
     };
-    let purpose = Purpose {
+    if input.with.is_some() && agent.is_some() {
+        return Err(ErrorCode::InvalidInput.into());
+    }
+    let mut purpose = Purpose {
         label: name,
         agent,
         scopes,
         pinned: input.workspace.is_some(),
+        with: None,
     };
     let workspace = match input.workspace {
         // The approval page and the poll look in the home workspace only, so a code
@@ -178,6 +188,9 @@ async fn start_device(app: &App, request: Request) -> Result<Response, Refusal> 
         .map_err(db)?;
     if !known {
         return Err(ErrorCode::InvalidInput.into());
+    }
+    if let Some(with) = &input.with {
+        purpose.with = Some(waiting_agents(&mut tx, workspace, with).await?);
     }
     let device = b64(&random::<32>());
     let user = loop {
@@ -213,8 +226,28 @@ async fn start_device(app: &App, request: Request) -> Result<Response, Refusal> 
     let body = serde_json::json!({
         "device_code": device, "user_code": user, "verification_uri": uri,
         "verification_uri_complete": uri, "interval": 2, "expires_in": 600,
+        // Tells a client that this server knows `with`.
+        "linked": purpose.with.is_some(),
     });
     Ok(json(200, body.to_string()))
+}
+/// A request for agents that nobody has answered yet.
+async fn waiting_agents(tx: &mut Tx<'_>, workspace: Id, code: &str) -> Result<Id, Refusal> {
+    let found: Option<(Id, String)> = sqlx::query_as(
+        "SELECT id,purpose FROM auth_challenges WHERE workspace_id=$1 AND kind='device'
+         AND lookup_digest=$2 AND state='pending' AND expires_at>now()",
+    )
+    .bind(workspace)
+    .bind(sha256(code.as_bytes()).as_slice())
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)?;
+    found
+        .filter(|(_, purpose)| {
+            serde_json::from_str(purpose).is_ok_and(|p: Purpose| p.agent.is_some())
+        })
+        .map(|(id, _)| id)
+        .ok_or(ErrorCode::InvalidInput.into())
 }
 /// Four consonants and four digits, so no code spells a word.
 fn user_code() -> String {

@@ -1,7 +1,7 @@
 //! The REST adapter, and the one path every adapter dispatches through.
 use crate::{
     App, AppRef, Problem,
-    auth::{self, Caller},
+    auth::{self, Caller, Needs},
     db, json,
     keys::{b64, sha256, unb64},
     problem, read, text,
@@ -326,7 +326,7 @@ fn misfit(sent: &serde_json::Value) -> Option<&'static str> {
 pub(crate) async fn failure(
     app: &App,
     caller: &Caller,
-    op: &Operation,
+    (op, needs): (&Operation, Needs),
     code: ErrorCode,
     id: Option<Id>,
     wanted: Option<&Outline>,
@@ -360,18 +360,36 @@ pub(crate) async fn failure(
     if !caller.human {
         refused(app, op, code, &mut error);
     }
-    let personal = matches!(
-        op.name,
-        "key.grant"
-            | "key.extend"
-            | "key.revoke"
-            | "key.ssh"
-            | "proposal.resolve"
-            | "request.answer"
-    );
-    if code == ErrorCode::Forbidden && personal && !caller.is_person() {
-        error.message = "Only a signed-in person can decide this.".into();
-        error.next_step = "Ask them to decide in the browser or in the Zack app.".into();
+    if code == ErrorCode::Forbidden && !caller.meets(needs) {
+        let origin = &app.core.public_origin;
+        let (message, next) = match (needs, op.name, id) {
+            // The card of a request or a batch has its id.
+            (Needs::Browser, "key.grant" | "request.answer", Some(id)) => (
+                "Keys are released in the browser, by a signed-in person.",
+                format!("Release keys in the browser: {origin}/approve/{id}"),
+            ),
+            (Needs::Browser, "key.extend", _) => (
+                "Keys are released in the browser, by a signed-in person.",
+                "Ask for the key with key.request. The answer names the page where a person releases it.".into(),
+            ),
+            (Needs::Browser, ..) => (
+                "Only a person who is signed in in the browser can decide this about keys.",
+                format!("Ask a person to decide it with a browser session at {origin}."),
+            ),
+            (Needs::NotSaved, "key.set", _) => (
+                "A person stores keys in the browser, not with a saved sign-in.",
+                format!("Store the key in the browser: {origin}/keys"),
+            ),
+            (Needs::NotSaved, ..) => (
+                "A saved sign-in cannot decide who releases a key.",
+                format!("Decide it with a browser session at {origin}, or let an agent make a collection that names you as writer and approver."),
+            ),
+            _ => (
+                "Only a signed-in person can decide this.",
+                "Ask them to decide in the browser or in the Zack app.".into(),
+            ),
+        };
+        (error.message, error.next_step) = (message.into(), next);
     }
     let p = caller.principal;
     // The blocker may be hidden from this caller, so it stays unnamed.
@@ -390,7 +408,7 @@ pub(crate) async fn failure(
     let told = match (op.name, code) {
         // The switch decides before any rule about the record does.
         _ if matches!(why(), Some(Why::Switch | Why::Link)) => None,
-        ("contact.save", ErrorCode::Forbidden) if !caller.is_person() => Some((
+        ("contact.save", ErrorCode::Forbidden) if !caller.meets(Needs::Person) => Some((
             "An agent changes only contacts of its own person and ones without an owner, and only whoever added a contact decides who sees it.",
             "Leave a note on the contact with note.save.",
         )),
@@ -635,6 +653,7 @@ async fn op(
     let deadline = Deadline::now() + DEADLINE;
     let wanted = rights::outline(&input);
     let archives = matches!(&input, Input::IssueUpdate(v) if v.patch.archived == Some(true));
+    let needs = auth::needs(&input);
     match run(
         &app,
         &caller,
@@ -648,7 +667,7 @@ async fn op(
     {
         Ok(reply) => success(reply),
         Err(code) => {
-            let mut error = failure(&app, &caller, op, code, id, wanted.as_ref()).await;
+            let mut error = failure(&app, &caller, (op, needs), code, id, wanted.as_ref()).await;
             if archives
                 && code == ErrorCode::InvalidTransition
                 && let Some(number) = unanswered(&app, &caller, id).await
@@ -669,9 +688,12 @@ async fn unanswered(app: &App, caller: &Caller, issue: Option<Id>) -> Option<i64
 }
 /// Private request bytes are cleared as soon as the typed input exists.
 fn wipe(op: &Operation, body: Bytes) {
-    if op.channel != OpChannel::Public
-        && let Ok(mut bytes) = body.try_into_mut()
-    {
+    if op.channel != OpChannel::Public {
+        clear(body);
+    }
+}
+pub(crate) fn clear(body: Bytes) {
+    if let Ok(mut bytes) = body.try_into_mut() {
         bytes.as_mut().zeroize();
     }
 }

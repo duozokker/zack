@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp(figma/*)",
+      "mcp(zack/*)"
+    ]
+  }
+}

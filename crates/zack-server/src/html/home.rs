@@ -202,13 +202,8 @@ fn span(text: &str) -> Option<(String, usize)> {
 
 const INTRO: &str = "<h1>Sign in to Zack</h1><p>We mail you a code. There is no password.</p>";
 
-/// How to get the app and the command, below the sign-in and at the end of the home page.
-pub(super) fn get_zack(app: &App) -> String {
-    format!(
-        "<h2>Desktop app &amp; CLI</h2><p><a href=\"/download\">Download desktop app &amp; CLI</a>, then connect this device:</p><pre>zack connect --url {}</pre>",
-        esc(&app.core.public_origin)
-    )
-}
+/// Below the sign-in and at the end of the home page.
+pub(super) const GET_ZACK: &str = "<p class=\"more\"><a href=\"/download\">Get the Zack app</a><a href=\"/connect\">Enter a code</a></p>";
 pub(super) fn front(path: &str) -> SignIn<'_> {
     SignIn {
         path,
@@ -266,14 +261,13 @@ async fn overview(app: &App, caller: &Caller) -> Result<Response, ErrorCode> {
     let pages = recent_pages(&mut tx, &viewer).await?;
     drop(tx);
     let main = format!(
-        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/agents\">Agents</a><a href=\"/download\">Download</a><a href=\"/slack\">Slack</a><form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
+        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/agents\">Agents</a><a href=\"/slack\">Slack</a><form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
 <section class=\"card\"><h1>Needs you</h1>{needs}</section>
 <section class=\"card\"><h2>Open issues</h2>{issues}</section>
 <section class=\"card\"><h2>Wiki</h2>{pages}</section>
-<section class=\"card\">{}</section>",
+{GET_ZACK}",
         cut(&caller.name, 80),
-        csrf(app, &holder(caller), "/logout"),
-        get_zack(app)
+        csrf(app, &holder(caller), "/logout")
     );
     Ok(layout(200, "Home", " class=\"wide\"", &main))
 }
@@ -486,7 +480,9 @@ fn missing() -> Response {
     page(
         404,
         "Not found",
-        "<h1>Nothing to see here</h1><p>The link is wrong, or you have no access to what it names.</p><p><a href=\"/\">← Back to home</a></p>",
+        &format!(
+            "<h1>Nothing to see here</h1><p>The link is wrong, or you have no access to what it names.</p>{BACK}"
+        ),
     )
 }
 fn issue_path(id: &str) -> Option<String> {
@@ -803,7 +799,7 @@ async fn wiki_page(app: &App, caller: &Caller, slug: String) -> Result<Response,
     let mut text = Bounded::new(18_000);
     markdown(&page.markdown, &mut text);
     let mut main = format!(
-        "<div class=\"bar\"><p><a href=\"/\">← Back to workspace</a></p></div>
+        "<div class=\"bar\"><p><a href=\"/\">← Back to inbox</a></p></div>
 <article class=\"card\"><div class=\"top\"><code>{}</code><span>Updated {}</span></div><h1>{}</h1>{}{}</article>",
         cut(&page.slug, 120),
         page.updated_at.format("%b %-d, %Y"),
