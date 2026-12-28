@@ -108,7 +108,9 @@ param([switch]$Uninstall)
     # The same as "Uninstall" in Settings, Apps. A program cannot delete itself, so a copy does it.
     Copy-Item -LiteralPath "$at\zack-app.exe" "$tmp\zack-uninstall.exe"
     $gone = Invoke-Program "$tmp\zack-uninstall.exe" '--uninstall --quiet' -Quiet
-    if ($gone.Failed) { throw "Zack is not removed yet. $($gone.Said -replace '^zack-app: ')" }
+    if ($gone.Failed) { 
+      throw "Zack is not removed yet. $($gone.Said -replace '^zack-app: ')`nTo remove the app all the same, open Settings, Apps, Installed apps, and uninstall Zack there. It asks you first"
+    }
     Write-Host $gone.Said
   }
 
