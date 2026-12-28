@@ -132,6 +132,8 @@ pub enum Act {
     Unselect,
     BulkMenu(Prop),
     PropMenu(Prop, String),
+    /// The choices for exactly these issues, whatever is selected.
+    IssueMenu(Prop, Vec<String>),
     Status(Vec<String>, St),
     Priority(Vec<String>, u8),
     Assign(Vec<String>, String),
@@ -1838,6 +1840,14 @@ impl State {
                     format!("prop-{p:?}")
                 } else {
                     format!("row-{}", self.cur)
+                };
+                self.issue_menu(p, ids, &anchor);
+            }
+            Act::IssueMenu(p, ids) => {
+                let anchor = match &ids[..] {
+                    [one] if self.open.as_ref() == Some(one) => format!("prop-{p:?}"),
+                    [one] => format!("row-{one}"),
+                    _ => format!("bulk-{p:?}"),
                 };
                 self.issue_menu(p, ids, &anchor);
             }

@@ -8,7 +8,7 @@ use zack_app::state::Act;
 async fn an_issue_moves_with_everything_that_held_it() {
     let stack = Stack::new().await;
     let home = Temp::new();
-    let new = || Id::new_v4();
+    let new = Id::new_v4;
     let (shop, fair, launch, own, all) = (new(), new(), new(), new(), new());
     let (above, below, other) = (new(), new(), new());
     for (id, name, tier) in [(shop, "shop", "produkt"), (fair, "fair", "firma")] {
