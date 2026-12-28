@@ -104,9 +104,12 @@ fn overview(s: &State) -> El {
             .child(cell(
                 0.16,
                 row().child(progress_ring(t, d, n)).child(txt(
-                    format!("{d} of {n}"),
+                    match n {
+                        0 => "No issues".into(),
+                        _ => format!("{d} of {n}"),
+                    },
                     num(BODY),
-                    t.ink,
+                    if n == 0 { t.ink3 } else { t.ink },
                 )),
             ))
             .child(cell(0.37, next))
@@ -147,7 +150,7 @@ const ROW_H: f32 = 52.0;
 const BAR_H: f32 = 24.0;
 const MARK: f32 = 12.0;
 const PROJECT_W: f32 = 136.0;
-const HEALTH_W: f32 = 84.0;
+const HEALTH_W: f32 = 92.0;
 const NEXT_W: f32 = 156.0;
 
 /// Name above date, always in the same column, so the axis carries marks and nothing else.
@@ -254,11 +257,12 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
             actions::menu(e, move |_| On::Project(id.clone()))
         }));
 
+    let bottom = first + ROW_H * s.db.active().count() as f32;
     let mut chart = el()
         .key("chart")
         .grow(1.0)
         .min_w(CHART_MIN)
-        .h(first + ROW_H * s.db.active().count() as f32)
+        .h(bottom)
         .clip_x();
     // Every month has its line. Names are left out before they would touch, or lie under today's.
     // February is the narrowest one.
@@ -284,6 +288,7 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
                 .fill(t.line),
         );
     }
+    let runs = band.iter().any(|c| c.from <= tl.today && tl.today <= c.to);
     if !band.is_empty() {
         chart = chart.child(
             el().key("band")
@@ -310,7 +315,8 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
         if c.from <= tl.today && tl.today <= c.to {
             e = e.fill(t.plate);
         }
-        if x(to - from) * width > 40.0 {
+        // A name that would be cut to two letters says nothing. The hint has it.
+        if x(to - from) * width > (12.0 + 5.9 * c.name.chars().count() as f32).min(60.0) {
             e = e.child(cut(&c.name, META, t.ink2));
         }
         let e = e.role("button").label(&*name).help(name);
@@ -352,7 +358,7 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
             let bar = bar
                 .key(format!("bar-{}", p.id))
                 .role("button")
-                .label(format!("{}, {d} of {total} done", p.name));
+                .label(format!("{}, {}", p.name, plan::done_of(d, total)));
             chart = chart.child(focusable(
                 bar.on_press(on(Act::OpenProject(p.id.clone()))),
                 t,
@@ -385,16 +391,20 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
             chart = chart.child(e.role("image").label(&*name).help(name));
         }
     }
+    // The line steps aside for the name of the cycle that runs.
+    let line = |key: &str, top: f32| {
+        el().key(key.to_string())
+            .pin(None, Some(top), None, None)
+            .left_frac(x(tl.today))
+            .ml(-0.75)
+            .w(1.5)
+            .fill(t.ink)
+            .inert()
+    };
+    let start = if runs { AXIS_H + 26.0 } else { 8.0 };
     chart = chart
-        .child(
-            el().key("today")
-                .pin(None, Some(8.0), None, Some(0.0))
-                .left_frac(x(tl.today))
-                .ml(-0.75)
-                .w(1.5)
-                .fill(t.ink)
-                .inert(),
-        )
+        .children(runs.then(|| line("today-top", 8.0).h(AXIS_H - 2.0)))
+        .child(line("today", start).h(bottom - start))
         .child(
             row()
                 .key("today-label")
@@ -481,7 +491,7 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
                 ))
                 .child(gap())
                 .child(txt(
-                    format!("{} of {} done", done as usize, pool.len()),
+                    plan::done_of(done as usize, pool.len()),
                     num(BODY),
                     t.ink2,
                 )),
@@ -552,7 +562,11 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
                 .gap(8.0)
                 .items_center()
                 .child(progress_ring(t, d, n))
-                .child(txt(format!("{d} of {n} done"), num(BODY), t.ink)),
+                .child(txt(
+                    plan::done_of(d, n),
+                    num(BODY),
+                    if n == 0 { t.ink3 } else { t.ink },
+                )),
         )
         .children(plan::facts(s, p));
     let mut inner = col()

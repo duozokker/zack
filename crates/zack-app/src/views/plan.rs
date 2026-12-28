@@ -251,12 +251,18 @@ pub fn own_cycles(s: &State, p: &Project) -> Option<El> {
 
 // ── Cycles ─────────────────────────────────────────────────────────────────
 
-/// "3 of 8 done". The sample data brings the words for a cycle whose issues it does not have.
+/// "3 of 8 done".
+pub fn done_of(done: usize, total: usize) -> String {
+    match total {
+        0 => "No issues".into(),
+        n => format!("{done} of {n} done"),
+    }
+}
+/// The same for a cycle. The sample data brings the words for a cycle whose issues it does not have.
 fn count(s: &State, c: &Cycle) -> String {
     match s.cycle_progress(&c.id) {
         (_, 0) if !c.note.is_empty() && c.to < s.db.timeline.today => c.note.clone(),
-        (_, 0) => "No issues".into(),
-        (d, n) => format!("{d} of {n} done"),
+        (d, n) => done_of(d, n),
     }
 }
 /// What opens the actions of a cycle, on its row or its title.

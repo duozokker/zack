@@ -153,7 +153,7 @@ fn an_end_before_the_start_is_refused_with_both_days() {
     let mut ui = Ui::page("checkout");
     ui.click("plan-start");
     ui.write("jan 20");
-    assert!(ui.text("plan-said").contains("Jan 20 2027"));
+    assert!(ui.text("plan-said").contains("Jan 20"));
     ui.key(Key::Enter);
     assert!(ui.s().ov.is_none());
     assert_eq!(ui.project("checkout").start, "Jan 20 2027");
@@ -162,7 +162,7 @@ fn an_end_before_the_start_is_refused_with_both_days() {
     ui.write("jan 12");
     assert_eq!(
         ui.text("plan-said"),
-        "The end, Jan 12 2027, is before the start, Jan 20 2027"
+        "The end, Jan 12, is before the start, Jan 20"
     );
     ui.key(Key::Enter);
     assert!(ui.s().ov.is_some(), "the form stays with the reason");
@@ -184,7 +184,7 @@ fn a_milestone_is_a_name_and_a_day_in_one_line() {
     for c in "Beta friday".chars() {
         ui.key(Key::Text(c.to_string()));
     }
-    assert_eq!(ui.text("plan-said"), "Beta, Fri, Jan 1 2027");
+    assert_eq!(ui.text("plan-said"), "Beta, Fri, Jan 1");
     ui.key(Key::Enter);
     let p = ui.project("infra");
     let beta = p.ms.iter().find(|m| m.name == "Beta").unwrap();
@@ -553,4 +553,19 @@ fn days_that_passed_are_read_too() {
     ui.write("oct 5");
     ui.key(Key::Enter);
     assert_eq!(ui.project("infra").start, "Oct 5 2026");
+}
+
+#[test]
+fn a_year_stands_only_where_a_day_could_be_another() {
+    let mut ui = Ui::page("infra");
+    let day = |ui: &Ui, n: i64| ui.s().say_day(ui.s().today() + chrono::Duration::days(n));
+    // Today is Dec 27 2026.
+    assert_eq!(day(&ui, 18), "Jan 14");
+    assert_eq!(day(&ui, -60), "Oct 28");
+    assert_eq!(day(&ui, 365), "Dec 27 2027");
+    assert_eq!(day(&ui, -300), "Mar 2 2026");
+    // Nothing to count is said in words.
+    ui.0.update(|s, _| s.db.issues.clear());
+    ui.0.frame(1.0 / 30.0);
+    assert!(ui.says("No issues") && !ui.says("0 of 0 done"));
 }

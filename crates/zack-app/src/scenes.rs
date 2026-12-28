@@ -135,7 +135,10 @@ pub static SCENES: &[Scene] = &[
         s.toast = None;
     }),
     ("project-menu", |s| plan(s, Do::Menu("checkout".into()), "")),
-    ("project-name", |s| plan(s, Do::Name("checkout".into()), "")),
+    ("project-name", |s| {
+        plan(s, Do::Name("checkout".into()), "");
+        s.plan.words.focused = true;
+    }),
     ("project-lead", |s| {
         plan(s, Do::LeadMenu("checkout".into()), "")
     }),

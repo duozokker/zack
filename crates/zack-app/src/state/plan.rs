@@ -464,10 +464,11 @@ impl State {
     pub fn day_at(&self, d: NaiveDate) -> i32 {
         self.db.timeline.today + (d - self.today()).num_days() as i32
     }
-    /// "Jan 9", with the year when it is another one.
+    /// "Jan 9", with the year when that could be another one: more than four months ago, or more
+    /// than eight ahead.
     pub fn say_day(&self, d: NaiveDate) -> String {
-        let same = d.year() == self.today().year();
-        d.format(if same { "%b %-d" } else { "%b %-d %Y" })
+        let near = (-120..=240).contains(&(d - self.today()).num_days());
+        d.format(if near { "%b %-d" } else { "%b %-d %Y" })
             .to_string()
     }
     /// How a day stands in a field. Reading it again gives the same day.
