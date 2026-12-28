@@ -15,17 +15,19 @@ Use matching PostgreSQL tools (18 for production), an owner login with BYPASSRLS
    PGDATABASE="$SOURCE" "$REPO/scripts/backup-v2.sh" "$DUMP"
    ```
 
-2. Stop writes and keep the original database. Create an empty, offline target with the same extensions available and the same roles, including `zack_runtime`. Set `DUMP` to the absolute path of the copied dump. Its `.sha256` file must be next to it. The restore refuses user tables in any schema.
+2. Stop writes and keep the original database. Create an empty, offline target with the same extensions available and the same roles, including `zack_runtime`. Set `DUMP` to the absolute path of the copied dump. Its `.sha256` file must be next to it. The restore refuses user tables, views and sequences in any schema.
 
    ```sh
    PGDATABASE="$EMPTY_TARGET" "$REPO/scripts/restore-v2.sh" "$DUMP"
    ```
 
-   The command verifies the checksum and restores data, grants and a fresh access epoch together. For a provider snapshot, run `psql -X -1 -v ON_ERROR_STOP=1 -d "$EMPTY_TARGET" -f "$REPO/scripts/restore-epoch.sql"` before allowing any client to reconnect. Never reuse the old epoch. A client may have seen writes beyond the backup and the same sequence numbers can later mean different writes. A changed epoch returns HTTP 410 `cursor_expired`, which makes clients load a new snapshot.
+   The command verifies the checksum and restores data and grants, rotates the access epoch and advances the restore counter in one transaction. For a provider snapshot, run `psql -X -1 -v ON_ERROR_STOP=1 -d "$EMPTY_TARGET" -f "$REPO/scripts/restore-epoch.sql"` before allowing any client to reconnect. Never reuse the old epoch or restore counter. A client may have seen writes beyond the backup and the same sequence numbers can later mean different writes. A changed epoch returns HTTP 410 `cursor_expired`, which makes clients load a new snapshot.
 
-3. A restore also rolls back sign-ins and revocations. Before reopening traffic, revoke again any API tokens, sessions and device grants revoked since the backup. A token you revoked can work again. Devices that renewed since the backup can see `invalid_grant`. Have everyone reconnect and check for unsent edits before replaying them.
+3. Check workspace IDs and row counts. Point both database URLs at the restored database and use the matching vault configuration. Start a single isolated server with public traffic still blocked. Verify its startup key check and health response.
 
-4. Check workspace IDs and row counts. Point both database URLs at the restored database and use the matching vault configuration. Start a single isolated server, verify its startup key check and health response, then verify an old checkpoint gets 410 and a fresh sync completes before reopening traffic. Rehearse regularly.
+4. A restore also rolls back sign-ins and revocations. On the isolated server, revoke again any API tokens, sessions and device grants revoked since the backup. Confirm that revoked credentials no longer work. With a valid installation, verify that an old checkpoint gets HTTP 410 and a fresh sync completes. An edit that supplies a pre-restore `If-Zack-Restore` value must also get 410 unless its receipt already exists.
+
+5. Reopen traffic only after these checks pass. Devices that renewed since the backup can see `invalid_grant`. Have everyone reconnect and check for unsent edits before replaying them. Older clients without the restore header can still overwrite a revision that was reused. Rehearse regularly.
 
 ## Runtime database limits
 

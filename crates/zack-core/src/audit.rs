@@ -1,7 +1,7 @@
 //! What happened in the workspace, for those who may know, and taking it back.
 
 use crate::access::{
-    Cursor, Get, Viewer, cited, concealed, db, json, object, page_size, resolve, total, unjson,
+    Cursor, Get, Viewer, cited, concealed, db, json, object, page_size, resolve, unjson,
 };
 use crate::backlinks::Around;
 use crate::sync::{Audience, Frame, after, before, bump_epoch};
@@ -64,16 +64,22 @@ async fn shown(tx: &mut Tx<'_>, viewer: &Viewer, row: &PgRow) -> Result<Event, E
 /// The audience at commit time and today's rights both have to allow an entry. Alias `e`, binds
 /// $2 actor, $3 owning human, $4 delegated. What an entry is about may have been taken away since,
 /// that is what a history is for, but it has to be a record that is not hidden.
+///
+/// The subjects are materialized before any tenant table is probed. Otherwise row security can force
+/// a full scan for every event.
 fn readable_sql() -> String {
     format!(
-        "SELECT e.*,e.undoable AND NOT EXISTS(SELECT FROM audit_events u WHERE u.workspace_id=e.workspace_id AND u.inverse_of=e.id) AS open
-         FROM audit_events e LEFT JOIN sync_log l ON l.workspace_id=e.workspace_id AND l.sync_seq=e.sync_seq
+        "SELECT e.*,e.undoable AND (SELECT u.id FROM audit_events u WHERE u.workspace_id=e.workspace_id AND u.inverse_of=e.id) IS NULL AS open
+         FROM audit_events e LEFT JOIN LATERAL (SELECT audiences FROM sync_log WHERE workspace_id=e.workspace_id AND sync_seq=e.sync_seq LIMIT 1) l ON true
          CROSS JOIN LATERAL (SELECT l.audiences->(e.id::text) AS a) s
          WHERE e.workspace_id=$1 AND (CASE WHEN s.a IS NULL THEN e.actor_id=$2
            ELSE (s.a->>'workspace')::boolean OR s.a->'actors' ? $2::text OR $4 AND s.a->'owners' ? $3::text END)
-         AND NOT EXISTS(SELECT FROM (SELECT split_part(x,':',1) AS kind,split_part(x,':',2) AS id FROM unnest(e.subjects) x) x
-           WHERE x.kind<>ALL('{{{UNSTORED}}}') AND {}=2)",
-        crate::access::standing_sql("x.kind", "x.id::uuid")
+         AND NOT EXISTS (
+           WITH refs AS MATERIALIZED (
+             SELECT split_part(x,':',1) AS kind,split_part(x,':',2)::uuid AS id FROM unnest(e.subjects) x
+             WHERE split_part(x,':',1)<>ALL('{{{UNSTORED}}}')
+           ) SELECT FROM refs x WHERE {}=2)",
+        crate::access::standing_sql("x.kind", "x.id")
     )
 }
 /// Subjects that name no record of their own, or one that only its audience can judge.
@@ -134,8 +140,9 @@ pub async fn event_list(
     let cursors = Cursor::new(call.auth, &("event.list", &subject))?;
     let position: Option<(i64, Id)> = cursors.read(input.cursor.as_deref())?;
     let rows = sqlx::query(&format!(
-        "WITH found AS ({} AND ($5::text IS NULL OR e.subjects @> ARRAY[$5])), counted AS (SELECT *,count(*) OVER () AS total FROM found)
-         SELECT * FROM counted WHERE $6::bigint IS NULL OR (sync_seq,id)<($6,$7) ORDER BY sync_seq DESC,id DESC LIMIT $8",
+        "{} AND ($5::text IS NULL OR e.subjects @> ARRAY[$5])
+         AND (e.sync_seq,e.id)<(coalesce($6,9223372036854775807),$7)
+         ORDER BY e.sync_seq DESC,e.id DESC LIMIT $8",
         readable_sql()
     ))
     .bind(viewer.workspace)
@@ -159,7 +166,8 @@ pub async fn event_list(
             _ => None,
         },
         items,
-        total_count: total(&rows)?,
+        // Only count the visible page and its lookahead.
+        total_count: rows.len() as u32,
     })
 }
 
