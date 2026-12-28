@@ -3,7 +3,11 @@ name: Desktop
 # Builds the packages people download and uses them on real desktops: a Mac, Windows and Linux.
 # The artifact `mac-desktop` holds pictures of the real window, a film and report.txt.
 on:
+  push:
+    branches: [main]
   pull_request:
+    # Macs are scarce at GitHub. A draft leaves them out, `ready_for_review` runs everything.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "crates/zack-app/**"
       - "scripts/desktop/**"
@@ -25,6 +29,7 @@ env:
 
 jobs:
   mac-desktop:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -32,7 +37,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2 # only main writes, so its set is not pushed out
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Tools
         run: |
           cargo install $RUNE rune-cli
@@ -61,13 +68,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { system: macos, os: macos-latest, package: Zack-macos.zip }
-          - { system: linux, os: ubuntu-24.04, package: Zack-linux-x64.tar.zst }
-    runs-on: ${{ matrix.os }}
+        system: ${{ fromJSON(github.event.pull_request.draft && '["linux"]' || '["linux", "macos"]') }}
+    runs-on: ${{ matrix.system == 'macos' && 'macos-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     env:
       ZACK_UPDATE_FEED: http://127.0.0.1:47811/latest.json
+      PACKAGE: ${{ matrix.system == 'macos' && 'Zack-macos.zip' || 'Zack-linux-x64.tar.zst' }}
       CARGO_PROFILE_DEV_DEBUG: "0"
       # Only a debug build takes a feed without TLS, and without this it takes ten times as long to install.
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
@@ -77,6 +83,8 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Tools
         run: |
           cargo install $RUNE rune-cli
@@ -107,7 +115,7 @@ jobs:
       - name: Update
         run: |
           run=$([ "$RUNNER_OS" = Linux ] && echo "xvfb-run -a" || true)
-          $run scripts/desktop/prove-update.py run "$RUNNER_TEMP/keys" old/${{ matrix.package }} new/${{ matrix.package }}
+          $run scripts/desktop/prove-update.py run "$RUNNER_TEMP/keys" old/$PACKAGE new/$PACKAGE
       - if: failure()
         run: tail -n 60 "$RUNNER_TEMP"/keys/app-*.log
 
@@ -123,6 +131,8 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo install $RUNE rune-cli
       - run: cargo build --locked --release -p zack-app
       # Until the command itself builds for Windows, something small has its place in the package.

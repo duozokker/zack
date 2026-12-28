@@ -2391,7 +2391,7 @@ async fn download(State(app): AppRef, request: Request) -> Response {
             button("Zack.dmg", "Download for Mac")
         ),
         (Machine::Windows, _) => format!(
-            "<h1>Get Zack for Windows</h1><p>Open PowerShell from the Start menu, paste this line and press Enter.</p>{shell}{does}<h2>Or download the app</h2>{}<p>Open the file. Zack installs itself for your user and opens.</p>{windows}{address}",
+            "<h1>Get Zack for Windows</h1><p>Open PowerShell from the Start menu, paste this line and press Enter.</p>{shell}{does}<details><summary>If your agent runs inside WSL</summary><p>Run the line for Linux inside WSL. Do not share one settings folder between Windows and WSL.</p>{line}</details><h2>Or download the app</h2>{}<p>Open the file. Zack installs itself for your user and opens.</p>{windows}{address}",
             button("Zack-windows-x64-setup.exe", "Download for Windows")
         ),
         (Machine::Linux, _) => format!(

@@ -41,7 +41,9 @@ jobs:
       - name: Frozen MCP bytes (2918 / 830 / 847)
         run: scripts/verify-all.sh fixtures
       - run: cargo fmt --all --check
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2 # only main writes, so its set is not pushed out
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install libraries Rune links to
         run: |
           sudo apt-get update
@@ -57,7 +59,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2 # only main writes, so its set is not pushed out
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --locked -p zack-cli --no-fail-fast -- --test-threads=4
 
   test:
@@ -83,14 +87,17 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install libraries Rune needs
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev
       # The migration test passes without checking anything when DATABASE_URL is unset.
+      # The tests of the app run in the job `desktop`, which is required as well.
       - name: Test, with live Postgres and the tear-pbt properties
-        run: cargo test --locked --workspace --no-fail-fast -- --test-threads=4
+        run: cargo test --locked --workspace --exclude zack-app --no-fail-fast -- --test-threads=4
         env:
           DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
       # The programs just built, in the schema the tests left: two agents work through every case.
@@ -118,6 +125,7 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: |
+          cargo build --locked -p zack-app
           mkdir programs
           for name in zack zack-server zack-app; do
             if [ -f "target/debug/$name" ]; then strip --strip-debug -o "programs/$name" "target/debug/$name"; fi
@@ -149,12 +157,14 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install a software Vulkan driver and the libraries Rune needs
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev
-      - run: cargo test --locked -p zack-app -- --test-threads=4
+      - run: cargo test --locked -p zack-app --no-fail-fast -- --test-threads=4
       - run: cargo build --locked -p zack-app
       - name: Draw the app without a window
         timeout-minutes: 3
@@ -219,6 +229,8 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo build --locked -p zack-cli -p zack-server
       - uses: actions/upload-artifact@v7
         with:

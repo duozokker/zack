@@ -7,6 +7,8 @@ on:
     branches: [main]
     tags: ["v2-desktop-*"]
   pull_request:
+    # A draft leaves out the Mac, as in desktop.yml.
+    types: [opened, synchronize, reopened, ready_for_review]
     # Everything that knows where Zack is on a computer.
     paths:
       - "crates/zack-server/src/install.sh"
@@ -47,17 +49,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { system: macos, os: macos-latest }
-          - { system: linux, os: ubuntu-24.04 }
-    runs-on: ${{ matrix.os }}
+        system: ${{ fromJSON(github.event.pull_request.draft && '["linux"]' || '["linux", "macos"]') }}
+    runs-on: ${{ matrix.system == 'macos' && 'macos-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2 # only main writes, so its set is not pushed out
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Tools and a database
         run: |
           if [ "$RUNNER_OS" = Linux ]; then

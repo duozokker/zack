@@ -4629,6 +4629,10 @@ async fn the_download_page_offers_the_line_then_the_file() {
         assert_eq!(body.matches(">Command, ").count(), 5, "{agent}");
         assert_eq!(commands.matches(">Command, ").count(), 5, "{agent}");
     }
+    // An agent inside WSL needs a Zack of its own there.
+    let body = page(&released, windows).await;
+    let (_, wsl) = body.split_once("inside WSL</summary>").unwrap();
+    assert!(wsl.split("</details>").next().unwrap().contains(&line));
     let phone = "(iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile";
     let body = page(&released, phone).await;
     assert!(body.contains("<h1>Zack runs on your computer</h1>") && !body.contains(&connect));
