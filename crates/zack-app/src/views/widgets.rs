@@ -1,5 +1,5 @@
 //! Building blocks shared by every screen. Sizes come from DESIGN_SYSTEM §2, §6 and §7.
-pub use super::motion;
+pub use super::motion::{self, Held};
 use crate::icons;
 use crate::model::*;
 use crate::state::{Act, Glyph, State};
@@ -484,7 +484,7 @@ pub fn segment(t: &Tokens, name: &str, parts: Vec<(Option<El>, String, bool, Act
             e = if active {
                 e.fill(t.selected)
             } else {
-                e.hover_fill(t.hover).press_fill(t.pressed)
+                e.hover_fill(t.hover).held(t.pressed)
             };
             if let Some(g) = g {
                 e = e.child(g);
@@ -635,7 +635,7 @@ pub fn tab_strip(t: &Tokens, tabs: Vec<(String, bool, Act)>) -> [El; 2] {
                 let x = if active {
                     x.fill(t.selected)
                 } else {
-                    x.hover_fill(t.hover).press_fill(t.pressed)
+                    x.hover_fill(t.hover).held(t.pressed)
                 };
                 let c = if active { t.ink } else { t.ink3 };
                 focusable(

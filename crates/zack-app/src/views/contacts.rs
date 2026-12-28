@@ -1,9 +1,10 @@
 //! Contacts of a project: one line to add, a list or a board by stage, and the drawer of one contact.
 use super::inspector::{line, section};
-use super::issues::{Head, blank_card, clamp, columns, title_width};
+use super::issues::{Head, blank_card, clamp, columns, sticks, title_width};
 use super::widgets::*;
 use crate::icons;
 use crate::model::*;
+use crate::sound::Sound;
 use crate::state::contacts::{ContactAct, read_step, step_title};
 use crate::state::{Act, State, wiki_links};
 use rune::{Cx, El, GrowthSpec, TextEdit, TextStyle, col, el, row, text_input};
@@ -128,18 +129,21 @@ fn rows(
         let c = of.get(n).and_then(|x| s.db.contacts.get(x.0));
         c.map(|c| format!("contact-{}", c.id)).unwrap_or_default()
     };
-    col().growth(GrowthSpec::default()).virtual_rows(
-        l.len(),
-        height,
-        move |s: &State, n| name(s, n).into(),
-        move |s: &State, n| {
-            let Some((c, next)) = l.get(n) else {
-                return el();
-            };
-            let next = next.and_then(|i| s.db.issues.get(i));
-            s.db.contacts.get(*c).map_or_else(el, |c| build(s, c, next))
-        },
-    )
+    col()
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            l.len(),
+            height,
+            move |s: &State, n| name(s, n).into(),
+            move |s: &State, n| {
+                let Some((c, next)) = l.get(n) else {
+                    return el();
+                };
+                let next = next.and_then(|i| s.db.issues.get(i));
+                s.db.contacts.get(*c).map_or_else(el, |c| build(s, c, next))
+            },
+        )
+        .scroll_anchor_off_top()
 }
 
 fn list(s: &State, cx: &mut Cx<State>, lists: [Rows; 5]) -> El {
@@ -148,7 +152,9 @@ fn list(s: &State, cx: &mut Cx<State>, lists: [Rows; 5]) -> El {
             return None;
         }
         let folded = s.contacts.fold.contains(&stage);
-        let head = stage_head(&s.t, stage, l.len()).group(s, cx, BAR, 16.0, folded);
+        let head = stage_head(&s.t, stage, l.len());
+        let stuck = sticks(s, cx, &head.key, BAR).then(|| cx.window_size().1);
+        let head = head.group(s, stuck, BAR, 16.0, folded);
         let mut g = col().key(format!("contacts-{stage:?}")).child(head);
         if !folded {
             g = g.child(rows(l, 36.0, contact_row));
@@ -197,7 +203,8 @@ fn interactive(e: El, s: &State, c: &Contact) -> El {
             c.stage.name()
         ))
         .checked(s.contacts.open.as_ref() == Some(&c.id))
-        .on_hover_change(move |s: &mut State, on, _| {
+        .on_hover_change(move |s: &mut State, on, tx| {
+            tx.instant();
             if on && s.ov.is_none() {
                 s.contacts.cur = over.clone();
             }
@@ -223,7 +230,7 @@ fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
         .items_center()
         .radius(6.0);
     if cur {
-        e = e.fill(t.cursor).child(tick(t));
+        e = e.fill(t.cursor);
     }
     let half = || row().grow(1.0).w(0.0).min_w(0.0).gap(8.0).items_center();
     let mut who = half()
@@ -233,7 +240,7 @@ fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
         who = who.child(cut(&c.company, BODY, t.ink3));
     }
     // The names stand under the name of their stage.
-    let e = e
+    let mut e = e
         .child(el().w(16.0))
         .child(who)
         .child(half().children(next.map(|i| step(s, c, i, BODY))))
@@ -244,7 +251,11 @@ fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
                 .justify_end()
                 .child(txt(&c.up, num(META), t.ink3)),
         );
-    interactive(e, s, c)
+    if cur {
+        // Last and with a key, so the rest of the row keeps its place and its identity.
+        e = e.child(tick(t).key("tick"));
+    }
+    interactive(e.held(t.pressed), s, c)
 }
 
 fn board(s: &State, width: f32, lists: [Rows; 5]) -> El {
@@ -257,7 +268,8 @@ fn board(s: &State, width: f32, lists: [Rows; 5]) -> El {
             e = e.fill(t.hover);
         }
         let e = e
-            .on_payload_hover(move |s: &mut State, h, _| {
+            .on_payload_hover(move |s: &mut State, h, tx| {
+                tx.instant();
                 if !h.left() {
                     s.contacts.drop_on = Some(stage);
                 } else if s.contacts.drop_on == Some(stage) {
@@ -267,7 +279,14 @@ fn board(s: &State, width: f32, lists: [Rows; 5]) -> El {
             .on_payload_drop_as::<State, String>(move |s, id, _, tx| {
                 s.contacts.drop_on = None;
                 s.pointer = true;
+                tx.instant();
+                if s.db.contact(id).is_some_and(|c| c.stage != stage) {
+                    s.sound(Sound::Drop);
+                }
                 s.run(act(ContactAct::ToStage(id.clone(), stage)), tx);
+                // It lands where you see it, also in a column that is scrolled.
+                let deck = format!("stage-cards-{stage:?}");
+                tx.scroll_into_view_in(deck, format!("contact-{id}"));
             });
         let head = stage_head(t, stage, l.len());
         if stage == Stage::Lost && rail {

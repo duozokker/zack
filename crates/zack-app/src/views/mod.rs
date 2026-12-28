@@ -195,7 +195,7 @@ fn nav(s: &State, i: &'static Icon, name: &str, keys: &str, active: bool, act: A
         .items_center()
         .radius(6.0)
         .hover_fill(t.hover)
-        .press_fill(t.pressed);
+        .held(t.pressed);
     if active {
         e = e.fill(t.selected).hover_fill(t.selected);
     }
@@ -290,7 +290,7 @@ fn sidebar(s: &State) -> El {
         .fill(t.field)
         .border(1.0, t.line2)
         .hover_fill(t.hover)
-        .press_fill(t.pressed)
+        .held(t.pressed)
         .child(ic(&icons::SEARCH, 16.0, t.ink3));
     find = if s.mini {
         find.radius(8.0).justify_center()
@@ -356,7 +356,7 @@ fn sidebar(s: &State) -> El {
                 .items_center()
                 .radius(6.0)
                 .hover_fill(t.hover)
-                .press_fill(t.pressed);
+                .held(t.pressed);
             if active {
                 k = k.fill(t.selected).hover_fill(t.selected);
             }

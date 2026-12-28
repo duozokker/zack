@@ -1,5 +1,5 @@
 //! The app driven like a person drives it: real key events through a headless Rune runtime.
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use zack_app::model::*;
 use zack_app::state::{Act, Overlay, Screen, State, ToastAct};
 use zack_app::theme::{Accent, Theme};
@@ -18,8 +18,14 @@ impl Ui {
         rt.hooks.on_key_capture = Some(keys::capture);
         rt.enable_key_warnings();
         rt.frame(0.0);
-        rt.frame(0.0);
-        Self(rt)
+        let mut ui = Self(rt);
+        ui.rest();
+        ui
+    }
+    /// The question has been in sight for a moment. The first frame reports that it came into sight.
+    fn rest(&mut self) {
+        self.0.frame(0.0);
+        self.0.frame(0.5);
     }
     fn press(&mut self, key: Key, mods: Mods) {
         self.0.key(KeyEvent { key, mods });
@@ -108,6 +114,86 @@ fn enter_releases_z42_in_the_next_frame() {
     assert_eq!(ui.s().db.leases.len(), before + 1);
 }
 
+/// Which questions are still open.
+fn open(ui: &Ui) -> Vec<&str> {
+    ui.s().db.inbox.iter().map(|a| a.id.as_str()).collect()
+}
+
+#[test]
+fn a_question_takes_no_answer_meant_for_the_one_before() {
+    // Typed ahead: the second Enter arrives while the next question has barely appeared.
+    let mut ui = Ui::new();
+    ui.key(Key::Enter);
+    ui.key(Key::Enter);
+    ui.keys("1e");
+    assert_eq!(open(&ui), ["i2", "i3", "i4"]);
+    ui.rest();
+    ui.key(Key::Enter);
+    assert_eq!(open(&ui), ["i3", "i4"]);
+
+    // The next one hands out three keys. A double click must not reach it.
+    ui.click("option-1");
+    assert_eq!(open(&ui), ["i3", "i4"]);
+    assert!(!ui.s().db.leases.iter().any(|l| l.who == "hermes-fra"));
+    ui.rest();
+    ui.click("option-1");
+    assert_eq!(open(&ui), ["i4"]);
+
+    // Out of a dialog: Enter runs the command, the second Enter stays without effect.
+    let mut ui = Ui::new();
+    ui.rest();
+    ui.press(
+        Key::Command('k'),
+        Mods {
+            cmd: true,
+            ..Mods::default()
+        },
+    );
+    ui.keys("inbox");
+    ui.key(Key::Enter);
+    ui.key(Key::Enter);
+    assert!(ui.s().ov.is_none());
+    assert_eq!(open(&ui).len(), 4);
+
+    // Whoever walks there has chosen the question and need not wait.
+    let mut ui = Ui::new();
+    ui.keys("j2");
+    assert_eq!(open(&ui), ["i1", "i3", "i4"]);
+}
+
+#[test]
+fn a_held_key_moves_but_never_acts() {
+    let hold = |ui: &mut Ui, code: PhysicalKeyCode, key: Key| {
+        for n in 0..90 {
+            let mods = Mods::default();
+            ui.0.physical_key_input(
+                PhysicalInput::Key {
+                    key: code,
+                    mods,
+                    pressed: true,
+                    repeat: n > 0,
+                    text: None,
+                    consumed_mods: mods,
+                },
+                KeyEvent {
+                    key: key.clone(),
+                    mods,
+                },
+                None,
+            );
+            ui.0.frame(1.0 / 30.0);
+        }
+    };
+    // Three seconds on Enter, then on E: one question each.
+    let mut ui = Ui::new();
+    hold(&mut ui, PhysicalKeyCode::Enter, Key::Enter);
+    assert_eq!(open(&ui), ["i2", "i3", "i4"]);
+    hold(&mut ui, PhysicalKeyCode::KeyE, Key::Text("e".into()));
+    assert_eq!(open(&ui), ["i3", "i4"]);
+    hold(&mut ui, PhysicalKeyCode::KeyJ, Key::Text("j".into()));
+    assert_ne!(ui.s().item.as_deref(), Some("i3"), "J keeps walking");
+}
+
 #[test]
 fn a_plain_answer_can_be_undone() {
     let mut ui = Ui::new();
@@ -116,6 +202,12 @@ fn a_plain_answer_can_be_undone() {
     assert_eq!((ui.st("Z-38"), ui.s().db.inbox.len()), (St::Working, 3));
     ui.keys("z");
     assert_eq!((ui.st("Z-38"), ui.s().db.inbox.len()), (St::Needs, 4));
+    // The question is back, and it takes a new answer after a moment like any other.
+    ui.keys("1");
+    assert_eq!(ui.s().db.inbox.len(), 4);
+    ui.rest();
+    ui.keys("1");
+    assert_eq!(ui.s().db.inbox.len(), 3);
 }
 
 #[test]

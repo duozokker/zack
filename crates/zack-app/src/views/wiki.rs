@@ -79,7 +79,7 @@ fn tree(s: &State) -> El {
         e = if cur {
             e.fill(t.selected)
         } else {
-            e.hover_fill(t.hover).press_fill(t.pressed)
+            e.hover_fill(t.hover).held(t.pressed)
         };
         let c = if cur { t.ink } else { t.ink2 };
         let e = e

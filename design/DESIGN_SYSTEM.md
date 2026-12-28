@@ -336,7 +336,7 @@ Inspector: ID and PR, title, properties, **Handoff Stand** (Done, Next, Needs, F
 | Everywhere | `⌘K` / `Ctrl+K` | Search or run |
 | | `C` | New issue |
 | | `Z` | Undo. Directly after a key change it says "Key changes have no undo". Undoing older work never brings a grant back |
-| | `Shift+V` | Theme. Then `1` to `4`, `←` `→` for the accent |
+| | `Shift+V` | Theme. Then `1` to `4`, `←` `→` for the accent, `S` for the sounds |
 | | `[` | Collapse sidebar |
 | | `?` | Shortcuts |
 | | `Esc` | Close the top layer, then clear selection, then go up |

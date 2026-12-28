@@ -12,14 +12,14 @@ use rune::{El, col, el, row, text_input};
 // ── Dragging ───────────────────────────────────────────────────────────────
 
 /// The issue in the hand. A type of its own, so nothing made for contacts takes it.
-pub(super) struct Held;
+pub(super) struct Hand;
 
 /// Lets the hand take `e`. `label` follows the pointer, unless the thing itself does.
 pub(super) fn grip(s: &State, e: El, i: &Issue, label: bool) -> El {
     if i.draft {
         return e;
     }
-    let mut e = e.drag_payload(Held);
+    let mut e = e.drag_payload(Hand);
     let many = if s.sel.contains(&i.id) {
         s.sel.len()
     } else {
@@ -64,7 +64,7 @@ fn clip(title: &str) -> String {
 pub(super) fn takes(e: El, at: impl Fn(bool) -> Over + Clone + 'static) -> El {
     let (may, over) = (at.clone(), at.clone());
     e.accepts_payload(move |s: &State, held| {
-        if !held.is::<Held>() {
+        if !held.is::<Hand>() {
             return false;
         }
         let [upper, lower] = [may(false), may(true)];
@@ -82,7 +82,7 @@ pub(super) fn takes(e: El, at: impl Fn(bool) -> Over + Clone + 'static) -> El {
             s.hover(over(p.y > p.h / 2.0));
         }
     })
-    .on_payload_drop_as::<State, Held>(move |s, _, p, tx| s.drop_here(&at(p.y > p.h / 2.0), tx))
+    .on_payload_drop_as::<State, Hand>(move |s, _, p, tx| s.drop_here(&at(p.y > p.h / 2.0), tx))
 }
 /// Makes `e` a place outside the list where issues can land. It fills while they would.
 pub fn place(s: &State, e: El, to: Place) -> El {
@@ -100,7 +100,7 @@ pub fn sides(s: &State) -> El {
         let e = if active {
             e.fill(t.selected)
         } else {
-            e.hover_fill(t.hover).press_fill(t.pressed)
+            e.hover_fill(t.hover).held(t.pressed)
         };
         let ink = if active { t.ink } else { t.ink3 };
         let e = e
@@ -173,7 +173,7 @@ pub(super) fn tabs(s: &State) -> El {
         let e = if active {
             e.fill(t.selected)
         } else {
-            e.hover_fill(t.hover).press_fill(t.pressed)
+            e.hover_fill(t.hover).held(t.pressed)
         };
         let ink = if active { t.ink } else { t.ink3 };
         let e = e
@@ -253,7 +253,7 @@ pub(super) fn chips(s: &State) -> Option<El> {
             .radius(11.0)
             .border(1.0, t.line2)
             .hover_fill(t.hover)
-            .press_fill(t.pressed)
+            .held(t.pressed)
             .max_w(260.0)
             .child(cut(&name, META, t.ink2))
             .child(ic(&icons::X, 12.0, t.ink2));
@@ -367,7 +367,7 @@ pub fn saved_views(s: &State) -> El {
         };
         let e = table_row(t)
             .hover_fill(t.hover)
-            .press_fill(t.pressed)
+            .held(t.pressed)
             .child(cell(260.0, name))
             .child(cell(0.0, row().child(cut(s.view_caption(v), BODY, t.ink2))))
             .child(

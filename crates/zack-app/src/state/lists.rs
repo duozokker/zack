@@ -89,6 +89,19 @@ pub enum Part {
     Milestone(String),
     All,
 }
+impl Part {
+    /// Names it in the keys of its elements.
+    pub fn key(&self) -> String {
+        match self {
+            Part::Status(st) => format!("{st:?}"),
+            Part::Person(id) => format!("person-{id}"),
+            Part::Project(id) => format!("project-{id}"),
+            Part::Priority(p) => format!("priority-{p}"),
+            Part::Milestone(id) => format!("milestone-{id}"),
+            Part::All => "all".into(),
+        }
+    }
+}
 
 /// Days the server cannot save in a view, because they move on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -535,9 +548,8 @@ impl State {
         let how = self.lists.how.entry(name.clone()).or_default();
         f(how);
         let to = [how.0.row(), how.1.row()];
-        if !self.order().contains(&self.cur) {
-            self.cur = self.first();
-        }
+        // Another order is read from its top.
+        self.cur = self.first();
         let Some(file) = self.prefs.as_ref().map(|p| p.with_file_name("lists.json")) else {
             return;
         };
@@ -978,12 +990,17 @@ impl State {
     /// The hand lets them fall here.
     pub fn drop_here(&mut self, over: &Over, tx: &mut Tx) {
         let aim = self.aim(&self.lists.held, over);
+        let id = format!("row-{}", self.lists.held.first().map_or("", |id| id));
         self.let_go();
         self.pointer = true;
         tx.instant();
         if let Some(a) = aim {
             self.sound(Sound::Drop);
             self.run(a.act, tx);
+            // They land where you see them, also in a column that is scrolled.
+            if let Some(part) = a.into.filter(|_| self.is_board()) {
+                tx.scroll_into_view_in(format!("cards-{}", part.key()), id);
+            }
         }
     }
 

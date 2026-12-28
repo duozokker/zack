@@ -17,6 +17,8 @@ impl Ui {
         let mut rt = Runtime::new(s, views::view, (1440.0, 900.0), Env::new(true, 1.0));
         rt.hooks.on_key_capture = Some(keys::capture);
         rt.enable_key_warnings();
+        // As in a window: what no input asked for shows at once, unless it says otherwise.
+        rt.core_mut().enable_motion_needs_cause();
         rt.frame(0.0);
         let mut ui = Self(rt);
         ui.settle();
@@ -166,12 +168,12 @@ fn an_action_lands_in_its_own_frame() {
                 ui.keys("ga");
                 ui.send(Key::Enter);
             },
-            |ui| ui.click("Close"),
+            |ui| ui.click("Close, Esc"),
         ),
         (
             "focus a field",
             |ui| ui.keys("c"),
-            |ui| ui.click("Description"),
+            |ui| ui.click("new-details"),
         ),
         (
             "answer by key",
@@ -200,7 +202,8 @@ fn an_action_lands_in_its_own_frame() {
     assert!(bad.is_empty(), "\n{bad}");
 }
 
-/// The pointer opens these over a few frames. Everything else stands still meanwhile.
+/// The pointer opens these over a few frames. A button it held swings back, and the line a layer took
+/// it from lets its hover fill go, see DESIGN_SYSTEM §5. Everything else stands still meanwhile.
 #[test]
 fn only_what_the_pointer_opened_comes_in() {
     type Step = fn(&mut Ui);
@@ -215,13 +218,13 @@ fn only_what_the_pointer_opened_comes_in() {
             "a menu",
             |ui| ui.keys("ga"),
             |ui| ui.click("filter"),
-            &["menu"],
+            &["menu", "filter"],
         ),
         (
             "the theme popover",
             |_| {},
             |ui| ui.click("Theme"),
-            &["theme-popover"],
+            &["theme-popover", "nav-Theme"],
         ),
         (
             "the question after an answer",
@@ -254,6 +257,30 @@ fn only_what_the_pointer_opened_comes_in() {
         }
     }
     assert!(bad.is_empty(), "\n{bad}");
+}
+
+/// An agent connects while you watch: its row fades in, and the rows it pushes down are simply there.
+#[test]
+fn only_the_row_of_a_new_agent_fades_in() {
+    let mut ui = Ui::new();
+    ui.keys("gk");
+    ui.click("copy-prompt");
+    ui.0.frame(DT);
+    let late = ui.late(|ui| {
+        for _ in 0..300 {
+            ui.0.update(|s, tx| {
+                s.poll(tx.clock(), tx);
+            });
+            if ui.0.state.newcomer.is_some() {
+                return;
+            }
+            ui.0.frame(DT);
+        }
+        panic!("the agent never connects");
+    });
+    assert!(!late.is_empty(), "the row does not fade in");
+    let own = "agent-claude-studio";
+    assert!(late.iter().all(|l| l.contains(own)), "{late:#?}");
 }
 
 /// One file names curves and durations, so there is one place to read what moves.
@@ -301,6 +328,7 @@ fn the_next_question_steps_in_after_a_pointer_answer_only() {
     let mut ui = Ui::new();
     let second = ui.0.state.db.inbox[1].id.clone();
     ui.click(&format!("item-{second}"));
+    ui.0.frame(DT);
     assert_eq!(ui.0.state.stepping, None);
     for _ in 0..30 {
         ui.0.frame(DT);
@@ -312,6 +340,7 @@ fn the_next_question_steps_in_after_a_pointer_answer_only() {
         ui.0.frame(DT);
     }
     ui.click("option-1");
+    ui.0.frame(DT);
     assert_eq!(ui.0.state.stepping, ui.0.state.item);
     assert!(ui.0.state.item.is_some());
     ui.click("nav-Projects");

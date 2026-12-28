@@ -57,7 +57,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let mut e = e.children(lists::chips(s)).child(if s.board {
         board(s, cx.window_size().0)
     } else {
-        scroll("issues")
+        // Another order starts at its top.
+        let (group, sort) = s.how();
+        scroll(&format!("issues-{group:?}-{sort:?}"))
             .role("listbox")
             .label("Issues")
             .pb(72.0)
@@ -90,7 +92,7 @@ pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
     }
     // One list for all groups: a list of its own per group would build a whole view of rows for
     // every group below the fold.
-    let names: Rc<[String]> = all.parts.iter().map(|p| part_key(&p.0)).collect();
+    let names: Rc<[String]> = all.parts.iter().map(|p| p.0.key()).collect();
     let (mut lines, mut heads, mut of) = (vec![], vec![], 0);
     for (n, (part, list)) in all.parts.iter().enumerate() {
         if list.is_empty() {
@@ -100,11 +102,7 @@ pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
             lines.push(Line::Space(n));
         }
         if *part != Part::All {
-            // Only a header that sticks (or is about to) covers rows. Elsewhere the pane shows
-            // through.
-            let key = format!("group-{}", names[n]);
-            let stuck =
-                t.glass() && cx.window_layout_with(&key, |r| r[1] < BAR + 32.0) == Some(true);
+            let stuck = sticks(s, cx, &format!("group-{}", names[n]), BAR);
             heads.push(lines.len());
             lines.push(Line::Head(n, stuck));
         }
@@ -134,17 +132,6 @@ pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
     .virtual_sticky_headers(heads)
 }
 
-/// Names a group in the keys of its elements.
-fn part_key(part: &Part) -> String {
-    match part {
-        Part::Status(st) => format!("{st:?}"),
-        Part::Person(id) => format!("person-{id}"),
-        Part::Project(id) => format!("project-{id}"),
-        Part::Priority(p) => format!("priority-{p}"),
-        Part::Milestone(id) => format!("milestone-{id}"),
-        Part::All => "all".into(),
-    }
-}
 /// What stands above a group: its mark and its name.
 fn part_face(s: &State, part: &Part) -> (El, String) {
     let t = &s.t;
@@ -180,13 +167,13 @@ fn part_face(s: &State, part: &Part) -> (El, String) {
 fn group_head(s: &State, part: &Part, count: usize, stuck: Option<f32>) -> El {
     let (mark, name) = part_face(s, part);
     let head = Head {
-        key: format!("group-{}", part_key(part)),
+        key: format!("group-{}", part.key()),
         mark,
         name,
         count,
         fold: Act::Lists(Do::Fold(part.clone())),
     };
-    let mut e = head.band(s, stuck.map(|h| (BAR, h)), 40.0, s.is_folded(part));
+    let mut e = head.group(s, stuck, BAR, 40.0, s.is_folded(part));
     if lists::is_aimed(s, part) {
         e = e.fill(s.t.selected);
     }
@@ -253,6 +240,8 @@ fn rows(
             },
             move |s: &State, n| build(s, &lines[n]),
         )
+        // At the top a new line shows itself. Further down the list stays where you read.
+        .scroll_anchor_off_top()
         .virtual_overscan(0.5, 0.25)
         .virtual_row_set_pos(move |n| match places[n] {
             Line::Issue(_, at) => Some((at + 1, Some(of))),
@@ -260,6 +249,10 @@ fn rows(
         })
 }
 
+/// On glass only a header that sticks (or is about to) covers rows. Elsewhere the pane shows through.
+pub(super) fn sticks(s: &State, cx: &mut Cx<State>, key: &str, bar: f32) -> bool {
+    s.t.glass() && cx.window_layout_with(key, move |r| r[1] < bar + HEAD) == Some(true)
+}
 /// What stands above a group of a list, and above a column of a board.
 pub(super) struct Head<N = &'static str> {
     pub key: String,
@@ -269,17 +262,9 @@ pub(super) struct Head<N = &'static str> {
     pub fold: Act,
 }
 impl<N: AsRef<str>> Head<N> {
-    /// `bar` is where the list starts below the window's top, `left` lines the mark up with the rows.
-    pub fn group(self, s: &State, cx: &mut Cx<State>, bar: f32, left: f32, folded: bool) -> El {
-        // Only a header that sticks (or is about to) covers rows. Elsewhere the pane shows through.
-        let stuck = s.t.glass()
-            && cx.window_layout_with(&self.key, move |r| r[1] < bar + HEAD) == Some(true);
-        let height = cx.window_size().1;
-        self.band(s, stuck.then_some((bar, height)), left, folded)
-    }
-    /// The same where the caller knows whether the header covers rows: the top of the list and the
-    /// height of the window, if it does.
-    fn band(self, s: &State, stuck: Option<(f32, f32)>, left: f32, folded: bool) -> El {
+    /// `stuck` is the window's height while the header covers rows, see [`sticks`]. `bar` is where the
+    /// list starts below the window's top, `left` lines the mark up with the rows.
+    pub fn group(self, s: &State, stuck: Option<f32>, bar: f32, left: f32, folded: bool) -> El {
         let t = &s.t;
         let mut head = row()
             .h(HEAD)
@@ -295,7 +280,7 @@ impl<N: AsRef<str>> Head<N> {
         if folded {
             head = head.child(ic(&icons::CHEV, 14.0, t.ink3));
         }
-        if let Some((bar, height)) = stuck {
+        if let Some(height) = stuck {
             let [top, bottom] = t.sticky(bar, HEAD, height);
             head = head.gradient(top, bottom);
         }
@@ -470,7 +455,7 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
     let e = over(e, &i.id)
         .key(format!("row-{}", i.id))
         .role("option")
-        .press_fill(t.pressed)
+        .held(t.pressed)
         .label(format!("{} {}, {}", i.number(), i.title, i.st.name()))
         .checked(sel)
         .on_hover_change(hover_cursor(i.id.clone()))
@@ -528,7 +513,7 @@ fn board(s: &State, width: f32) -> El {
     let line = title_width(s, width, all.parts.len(), rail);
     columns("board").children(all.parts.iter().map(|(part, list)| {
         let (mark, name) = part_face(s, part);
-        let key = part_key(part);
+        let key = part.key();
         let head = Head {
             key: String::new(),
             mark,

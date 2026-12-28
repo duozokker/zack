@@ -50,6 +50,17 @@ fn revoke(s: &State, id: String, what: &str, act: Act) -> Vec<El> {
     }
 }
 
+/// Actions at the end of a row. The padding of the last one hangs over, so its word ends on the
+/// column's edge, and the columns keep the width the table head has.
+fn hang(width: f32) -> El {
+    row()
+        .w(width)
+        .gap(8.0)
+        .items_center()
+        .justify_end()
+        .offset(8.0, 0.0)
+}
+
 fn agents(s: &State) -> El {
     let t = &s.t;
     let live = s.live.is_some();
@@ -109,19 +120,12 @@ fn agents(s: &State) -> El {
             .child(cell(0.15, row().child(cut(&a.machine, BODY, t.ink2))))
             .child(cell(0.18, row().child(cut(&a.wake, BODY, t.ink2))))
             .child(cell(0.19, row().child(cut(&a.access, BODY, t.ink3))))
-            .child(
-                row()
-                    .w(126.0)
-                    .mr(-8.0)
-                    .gap(8.0)
-                    .justify_end()
-                    .children(revoke(
-                        s,
-                        format!("a:{}", a.id),
-                        &what,
-                        Act::RevokeAgent(a.id.clone()),
-                    )),
-            );
+            .child(hang(126.0).children(revoke(
+                s,
+                format!("a:{}", a.id),
+                &what,
+                Act::RevokeAgent(a.id.clone()),
+            )));
         let e = motion::fade(s.newcomer.as_ref() == Some(&a.id), e);
         actions::menu(e, move |_| On::Agent(id.clone()))
     });
@@ -188,12 +192,7 @@ fn vault(s: &State) -> El {
             l.machine.clone()
         };
         let ends = if l.min < 10 { t.needs.ink } else { t.ink };
-        let mut acts = row()
-            .w(ACTS_W)
-            .mr(-8.0)
-            .items_center()
-            .gap(8.0)
-            .justify_end();
+        let mut acts = hang(ACTS_W);
         if !l.all && s.sure.as_ref() != Some(&id) {
             let e = ghost(t, "Grant machine access", t.ink2, Act::Extend(l.id.clone()));
             acts = acts

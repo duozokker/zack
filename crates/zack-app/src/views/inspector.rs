@@ -167,7 +167,7 @@ pub(super) fn line(s: &State, id: &str) -> El {
         .items_center()
         .radius(6.0)
         .hover_fill(t.hover)
-        .press_fill(t.pressed);
+        .held(t.pressed);
     focusable(
         e.role("button")
             .label(name)

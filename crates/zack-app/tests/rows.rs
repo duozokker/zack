@@ -111,6 +111,14 @@ impl Ui {
         self.rect(key)
             .is_some_and(|r| r[1] >= 52.0 && r[1] + r[3] <= SIZE.1 - 8.0)
     }
+    fn lands_whole(&self, column: &str, id: &str) {
+        let [_, top, _, h] = self.rect(column).expect("the column is drawn");
+        let card = self.rect(&format!("row-{id}")).expect("the card is built");
+        assert!(
+            card[1] >= top - 0.5 && card[1] + card[3] <= top + h + 0.5,
+            "{id} at {card:?} is cut by {column} from {top}, {h} high"
+        );
+    }
     fn s(&self) -> &State {
         &self.0.state
     }
@@ -173,7 +181,8 @@ fn a_thousand_issues_cost_what_fifty_do() {
         table += &format!("{name}\n  50: {few:?}\n  1000: {many:?}\n");
         if many.elements > few.elements * 2
             || many.allocations > few.allocations * 2
-            || many.frames > 2
+            // The first frame shows everything. A new list may take two more for what is out of sight.
+            || many.frames > 3
         {
             slow.push(name);
         }
@@ -292,6 +301,33 @@ fn a_card_keeps_moving_when_its_column_scrolls_away() {
     ui.0.pointer_up(tx, 500.0);
     ui.settle();
     assert_eq!(ui.s().db.issue(&id).unwrap().st, St::Working);
+    ui.lands_whole("cards-Working", &id);
+}
+
+/// A column holds on to the first card in sight, so a card dropped above it landed half under the head.
+#[test]
+fn a_card_dropped_into_a_column_is_in_sight() {
+    for n in [50, 1000] {
+        let mut ui = Ui::new(n);
+        ui.keys("v");
+        ui.settle();
+        let working = ui.s().ordered().into_iter().find(|i| i.st == St::Working);
+        let id = working.unwrap().id.clone();
+        let (x, y) = ui.0.find(&format!("row-{id}")).unwrap();
+        let (tx, _) = ui.0.find("col-Todo").unwrap();
+        ui.0.pointer_move(x, y);
+        ui.0.pointer_down(x, y);
+        ui.0.frame(DT);
+        ui.0.pointer_move(x + 20.0, y + 20.0);
+        ui.0.frame(DT);
+        ui.0.pointer_move(tx, 500.0);
+        ui.0.frame(DT);
+        ui.0.pointer_up(tx, 500.0);
+        ui.0.frame(DT);
+        assert_eq!(ui.s().db.issue(&id).unwrap().st, St::Todo);
+        ui.settle();
+        ui.lands_whole("cards-Todo", &id);
+    }
 }
 
 #[test]

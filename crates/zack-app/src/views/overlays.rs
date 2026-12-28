@@ -63,7 +63,7 @@ const KEYS: [(&str, &[(&str, &str)]); 4] = [
 /// A press outside. Esc goes through `keys.rs`.
 pub(super) fn close(s: &mut State, tx: &mut rune::Tx) {
     tx.instant();
-    s.apply(Act::CloseOverlay);
+    s.run(Act::CloseOverlay, tx);
 }
 fn layer(size: (f32, f32), e: El) -> El {
     el().key("layer")
@@ -215,7 +215,7 @@ fn menu(s: &State, m: &Menu) -> El {
         r = if n == m.sel {
             r.fill(t.selected)
         } else {
-            r.hover_fill(t.hover).press_fill(t.pressed)
+            r.hover_fill(t.hover).held(t.pressed)
         };
         r = r
             .children(glyph(s, &i.glyph))
@@ -395,7 +395,7 @@ fn theme(s: &State) -> El {
                 .items_center()
                 .radius(6.0)
                 .hover_fill(t.hover)
-                .press_fill(t.pressed)
+                .held(t.pressed)
                 .child(checkbox(t, s.sounds))
                 .child(txt("Sounds", META_M, t.ink2))
                 .child(gap())
@@ -919,7 +919,9 @@ pub fn team(s: &State) -> El {
     }
     let e = overlay(t, e).raise().modal_tx(true, |s: &mut State, tx| {
         tx.instant();
-        s.team = false;
+        if s.team {
+            s.run(Act::Team, tx);
+        }
     });
     motion::pop(
         s.pointer,

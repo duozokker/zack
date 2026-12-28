@@ -249,6 +249,20 @@ fn a_list_is_sorted_once_per_change_and_not_per_frame() {
 }
 
 #[test]
+fn another_order_starts_at_its_top() {
+    let mut ui = Ui::new(workspace(600));
+    let top = |ui: &Ui| ui.at(&format!("row-{}", ui.s().order()[0])).1;
+    let was = top(&ui);
+    for _ in 0..60 {
+        ui.press(Key::Down, false);
+    }
+    assert_ne!(ui.s().cur, ui.s().order()[0]);
+    ui.run(Act::Lists(Do::Group(Group::Person)));
+    assert_eq!(ui.s().cur, ui.s().order()[0]);
+    assert!((top(&ui) - was).abs() < 4.0, "{} and {was}", top(&ui));
+}
+
+#[test]
 fn each_list_remembers_its_own_order_on_this_device() {
     let dir = std::env::temp_dir().join(format!("zack-lists-{}", std::process::id()));
     let theme = dir.join("theme");
