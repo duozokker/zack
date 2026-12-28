@@ -1407,6 +1407,10 @@ impl State {
                 let live = self.live.as_ref();
                 live.map(|l| format!("{}/keys", l.origin))
             }
+            Act::Capture(capture::Do::NewCollection) if !self.offline => {
+                let live = self.live.as_ref();
+                live.map(|l| format!("{}/keys/collections", l.origin))
+            }
             _ => None,
         };
         if let Some(url) = page {

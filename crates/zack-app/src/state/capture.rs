@@ -94,6 +94,8 @@ pub enum Do {
     Label(String),
     /// Create what the dialog holds and keep it open for the next one.
     CreateMore,
+    /// Collections are made in the browser, which `State::run` opens.
+    NewCollection,
 }
 
 /// What this part remembers while the window is open.
@@ -117,16 +119,32 @@ pub fn rows(s: &State, on: &On) -> Vec<Row> {
     if !matches!(on, On::Nothing) {
         return vec![];
     }
-    vec![Row {
-        id: "capture.quick",
-        name: "Quick capture".into(),
-        words: &["todo", "note", "notiz"],
-        keys: (!s.capture.taken).then_some(SHORTCUT),
+    let add = |id, name: &str, words, keys, act| Row {
+        id,
+        name: name.into(),
+        words,
+        keys,
         group: 2,
         danger: false,
-        act: Act::Capture(Do::Open),
+        act: Act::Capture(act),
         more: vec![],
-    }]
+    };
+    vec![
+        add(
+            "capture.quick",
+            "Quick capture",
+            &["todo", "note", "notiz"],
+            (!s.capture.taken).then_some(SHORTCUT),
+            Do::Open,
+        ),
+        add(
+            "key.collection",
+            "New collection ↗",
+            &["key", "sammlung"],
+            None,
+            Do::NewCollection,
+        ),
+    ]
 }
 
 /// What a new issue is made of.
@@ -194,6 +212,14 @@ impl State {
             }
             Do::Private => self.visible(!self.draft.private),
             Do::Visible(private) => self.visible(private),
+            Do::NewCollection => self.say(
+                if self.offline {
+                    "Needs a connection. Collections are made in your browser."
+                } else {
+                    "Make it in your browser"
+                },
+                ToastAct::None,
+            ),
             Do::LabelMenu => self.label_menu(),
             Do::Label(name) => {
                 let had = self.draft.labels.len();

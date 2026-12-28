@@ -364,6 +364,20 @@ fn quick_capture_is_a_command_and_says_once_when_its_key_is_taken() {
 }
 
 #[test]
+fn a_new_collection_is_made_in_the_browser() {
+    let mut ui = Ui::new();
+    let row = actions::rows(ui.state(), &On::Nothing)
+        .into_iter()
+        .find(|r| r.id == "key.collection")
+        .expect("the row");
+    assert_eq!(row.name, "New collection ↗");
+    // The demo has no server, so there is no page to open and the words say where.
+    ui.run(row.act);
+    let toast = ui.state().toast.as_ref().map(|t| t.text.as_str());
+    assert_eq!(toast, Some("Make it in your browser"));
+}
+
+#[test]
 fn typing_closes_the_list_of_places_and_goes_into_the_line() {
     let mut ui = Ui::new();
     ui.capture(Do::Open);
