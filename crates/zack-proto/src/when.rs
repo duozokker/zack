@@ -31,7 +31,9 @@ pub fn find(text: &str, today: Date) -> Option<Found> {
             // The dot that ends "9.1." belongs to the date, not to a sentence.
             let punct = words[p.last].punct.as_str();
             let joined = matches!(punct, "" | ",") || punct == "." && p.end > words[p.last].end;
-            p.last + 1 >= m.first && joined && !doubtful(&words, p)
+            let next_to = p.last + 1 >= m.first
+                || p.last + 2 == m.first && among(&words[p.last + 1].text, "to - –");
+            next_to && joined && !doubtful(&words, p)
         };
         if found.last().is_some_and(beside)
             && let Some(p) = found.pop()
@@ -391,7 +393,9 @@ fn lead(words: &[Word], mut first: usize, last: usize) -> usize {
             (Some("the" | "dem" | "den"), Some(w)) if leads(w) => 2,
             (Some("der"), Some("in")) => 2,
             // "Freitag den 15.1." says one day twice.
-            (Some("the" | "den"), Some(w)) if weekday(w).is_some() => 1,
+            (Some("the" | "den"), _) if first >= 2 && weekday(&words[first - 2].text).is_some() => {
+                1
+            }
             (Some("of"), Some("end")) => 2,
             _ => return first,
         };
@@ -410,7 +414,7 @@ const NUMBERING: &str = "version v release kapitel chapter section abschnitt pun
     schritt § seite page ip port to auf";
 /// After a date these make it another one, or add a time of day, which is not read.
 const GOES_ON: &str = "früh morgen mittag vormittag nachmittag abend nacht morning noon afternoon \
-    evening night week ago war waren was were besprochen vereinbart gesagt discussed agreed or oder";
+    evening night week ago war waren was were besprochen vereinbart gesagt discussed agreed";
 /// "am Morgen" is the morning.
 const MORNING: &str = "am guten schönen der den dem ein einen einem diesen heute";
 
@@ -422,12 +426,20 @@ fn doubtful(words: &[Word], m: &Match) -> bool {
     let article = among(back(m.first, 1), "the dem den der");
     let prior = back(m.first, 1 + usize::from(article));
     let (near, next, then) = (back(m.at, 1), spoken(m.last + 1), spoken(m.last + 2));
+    // What follows a full stop or a comma does not belong to the date. Its own dot is no stop.
+    let runs_on = words[m.last].punct.is_empty() || m.end > words[m.last].end;
+    let follows = if runs_on { next } else { "" };
     let number = |w: &str| w.starts_with(|c: char| c.is_ascii_digit());
-    // "Montag bis Freitag" and "monday to friday" span days.
-    let is_day =
-        |w: &str| weekday(w).is_some() || month(w).is_some() || number(w) && w.contains('.');
-    let span = among(spoken(m.first), "bis till until") && is_day(back(m.first, 1))
-        || among(prior, "to - –") && is_day(back(m.first, 2));
+    // "Montag bis Freitag" and "10.1. bis 15.1." span days. "Release 1.2 bis Freitag" does not.
+    let is_day = |k: Option<usize>| {
+        k.and_then(|k| words.get(k)).is_some_and(|w| {
+            let dotted = w.text.matches('.').count() == 2
+                || w.text.contains('.') && w.punct.starts_with('.');
+            weekday(&w.text).is_some() || month(&w.text).is_some() || number(&w.text) && dotted
+        })
+    };
+    let span = among(spoken(m.first), "bis till until") && is_day(m.first.checked_sub(1))
+        || among(prior, "to - –") && is_day(m.first.checked_sub(2));
     // "bis heute nicht" means "still not".
     let so_far = among(near, "bis until till")
         && among(spoken(m.last), "heute today")
@@ -443,8 +455,9 @@ fn doubtful(words: &[Word], m: &Match) -> bool {
     among(prior, NOT_THAT_DAY)
         || article && prior == "in"
         || number(spoken(m.first)) && among(prior, NUMBERING)
-        || among(next, GOES_ON)
-        || next == "after" && then == "next"
+        || among(follows, GOES_ON)
+        || among(next, "or oder")
+        || follows == "after" && then == "next"
         || spoken(m.last) == "morgen" && among(near, MORNING)
         || so_far
         || span

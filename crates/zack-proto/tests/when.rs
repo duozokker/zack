@@ -55,6 +55,13 @@ fn german_sentences() {
         ("in einer Woche anrufen", (1, 4), "anrufen"),
         ("Sonnabend Markt", (1, 2), "Markt"),
         (
+            "Release 1.2 bis Freitag fertig",
+            (1, 1),
+            "Release 1.2 fertig",
+        ),
+        ("Treffen Freitag, den 15.1.", (1, 15), "Treffen"),
+        ("Call Freitag. Week planen", (1, 1), "Call. Week planen"),
+        (
             "Rechnung vom 3.1. morgen prüfen",
             (12, 29),
             "Rechnung vom 3.1. prüfen",
@@ -186,6 +193,9 @@ fn sentences_without_a_date() {
         "Urlaub von Montag bis Freitag",
         "open monday to friday",
         "Montag - Freitag",
+        "Messe 10.1. bis 15.1.",
+        "Freitag, oder Montag",
+        "nächste Woche Freitag",
         "wie am Montag besprochen",
         "as discussed on monday",
         // Numbers that count something else.
