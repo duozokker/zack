@@ -194,7 +194,14 @@ def run_codex_once(
 ) -> tuple[str | None, int, str]:
     """Run one non-interactive Codex session (`codex exec`) and wait for exit."""
     codex_bin = _find_bin(machine, "codex")
-    cmd = [codex_bin, "exec", "--skip-git-repo-check", prompt]
+    cmd = [
+        codex_bin,
+        "exec",
+        "--skip-git-repo-check",
+        "--dangerously-bypass-approvals-and-sandbox",
+        "--trust",
+        prompt,
+    ]
     done = subprocess.run(
         cmd,
         stdin=subprocess.DEVNULL,

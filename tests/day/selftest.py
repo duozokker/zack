@@ -250,6 +250,100 @@ def _run_standin_story_a(harness: DayHarness, m1: Machine, m2: Machine, fault: s
     )
 
 
+def _run_standin_story_bc(harness: DayHarness, m1: Machine, m2: Machine) -> Verdict:
+    """Good stand-in for open idle/busy session (Stories B and C): busy turn finishes, then wake delivers once."""
+    sys_si = StandInSystem(harness, fault="good")
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_SI_BC_{uuid.uuid4().hex[:8]}"
+    gate_id = f"si-gate-{uuid.uuid4().hex[:8]}"
+    entered, release = harness.model.create_gate(gate_id)
+    sess = sys_si.ask(m1, req_id, "Stand-in B/C open & busy?", keep_open=True)
+    req = harness.owner_op("request.list", {"id": req_id})["items"][0]
+
+    busy_thread = threading.Thread(
+        target=lambda: sys_si.run_turn(sess, f"[DAY_BUSY gate={gate_id}]", allow_tool=False)
+    )
+    busy_thread.start()
+    if not entered.wait(timeout=10.0):
+        release.set()
+        raise HarnessError("stand-in busy gate was not entered")
+
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+    release.set()
+    busy_thread.join(timeout=10.0)
+    sys_si.deliver_pending_for(m1, req_id)
+    turns = harness.model.turns_since(idx)
+    return evaluate_story(
+        StoryExpectation(
+            story_id="selftest-BC-good",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            expected_session_id=sess.session_id,
+        ),
+        turns,
+        sys_si.card_with_receipt(req_id, m1.actor_id),
+    )
+
+
+def _run_standin_story_f(harness: DayHarness, m1: Machine, m2: Machine) -> Verdict:
+    """Good stand-in for Story F (two agents, two questions, answered together)."""
+    sys_si = StandInSystem(harness, fault="good")
+    req1, req2 = str(uuid.uuid4()), str(uuid.uuid4())
+    ans1 = f"ANS_SI_F1_{uuid.uuid4().hex[:8]}"
+    ans2 = f"ANS_SI_F2_{uuid.uuid4().hex[:8]}"
+    s1 = sys_si.ask(m1, req1, "Stand-in F agent 1?")
+    s2 = sys_si.ask(m2, req2, "Stand-in F agent 2?")
+    r1 = harness.owner_op("request.list", {"id": req1})["items"][0]
+    r2 = harness.owner_op("request.list", {"id": req2})["items"][0]
+
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req1, r1["rev"], ans1)
+    harness.answer_request(req2, r2["rev"], ans2)
+    sys_si.deliver_pending_for(m1, req1)
+    sys_si.deliver_pending_for(m2, req2)
+    all_turns = harness.model.turns_since(idx)
+
+    v1 = evaluate_story(
+        StoryExpectation(
+            story_id="selftest-F1",
+            request_id=req1,
+            expected_machine=m1.name,
+            expected_answer=ans1,
+            expected_wakes=1,
+            forbidden_machines=(),
+            expected_session_id=s1.session_id,
+        ),
+        [t for t in all_turns if t.machine == m1.name],
+        sys_si.card_with_receipt(req1, m1.actor_id),
+    )
+    v2 = evaluate_story(
+        StoryExpectation(
+            story_id="selftest-F2",
+            request_id=req2,
+            expected_machine=m2.name,
+            expected_answer=ans2,
+            expected_wakes=1,
+            forbidden_machines=(),
+            expected_session_id=s2.session_id,
+        ),
+        [t for t in all_turns if t.machine == m2.name],
+        sys_si.card_with_receipt(req2, m2.actor_id),
+    )
+    passed = v1.passed and v2.passed
+    return Verdict(
+        story_id="selftest-F-good",
+        passed=passed,
+        failure_code=None if passed else (v1.failure_code or v2.failure_code),
+        reasons=[*v1.reasons, *v2.reasons],
+        summary="PASS: both agents woke once with own answer" if passed else f"FAIL: {v1.summary}; {v2.summary}",
+        metrics={"a1": v1.metrics, "a2": v2.metrics},
+    )
+
+
 def _run_standin_story_d(harness: DayHarness, m1: Machine, m2: Machine, fault: str) -> Verdict:
     sys_si = StandInSystem(harness, fault=fault)
     req_id = str(uuid.uuid4())
@@ -392,10 +486,12 @@ def run_selftests(
         detail = f"got {v.failure_code!r} (want {want_code!r}): {v.summary}"
         checks.append((name, ok, detail))
 
-    # 1. Good stand-in MUST PASS every contract.
+    # 1. Good stand-in MUST PASS every contract (Stories A through I).
     expect_pass("standin:good:story-A", _run_standin_story_a(harness, m1, m2, "good"))
+    expect_pass("standin:good:story-BC-open-busy", _run_standin_story_bc(harness, m1, m2))
     expect_pass("standin:good:story-D-clear", _run_standin_story_d(harness, m1, m2, "good"))
     expect_pass("standin:good:story-EG-restart-offline", _run_standin_story_e_and_g(harness, m1, m2))
+    expect_pass("standin:good:story-F-two-agents", _run_standin_story_f(harness, m1, m2))
     expect_pass("standin:good:story-H-withdrawn", _run_standin_story_h(harness, m1, m2, "good"))
     expect_pass("standin:good:story-I-second-machine", _run_standin_story_i(harness, m1s, m2s, "good"))
 

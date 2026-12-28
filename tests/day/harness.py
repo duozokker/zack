@@ -32,8 +32,8 @@ from fake_model import FakeModelServer, TurnRecord
 
 
 OWNER_EMAIL = "day-owner@example.test"
-FAKE_ANTHROPIC_KEY = "sk-ant-daytest-000000000000000000000000"
-FAKE_OPENAI_KEY = "sk-openai-daytest-000000000000000000000000"
+FAKE_ANTHROPIC_KEY = "local-daytest-key"
+FAKE_OPENAI_KEY = "local-daytest-key"
 
 # Phrases that indicate a visible delivery or "working again" receipt on a card
 # or request page, without coupling to internal schema names.
@@ -277,9 +277,16 @@ class DayHarness:
         self.machines: dict[str, Machine] = {}
 
     def start(self) -> None:
-        self.work_root.mkdir(parents=True, exist_ok=True)
+        os.umask(0o077)
+        self.work_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.work_root, 0o700)
         self.model.start()
         self._boot_server()
+        _psql_exec(
+            self.db_url,
+            f"INSERT INTO workspaces(id, slug) VALUES('{self.workspace_id}', 'day-{self.workspace_id}') "
+            "ON CONFLICT (id) DO NOTHING;",
+        )
         self._sign_in_owner()
 
     def stop(self) -> None:
@@ -449,21 +456,24 @@ class DayHarness:
 
     def add_machine(self, name: str, label: str, code_mode: bool = False) -> Machine:
         """Create an isolated home standing for one machine and run real `zack connect`."""
-        mroot = self.work_root / f"machine-{name}"
-        home = mroot / "home"
+        mroot = self.work_root / name
+        home = mroot / "h"
         xdg_config = home / ".config"
+        # Keep zack_home at $HOME/.config/zack so clients that sanitize ZACK_HOME
+        # (e.g. Codex MCP child env) still locate the profile via HOME/XDG_CONFIG_HOME.
         zack_home = xdg_config / "zack"
-        claude_dir = mroot / "claude"
-        codex_dir = mroot / "codex"
+        claude_dir = mroot / "cl"
+        codex_dir = mroot / "cx"
         opencode_dir = xdg_config / "opencode"
-        work_dir = mroot / "work"
-        tmp_dir = mroot / "tmp"
+        work_dir = mroot / "w"
+        tmp_dir = mroot / "t"
         for d in (home, xdg_config, zack_home, claude_dir, codex_dir, opencode_dir, work_dir, tmp_dir):
             d.mkdir(parents=True, exist_ok=True)
 
         # Pre-seed minimal client configs pointing ONLY at our localhost FakeModelServer.
         claude_json = {
             "hasCompletedOnboarding": True,
+            "bypassPermissionsModeAccepted": True,
             "projects": {str(work_dir): {"hasTrustDialogAccepted": True}},
             "customApiKeyResponses": {"approved": [FAKE_ANTHROPIC_KEY], "rejected": []},
         }
@@ -486,6 +496,7 @@ class DayHarness:
             'model = "gpt-5.4"\n'
             'model_provider = "daylocal"\n'
             'approval_policy = "never"\n'
+            'sandbox_mode = "danger-full-access"\n'
             '\n'
             '[model_providers.daylocal]\n'
             'name = "daylocal"\n'
@@ -602,7 +613,7 @@ class DayHarness:
         if machine.daemon is not None and machine.daemon.poll() is None:
             return
         zack_bin = self.zack_bin_dir / "zack"
-        sock = machine.zack_home / "profiles" / machine.profile_id / "daemon.sock"
+        sock = machine.zack_home / f"daemon-{machine.profile_id}.sock"
         log_fh = open(machine.daemon_log or (machine.root / "daemon.log"), "ab")
         machine.daemon = subprocess.Popen(
             [str(zack_bin), "--profile", machine.profile_id, "daemon", "--foreground"],

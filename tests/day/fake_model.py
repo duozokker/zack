@@ -167,18 +167,28 @@ def _collect_tools(body: dict[str, Any]) -> list[tuple[str | None, str]]:
 
 
 def _find_zack_tool(
-    tools: list[tuple[str | None, str]], want_kind: str
+    tools: list[tuple[str | None, str]],
+    want_kind: str,
+    *,
+    api_kind: str = "",
+    raw_tools: list[Any] | None = None,
 ) -> tuple[str | None, str, str] | None:
     """Find a Zack MCP tool for 'write' (request.ask) or 'read' (request.list).
 
-    Returns (namespace, tool_name, mode) where mode is 'grouped' or 'code'.
+    Returns (namespace, tool_name, mode) where mode is 'grouped', 'code', or 'opencode_js'.
     """
     # Prefer grouped zack_request if present.
     for ns, name in tools:
         full = f"{ns or ''}__{name}".lower()
         if "zack_request" in full or (ns and "zack" in ns.lower() and "request" in name.lower()):
             return (ns, name, "grouped")
-    # Fall back to Code Mode apply/execute.
+    # OpenCode v2.6 exposes MCP tools inside its JS `execute({code})` sandbox.
+    for t in raw_tools or []:
+        if isinstance(t, dict) and t.get("name") == "execute":
+            props = (t.get("input_schema") or t.get("parameters") or {}).get("properties") or {}
+            if "code" in props:
+                return (None, "execute", "opencode_js")
+    # Fall back to Zack Code Mode apply/execute.
     target = "apply" if want_kind == "write" else "execute"
     for ns, name in tools:
         lower = name.lower()
@@ -186,6 +196,11 @@ def _find_zack_tool(
         if lower == target or lower.endswith(f"__{target}") or lower.endswith(f"_{target}"):
             if "zack" in lower or "zack" in ns_l or lower == target:
                 return (ns, name, "code")
+    # Codex Responses API can defer MCP tools behind a `tool_search` entry.
+    if api_kind == "responses" and any(
+        isinstance(t, dict) and t.get("type") == "tool_search" for t in (raw_tools or [])
+    ):
+        return ("mcp__zack", "zack_request", "grouped")
     return None
 
 
@@ -374,7 +389,19 @@ class FakeModelServer:
         msgs = _extract_messages(body, api_kind)
         full_text = "\n".join(m["text"] for m in msgs)
         latest = msgs[-1] if msgs else {"role": "user", "kind": "user_text", "text": ""}
-        latest_text = latest["text"]
+
+        # Clients like Claude Code and Codex often attach extra trailing user blocks
+        # (e.g., `# Environment` or `<system-reminder>`). Join all contiguous trailing
+        # user_text blocks so our directive markers are never hidden by suffixes.
+        trailing_user_parts: list[str] = []
+        for m in reversed(msgs):
+            if m["kind"] == "user_text":
+                trailing_user_parts.append(m["text"])
+            else:
+                break
+        trailing_user_parts.reverse()
+        current_user_text = "\n".join(trailing_user_parts)
+        latest_text = current_user_text if latest["kind"] == "user_text" else latest["text"]
 
         ask_matches = list(ASK_RE.finditer(full_text))
         ask_reqs = list(dict.fromkeys(m.group(1) for m in ask_matches))
@@ -390,23 +417,28 @@ class FakeModelServer:
             or handler.headers.get("x-day-session-id")
         )
 
-        # Decide turn kind and response action.
-        busy_match = BUSY_RE.search(latest_text) if latest["kind"] == "user_text" else None
-        ping_match = PING_RE.search(latest_text) if latest["kind"] == "user_text" else None
-        latest_ask = ASK_RE.search(latest_text) if latest["kind"] == "user_text" else None
-
-        # Check if an earlier user message was [DAY_ASK ...] and latest is tool_result for it.
-        prev_user_texts = [m["text"] for m in msgs[:-1] if m["kind"] == "user_text"]
-        last_user_text = prev_user_texts[-1] if prev_user_texts else ""
-        last_user_was_ask = bool(ASK_RE.search(last_user_text))
+        # Decide turn kind using unfulfilled directive markers in conversation history.
+        # This is immune to clients wrapping or suffixing user prompts with environment blocks.
+        pending_busy = [
+            m for m in BUSY_RE.finditer(full_text)
+            if f"BUSY_DONE gate={m.group(1)}" not in full_text
+        ]
+        pending_ping = [
+            m for m in PING_RE.finditer(full_text)
+            if f"PING_OK mark={m.group(1)}" not in full_text
+        ]
+        pending_ask = [
+            m for m in ask_matches
+            if f"ASKED_OK req={m.group(1)}" not in full_text
+        ]
 
         emitted_tool: str | None = None
         reply_text = "DAY_OK"
         tool_call_spec: dict[str, Any] | None = None
         turn_kind = "other"
 
-        if busy_match:
-            gate_id = busy_match.group(1)
+        if pending_busy:
+            gate_id = pending_busy[-1].group(1)
             turn_kind = "busy"
             reply_text = f"BUSY_DONE gate={gate_id}"
             with self._lock:
@@ -417,20 +449,27 @@ class FakeModelServer:
             if release is not None:
                 release.wait(timeout=20.0)
 
-        elif ping_match:
-            mark = ping_match.group(1)
+        elif pending_ping:
+            mark = pending_ping[-1].group(1)
             turn_kind = "ping"
             reply_text = f"PING_OK mark={mark}"
 
-        elif latest_ask:
+        elif pending_ask and latest["kind"] == "tool_result":
+            m = pending_ask[-1]
+            req_id, mark = m.group(1), m.group(3)
+            turn_kind = "ask_done"
+            reply_text = f"ASKED_OK req={req_id} mark={mark}"
+
+        elif pending_ask:
+            m = pending_ask[-1]
             req_id, to_id, mark, question = (
-                latest_ask.group(1),
-                latest_ask.group(2),
-                latest_ask.group(3),
-                latest_ask.group(4).strip(),
+                m.group(1),
+                m.group(2),
+                m.group(3),
+                m.group(4).strip(),
             )
             turn_kind = "ask_start"
-            tool_info = _find_zack_tool(tools, "write")
+            tool_info = _find_zack_tool(tools, "write", api_kind=api_kind, raw_tools=body.get("tools"))
             if tool_info is not None:
                 ns, tname, mode = tool_info
                 deadline = (
@@ -445,6 +484,9 @@ class FakeModelServer:
                 idem = f"day-ask-{req_id[:16]}"
                 if mode == "grouped":
                     args = {"op": "request.ask", "input": ask_input, "idempotency_key": idem}
+                elif mode == "opencode_js":
+                    inner = {"op": "request.ask", "input": ask_input, "idempotency_key": idem}
+                    args = {"code": f"return await tools.zack.zack_request({json.dumps(inner)})"}
                 else:
                     args = {
                         "writes": [{"op": "request.ask", "input": ask_input}],
@@ -454,13 +496,6 @@ class FakeModelServer:
                 emitted_tool = f"{tname}:request.ask"
             else:
                 reply_text = f"NO_ZACK_TOOL req={req_id} mark={mark}"
-
-        elif latest["kind"] == "tool_result" and last_user_was_ask and len(prev_user_texts) == 1:
-            m = ASK_RE.search(last_user_text)
-            req_id = m.group(1) if m else "unknown"
-            mark = m.group(3) if m else "unknown"
-            turn_kind = "ask_done"
-            reply_text = f"ASKED_OK req={req_id} mark={mark}"
 
         elif latest["kind"] == "tool_result":
             # Follow-up after a wake's request.list tool call!
@@ -480,11 +515,14 @@ class FakeModelServer:
             )
             # If the answer isn't already visible in the wake text, read it via Zack MCP!
             if not observed_answers and target_req is not None:
-                tool_info = _find_zack_tool(tools, "read")
+                tool_info = _find_zack_tool(tools, "read", api_kind=api_kind, raw_tools=body.get("tools"))
                 if tool_info is not None:
                     ns, tname, mode = tool_info
                     if mode == "grouped":
                         args = {"op": "request.list", "input": {"id": target_req}}
+                    elif mode == "opencode_js":
+                        inner = {"op": "request.list", "input": {"id": target_req}}
+                        args = {"code": f"return await tools.zack.zack_request({json.dumps(inner)})"}
                     else:
                         args = {"reads": [{"op": "request.list", "input": {"id": target_req}}]}
                     tool_call_spec = {"namespace": ns, "name": tname, "arguments": args}

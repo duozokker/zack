@@ -68,9 +68,11 @@ def _wait_for_wake_and_settle(
             return want_answer in seen
 
         harness.model.wait_for(ready, since_index=since_index, timeout=wake_timeout)
-    if settle_seconds > 0:
+    turns = harness.model.turns_since(since_index)
+    if settle_seconds > 0 and (expected_wakes == 0 or any(t.kind == "wake" for t in turns)):
         time.sleep(settle_seconds)
-    return harness.model.turns_since(since_index)
+        turns = harness.model.turns_since(since_index)
+    return turns
 
 
 # ---- Story A: session ends before answer (Claude Code, Codex, OpenCode) ----

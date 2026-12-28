@@ -183,7 +183,9 @@ jobs:
           python3 tests/day/run.py \
             --zack-bin-dir target/debug \
             --client-bin-dir tests/day/.clients/node_modules/.bin \
-            --work-dir "$GITHUB_WORKSPACE/.day-work" \
+            --work-dir "$RUNNER_TEMP/zd" \
+            --wake-timeout 5 \
+            --settle 2 \
             --report-md "$GITHUB_STEP_SUMMARY" \
             --json-out "$RUNNER_TEMP/day-test-report.json"
       - uses: actions/upload-artifact@v7
