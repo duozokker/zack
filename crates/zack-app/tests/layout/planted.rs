@@ -57,7 +57,7 @@ fn view(broken: &bool, _: &mut Cx<bool>) -> El {
     );
     col()
         .size(400.0, 300.0)
-        .p(20.0)
+        .padding(20.0)
         .gap(20.0)
         .child(row().w(160.0).clip_rounded(4.0).child(title))
         .child(lines)
