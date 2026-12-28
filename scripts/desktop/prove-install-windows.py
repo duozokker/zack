@@ -167,16 +167,19 @@ def somebody_else(site, work):
     inner = (f"$env:ZACK_NO_CONNECT = '1'; whoami /groups | findstr S-1-5-32-544; {command}; \"status $LASTEXITCODE\"; "
              "$at = \"$env:LOCALAPPDATA\\Programs\\Zack\\app\"; \"there $(Test-Path $at\\zack-app.exe) $(Test-Path $at\\zack.exe)\"; "
              f"& ([scriptblock]::Create((irm {site.origin}/install.ps1))) -Uninstall; \"left $(Test-Path $at)\"")
-    code = base64.b64encode(f"& {{ {inner} }} *> '{said}'".encode("utf-16-le")).decode()
+    # A program for another account starts with at most 1024 characters.
+    steps = said.with_name("zack-steps.ps1")
+    steps.write_text(f"& {{ {inner} }} *> '{said}'", encoding="utf-8-sig")
     script = (f"$word = ConvertTo-SecureString $env:WORD -AsPlainText -Force; New-LocalUser {quoted} -Password $word | Out-Null;"
               f"Add-LocalGroupMember -SID S-1-5-32-545 -Member {quoted};"
               f"$who = New-Object Management.Automation.PSCredential {quoted}, $word;"
-              f"Start-Process powershell -Credential $who -LoadUserProfile -WorkingDirectory C:\\ -Wait -ArgumentList '-NoProfile','-EncodedCommand','{code}';"
+              f"Start-Process powershell -Credential $who -LoadUserProfile -WorkingDirectory C:\\ -Wait -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','{steps}';"
               f"Remove-LocalUser {quoted}")
     print(sh("powershell", "-NoProfile", "-Command", script, env={**person(), "WORD": word}, timeout=240))
     data = said.read_bytes()
     text = data.decode("utf-16") if data[:2] == b"\xff\xfe" else data.decode("utf-8", "replace")
     said.unlink()
+    steps.unlink()
     print(text)
     check("S-1-5-32-544" not in text, "this account is no administrator")
     check("there True True" in text, "the line installs Zack for an ordinary user with a space and an umlaut in the name")
