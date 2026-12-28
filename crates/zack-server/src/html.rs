@@ -45,6 +45,9 @@ const WORDMARK: &str = include_str!("../../../docs/brand/wordmark.svg");
 const ICON: &str = include_str!("../../../docs/brand/app-icon.svg");
 /// The way back from every page that has nothing left to do. The front page signs in first.
 pub(crate) const BACK: &str = "<p class=\"back\"><a href=\"/\">← Back to inbox</a></p>";
+/// What every page needs around its cards, and the room that leaves for them, in bytes.
+const FRAME: usize = CSS.len() + WORDMARK.len() + 2_000;
+const CARD: usize = PAGE_LIMIT - FRAME;
 const PRE_COOKIE: &str = "zack_pre";
 
 static POLICY: LazyLock<HeaderValue> = LazyLock::new(|| {
@@ -86,10 +89,14 @@ pub fn routes() -> Router<Arc<App>> {
             routing::get(async || (StatusCode::FOUND, [(header::LOCATION, "/download")])),
         )
         .merge(files())
-        .route("/connect", routing::get(connect_front))
+        .route("/connect", routing::get(connect_front).post(connect_typed))
         .route("/connect/{code}", routing::get(connect).post(connect_post))
         .route("/approve/{id}", routing::get(approve).post(approve_post))
         .route("/keys", routing::get(keys::get).post(keys::post))
+        .route(
+            "/keys/collections",
+            routing::get(keys::collection).post(keys::collection_post),
+        )
         // Cards from the vault carry this path.
         .route(
             "/requests/{id}",
@@ -141,34 +148,81 @@ fn files() -> Router<Arc<App>> {
         })
 }
 
+/// Text for a page. It shows what it says: whatever nobody would see is left out.
 pub(crate) fn esc(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
+    let mut last = ' ';
     for c in text.chars() {
+        let before = std::mem::replace(&mut last, c);
         match c {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&#39;"),
-            c if c.is_control() && c != '\n' => out.push(' '),
-            // Direction overrides could make a name read as something else.
-            '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => {}
+            '\n' => out.push(c),
+            '\u{2028}' | '\u{2029}' => out.push(' '),
+            c if c.is_control() => out.push(' '),
+            c if crate::hidden(before, c) => {}
             c => out.push(c),
         }
     }
     out
 }
-/// Characters that `esc` leaves out or replaces.
+/// Characters that change what a proposed text says, so nobody approves one that has them here.
 fn unprintable(c: char) -> bool {
     c.is_control() && !matches!(c, '\n' | '\r' | '\t')
         || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 /// Escaped and cut, so no stored text can push a page over its limit.
 fn cut(text: &str, max: usize) -> String {
+    esc(&short(text, max))
+}
+fn short(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
-        return esc(text);
+        return text.into();
     }
-    esc(&text.chars().take(max).chain(['…']).collect::<String>())
+    text.chars().take(max).chain(['…']).collect()
+}
+/// Collects whole pieces of markup up to a size in bytes, so no stored text can push a
+/// page over its limit or cut it inside a tag.
+struct Bounded {
+    html: String,
+    left: usize,
+    full: bool,
+}
+impl Bounded {
+    fn new(left: usize) -> Self {
+        Self {
+            html: String::new(),
+            left,
+            full: false,
+        }
+    }
+    /// Whether the piece fitted. Nothing is added after the first one that did not.
+    fn push(&mut self, piece: &str) -> bool {
+        self.full |= piece.len() > self.left;
+        if !self.full {
+            self.left -= piece.len();
+            self.html.push_str(piece);
+        }
+        !self.full
+    }
+}
+/// Escaped and cut to a number of bytes, and whether that is all of it.
+fn fit(text: &str, room: usize) -> (String, bool) {
+    let mut out = esc(text);
+    if out.len() <= room {
+        return (out, true);
+    }
+    let end = (0..=room).rev().find(|at| out.is_char_boundary(*at));
+    out.truncate(end.unwrap_or_default());
+    // Half of an escaped character says nothing.
+    if let Some(at) = out.rfind('&').filter(|at| !out[*at..].contains(';')) {
+        out.truncate(at);
+    }
+    out.push('…');
+    (out, false)
 }
 
 pub(crate) fn page(status: u16, title: &str, body: &str) -> Response {
@@ -281,6 +335,8 @@ struct Form {
     rev: Option<Rev>,
     minutes: Option<u16>,
     answer: String,
+    /// What the other computer shows.
+    code: String,
     collection: String,
     name: String,
     value: Option<zack_proto::Secret>,
@@ -310,7 +366,7 @@ struct SignIn<'a> {
 }
 impl SignIn<'_> {
     fn show(&self, app: &App, parts: &Parts, status: u16, message: Option<&str>) -> Response {
-        let pre = pre_cookie(parts).map_or_else(|| b64(&random::<16>()), str::to_owned);
+        let pre = pre_cookie(app, parts).map_or_else(|| b64(&random::<16>()), str::to_owned);
         let token = csrf(app, &pre, self.path);
         // Opening a mailed link signs nobody in. The button does.
         let magic = parts
@@ -370,13 +426,14 @@ impl SignIn<'_> {
         let mut reply = document(status, "Sign in", "", &head, &card);
         reply.headers_mut().insert(
             header::SET_COOKIE,
-            auth::set_cookie(app, PRE_COOKIE, pre, 3600),
+            auth::set_cookie(app, &auth::cookie_name(app, PRE_COOKIE), pre, 3600),
         );
         reply
     }
     /// Handles the two sign-in steps. Success returns to the same page.
     async fn post(&self, app: &Arc<App>, parts: &Parts, form: &Form) -> Response {
-        let Some(pre) = pre_cookie(parts).filter(|pre| csrf_valid(app, pre, self.path, &form.csrf))
+        let Some(pre) =
+            pre_cookie(app, parts).filter(|pre| csrf_valid(app, pre, self.path, &form.csrf))
         else {
             return self.show(
                 app,
@@ -441,8 +498,8 @@ impl SignIn<'_> {
         }
     }
 }
-fn pre_cookie(parts: &Parts) -> Option<&str> {
-    auth::cookie(&parts.headers, PRE_COOKIE).filter(|v| {
+fn pre_cookie<'a>(app: &App, parts: &'a Parts) -> Option<&'a str> {
+    auth::cookie(&parts.headers, &auth::cookie_name(app, PRE_COOKIE)).filter(|v| {
         v.len() == 22
             && v.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
@@ -472,26 +529,75 @@ fn signed_in_as(caller: &Caller) -> String {
 
 // Device consent
 
+/// A computer that asks to connect.
 struct Device {
     workspace: Id,
     id: Id,
-    code: String,
     state: String,
     due: bool,
+    asked: Time,
     purpose: Purpose,
+    /// Digest of the code that the computer shows.
+    code: Vec<u8>,
     /// The request of the agents on the same computer. One decision answers both.
     agents: Option<(Id, Purpose)>,
 }
-async fn device(app: &App, code: &str) -> Result<Option<Device>, ErrorCode> {
-    let Some(code) = oauth::normal_code(code) else {
+impl Device {
+    fn path(&self) -> String {
+        format!("/connect/{}", self.id.simple())
+    }
+    fn shows(&self, app: &App) -> Option<String> {
+        let sealed = crate::keys::unb64(self.purpose.code.as_deref()?)?;
+        let code = app.keys.open("user code", &[self.id.as_bytes()], &sealed)?;
+        String::from_utf8(code).ok()
+    }
+    fn is_code(&self, typed: &str) -> bool {
+        oauth::normal_code(typed)
+            .is_some_and(|code| crate::keys::same(&sha256(code.as_bytes()), &self.code))
+    }
+    /// Whether this browser and the computer are on the same network.
+    fn near(&self, app: &App, parts: &Parts) -> bool {
+        let here = auth::network(app, parts);
+        let asked = self.agents.iter().map(|(_, agents)| agents);
+        here.is_some()
+            && [&self.purpose]
+                .into_iter()
+                .chain(asked)
+                .all(|p| p.address == here)
+    }
+    /// Whether the person has to type the code: the computer may be somebody else's, and nothing
+    /// shows yet that they can see its screen.
+    fn needs_code(&self, app: &App, parts: &Parts) -> bool {
+        !self.near(app, parts) && !typed(app, parts, self.id)
+    }
+}
+const TYPED: &str = "zack_typed";
+/// Remembers for this browser that somebody typed the code of this request on our own page.
+fn remember_typed(app: &App, id: Id) -> HeaderValue {
+    let tag = app.keys.mac("typed code", &[id.as_bytes()]);
+    let name = auth::cookie_name(app, TYPED);
+    auth::set_cookie(app, &name, &b64(&tag), 600)
+}
+fn typed(app: &App, parts: &Parts, id: Id) -> bool {
+    auth::cookie(&parts.headers, &auth::cookie_name(app, TYPED))
+        .and_then(crate::keys::unb64)
+        .is_some_and(|tag| app.keys.verify("typed code", &[id.as_bytes()], &tag))
+}
+/// `key` is the id in the link, or the code that the computer shows.
+async fn device(app: &App, key: &str) -> Result<Option<Device>, ErrorCode> {
+    let id = Id::parse_str(key).ok().filter(|_| key.len() == 32);
+    let code = oauth::normal_code(key);
+    if id.is_none() && code.is_none() {
         return Ok(None);
-    };
+    }
     let mut tx = app.at_home().await?;
     let row = sqlx::query(
-        "SELECT workspace_id,id,state,purpose,expires_at<=now() AS due FROM auth_challenges
-         WHERE kind='device' AND verifier_digest=$1 ORDER BY created_at DESC LIMIT 1",
+        "SELECT workspace_id,id,state,purpose,created_at,verifier_digest,expires_at<=now() AS due
+         FROM auth_challenges WHERE kind='device' AND ($1::uuid IS NULL OR id=$1)
+           AND ($2::bytea IS NULL OR verifier_digest=$2) ORDER BY created_at DESC LIMIT 1",
     )
-    .bind(sha256(code.as_bytes()).as_slice())
+    .bind(id)
+    .bind(code.map(|code| sha256(code.as_bytes()).to_vec()))
     .fetch_optional(&mut *tx)
     .await
     .map_err(db)?;
@@ -505,9 +611,12 @@ async fn device(app: &App, code: &str) -> Result<Option<Device>, ErrorCode> {
         id: row.get("id"),
         state: row.get("state"),
         due: row.get("due"),
+        asked: row.get("created_at"),
         purpose: purpose(row.get("purpose"))?,
+        code: row
+            .get::<Option<Vec<u8>>, _>("verifier_digest")
+            .unwrap_or_default(),
         agents: None,
-        code,
     };
     if let Some(with) = found.purpose.with {
         let row: Option<String> = sqlx::query_scalar(
@@ -523,15 +632,34 @@ async fn device(app: &App, code: &str) -> Result<Option<Device>, ErrorCode> {
     }
     Ok(Some(found))
 }
-fn device_intro(device: &Device) -> String {
+/// What the page says about the request once somebody signed in. `code` is what the computer
+/// shows, unless the person still has to read it there.
+fn device_intro(device: &Device, code: Option<&str>) -> String {
     let p = &device.purpose;
+    let (check, shown) = match code {
+        Some(code) => (
+            " Zack shows the same code on that computer.",
+            format!("<dt>Code</dt><dd><code>{}</code></dd>", esc(code)),
+        ),
+        None => ("", String::new()),
+    };
+    let computer = match &p.host {
+        Some(host) => cut(host, 120),
+        None => "It did not say its name".into(),
+    };
+    let mut out = format!(
+        "<h1>Connect {}?</h1><p>Only continue if you started this yourself.{check}</p><dl>{shown}<dt>Computer</dt><dd>{computer}</dd><dt>Asked</dt><dd>{}, at {}</dd>",
+        cut(&p.label, 120),
+        home::ago(device.asked),
+        device.asked.format("%H:%M UTC")
+    );
     if let Some((_, agents)) = &device.agents {
-        return format!(
-            "<h1>Connect {0}?</h1><p>Only continue if you started this yourself. Zack shows the same code on that computer.</p><dl><dt>Code</dt><dd><code>{1}</code></dd><dt>Zack app</dt><dd>Acts as you. What you decide there counts as your decision</dd><dt>Agents</dt><dd>Act as {2}, your agent. They read and change shared issues and pages, and use only the keys you release</dd></dl>",
-            cut(&p.label, 120),
-            device.code,
+        let _ = write!(
+            out,
+            "<dt>Zack app</dt><dd>Acts as you. What you decide there counts as your decision</dd><dt>Agents</dt><dd>Act as {}, your agent. They read and change shared issues and pages, and use only the keys you release</dd></dl>",
             cut(agents.agent.as_deref().unwrap_or_default(), 120)
         );
+        return out;
     }
     let acts = match &p.agent {
         Some(agent) => format!("{}, your agent", cut(agent, 120)),
@@ -547,14 +675,18 @@ fn device_intro(device: &Device) -> String {
             _ => "Read private records",
         })
         .collect();
-    format!(
-        "<h1>Connect {}?</h1><p>Only continue if you started this yourself and Zack shows the same code on that computer.</p><dl><dt>Code</dt><dd><code>{}</code></dd><dt>Device</dt><dd>{}</dd><dt>Acts as</dt><dd>{acts}</dd><dt>May</dt><dd>{}</dd></dl>",
-        cut(&p.label, 120),
-        device.code,
-        cut(&p.label, 120),
+    let _ = write!(
+        out,
+        "<dt>Acts as</dt><dd>{acts}</dd><dt>May</dt><dd>{}</dd></dl>",
         scopes.join("<br>")
-    )
+    );
+    if p.with.is_some() {
+        out.push_str("<p class=\"fine\">The request of the agents on that computer is over. Connect them again there.</p>");
+    }
+    out
 }
+/// Before the sign-in the page says nothing about who asks.
+const CONNECT_INTRO: &str = "<h1>Sign in to connect a computer</h1><p>A computer asks to connect to Zack. Which one it is appears after you sign in.</p>";
 fn device_closed(device: &Device) -> Option<Response> {
     Some(match (device.state.as_str(), device.due) {
         ("consumed", _) => notice(
@@ -587,28 +719,37 @@ fn device_closed(device: &Device) -> Option<Response> {
         _ => return None,
     })
 }
-/// `wrong` is what the person typed, if anything.
+/// `wrong` is what the person typed, if anything. The form posts, so that a link cannot type.
 fn code_form(status: u16, wrong: Option<&str>) -> Response {
     let body = format!(
-        "{LOGO}{}<h1>Connect a device</h1><p>Zack shows a code while it waits, for example on a server without a browser. Type it here.</p><form method=\"get\" action=\"/connect\"><label class=\"f\">Code<input class=\"t code\" name=\"code\" autocomplete=\"off\" autocapitalize=\"characters\" spellcheck=\"false\" maxlength=\"12\" placeholder=\"BCDF-1234\" value=\"{}\" required autofocus></label><button class=\"p\">Continue</button></form><p class=\"more\"><a href=\"/download\">Get the Zack app</a></p>",
+        "{LOGO}{}<h1>Connect a device</h1><p>Zack shows a code while it waits, for example on a server without a browser. Type it here.</p><form method=\"post\" action=\"/connect\"><label class=\"f\">Code<input class=\"t code\" name=\"code\" autocomplete=\"off\" autocapitalize=\"characters\" spellcheck=\"false\" maxlength=\"12\" placeholder=\"BCDF-1234\" value=\"{}\" required autofocus></label><button class=\"p\">Continue</button></form><p class=\"more\"><a href=\"/download\">Get the Zack app</a></p>",
         note(wrong.map(|_| "There is no request with this code. Check it on the other device.")),
         cut(wrong.unwrap_or_default(), 12)
     );
     page(status, "Connect a device", &body)
 }
-async fn connect_front(request: Request) -> Response {
-    let typed = request.uri().query().and_then(|q| {
-        q.split('&')
-            .find_map(|pair| pair.strip_prefix("code="))
-            .filter(|code| !code.is_empty())
-    });
-    match typed {
-        None => code_form(200, None),
-        Some(code) => match oauth::normal_code(&code.replace(['+', ' '], "").replace("%20", "")) {
-            Some(code) => redirect(&format!("/connect/{code}")),
-            None => code_form(404, Some(code)),
-        },
-    }
+async fn connect_front() -> Response {
+    code_form(200, None)
+}
+async fn connect_typed(State(app): AppRef, request: Request) -> Response {
+    let run = async {
+        let (parts, form) = submitted(&app, request).await?;
+        guess(&app, &parts)?;
+        // Only the code. The id of a link would open the same request without it.
+        let code = oauth::normal_code(&form.code);
+        let found = match code {
+            Some(code) => device(&app, &code).await?,
+            None => None,
+        };
+        let Some(device) = found else {
+            return Ok(code_form(404, Some(&form.code)));
+        };
+        let mut reply = redirect(&device.path());
+        let cookie = remember_typed(&app, device.id);
+        reply.headers_mut().insert(header::SET_COOKIE, cookie);
+        Ok(reply)
+    };
+    run.await.unwrap_or_else(failed)
 }
 fn unknown_code() -> Response {
     notice(
@@ -619,12 +760,13 @@ fn unknown_code() -> Response {
 }
 async fn consent(
     app: &App,
+    parts: &Parts,
     caller: &Caller,
     device: &Device,
     status: u16,
     message: Option<&str>,
 ) -> Response {
-    let path = format!("/connect/{}", device.code);
+    let path = device.path();
     let token = csrf(app, &holder(caller), &path);
     let workspace = match workspace_name(app, caller).await {
         Ok(name) => name,
@@ -638,17 +780,30 @@ async fn consent(
     } else {
         ""
     };
+    let blind = device.needs_code(app, parts);
+    let code = device.shows(app).filter(|_| !blind);
+    let ask = if blind {
+        let place = match (&device.purpose.address, auth::network(app, parts)) {
+            (Some(_), Some(_)) => "That computer is on another network than this browser.",
+            _ => "Zack cannot see whether that computer is on another network.",
+        };
+        format!(
+            "<p>{place} Type the code that it shows. If you cannot see its screen, press Deny.</p><label class=\"f\">Code<input class=\"t code\" name=\"code\" autocomplete=\"off\" autocapitalize=\"characters\" spellcheck=\"false\" maxlength=\"12\" placeholder=\"BCDF-1234\"></label>"
+        )
+    } else {
+        String::new()
+    };
     let buttons = if foreign {
         "<p>This request belongs to another workspace. Sign in with an account there.</p>".into()
     } else {
         format!(
-            "{private}<button class=\"p\" name=\"action\" value=\"approve\">Approve connection</button><button name=\"action\" value=\"deny\">Deny</button>"
+            "{ask}{private}<button class=\"p\" name=\"action\" value=\"approve\">Approve connection</button><button name=\"action\" value=\"deny\">Deny</button>"
         )
     };
     let body = format!(
         "{LOGO}{}{}<p class=\"fine\">Workspace: {}</p><form method=\"post\" action=\"{path}\"><input type=\"hidden\" name=\"csrf\" value=\"{token}\">{buttons}{}</form>",
         note(message),
-        device_intro(device),
+        device_intro(device, code.as_deref()),
         cut(&workspace, 80),
         signed_in_as(caller)
     );
@@ -675,20 +830,22 @@ async fn connect(State(app): AppRef, Path(code): Path<String>, request: Request)
         let Some(device) = device(&app, &code).await? else {
             return Ok(unknown_code());
         };
+        // An address with the code in it leads on, and does not count as typing it.
+        let path = device.path();
+        if parts.uri.path() != path {
+            return Ok(redirect(&path));
+        }
         if let Some(closed) = device_closed(&device) {
             return Ok(closed);
         }
         Ok(match person(&app, &parts).await? {
-            Some(caller) => consent(&app, &caller, &device, 200, None).await,
-            None => {
-                let path = format!("/connect/{}", device.code);
-                SignIn {
-                    path: &path,
-                    intro: &device_intro(&device),
-                    front: false,
-                }
-                .show(&app, &parts, 200, None)
+            Some(caller) => consent(&app, &parts, &caller, &device, 200, None).await,
+            None => SignIn {
+                path: &path,
+                intro: CONNECT_INTRO,
+                front: false,
             }
+            .show(&app, &parts, 200, None),
         })
     };
     run.await.unwrap_or_else(failed)
@@ -703,12 +860,11 @@ async fn connect_post(State(app): AppRef, Path(code): Path<String>, request: Req
         if let Some(closed) = device_closed(&device) {
             return Ok(closed);
         }
-        let path = format!("/connect/{}", device.code);
+        let path = device.path();
         let Some(caller) = person(&app, &parts).await? else {
-            let intro = device_intro(&device);
             return Ok(SignIn {
                 path: &path,
-                intro: &intro,
+                intro: CONNECT_INTRO,
                 front: false,
             }
             .post(&app, &parts, &form)
@@ -716,7 +872,7 @@ async fn connect_post(State(app): AppRef, Path(code): Path<String>, request: Req
         };
         if !csrf_valid(&app, &holder(&caller), &path, &form.csrf) {
             let message = "This page was open too long. Decide again.";
-            return Ok(consent(&app, &caller, &device, 403, Some(message)).await);
+            return Ok(consent(&app, &parts, &caller, &device, 403, Some(message)).await);
         }
         let state = match form.action.as_str() {
             "approve" => "authorized",
@@ -726,7 +882,11 @@ async fn connect_post(State(app): AppRef, Path(code): Path<String>, request: Req
         };
         let p = caller.principal;
         if device.purpose.pinned && device.workspace != p.workspace {
-            return Ok(consent(&app, &caller, &device, 403, None).await);
+            return Ok(consent(&app, &parts, &caller, &device, 403, None).await);
+        }
+        if state == "authorized" && device.needs_code(&app, &parts) && !device.is_code(&form.code) {
+            let message = "This is not the code of that computer. Nothing was connected.";
+            return Ok(consent(&app, &parts, &caller, &device, 403, Some(message)).await);
         }
         let mut tx = app.scoped(device.workspace, p.actor).await?;
         let mut changed = 0;
@@ -735,6 +895,8 @@ async fn connect_post(State(app): AppRef, Path(code): Path<String>, request: Req
             if form.private.is_some() && purpose.agent.is_some() {
                 purpose.scopes.push(auth::PRIVATE.into());
             }
+            // Both were only for this decision.
+            (purpose.address, purpose.code) = (None, None);
             // The request joins the workspace of the person who answers it.
             changed += sqlx::query(
                 "UPDATE auth_challenges SET state=$3,workspace_id=$4,actor_id=$5,purpose=$6
@@ -759,6 +921,12 @@ async fn connect_post(State(app): AppRef, Path(code): Path<String>, request: Req
     run.await.unwrap_or_else(failed)
 }
 async fn submitted(app: &App, request: Request) -> Result<(Parts, Form), ErrorCode> {
+    submitted_as(app, request).await
+}
+async fn submitted_as<T: serde::de::DeserializeOwned>(
+    app: &App,
+    request: Request,
+) -> Result<(Parts, T), ErrorCode> {
     let (parts, body): (Parts, Bytes) = read(request).await.map_err(|p: Problem| p.0.code)?;
     if !auth::same_origin(app, &parts.headers) {
         return Err(ErrorCode::Forbidden);
@@ -803,7 +971,8 @@ struct Decision {
     context: Vec<String>,
     requester: String,
     receiver: Option<String>,
-    machine: Option<String>,
+    /// Who gets the values of the keys.
+    gets: Option<Recipient>,
     issue: Option<Issue>,
     keys: Vec<String>,
     minutes: Option<u16>,
@@ -817,8 +986,62 @@ struct Decision {
     stale: bool,
     /// What a question was answered with.
     said: Option<String>,
+    /// Who decided about the keys: this person, or the name of another approver.
+    by: Option<Decider>,
     expires: Option<Time>,
 }
+enum Decider {
+    You,
+    Other(String),
+}
+/// Whoever a key request is for, as the person who approves has to know them.
+struct Recipient {
+    name: String,
+    handle: String,
+    /// The person an agent works for.
+    of: Option<String>,
+    /// It is this person's own agent.
+    own: bool,
+    /// What the computer called itself, or how it was named when it was connected.
+    computer: String,
+    /// Somebody else in the workspace has the same name. True if one of them is a person.
+    twin: Option<bool>,
+}
+impl Recipient {
+    fn whose(&self) -> String {
+        match &self.of {
+            _ if self.own => ", your agent".into(),
+            Some(of) => format!(", {}'s agent", cut(of, 80)),
+            None => String::new(),
+        }
+    }
+    /// The one sentence that says where the values go. Escaped.
+    fn sentence(&self, keys: usize) -> String {
+        let whose = self.whose();
+        let mut out = format!(
+            "<p><b>{}</b> (@{}){whose} on {}{} {}.</p>",
+            cut(&self.name, 120),
+            cut(&self.handle, 120),
+            cut(&self.computer, 120),
+            if whose.is_empty() { "" } else { "," },
+            zack_proto::receives(keys)
+        );
+        if let Some(person) = self.twin {
+            let _ = write!(
+                out,
+                "<p class=\"fine\">Another {} has the same name. This one is @{}{whose}.</p>",
+                if person { "person" } else { "agent" },
+                cut(&self.handle, 120)
+            );
+        }
+        out
+    }
+}
+/// What a card holds besides the texts to agree to: names, buttons and forms, at their longest.
+const REST: usize = 10_000;
+/// Where not everything fits: the names of the keys, and each other text.
+const KEYS: usize = 14_000;
+const PART: usize = 1_500;
 /// What the card shows of each value, of the list, and of all values together.
 const VALUE: usize = 600;
 const FIELDS: usize = 20;
@@ -828,6 +1051,11 @@ const TOO_LARGE: &str =
 const STALE: &str = "This changed after the suggestion was made, so it cannot be approved any more. Reject it and ask for a new one.";
 const UNSEEN: &str =
     "The current version is not available to you, so this cannot be approved here.";
+/// The app shows every request with all of its text.
+const MORE_WORDS: &str = "<p class=\"fine\">The rest of this text is in the Zack app.</p>";
+const TOO_MANY_KEYS: &str = "This asks for more than this page can show, so it cannot be approved here. Reject it and ask for fewer keys.";
+const LONG_WITH_KEYS: &str = "This text is longer than this page can show, so the keys cannot be released here. Reject it and ask for a shorter text.";
+const LONG: &str = "This text is longer than this page can show, so you cannot agree to it here. Decide in the Zack app.";
 
 impl Decision {
     /// The changes that fit on the card, escaped, and whether that is all of them in
@@ -852,15 +1080,82 @@ impl Decision {
         }
         (rows, whole)
     }
-    /// Why this card may not offer an approval.
+    /// The names of all keys under their collections, and whether that is all of them.
+    /// Nobody releases a key that the card does not name.
+    fn named(&self) -> (String, bool) {
+        let (mut out, mut over) = (String::new(), "");
+        for key in &self.keys {
+            let (collection, name) = key.split_once('/').unwrap_or(("", key));
+            let mut row = String::new();
+            if collection != over {
+                let _ = write!(row, "<span class=\"fine\">{}</span>", esc(collection));
+                over = collection;
+            }
+            let _ = write!(row, "<code>{}</code>", esc(name));
+            if out.len() + row.len() > KEYS {
+                return (out, false);
+            }
+            out.push_str(&row);
+        }
+        (out, true)
+    }
+    fn stand(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        let stand = self.issue.as_ref().and_then(|i| i.stand.as_ref());
+        [("Done", "done"), ("Next", "next")]
+            .into_iter()
+            .filter_map(move |(label, name)| Some((label, stand?[name].as_str()?)))
+            .filter(|(_, text)| !text.is_empty())
+    }
+    /// Whether the card has room for everything that a person agrees to. If not, it cuts.
+    fn fits(&self) -> bool {
+        // Around each text, at most: a button with its value.
+        const TAGS: usize = 80;
+        let texts = [&self.question].into_iter().chain(&self.context);
+        let texts = texts.chain(&self.options).map(String::as_str);
+        let texts = texts.chain(self.stand().map(|(_, text)| text));
+        let texts: usize = texts.map(|text| esc(text).len() + TAGS).sum();
+        let changes = self.shown().0;
+        let changes: usize = changes.iter().flatten().map(|v| v.len() + TAGS).sum();
+        texts + changes + self.named().0.len() <= CARD - REST
+    }
+    /// What was written about the request, as far as it fits. It never takes the place of a key
+    /// or of a button.
+    fn words(&self, mut room: usize) -> String {
+        const TAGS: usize = "<p>…</p>".len();
+        let mut out = String::new();
+        for text in &self.context {
+            // A few letters of a sentence help nobody.
+            if room < TAGS + 40 {
+                break;
+            }
+            let (text, _) = fit(text, room - TAGS);
+            room = room.saturating_sub(TAGS + text.len());
+            let _ = write!(out, "<p>{text}</p>");
+        }
+        out
+    }
+    /// Why nobody can agree to this here: the card cuts something, or it is out of date. Saying no
+    /// still works, and so does a handoff without its keys.
     fn blocked(&self) -> Option<&'static str> {
-        if self.unseen {
+        if !self.named().1 {
+            Some(TOO_MANY_KEYS)
+        } else if self.unseen {
             Some(UNSEEN)
         } else if self.stale {
             Some(STALE)
+        } else if !self.shown().1 {
+            Some(TOO_LARGE)
+        } else if self.fits() {
+            None
+        } else if self.keys.is_empty() {
+            Some(LONG)
         } else {
-            (!self.shown().1).then_some(TOO_LARGE)
+            Some(LONG_WITH_KEYS)
         }
+    }
+    /// Whether this button agrees to what the card says.
+    fn agrees(&self, action: &str) -> bool {
+        action != "reject" && !(action == "without_key" && !self.keys.is_empty())
     }
     fn open(&self) -> bool {
         let live = match self.kind {
@@ -878,7 +1173,16 @@ impl Decision {
             "released" | "answered" | "delivered" | "approved" | "accepted"
         )
     }
-    fn outcome(&self) -> &'static str {
+    fn outcome(&self) -> String {
+        let word = match self.state.as_str() {
+            "rejected" => "rejected",
+            _ => "approved",
+        };
+        match &self.by {
+            Some(Decider::You) => return format!("You {word} this."),
+            Some(Decider::Other(name)) => return format!("{} {word} this.", cut(name, 80)),
+            None => {}
+        }
         match self.state.as_str() {
             _ if self.due && matches!(self.state.as_str(), "pending" | "pending_release") => {
                 "The deadline has passed."
@@ -894,6 +1198,7 @@ impl Decision {
             "open" => "Nobody has picked this up yet.",
             _ => "There is nothing left to decide.",
         }
+        .into()
     }
 }
 fn line(value: &Value) -> String {
@@ -930,15 +1235,36 @@ async fn actor_name(tx: &mut Tx<'_>, workspace: Id, id: Id) -> Result<String, Er
         .map_err(db)
 }
 
-/// The handoff that decides about a key request, while one is waiting.
+/// Which cards person $2 may decide, by the rules of Core. The card and the list on the home page
+/// both ask here, for a request `r` and its key batch `b`.
+///
+/// Whoever a handoff works for decides about it. Whoever approves in every collection of a key
+/// request decides for all, unless a handoff that is waiting decides about these keys.
+const DECIDES: &str = "CASE r.kind
+    WHEN 'handoff' THEN EXISTS(SELECT FROM actors w WHERE w.workspace_id=$1
+      AND w.id=coalesce(r.claimed_by,r.target_id) AND $2 IN (w.id,w.owner_id))
+    WHEN 'key' THEN (coalesce(r.target_id=$2,false)
+        OR EXISTS(SELECT FROM actors me WHERE me.workspace_id=$1 AND me.id=$2 AND me.kind='human')
+        AND b.id IS NOT NULL AND NOT EXISTS(SELECT FROM jsonb_array_elements(b.refs) k WHERE NOT EXISTS(
+          SELECT FROM key_collections c WHERE c.workspace_id=$1 AND c.slug=split_part(k->>'ref','/',1)
+            AND c.archived_at IS NULL AND $2=ANY(c.approvers))))
+      AND NOT EXISTS(SELECT FROM requests h WHERE h.workspace_id=$1 AND h.key_batch_id=r.id
+        AND h.kind='handoff' AND h.state IN ('open','pending_release'))
+    ELSE coalesce(r.target_id=$2,false) END";
+
+/// The handoff that decides about a key request, while one is waiting. Only whoever decides it
+/// learns that there is one.
 async fn deciding_handoff(app: &App, caller: &Caller, key: Id) -> Result<Option<Id>, ErrorCode> {
     let p = caller.principal;
     let mut tx = app.scoped(p.workspace, p.actor).await?;
-    sqlx::query_scalar(
-        "SELECT id FROM requests WHERE workspace_id=$1 AND key_batch_id=$2 AND id<>$2
-         AND kind='handoff' AND state IN ('open','pending_release') LIMIT 1",
-    )
+    sqlx::query_scalar(&format!(
+        "SELECT r.id FROM requests r
+         LEFT JOIN key_batches b ON b.workspace_id=r.workspace_id AND b.id=r.id
+         WHERE r.workspace_id=$1 AND r.key_batch_id=$3 AND r.kind='handoff'
+           AND r.state IN ('open','pending_release') AND {DECIDES} LIMIT 1"
+    ))
     .bind(p.workspace)
+    .bind(p.actor)
     .bind(key)
     .fetch_optional(&mut *tx)
     .await
@@ -964,10 +1290,7 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
          FROM requests r
          CROSS JOIN LATERAL (SELECT r.issue_id IS NOT NULL AND {standing}=2 AS issue) hidden
          LEFT JOIN key_batches b ON b.workspace_id=r.workspace_id AND b.id=r.id
-         LEFT JOIN actors receiver ON receiver.workspace_id=r.workspace_id
-           AND receiver.id=coalesce(r.claimed_by,r.target_id)
-         WHERE r.workspace_id=$1 AND r.id=$5 AND r.archived_at IS NULL
-           AND (r.target_id=$2 OR (r.kind='handoff' AND $2 IN (receiver.id,receiver.owner_id)))",
+         WHERE r.workspace_id=$1 AND r.id=$5 AND r.archived_at IS NULL AND {DECIDES}",
         standing = standing_sql("'issue'", "r.issue_id")
     ))
     .bind(workspace)
@@ -1011,7 +1334,7 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         context: vec![],
         requester,
         receiver: None,
-        machine: None,
+        gets: None,
         issue: None,
         keys: vec![],
         minutes: None,
@@ -1022,6 +1345,7 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         unseen: false,
         stale: false,
         said: row.get("said"),
+        by: None,
         expires: row.get("deadline"),
     };
     if found.withheld {
@@ -1038,8 +1362,12 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         let batch = sqlx::query(&format!(
             "SELECT b.rev,b.refs,b.minutes,b.issue_id,CASE WHEN b.issue_id IS NOT NULL AND {standing}=2 THEN 'For a private issue' ELSE b.reason END AS reason,
                     b.target_actor_id,b.target_connection_id,
-                    a.name,c.device_label
+                    a.name,a.handle,o.name AS person,coalesce(a.owner_id=$2,false) AS own,
+                    coalesce(c.host,c.device_label) AS computer,
+                    (SELECT bool_or(t.kind='human') FROM actors t WHERE t.workspace_id=a.workspace_id AND t.id<>a.id
+                      AND t.enabled AND t.archived_at IS NULL AND lower(t.name)=lower(a.name)) AS twin
              FROM key_batches b JOIN actors a ON a.workspace_id=b.workspace_id AND a.id=b.target_actor_id
+             LEFT JOIN actors o ON o.workspace_id=a.workspace_id AND o.id=a.owner_id
              JOIN connections c ON c.workspace_id=b.workspace_id AND c.id=b.target_connection_id
              WHERE b.workspace_id=$1 AND b.id=$5",
         standing = standing_sql("'issue'", "b.issue_id")
@@ -1066,12 +1394,22 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
                 actor: batch.get("target_actor_id"),
                 connection: batch.get("target_connection_id"),
             });
-            found.machine = Some(batch.get("device_label"));
+            found.gets = Some(Recipient {
+                name: batch.get("name"),
+                handle: batch.get("handle"),
+                of: batch.get("person"),
+                own: batch.get("own"),
+                computer: batch.get("computer"),
+                twin: batch.get("twin"),
+            });
             if kind == Kind::Key {
                 // key.grant compares against the batch, not its request row.
                 found.rev = batch.get("rev");
                 found.receiver = Some(batch.get("name"));
                 found.context.push(batch.get("reason"));
+                if matches!(found.state.as_str(), "approved" | "rejected") {
+                    found.by = decider(&mut tx, workspace, me, id).await?;
+                }
             }
         }
     }
@@ -1100,7 +1438,7 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
             if found.keys.is_empty() && body["_key_batch"].is_object() {
                 let lost =
                     "The requested keys changed since. You can release the work without them.";
-                found.context.push(lost.into());
+                found.context.insert(0, lost.into());
             }
         }
         Kind::Takeover => {
@@ -1128,6 +1466,32 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         found.issue = visible_issue(&mut tx, &viewer, issue).await?;
     }
     Ok(Some(found))
+}
+/// Who approved or rejected this key request.
+async fn decider(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    me: Id,
+    request: Id,
+) -> Result<Option<Decider>, ErrorCode> {
+    let row: Option<(Id, String)> = sqlx::query_as(
+        "SELECT a.id,a.name FROM audit_events e
+         JOIN actors a ON a.workspace_id=e.workspace_id AND a.id=e.actor_id
+         WHERE e.workspace_id=$1 AND e.op='key.grant' AND e.subjects @> ARRAY[$2]
+         ORDER BY e.sync_seq LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(format!("request:{request}"))
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)?;
+    Ok(row.map(|(id, name)| {
+        if id == me {
+            Decider::You
+        } else {
+            Decider::Other(name)
+        }
+    }))
 }
 /// A private issue stays off the card unless this person may read it.
 async fn visible_issue(
@@ -1300,7 +1664,7 @@ async fn proposal(
         context,
         requester: row.get("author"),
         receiver: None,
-        machine: None,
+        gets: None,
         issue,
         keys: vec![],
         minutes: None,
@@ -1311,6 +1675,7 @@ async fn proposal(
         unseen: false,
         stale: false,
         said: None,
+        by: None,
         expires: row.get("expires_at"),
     };
     Ok(Some((found, draft)))
@@ -1357,10 +1722,21 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
             cut(&issue.title, 60)
         );
     }
-    let _ = write!(out, "</div><h1>{}</h1>", cut(&d.question, 1000));
-    for text in &d.context {
-        let _ = write!(out, "<p>{}</p>", cut(text, 1500));
-    }
+    let whole = d.fits();
+    let part = if whole { usize::MAX } else { PART };
+    let _ = write!(out, "</div><h1>{}</h1>", fit(&d.question, part).0);
+    // Everything that a decision needs comes first. The text gets the room that is left.
+    let words = out.len();
+    let finish = |mut out: String| {
+        let more = if whole { "" } else { MORE_WORDS };
+        let room = if whole {
+            usize::MAX
+        } else {
+            CARD.saturating_sub(out.len() + more.len())
+        };
+        out.insert_str(words, &(d.words(room) + more));
+        page(status, "Decision", &out)
+    };
     if let Some(receiver) = d.receiver.as_ref().filter(|r| **r != d.requester) {
         let _ = write!(
             out,
@@ -1368,39 +1744,17 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
             cut(&d.requester, 80),
             cut(receiver, 80)
         );
-        // Many agents are named after their machine. Once is enough then.
-        if let Some(machine) = d.machine.as_ref().filter(|m| *m != receiver) {
-            let _ = write!(out, "<span>on {}</span>", cut(machine, 80));
-        }
         out.push_str("</div>");
-    } else if let Some(machine) = &d.machine {
-        let _ = write!(out, "<p>For use on {}</p>", cut(machine, 80));
+    }
+    if let Some(gets) = d.gets.as_ref().filter(|_| !d.keys.is_empty()) {
+        out.push_str(&gets.sentence(d.keys.len()));
     }
     let mut rows = String::new();
     if !d.keys.is_empty() {
-        rows.push_str("<dt>Keys</dt><dd>");
-        for key in d.keys.iter().take(30) {
-            let (collection, name) = key.split_once('/').unwrap_or(("", key));
-            let _ = write!(
-                rows,
-                "<code>{}</code><span class=\"fine\">{}, the value stays in the vault</span>",
-                cut(name, 120),
-                cut(collection, 60)
-            );
-        }
-        if d.keys.len() > 30 {
-            let _ = write!(rows, "<p>and {} more</p>", d.keys.len() - 30);
-        }
-        rows.push_str("</dd>");
+        let _ = write!(rows, "<dt>Keys</dt><dd class=\"keys\">{}</dd>", d.named().0);
     }
-    let stand = d.issue.as_ref().and_then(|i| i.stand.as_ref());
-    for (label, name) in [("Done", "done"), ("Next", "next")] {
-        if let Some(text) = stand
-            .and_then(|s| s[name].as_str())
-            .filter(|s| !s.is_empty())
-        {
-            let _ = write!(rows, "<dt>{label}</dt><dd>{}</dd>", cut(text, 300));
-        }
+    for (label, text) in d.stand() {
+        let _ = write!(rows, "<dt>{label}</dt><dd>{}</dd>", fit(text, part).0);
     }
     let shown = d.shown().0;
     for [name, before, after] in &shown {
@@ -1437,7 +1791,7 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
             "<p class=\"{class}\" role=\"status\">{}</p>{BACK}",
             d.outcome()
         );
-        return page(status, "Decision", &out);
+        return finish(out);
     }
     let path = format!("/approve/{}", d.id);
     let form = format!(
@@ -1446,7 +1800,11 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
         d.rev
     );
     out.push_str(&form);
-    if !d.keys.is_empty() {
+    let blocked = d.blocked();
+    if let Some(reason) = blocked {
+        let _ = write!(out, "<p role=\"status\">{reason}</p>");
+    }
+    if blocked.is_none() && !d.keys.is_empty() {
         // The vault accepts only the requested time for a key card. A release
         // of work may choose another one.
         let fixed = d.kind == Kind::Key;
@@ -1470,49 +1828,44 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
         format!("<button class=\"{class}\" name=\"action\" value=\"{action}\">{label}</button>")
     };
     match d.kind {
-        Kind::Handoff if !d.keys.is_empty() => {
-            out.push_str(&button(
-                "p",
-                "with_key",
-                if d.keys.len() == 1 {
-                    "Release with key"
-                } else {
-                    "Release with keys"
-                },
-            ));
-            out.push_str(&button("", "without_key", "Release without key"));
-            out.push_str(&button("", "reject", "Reject"));
-        }
         Kind::Handoff => {
-            out.push_str(&button("p", "without_key", "Release"));
+            if !d.keys.is_empty() {
+                if blocked.is_none() {
+                    let label = if d.keys.len() == 1 {
+                        "Release with key"
+                    } else {
+                        "Release with keys"
+                    };
+                    out.push_str(&button("p", "with_key", label));
+                }
+                out.push_str(&button("", "without_key", "Release without key"));
+            } else if blocked.is_none() {
+                out.push_str(&button("p", "without_key", "Release"));
+            }
             out.push_str(&button("", "reject", "Reject"));
         }
-        Kind::Ask => {
-            for (n, option) in d.options.iter().enumerate().take(12) {
+        Kind::Ask if blocked.is_none() => {
+            for (n, option) in d.options.iter().enumerate() {
                 let best = d.recommended.as_ref() == Some(option);
-                out.push_str(&button(
-                    if best { "p" } else { "" },
-                    &format!("option:{n}"),
-                    &cut(option, 300),
-                ));
+                let class = if best { "p" } else { "" };
+                out.push_str(&button(class, &format!("option:{n}"), &esc(option)));
             }
             // Its own form: Enter in the field must not press the first option.
             let _ = write!(out, "</form>{form}");
             out.push_str("<label class=\"f\">Or answer in your own words<textarea class=\"t\" name=\"answer\" rows=\"3\" maxlength=\"4000\"></textarea></label>");
             out.push_str(&button("", "answer", "Send answer"));
         }
+        // A question has no button that says no.
+        Kind::Ask => {}
         _ => {
-            match d.blocked() {
-                Some(reason) => {
-                    let _ = write!(out, "<p role=\"status\">{reason}</p>");
-                }
-                None => out.push_str(&button("p", "approve", "Approve")),
+            if blocked.is_none() {
+                out.push_str(&button("p", "approve", "Approve"));
             }
             out.push_str(&button("", "reject", "Reject"));
         }
     }
     let _ = write!(out, "{}</form>{BACK}", signed_in_as(caller));
-    page(status, "Decision", &out)
+    finish(out)
 }
 
 const APPROVE_INTRO: &str = "<h1>Sign in to decide</h1><p>Somebody is waiting for your decision. Details appear after you sign in.</p>";
@@ -1634,7 +1987,10 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
         if valid && form.action == "signout" {
             return Ok(sign_out(&app, &caller, &path).await);
         }
-        // One form decides once. A second tap shows what the first one did.
+        let handoff = deciding_handoff(&app, &caller, id).await?;
+        let current = decision(&app, &caller, id).await?;
+        // One form decides once. A second tap shows what the first one did. Asked after the card
+        // was read: whatever the first tap changed on it, its form was spent before that.
         let workspace = caller.principal.workspace;
         let spent = app
             .keys
@@ -1643,12 +1999,10 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
             first_tap(&app, &caller, id, form.rev).await?;
             return Ok(redirect(&path));
         }
-        if let Some(handoff) = deciding_handoff(&app, &caller, id).await? {
+        if let Some(handoff) = handoff {
             return Ok(redirect(&format!("/approve/{handoff}")));
         }
-        let current = decision(&app, &caller, id)
-            .await?
-            .ok_or(ErrorCode::NotFound)?;
+        let current = current.ok_or(ErrorCode::NotFound)?;
         // Nobody decides about something that is hidden from them.
         if current.withheld {
             return Ok(withheld(403));
@@ -1669,7 +2023,8 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
         if !current.open() {
             return again(410, "This is already closed. Your tap changed nothing.");
         }
-        if let Some(reason) = current.blocked().filter(|_| form.action == "approve") {
+        let agrees = current.agrees(&form.action);
+        if let Some(reason) = current.blocked().filter(|_| agrees) {
             return again(413, reason);
         }
         let input = match command(&current, &form) {
@@ -1771,6 +2126,16 @@ impl Machine {
         } else {
             Self::Unknown
         }
+    }
+}
+/// How a browser session is called in the list of computers.
+pub(crate) fn browser_label(parts: &Parts) -> &'static str {
+    match Machine::of(parts) {
+        Machine::Mac => "Browser on a Mac",
+        Machine::Linux => "Browser on Linux",
+        Machine::Windows => "Browser on Windows",
+        Machine::Phone => "Browser on a phone",
+        Machine::Unknown => "Browser",
     }
 }
 /// The files of a release that a person may want to fetch by hand. The names are fixed and
@@ -1953,7 +2318,7 @@ mod tests {
             context: vec![],
             requester: String::new(),
             receiver: None,
-            machine: None,
+            gets: None,
             issue: None,
             keys: vec!["pay/KEY".into()],
             minutes: Some(60),
@@ -1964,6 +2329,7 @@ mod tests {
             unseen: false,
             stale: false,
             said: None,
+            by: None,
             expires: None,
         };
         let press = |d: &Decision, action: &str, minutes| {

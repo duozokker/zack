@@ -242,9 +242,11 @@ async fn sign_in(options: &Options, tell: &impl Fn(News)) -> Result<(), String> 
         _ => "Linux",
     };
     let label = format!("Zack for {system}");
+    let host = host();
     let mut pairs = vec![
         ("client_id", CLIENT),
         ("label", &*label),
+        ("host", &*host),
         ("proof_public_key", &*public),
         ("code_challenge", &*challenge),
         ("code_challenge_method", "S256"),
@@ -416,6 +418,21 @@ fn own_link(link: &str, origin: &str) -> Option<String> {
     (own && plain && !code.is_empty() && !code.contains('/')).then(|| url.into())
 }
 /// 32 bytes from the system's generator, by way of the ids it already makes for us.
+/// The name of this computer, for the page where a person approves it. The command has the same.
+fn host() -> String {
+    let asked = || {
+        let output = Command::new("hostname").output().ok()?;
+        String::from_utf8(output.stdout).ok()
+    };
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .ok()
+        .or_else(asked)
+        .unwrap_or_default();
+    match name.trim() {
+        "" => "unknown".into(),
+        name => name.chars().take(80).collect(),
+    }
+}
 fn random() -> [u8; 32] {
     let ids = [
         uuid::Uuid::new_v4(),

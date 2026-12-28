@@ -281,6 +281,24 @@ impl Core {
         Ok(done.into_iter().map(|d| d.output).collect())
     }
 
+    /// One write inside a transaction of the caller, who holds the workspace lock, commits and then
+    /// publishes the hint. For what has to be stored together with an operation or not at all.
+    pub async fn dispatch_in(
+        &self,
+        tx: &mut Tx<'_>,
+        p: Principal,
+        envelope: Envelope,
+    ) -> Result<(Output, Option<Hint>), ErrorCode> {
+        if permitted(p, &envelope.input)? == Kind::Read {
+            return Err(ErrorCode::InvalidInput);
+        }
+        let key = envelope.idempotency_key.ok_or(ErrorCode::InvalidInput)?;
+        well_formed(&key)?;
+        let done = self.execute(tx, p, envelope.input, key, false).await?;
+        let hint = finish(tx, p, std::slice::from_ref(&done)).await?;
+        Ok((done.output, hint))
+    }
+
     /// A transaction that holds the workspace lock to its end.
     async fn write(&self, p: Principal) -> Result<(Tx<'static>, i64), ErrorCode> {
         let mut tx = self.pool.begin().await.map_err(access::db)?;

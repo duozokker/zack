@@ -159,11 +159,17 @@ Only the claimant and authorized participants can read the released detail. Befo
 | active | now >= expires_at | expired, deny retrieval immediately |
 | active | revoke, version change, disabled actor, lost permission or connection replacement | revoked, cascade root termination to children |
 
-Use a single common approver authorized for all refs and target. Reject incompatible batches before creating a card. Multiple keys use one root, all or none. Root expiry or revocation also ends batch access. Request state records the decision unless explicitly stopped. A child cannot outlive or extend the root. Root leases use their own id as root_id. Retire expired rows before enforcing the active-target constraint. A new target requires a displayed verified connection and actor, selected from directory. With that selection a single human action grants access without re-request by the destination. A change to both duration and target requires separate review. Machine labels have no authority. A wrong connection receives target_mismatch even for the same actor. A disconnected target cannot redeem.
+Whoever may approve in every collection of the batch may open the card and decide it. The first decision counts, and the page then tells the others who decided. Refuse a batch without such a person. Reject incompatible batches before creating a card. Multiple keys use one root, all or none. Root expiry or revocation also ends batch access. Request state records the decision unless explicitly stopped. A child cannot outlive or extend the root. Root leases use their own id as root_id. Retire expired rows before enforcing the active-target constraint. A new target requires a displayed verified connection and actor, selected from directory. With that selection a single human action grants access without re-request by the destination. A change to both duration and target requires separate review. Machine labels have no authority. A wrong connection receives target_mismatch even for the same actor. A disconnected target cannot redeem.
 
 `UNIQUE(caller_connection_id,idempotency_key)` is enforced in both key_batches and operation_receipts. Authenticate the caller connection independently of the requested destination. Digest the canonical typed body with sorted unique versioned refs and explicit defaults, including issue, target, reason and duration. Concurrent callers using the same pair serialize on a single receipt. Equal payload returns the same batch ID with its current decision and leases, including after expiry. Different payload returns idempotency_conflict even if the old card closed. Do not infer duplicates from titles or similar reasons.
 
 ### Who releases a key
+
+A person in a browser decides about keys. Nothing that lies on a computer does.
+
+- **A collection belongs to a person.** One that an agent makes belongs to the agent's person, who approves its releases. An agent without a person cannot make one, and an agent names nobody but its person and itself in it. An agent may add a new key where it is a writer. It never replaces, renames or revokes a stored key and never changes who sees, writes or approves. Those answers are 403 and name `/keys`, where a person makes and changes collections and sees who else can replace the keys of each one or ask for them. A collection whose owner is no active person can be changed by an owner of the workspace, who then owns it.
+- **The card shows everything, or nobody can approve it.** `/approve/{id}` lists every key by collection and says who receives the values: the name, the handle, whose agent it is and on which computer. When a text or the names of the keys do not fit, the card is cut and says so, and nobody can agree there: no approval, no answer, no release with keys. Rejecting works, and a handoff can go on without its keys. The app shows all of the text. The POST checks the same rule (`Decision::blocked`), so a hand-made form gets no further. The card and the list on the home page ask one rule who may decide, `DECIDES` in `html.rs`. While a handoff waits, it decides about its keys and nobody else does.
+- **A cookie alone proves nothing.** A change with a session cookie needs our own `Origin` or `Sec-Fetch-Site: same-origin`, otherwise it is 403. Requests with a token are not concerned.
 
 The app keeps a person's sign-in and its proof key in a file. Every agent of the same user can read that file, so this sign-in proves no person where a key is at stake. A test puts every operation on one side of this table.
 
@@ -181,7 +187,7 @@ The app keeps a person's sign-in and its proof key in a file. Every agent of the
 
 The sign-in itself is one approval on `/connect`, for the client `zack-app`. It acts as that person everywhere else: it reads, writes issues and pages, resolves proposals, answers questions and releases work without keys.
 
-An agent has a name of its own. It may make and change its own collections and store keys where a collection names it as writer. A browser session can be stolen by the same user too, but not by reading one file.
+An agent has a name of its own. It may store new keys where a collection names it as writer. A browser session can be stolen by the same user too, but not by reading one file.
 
 ### OAuth token rotation
 

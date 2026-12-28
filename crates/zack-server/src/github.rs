@@ -5,7 +5,7 @@
 //! for nothing else, and none of them is stored, logged or answered. A log line names the step
 //! that failed, never the request: its URL can hold a one-time code.
 use crate::{
-    App, AppRef, Problem, api,
+    App, AppRef, Problem,
     auth::Caller,
     db, html,
     keys::b64,
@@ -32,7 +32,7 @@ use std::{
     sync::{Arc, LazyLock},
     time::Duration,
 };
-use zack_core::{Deadline, Tx};
+use zack_core::Tx;
 use zack_proto::{
     Config, ConnectorSaveInput,
     ErrorCode::{self, *},
@@ -68,15 +68,17 @@ pub fn routes() -> Router<Arc<App>> {
 /// `Z-12` counts in any case and as a whole word. The number alone finishes, `part of`, `ref` and
 /// their like only link. In a list the word before the first number holds for all of it. A title
 /// that says `part of` wins over the branch, and so does it over a second mention that finishes.
-/// A revert finishes nothing.
+/// A revert finishes nothing. In a title neither links count nor numbers of other trackers, like
+/// `PROJ-Z-12`. A branch has no spaces, so there `fix-z-12` is the usual way to say it.
 pub fn mentions(branch: &str, title: &str) -> BTreeMap<u32, bool> {
     // GitHub stops at 256 characters.
-    let (branch, title) = (short(branch), short(title));
-    let revert = title.starts_with("revert ") || branch.starts_with("revert-");
+    let (branch, title) = (short(branch), without_links(&short(title)));
+    let mut revert = title.split(':').chain(branch.split('/')).any(is_revert);
     let mut found = BTreeMap::new();
     let (mut end, mut finishes) = (0, true);
-    for (start, stop, number) in numbers(&title) {
+    for (start, stop, number) in numbers(&title, false) {
         let lead = &title[end..start];
+        revert |= after_revert(lead);
         if end == 0 || !continues(lead) {
             finishes = !only_links(lead);
         }
@@ -86,7 +88,8 @@ pub fn mentions(branch: &str, title: &str) -> BTreeMap<u32, bool> {
             .or_insert(finishes);
         end = stop;
     }
-    for (.., number) in numbers(&branch) {
+    for (start, _, number) in numbers(&branch, true) {
+        revert |= after_revert(&branch[..start]);
         found.entry(number).or_insert(true);
     }
     if revert {
@@ -97,18 +100,56 @@ pub fn mentions(branch: &str, title: &str) -> BTreeMap<u32, bool> {
 fn short(text: &str) -> String {
     text.chars().take(300).collect::<String>().to_lowercase()
 }
-/// Where each number starts and ends in lower-case text.
-fn numbers(text: &str) -> Vec<(usize, usize, u32)> {
+/// The text without addresses. `https://example.com/z-12` is somebody else's number.
+fn without_links(title: &str) -> String {
+    title
+        .split_inclusive(char::is_whitespace)
+        .map(without_link)
+        .collect()
+}
+fn without_link(word: &str) -> String {
+    let scheme = word.find("://");
+    let Some(at) = scheme.or_else(|| word.find('/')) else {
+        return word.to_owned();
+    };
+    let part =
+        |c: char| c.is_alphanumeric() || "+-.".contains(c) || scheme.is_none() && ":@".contains(c);
+    let start = word[..at].trim_end_matches(part).len();
+    let host = word[start..at].split(':').next().unwrap_or_default();
+    let domain = host.rsplit_once('.').is_some_and(|(name, end)| {
+        !name.is_empty() && end.len() > 1 && end.chars().all(char::is_alphabetic)
+    });
+    if scheme.is_none() && !domain {
+        return word.to_owned();
+    }
+    let rest = word[at..].find([')', ']', '>', '"', '\'']);
+    let rest = rest.map_or(" ".to_owned(), |n| without_link(&word[at + n..]));
+    format!("{} {rest}", &word[..start])
+}
+/// Where each number starts and ends in lower-case text. `joined` allows a word and a dash before.
+fn numbers(text: &str, joined: bool) -> Vec<(usize, usize, u32)> {
+    // An accent can be a character of its own, after the letter it belongs to.
+    let letter = |c: char| {
+        c.is_alphanumeric()
+            || matches!(c, '\u{300}'..='\u{36f}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}' | '\u{20d0}'..='\u{20ff}' | '\u{fe20}'..='\u{fe2f}')
+    };
     text.match_indices("z-")
         .filter_map(|(start, _)| {
+            let before = &text[..start];
+            let bare = if joined {
+                before
+            } else {
+                before.trim_end_matches(['-', '_', '.', '@'])
+            };
             let rest = &text[start + 2..];
             let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
             let mut after = rest[digits..].chars();
             let next = after.next();
-            let version = next == Some('.') && after.next().is_some_and(|c| c.is_ascii_digit());
-            let whole = !text[..start].ends_with(char::is_alphanumeric)
-                && !next.is_some_and(char::is_alphanumeric)
-                && !version
+            // `z-12.5` is a version and `z-12.md` a file.
+            let longer = next == Some('.') && after.next().is_some_and(letter);
+            let whole = !bare.ends_with(letter)
+                && !next.is_some_and(letter)
+                && !longer
                 && !rest.starts_with('0');
             let number = rest[..digits].parse().ok().filter(|_| whole)?;
             Some((start, start + 2 + digits, number))
@@ -137,6 +178,22 @@ fn only_links(lead: &str) -> bool {
         lead.strip_suffix(word)
             .is_some_and(|before| !before.ends_with(char::is_alphanumeric))
     })
+}
+const REVERTS: [&str; 4] = ["revert", "reverts", "reverted", "reverting"];
+fn words(text: &str) -> impl DoubleEndedIterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+}
+/// Whether this part of a name starts by saying so, before or after its number.
+fn is_revert(part: &str) -> bool {
+    words(part)
+        .find(|word| *word != "z" && !word.bytes().all(|b| b.is_ascii_digit()))
+        .is_some_and(|word| REVERTS.contains(&word))
+}
+fn after_revert(lead: &str) -> bool {
+    words(lead)
+        .next_back()
+        .is_some_and(|word| REVERTS.contains(&word))
 }
 
 // The app and its secrets
@@ -354,7 +411,7 @@ pub(crate) async fn disconnect(app: &App, caller: &Caller) -> Result<(), ErrorCo
     hint.into_iter().for_each(|h| app.core.publish_hint(h));
     Ok(())
 }
-async fn lock(tx: &mut Tx<'_>, workspace: Id) -> Result<(), ErrorCode> {
+pub(crate) async fn lock(tx: &mut Tx<'_>, workspace: Id) -> Result<(), ErrorCode> {
     sqlx::query("SELECT id FROM workspaces WHERE id=$1 FOR UPDATE")
         .bind(workspace)
         .execute(&mut **tx)
@@ -362,11 +419,14 @@ async fn lock(tx: &mut Tx<'_>, workspace: Id) -> Result<(), ErrorCode> {
         .map_err(db)?;
     Ok(())
 }
-/// Switches off the connectors of repositories the app does not reach any more.
+/// Switches off every connector of the repositories the app does not reach any more, or not through
+/// the installation it was bound with. One of another app, set up by hand, is none of ours.
 async fn unbind_gone(tx: &mut Tx<'_>, workspace: Id) -> Result<Option<Hint>, ErrorCode> {
     let ended: Vec<(Id, i64)> = sqlx::query_as(
         "UPDATE connectors c SET enabled=false,rev=c.rev+1,updated_at=now() FROM github_repositories r
-         WHERE c.workspace_id=$1 AND r.workspace_id=$1 AND r.connector_id=c.id AND r.gone AND c.enabled
+         WHERE c.workspace_id=$1 AND r.workspace_id=$1 AND c.provider='github' AND c.enabled
+           AND c.config->>'repo_id'=r.repo_id::text AND (r.gone OR c.config->>'installation_id'<>r.installation_id::text)
+           AND EXISTS(SELECT FROM github_installations i WHERE i.workspace_id=$1 AND i.installation_id::text=c.config->>'installation_id')
          RETURNING c.id,c.rev",
     )
     .bind(workspace)
@@ -381,6 +441,19 @@ async fn unbind_gone(tx: &mut Tx<'_>, workspace: Id) -> Result<Option<Hint>, Err
         .map(|(id, rev)| ("connector", *id, *rev))
         .collect();
     advance(tx, workspace, &rows, None).await.map(Some)
+}
+
+/// How many repositories stop moving issues when the app is disconnected.
+pub(crate) async fn bound(tx: &mut Tx<'_>, workspace: Id) -> Result<i64, ErrorCode> {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM connectors c JOIN github_repositories r ON r.workspace_id=c.workspace_id
+           AND r.repo_id::text=c.config->>'repo_id' AND r.installation_id::text=c.config->>'installation_id'
+         WHERE c.workspace_id=$1 AND c.provider='github' AND c.enabled AND c.archived_at IS NULL",
+    )
+    .bind(workspace)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)
 }
 
 // Talking to GitHub
@@ -771,13 +844,13 @@ pub(crate) async fn repositories(
 ) -> Result<Vec<Repository>, ErrorCode> {
     let rows = sqlx::query(
         "SELECT r.repo_id,r.full_name,r.installation_id,c.id,coalesce(c.rev,0) AS rev,c.config,
-            coalesce(c.enabled,false) AS bound,r.connection_id,
+            coalesce(c.enabled AND c.config->>'installation_id'=r.installation_id::text,false) AS bound,r.connection_id,
             n.id IS NOT NULL AND a.enabled AND a.archived_at IS NULL AS kept
          FROM github_repositories r
          JOIN github_installations i ON i.workspace_id=r.workspace_id AND i.installation_id=r.installation_id AND i.state='active'
          LEFT JOIN LATERAL (SELECT * FROM connectors c WHERE c.workspace_id=r.workspace_id AND c.provider='github'
              AND c.archived_at IS NULL AND c.config->>'repo_id'=r.repo_id::text
-           ORDER BY c.id IS NOT DISTINCT FROM r.connector_id DESC,c.enabled DESC,c.updated_at DESC,c.id LIMIT 1) c ON true
+           ORDER BY c.enabled DESC,c.id IS NOT DISTINCT FROM r.connector_id DESC,c.updated_at DESC,c.id LIMIT 1) c ON true
          LEFT JOIN connections n ON n.workspace_id=r.workspace_id AND n.id=r.connection_id
            AND n.revoked_at IS NULL AND n.archived_at IS NULL AND r.connector_id=c.id
          LEFT JOIN actors a ON a.workspace_id=n.workspace_id AND a.id=n.actor_id
@@ -812,15 +885,21 @@ pub(crate) async fn repositories(
         .collect())
 }
 /// Binds a repository to a project, or takes it back. `connector.save` decides whether this person
-/// may, checks the revision they saw and writes the history.
+/// may, checks the revision they saw and writes the history. All of it happens in the transaction
+/// of the caller, which holds the workspace lock and read `repo` under it: whoever comes too late
+/// leaves nothing behind.
 pub(crate) async fn bind(
     app: &App,
+    tx: &mut Tx<'_>,
     caller: &Caller,
     repo: &Repository,
     project: Option<Id>,
     seen: i64,
-) -> Result<(), ErrorCode> {
+) -> Result<Option<Hint>, ErrorCode> {
     let p = caller.principal;
+    if repo.rev != seen {
+        return Err(StaleRevision);
+    }
     let (before, open, merge) = match &repo.config {
         Some(Config::Github {
             project,
@@ -831,7 +910,7 @@ pub(crate) async fn bind(
         _ => (None, None, None),
     };
     let Some(target) = project.or(before) else {
-        return Ok(());
+        return Ok(None);
     };
     // What somebody configured through the operation stays, as long as it configures anything.
     let (open, merge) = match (open, merge) {
@@ -840,8 +919,6 @@ pub(crate) async fn bind(
     };
     let connector = repo.connector.unwrap_or_else(Id::new_v4);
     if project.is_some() {
-        let mut tx = app.scoped(p.workspace, p.actor).await?;
-        lock(&mut tx, p.workspace).await?;
         let connection: Option<Id> = sqlx::query_scalar(
             "SELECT id FROM connections WHERE workspace_id=$1 AND actor_id=$2 AND client_id=$3
                AND scopes='{read,write}' AND revoked_at IS NULL AND archived_at IS NULL ORDER BY created_at LIMIT 1",
@@ -849,7 +926,7 @@ pub(crate) async fn bind(
         .bind(p.workspace)
         .bind(p.actor)
         .bind(CLIENT)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut **tx)
         .await
         .map_err(db)?;
         let connection = match connection {
@@ -861,24 +938,22 @@ pub(crate) async fn bind(
             .bind(p.workspace)
             .bind(p.actor)
             .bind(CLIENT)
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut **tx)
             .await
             .map_err(db)?,
         };
-        // Before the connector: should the save fail, this names a binding that does not exist.
         sqlx::query(
             "UPDATE github_repositories SET connector_id=$3,actor_id=$4,connection_id=$5
-             WHERE workspace_id=$1 AND repo_id=$2 AND NOT gone",
+             WHERE workspace_id=$1 AND repo_id=$2",
         )
         .bind(p.workspace)
         .bind(repo.id)
         .bind(connector)
         .bind(p.actor)
         .bind(connection)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .map_err(db)?;
-        tx.commit().await.map_err(db)?;
     }
     let input = Input::ConnectorSave(Box::new(ConnectorSaveInput {
         id: connector,
@@ -894,11 +969,14 @@ pub(crate) async fn bind(
         enabled: project.is_some(),
     }));
     let op = operation(input.name()).ok_or(Unavailable)?;
-    let key = format!("page:{}", Id::new_v4());
-    let deadline = Deadline::now() + api::DEADLINE;
-    let source = api::Source::Rest(None);
-    api::run(app, caller, op, input, Some(key), deadline, source).await?;
-    Ok(())
+    if !caller.permits(op) || !caller.may_send(&input) {
+        return Err(Forbidden);
+    }
+    let envelope = zack_core::Envelope {
+        input,
+        idempotency_key: Some(format!("page:{}", Id::new_v4())),
+    };
+    Ok(app.core.dispatch_in(tx, p, envelope).await?.1)
 }
 
 // Deliveries
@@ -959,8 +1037,9 @@ async fn pull_request(
         return Ok(());
     };
     let mut tx = app.scoped(workspace, Id::nil()).await?;
-    let found: Option<(String, Id, Value)> = sqlx::query_as(
-        "SELECT r.full_name,c.id,c.config FROM github_repositories r
+    let found: Option<(String, Id, Value, bool)> = sqlx::query_as(
+        "SELECT r.full_name,c.id,c.config,EXISTS(SELECT FROM github_pulls g
+           WHERE g.workspace_id=r.workspace_id AND g.repo_id=r.repo_id AND g.number=$4) FROM github_repositories r
          JOIN github_installations i ON i.workspace_id=r.workspace_id AND i.installation_id=r.installation_id AND i.state='active'
          JOIN connectors c ON c.workspace_id=r.workspace_id AND c.id=r.connector_id AND c.enabled AND c.archived_at IS NULL
            AND c.config->>'repo_id'=r.repo_id::text AND c.config->>'installation_id'=r.installation_id::text
@@ -969,11 +1048,12 @@ async fn pull_request(
     .bind(workspace)
     .bind(repository.id)
     .bind(installation.id)
+    .bind(i64::from(pull.number))
     .fetch_optional(&mut *tx)
     .await
     .map_err(db)?;
     drop(tx);
-    let Some((mut name, connector, config)) = found else {
+    let Some((mut name, connector, config, known)) = found else {
         return Ok(());
     };
     // The id is the repository. Its name follows whatever GitHub calls it now.
@@ -991,7 +1071,8 @@ async fn pull_request(
         .map_err(db)?;
         tx.commit().await.map_err(db)?;
     }
-    let named = !mentions(&pull.head.branch, &pull.title).is_empty();
+    // One that named an issue before may have lost its last number.
+    let named = known || !mentions(&pull.head.branch, &pull.title).is_empty();
     let inside = pull.head.repo.as_ref().map(|r| r.id) == Some(repository.id);
     let trusted = named && inside && belongs(app, connected, installation.id, &name, pull).await?;
     let names = if trusted {
@@ -1017,6 +1098,7 @@ fn event_name(event: &GithubEvent) -> Option<&str> {
 }
 /// Whether the author is a member or collaborator. The payload calls people whose membership is
 /// not public `CONTRIBUTOR` or `NONE`, so GitHub is asked about everybody it does not vouch for.
+/// Its documentation is not clear about which accounts it answers with the right to read metadata.
 async fn belongs(
     app: &App,
     connected: &Connected,
@@ -1051,7 +1133,9 @@ async fn belongs(
         .map_err(|_| Unavailable)??;
     match status {
         204 => Ok(true),
-        404 => Ok(false),
+        // 403: this app may not ask about them. Not known as a member then, and asking again would
+        // not change that.
+        403 | 404 => Ok(false),
         _ => Err(Unavailable),
     }
 }
@@ -1062,9 +1146,17 @@ pub(crate) struct Off {
     pub rev: i64,
     pub issue: Id,
 }
-/// Hangs a pull request onto the issues it names, and off those it does not name any more. The
-/// new links have reported nothing yet, so the caller finds them moved. Returns what came off.
-/// Holds the workspace lock from here on.
+/// What new words in a name took back. Both count as closed for their issue.
+#[derive(Default)]
+pub(crate) struct Taken {
+    /// Links whose number is gone.
+    pub off: Vec<Off>,
+    /// Link and issue of those that a merge would not finish any more.
+    pub released: Vec<(Id, Id)>,
+}
+/// Hangs a pull request onto the issues it names, and off those it does not name any more. Links
+/// that are new, or that a merge finishes only now, have reported nothing yet, so the caller finds
+/// them moved. Holds the workspace lock from here on.
 pub(crate) async fn attach(
     tx: &mut Tx<'_>,
     workspace: Id,
@@ -1072,44 +1164,71 @@ pub(crate) async fn attach(
     repository: i64,
     action: &str,
     pull: &PullRequest,
-) -> Result<Vec<Off>, ErrorCode> {
+) -> Result<Taken, ErrorCode> {
     lock(tx, workspace).await?;
+    let merging = pull.merged && action == "closed";
+    // A merge is final: whoever edits an old title later moves nothing.
+    if pull.merged && !merging {
+        return Ok(Taken::default());
+    }
     let newest = sqlx::query(
-        "INSERT INTO github_pulls(workspace_id,repo_id,number,opened_at,reported_at) VALUES($1,$2,$3,$4,$5)
-         ON CONFLICT (workspace_id,repo_id,number) DO UPDATE SET reported_at=excluded.reported_at
-         WHERE github_pulls.reported_at<=excluded.reported_at",
+        "INSERT INTO github_pulls(workspace_id,repo_id,number,reported_at,merged) VALUES($1,$2,$3,$4,$5)
+         ON CONFLICT (workspace_id,repo_id,number) DO UPDATE SET reported_at=excluded.reported_at,merged=excluded.merged
+         WHERE NOT github_pulls.merged AND (excluded.merged OR github_pulls.reported_at<=excluded.reported_at)",
     )
     .bind(workspace)
     .bind(repository)
     .bind(i64::from(pull.number))
-    .bind(pull.created_at.unwrap_or(pull.updated_at))
     .bind(pull.updated_at)
+    .bind(merging)
     .execute(&mut **tx)
     .await
     .map_err(db)?
     .rows_affected()
         == 1;
-    // A merge is final: whoever edits an old title later moves nothing.
-    if !newest || pull.state != "open" && !(pull.merged && action == "closed") {
-        return Ok(vec![]);
+    if !newest || pull.state != "open" && !merging {
+        return Ok(Taken::default());
     }
-    let (numbers, finishes): (Vec<i64>, Vec<bool>) = mentions(&pull.head.branch, &pull.title)
-        .into_iter()
-        .map(|(number, finishes)| (i64::from(number), finishes))
+    let named = mentions(&pull.head.branch, &pull.title);
+    let (numbers, finishes): (Vec<i64>, Vec<bool>) = named
+        .iter()
+        .map(|(number, finishes)| (i64::from(*number), *finishes))
         .unzip();
+    let finished: Vec<(Id, Id, i64)> = sqlx::query_as(
+        "SELECT l.id,l.issue_id,i.number FROM pr_links l JOIN issues i ON i.workspace_id=l.workspace_id AND i.id=l.issue_id
+         WHERE l.workspace_id=$1 AND l.connector_id=$2 AND l.repo_id=$3 AND l.pr_number=$4 AND l.by_name AND l.closes
+           AND l.archived_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(connector)
+    .bind(repository.to_string())
+    .bind(i64::from(pull.number))
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    let released = finished
+        .into_iter()
+        .filter(|(.., number)| {
+            let now = u32::try_from(*number).ok().and_then(|n| named.get(&n));
+            !merging && now == Some(&false)
+        })
+        .map(|(link, issue, _)| (link, issue))
+        .collect();
     sqlx::query(
         "INSERT INTO pr_links(workspace_id,connector_id,repo_id,pr_number,issue_id,state,url,head_sha,
-            provider_updated_at,by_name,closes)
-         SELECT $1,$2,$3,$4,i.id,'open',$5,'',to_timestamp(0),true,n.closes
+            provider_updated_at,by_name,closes,attached_seq)
+         SELECT $1,$2,$3,$4,i.id,'open',$5,'',to_timestamp(0),true,n.closes,w.sync_seq
          FROM unnest($6::bigint[],$7::boolean[]) n(number,closes)
+         JOIN workspaces w ON w.id=$1
          JOIN connectors c ON c.workspace_id=$1 AND c.id=$2
          JOIN issues i ON i.workspace_id=$1 AND i.number=n.number AND i.project_id::text=c.config->>'project'
            AND i.scope='workspace' AND i.archived_at IS NULL
-         ON CONFLICT (workspace_id,connector_id,repo_id,pr_number,issue_id) DO UPDATE SET closes=excluded.closes,
-           head_sha=CASE WHEN pr_links.archived_at IS NULL THEN pr_links.head_sha ELSE '' END,
-           state=CASE WHEN pr_links.archived_at IS NULL THEN pr_links.state ELSE 'open' END,
-           provider_updated_at=CASE WHEN pr_links.archived_at IS NULL THEN pr_links.provider_updated_at ELSE to_timestamp(0) END,
-           archived_at=NULL
+         ON CONFLICT (workspace_id,connector_id,repo_id,pr_number,issue_id) DO UPDATE SET
+           (closes,archived_at,state,head_sha,provider_updated_at,attached_seq)=(SELECT excluded.closes,NULL::timestamptz,
+             CASE WHEN fresh THEN 'open' ELSE pr_links.state END,CASE WHEN fresh THEN '' ELSE pr_links.head_sha END,
+             CASE WHEN fresh THEN to_timestamp(0) ELSE pr_links.provider_updated_at END,
+             CASE WHEN fresh THEN excluded.attached_seq ELSE pr_links.attached_seq END
+             FROM (SELECT pr_links.archived_at IS NOT NULL OR excluded.closes AND NOT pr_links.closes AS fresh) x)
          WHERE pr_links.by_name",
     )
     .bind(workspace)
@@ -1136,10 +1255,11 @@ pub(crate) async fn attach(
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
-    Ok(off
+    let off = off
         .into_iter()
         .map(|(id, rev, issue)| Off { id, rev, issue })
-        .collect())
+        .collect();
+    Ok(Taken { off, released })
 }
 /// Tells every replica about links that changed and links that came off.
 pub(crate) async fn announce(
@@ -1168,9 +1288,10 @@ pub(crate) struct Move {
     pub actor: Id,
     pub connection: Id,
 }
-/// `on` is the state that asks: `open`, `merged`, `closed`, or `unnamed` once the number left the
-/// title. None means nothing was asked for, an error is why it does not happen. This runs when
-/// the delivery arrives and again right before the change, each time under the workspace lock.
+/// `on` is the state that asks: `open`, `merged`, `closed`, `unnamed` once the number left the
+/// title, or `released` once the title only links it. None means nothing was asked for, an error is
+/// why it does not happen. This runs when the delivery arrives and again right before the change,
+/// each time under the workspace lock.
 pub(crate) async fn decide(
     tx: &mut Tx<'_>,
     workspace: Id,
@@ -1182,14 +1303,14 @@ pub(crate) async fn decide(
         "SELECT i.id AS issue,i.rev,i.status,i.review_required,i.scope='workspace' AS shared,i.archived_at IS NULL AS live,
             coalesce(c.config->>'project'=i.project_id::text,false) AS same_project,c.config,
             c.enabled AND c.archived_at IS NULL AS enabled,l.closes,l.state,l.archived_at IS NULL AS linked,
-            r.actor_id,r.connection_id,NOT r.gone AND n.state='active' AS reached,g.opened_at,
+            r.actor_id,r.connection_id,NOT r.gone AND n.state='active' AS reached,
+            coalesce(l.attached_seq,0) AS attached_seq,
             EXISTS(SELECT FROM pr_links o WHERE o.workspace_id=$1 AND o.issue_id=l.issue_id AND o.id<>l.id
               AND o.archived_at IS NULL AND o.state='open' AND (o.closes OR NOT o.by_name)) AS another
          FROM pr_links l JOIN issues i ON i.workspace_id=l.workspace_id AND i.id=l.issue_id
          JOIN connectors c ON c.workspace_id=l.workspace_id AND c.id=l.connector_id
          JOIN github_repositories r ON r.workspace_id=l.workspace_id AND r.connector_id=c.id AND r.repo_id::text=l.repo_id
          JOIN github_installations n ON n.workspace_id=r.workspace_id AND n.installation_id=r.installation_id
-         JOIN github_pulls g ON g.workspace_id=r.workspace_id AND g.repo_id=r.repo_id AND g.number=l.pr_number
          WHERE l.workspace_id=$1 AND l.id=$2 AND l.connector_id=$3 AND l.by_name",
     )
     .bind(workspace)
@@ -1207,7 +1328,8 @@ pub(crate) async fn decide(
         // Closing takes back what opening did.
         _ => configured("on_open"),
     };
-    let (Some(wanted), true) = (wanted, row.get("closes")) else {
+    let closes: bool = row.get("closes");
+    let (Some(wanted), true) = (wanted, closes || on == "released") else {
         return Ok(None);
     };
     let flag = |name: &str| row.get::<bool, _>(name);
@@ -1215,6 +1337,7 @@ pub(crate) async fn decide(
         serde_json::from_value(row.get::<&str, _>("status").into()).map_err(|_| Unavailable)?;
     let stands = match on {
         "unnamed" => !flag("linked"),
+        "released" => flag("linked") && !closes,
         _ => flag("linked") && row.get::<&str, _>("state") == on,
     };
     let stop = |reason| Ok(Some(Err(reason)));
@@ -1231,9 +1354,10 @@ pub(crate) async fn decide(
         }
     }
     let (by_hand, last_ours): (bool, bool) = sqlx::query_as(
-        "SELECT coalesce(bool_or(NOT ours AND created_at>$3),false),
+        // Our own order of events decides who came later, never the clock of GitHub.
+        "SELECT coalesce(bool_or(NOT ours AND sync_seq>$3),false),
             coalesce((array_agg(ours ORDER BY sync_seq DESC,id DESC))[1],false)
-         FROM (SELECT e.id,e.sync_seq,e.created_at,coalesce(c.client_id=$4,false) AS ours FROM audit_events e
+         FROM (SELECT e.id,e.sync_seq,coalesce(c.client_id=$4,false) AS ours FROM audit_events e
            LEFT JOIN connections c ON c.workspace_id=e.workspace_id AND c.id=e.connection_id
            WHERE e.workspace_id=$1 AND e.subjects @> ARRAY['issue:'||$2::text] AND EXISTS(
              SELECT FROM jsonb_array_elements(e.safe_changes) x
@@ -1241,7 +1365,7 @@ pub(crate) async fn decide(
     )
     .bind(workspace)
     .bind(row.get::<Id, _>("issue").to_string())
-    .bind(row.get::<zack_proto::Time, _>("opened_at"))
+    .bind(row.get::<i64, _>("attached_seq"))
     .bind(CLIENT)
     .fetch_one(&mut **tx)
     .await
@@ -1300,6 +1424,7 @@ pub(crate) fn sentence(status: Status, on: &str, number: u64) -> String {
         "open" => format!("GitHub moved it to {to}, #{number} was opened"),
         "merged" => format!("GitHub moved it to {to}, #{number} was merged"),
         "closed" => format!("GitHub moved it back to {to}, #{number} was closed"),
+        "released" => format!("GitHub moved it back to {to}, #{number} no longer closes it"),
         _ => format!("GitHub moved it back to {to}, #{number} no longer names it"),
     }
 }

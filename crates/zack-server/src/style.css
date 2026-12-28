@@ -77,9 +77,9 @@ button{margin-top:8px}}
 .rows li:first-child{border-top:0}
 .rows a,.rows div{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 0;color:var(--ink);text-decoration:none}
 .rows .chip{flex:none;font-size:12px;line-height:18px}
-.rows b,.rows small{display:block;overflow-wrap:anywhere}
-.rows b{font-weight:500}
-.rows small{font-size:13px;line-height:20px;color:var(--ink3)}
+.rows b,.rows small,.pick b,.pick small{display:block;overflow-wrap:anywhere}
+.rows b,.pick b{font-weight:500}
+.rows small,.pick small{font-size:13px;line-height:20px;color:var(--ink3)}
 .say{border-top:1px solid var(--line);margin-top:12px;padding-top:4px}
 h3{font-size:15px;line-height:24px;font-weight:600;margin-top:16px}
 hr{border:0;border-top:1px solid var(--line);margin-top:16px}
@@ -98,7 +98,18 @@ summary{cursor:pointer}
 .files{list-style:none;padding:0;margin:0}
 .files a{display:flex;align-items:center;min-height:44px;border-top:1px solid var(--line);font-size:14px;text-decoration:none}
 a.chip{text-decoration:none;display:inline-flex;align-items:center;min-height:28px}
-.pick{margin-top:12px}
-.pick li{padding:12px 0}
-.pick li:first-child{padding-top:4px}
-@media(min-width:521px){.pick li{display:flex;align-items:center;justify-content:space-between;gap:16px}.pick label{min-width:0}.pick select.t{width:46%;flex:none;margin:0}}
+.who{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+.who legend{float:left;width:100%;margin:0;overflow-wrap:anywhere}.who legend b{color:var(--ink);font-weight:500}
+.who .c{clear:both;margin-top:0;min-height:44px;align-items:center}
+.who .c input{margin:0}
+@media(min-width:521px){.who{display:flex;flex-wrap:wrap;gap:0 24px}.who .c{clear:none}}
+.pick b{color:var(--ink)}.pick .c{margin-top:0;padding:10px 0}.pick .c+.c{border-top:1px solid var(--line)}
+.keys .fine{display:block}.keys code+.fine{margin-top:8px}
+.ends button{width:auto;flex:none;min-height:44px;margin:0;padding:0 14px}.ends div{align-items:center}form .ends{margin-top:0;color:var(--ink)}
+.repos{margin-top:12px}
+.repos li{padding:12px 0}
+.repos li:first-child{padding-top:4px}
+@media(min-width:521px){.repos li{display:flex;align-items:center;justify-content:space-between;gap:16px}.repos label{min-width:0}.repos select.t{width:46%;flex:none;margin:0}}
+.go{display:flex;flex-wrap:wrap;align-items:center;gap:0 24px;margin-top:8px}.go form{margin:0}
+.go a,.go button{display:inline-flex;align-items:center;width:auto;min-height:44px;margin:0;padding:0;border:0;color:var(--link);font-size:14px;font-weight:400;text-decoration:underline}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.two form{margin:0}.two button{height:100%;margin:0}.two+.fine{margin-top:20px}

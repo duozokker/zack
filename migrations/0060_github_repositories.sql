@@ -12,7 +12,7 @@ CREATE TABLE github_installations (
 );
 -- `connector_id` names the binding to a project, which `connector.save` writes and audits. The
 -- status changes run for the person who chose the project, on a connection of their own that has
--- no credential. The connector is saved after this row, so it is not a foreign key.
+-- no credential. The connector is saved right after this row, so it is not a foreign key.
 CREATE TABLE github_repositories (
     workspace_id uuid NOT NULL REFERENCES workspaces(id),
     repo_id bigint NOT NULL,
@@ -40,3 +40,11 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+-- A repository moves issues through one connector. Where several were switched on, the one that was
+-- changed last stays.
+UPDATE connectors c SET enabled=false,rev=c.rev+1,updated_at=now()
+WHERE c.provider='github' AND c.enabled AND c.archived_at IS NULL AND EXISTS(
+    SELECT FROM connectors o WHERE o.workspace_id=c.workspace_id AND o.provider='github' AND o.enabled
+      AND o.archived_at IS NULL AND o.config->>'repo_id'=c.config->>'repo_id' AND (o.updated_at,o.id)>(c.updated_at,c.id));
+CREATE UNIQUE INDEX github_repository ON connectors(workspace_id,(config->>'repo_id'))
+    WHERE provider='github' AND enabled AND archived_at IS NULL;

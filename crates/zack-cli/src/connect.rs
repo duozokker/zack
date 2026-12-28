@@ -291,7 +291,7 @@ async fn same_person(
     let ended = revoke(&store.load(&old)?).await;
     store.update(&old, Profile::clear_credentials).await?;
     let problem = ended.err().map(|e| {
-        format!("{origin} still lists the earlier sign-in of the agents. It can be revoked in the app under Agents & Vault. {e}")
+        format!("{origin} still lists the earlier sign-in of the agents. Sign it out there, on the start page in the browser. {e}")
     });
     let before = Before {
         person: name,
@@ -456,7 +456,7 @@ pub async fn leave(store: &Store, homes: &Homes, receipt: &Receipt<'_>) -> Resul
     for profile in &profiles {
         match revoke(profile).await {
             Err(e) => commands::print_line(&format!(
-                "{} still lists this computer. Revoke it in the app under Agents & Vault. {e}",
+                "{} still lists this computer. Sign it out there, on the start page in the browser. {e}",
                 profile.origin
             ))?,
             // The profile stays until its listener is gone, but not what it signs in with.
@@ -806,9 +806,11 @@ async fn ask(
     let key = ProofKey::generate();
     let public = key.public_b64();
     let (verifier, challenge) = pkce();
+    let host = device_label();
     let mut pairs = vec![
         ("client_id", client),
         ("label", &*label),
+        ("host", &*host),
         ("proof_public_key", &*public),
         ("code_challenge", &*challenge),
         ("code_challenge_method", "S256"),

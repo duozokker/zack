@@ -170,6 +170,25 @@ fn rows_become_the_six_states() {
     assert!(matches!(page.body[3], Block::Mermaid(_)));
 }
 
+/// The page in the browser cuts a long handoff and says that the rest is here.
+#[test]
+fn a_handoff_comes_with_all_of_its_text() {
+    let mut all = rows();
+    let body = json!({"kind":"handoff","target":A1,"domain":"deploy","need":"Ship it","reason":"The key is there","success":"It is out","form":"text"});
+    all.push(row(
+        "request",
+        I9,
+        "1",
+        json!({"id":I9,"rev":"1","kind":"handoff","state":"pending_release","from":A1,"to":U1,"body":body,
+            "card":{"summary":"Release the work","target":null,"changes":[]}}),
+    ));
+    let db = project(all, today(), Some(U1.parse().unwrap()));
+    let ask = db.inbox.iter().find(|a| a.id == I9).expect("the handoff");
+    assert_eq!(
+        ask.cx,
+        "Ship it\n\nThe key is there\n\nFinished when: It is out"
+    );
+}
 #[test]
 fn queued_writes_lie_over_the_replica() {
     let p = |op: &str, input: Value| Pending {

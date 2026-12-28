@@ -48,8 +48,12 @@ struct World {
     codes: HashSet<String>,
     /// Repository ids and names of the one installation, or none while it is not installed.
     repositories: Option<Vec<(i64, String)>>,
+    /// Another installation that reaches all of them instead of the first one.
+    moved_to: Option<i64>,
     suspended: bool,
     collaborators: HashSet<String>,
+    /// Whether the app may not ask about them.
+    tight_lipped: bool,
     down: bool,
     deleted: bool,
     calls: Vec<String>,
@@ -115,8 +119,8 @@ async fn installations(State(world): Github, headers: HeaderMap) -> Answer {
         return answer(401, json!({}));
     }
     let suspended = world.suspended.then_some("2026-01-01T00:00:00Z");
-    let one =
-        json!({ "id": INSTALLATION, "account": { "login": "acme" }, "suspended_at": suspended });
+    let id = world.moved_to.unwrap_or(INSTALLATION);
+    let one = json!({ "id": id, "account": { "login": "acme" }, "suspended_at": suspended });
     answer(
         200,
         world.repositories.iter().map(|_| one.clone()).collect(),
@@ -153,7 +157,9 @@ async fn collaborator(
     assert_eq!(bearer(&headers), "ghs_CANARY_INSTALLATION");
     let mut world = world.lock().unwrap();
     world.calls.push(format!("{owner}/{name} {login}"));
-    if world.collaborators.contains(&login) {
+    if world.tight_lipped {
+        StatusCode::FORBIDDEN
+    } else if world.collaborators.contains(&login) {
         StatusCode::NO_CONTENT
     } else {
         StatusCode::NOT_FOUND
@@ -563,6 +569,7 @@ impl Site {
             login: "mira-codes",
             action: "opened",
             state: "open",
+            base: "main",
             opened: chrono::Utc::now() - chrono::TimeDelta::seconds(2),
             tick: 0,
         }
@@ -586,6 +593,8 @@ struct Pull {
     login: &'static str,
     action: &'static str,
     state: &'static str,
+    /// The branch it goes into. The default one is `main`.
+    base: &'static str,
     opened: chrono::DateTime<chrono::Utc>,
     tick: i64,
 }
@@ -599,20 +608,27 @@ impl Pull {
             ..self.clone()
         }
     }
+    fn titled(&self, title: String) -> Self {
+        Self {
+            title,
+            ..self.then("edited", "open")
+        }
+    }
     fn merged(&self) -> Self {
         self.then("closed", "merged")
     }
     fn event(&self) -> Value {
         let merged = self.state == "merged";
         json!({ "action": self.action, "installation": { "id": self.installation },
-            "repository": { "id": self.repo, "full_name": self.name },
+            "repository": { "id": self.repo, "full_name": self.name,
+                "default_branch": "main" },
             "pull_request": { "number": self.number, "title": self.title,
                 "html_url": format!("https://github.com/{}/pull/{}", self.name, self.number),
                 "state": if merged { "closed" } else { self.state }, "merged": merged,
                 "author_association": self.author, "user": { "login": self.login },
                 "head": { "sha": format!("sha{}", self.tick), "ref": self.branch,
                     "repo": self.head.map(|id| json!({ "id": id })) },
-                "created_at": self.opened.to_rfc3339(),
+                "base": { "ref": self.base }, "created_at": self.opened.to_rfc3339(),
                 "updated_at": (self.opened + chrono::TimeDelta::seconds(self.tick)).to_rfc3339() } })
     }
 }
@@ -622,7 +638,20 @@ async fn one_button_connects_and_one_menu_binds() {
     let lab = Lab::new().await;
     let mira = lab.person("mira", "owner").await;
     let page = lab.get("/github", &mira.cookie).await.is(200);
-    assert!(page.body.contains(">Connect GitHub</button>"));
+    // One question first, in fifteen words at most, with two answers that look alike.
+    let asked = page.between("<h1>", "<form");
+    let plain: String = asked
+        .split('<')
+        .map(|tag| tag.split_once('>').map_or(tag, |t| t.1).to_owned() + " ")
+        .collect();
+    assert!(plain.split_whitespace().count() <= 15, "{plain}");
+    assert!(plain.contains("Where are your repositories?"));
+    assert!(
+        page.body
+            .contains("<button class=\"\">My own account</button>")
+    );
+    let organization = "<button name=\"organization\" value=\"\">An organization</button>";
+    assert!(page.body.contains(organization) && !page.body.contains("<input class=\"t\""));
     let action = format!("action=\"{}/settings/apps/new?state=", lab.address);
     assert!(page.body.contains(&action), "{}", page.body);
     let policy = page.header("content-security-policy");
@@ -647,13 +676,15 @@ async fn one_button_connects_and_one_menu_binds() {
         format!("{ORIGIN}/api/github/hook/{}", lab.ws)
     );
     // An organization registers the app for itself. Its name cannot leave the address.
+    let page = lab.get("/github?organization=", &mira.cookie).await;
+    assert!(page.body.contains("name=\"organization\" pattern=") && !page.body.contains("state="));
     let page = lab.get("/github?organization=acme-inc", &mira.cookie).await;
     assert!(
         page.body
             .contains("/organizations/acme-inc/settings/apps/new?state=")
     );
     let page = lab.get("/github?organization=a/../b", &mira.cookie).await;
-    assert!(!page.body.contains("/organizations/"));
+    assert!(page.body.contains("name=\"organization\" pattern=") && !page.body.contains("state="));
 
     let state = lab.state(&mira).await;
     let next = lab.back(&mira, CODE, &state).await.is(303);
@@ -718,6 +749,17 @@ async fn one_button_connects_and_one_menu_binds() {
     let page = lab.get("/github", &mira.cookie).await.is(200);
     assert!(page.body.contains("Last event ") && page.body.contains(" UTC"));
 
+    // Disconnecting asks once. Looking at the question changes nothing.
+    assert!(!page.body.contains("name=\"action\" value=\"disconnect\""));
+    let page = lab
+        .get("/github?ask=disconnect", &mira.cookie)
+        .await
+        .is(200);
+    assert!(
+        page.body
+            .contains("<h1>Stop moving issues for 1 repository?</h1>")
+    );
+    assert_eq!(lab.text(enabled).await, ["true"]);
     let csrf = page.field("csrf");
     let fields = [("csrf", csrf.as_str()), ("action", "disconnect")];
     lab.submit("/github", &mira.cookie, &fields).await.is(303);
@@ -726,7 +768,7 @@ async fn one_button_connects_and_one_menu_binds() {
     assert_eq!(lab.text(enabled).await, ["false"]);
     lab.hook("ping", "p-2", &json!({})).await.is(401);
     let page = lab.get("/github", &mira.cookie).await.is(200);
-    assert!(page.body.contains(">Connect GitHub</button>"));
+    assert!(page.body.contains("Where are your repositories?"));
     // Connecting again starts clean and does not take up an old choice by itself.
     let state = lab.state(mira).await;
     lab.back(mira, CODE, &state).await.is(303);
@@ -764,7 +806,22 @@ async fn setup_survives_everything_but_the_right_person() {
         .await
         .is(200);
     assert!(reply.body.contains("Nothing was changed"));
+    // Spent means spent, however the same bytes are written.
     lab.back(&mira, CODE, &state).await.is(403);
+    let standard = state.replace('-', "%2B").replace('_', "%2F");
+    let forms = [
+        format!("{state}="),
+        format!("{state}=="),
+        format!("{state}%3D"),
+        format!("{standard}%3D"),
+    ];
+    for form in &forms {
+        lab.back(&mira, CODE, form).await.is(403);
+    }
+    // Nor does one of them open a state that nobody has used.
+    let unused = lab.state(&mira).await;
+    lab.back(&mira, CODE, &format!("{unused}=")).await.is(403);
+    assert!(lab.world().calls.is_empty());
     // A code that GitHub does not know any more, or that is no code.
     for code in ["expired", "a%2Fb"] {
         let state = lab.state(&mira).await;
@@ -851,6 +908,78 @@ async fn setup_survives_everything_but_the_right_person() {
     assert_eq!(lab.text(nothing).await.len(), 1);
 }
 
+/// Whoever saves a page that is out of date leaves nothing behind, whether late or at once.
+#[tokio::test]
+async fn two_admins_never_mix_their_choices() {
+    let site = site().await;
+    let (lab, mira) = (&site.lab, &site.mira);
+    let jon = lab.person("jon", "admin").await;
+    let handbook = lab.project(mira, "Handbook").await;
+    let mark = |p: Id| p.simple().to_string()[..12].to_owned();
+    let save = async |who: &Person, choices: &[(i64, Id, i64)]| {
+        let page = lab.get("/github", &who.cookie).await.is(200);
+        let mut fields = vec![
+            ("csrf".to_owned(), page.field("csrf")),
+            ("action".into(), "save".into()),
+        ];
+        for (repo, project, rev) in choices {
+            fields.push((format!("project.{repo}"), mark(*project)));
+            fields.push((format!("rev.{repo}"), rev.to_string()));
+        }
+        let fields: Vec<_> = fields
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        lab.submit("/github", &who.cookie, &fields).await
+    };
+    // The rights stay those of the person whose choice counts.
+    let owner = "SELECT actor_id::text FROM github_repositories WHERE workspace_id=$1 AND actor_id IS NOT NULL";
+    let reply = save(&jon, &[(site.repo, handbook, 0)]).await.is(409);
+    assert!(reply.body.contains("Nothing was saved") && reply.body.contains(" selected>Website"));
+    assert_eq!(lab.text(owner).await, [mira.id.to_string()]);
+    let agents =
+        "SELECT count(*)::text FROM connections WHERE workspace_id=$1 AND client_id='zack-github'";
+    assert_eq!(lab.text(agents).await, ["1"]);
+
+    // One page, several repositories: all of them or none.
+    let (a, b) = (900_501, 900_502);
+    lab.world()
+        .repositories
+        .as_mut()
+        .unwrap()
+        .extend([(a, "acme/a".into()), (b, "acme/b".into())]);
+    lab.get("/api/github/setup", &mira.cookie).await.is(303);
+    let enabled =
+        "SELECT config->>'repo_id' FROM connectors WHERE workspace_id=$1 AND enabled ORDER BY 1";
+    let half = [(a, handbook, 0), (site.repo, handbook, 0)];
+    save(&jon, &half).await.is(409);
+    assert_eq!(lab.text(enabled).await, [site.repo.to_string()]);
+
+    // Both at once for one that nobody has chosen yet.
+    let (mine, theirs) = ([(b, site.project, 0)], [(b, handbook, 0)]);
+    let (one, two) = tokio::join!(save(mira, &mine), save(&jon, &theirs));
+    let mut both = [one.status, two.status];
+    both.sort_unstable();
+    assert_eq!(both, [303, 409]);
+    let connectors = format!(
+        "SELECT count(*)::text FROM connectors WHERE workspace_id=$1 AND config->>'repo_id'='{b}'"
+    );
+    assert_eq!(lab.text(&connectors).await, ["1"]);
+    // The database holds that by itself.
+    let second = "INSERT INTO connectors(workspace_id,provider,external_account_id,config,credential_handle,enabled)
+        SELECT workspace_id,provider,external_account_id,config,credential_handle,true FROM connectors WHERE workspace_id=$1 AND enabled LIMIT 1";
+    let refused = sqlx::query(second).bind(lab.ws).execute(&lab.pool).await;
+    let refused = refused.unwrap_err().to_string();
+    assert!(refused.contains("github_repository"), "{refused}");
+
+    let page = lab.get("/github?ask=disconnect", &jon.cookie).await.is(200);
+    assert!(page.body.contains("Stop moving issues for 2 repositories?"));
+    let csrf = page.field("csrf");
+    let fields = [("csrf", csrf.as_str()), ("action", "disconnect")];
+    lab.submit("/github", &jon.cookie, &fields).await.is(303);
+    assert!(lab.text(enabled).await.is_empty());
+}
+
 #[tokio::test]
 async fn deliveries_need_the_secret_of_this_workspace() {
     let site = site().await;
@@ -874,7 +1003,7 @@ async fn deliveries_need_the_secret_of_this_workspace() {
 /// Branch, title, and the issues they link. An exclamation mark says that a merge finishes it.
 /// `{A}`, `{B}` and `{C}` stand for the numbers of three issues in the project.
 #[rustfmt::skip]
-const NAMES: [(&str, &str, &str); 32] = [
+const NAMES: [(&str, &str, &str); 58] = [
     // Where the number stands
     ("z-{A}-printer",            "Fix the printer",                          "A!"),
     ("mira/z-{A}-printer",       "Fix the printer",                          "A!"),
@@ -895,6 +1024,17 @@ const NAMES: [(&str, &str, &str); 32] = [
     ("main-2",                   "Z-99999999999999999999",                   ""),
     ("main-2",                   "ÄZ-{A} and Z-",                            ""),
     ("main-2",                   "Fix the printer",                          ""),
+    ("main-2",                   "a\u{308}z-{A}",                           ""),
+    ("main-2",                   "Read z-{A}.md",                            ""),
+    // Links, and numbers of other trackers
+    ("main-2",                   "Fix https://example.com/issues/z-{A}",     ""),
+    ("main-2",                   "See https://example.com/issues/z-{A}",     ""),
+    ("main-2",                   "Fix [this](https://example.com/z-{A})",    ""),
+    ("main-2",                   "Fix [https://a.test/z-{A}](https://a.test/z-{A})", ""),
+    ("main-2",                   "Fix example.com/z-{A} and a.test:80/z-{A}", ""),
+    ("main-2",                   "Z-{B}: see (https://example.com/z-{A})",   "B!"),
+    ("main-2",                   "Migrate A-Z-{A}",                          ""),
+    ("main-2",                   "Sync PROJ-Z-{A}",                          ""),
     // What a merge does
     ("main-2",                   "Closes Z-{A}",                             "A!"),
     ("main-2",                   "Part of Z-{A}: the paper tray",            "A"),
@@ -905,12 +1045,28 @@ const NAMES: [(&str, &str, &str); 32] = [
     ("z-{A}-tray",               "Part of Z-{A}",                            "A"),
     ("main-2",                   "Revert \"Z-{A} Fix the printer\"",         "A"),
     ("revert-45-z-{A}-printer",  "Undo the printer",                         "A"),
+    ("main-2",                   "Revert: Z-{A}",                            "A"),
+    ("main-2",                   "revert(api): Z-{A}",                       "A"),
+    ("main-2",                   "Reverts Z-{A}",                            "A"),
+    ("main-2",                   "Z-{A}: revert the printer",                "A"),
+    ("main-2",                   "fix: reverted Z-{A}",                      "A"),
+    ("revert/z-{A}-printer",     "Undo the printer",                         "A"),
+    ("mira/revert-z-{A}",        "Undo the printer",                         "A"),
+    ("z-{A}-revert-button",      "Add a button",                             "A"),
+    ("main-2",                   "Z-{A} Add a revert button",                "A!"),
     // Several
     ("main-2",                   "Z-{A} Z-{B} Fix both",                     "A! B!"),
     ("main-2",                   "Closes Z-{A}, part of Z-{B}",              "A! B"),
     ("main-2",                   "Part of Z-{A} and Z-{B}, closes Z-{C}",    "A B C!"),
     ("z-{B}-tray",               "Ref Z-{A}",                                "A B!"),
     ("main-2",                   "Closes Z-{A}, but only part of Z-{A}",     "A"),
+    ("main-2",                   "Z-{A}/Z-{B}",                              "A! B!"),
+    ("main-2",                   "Part of Z-{A}, Z-{B} & Z-{C}",             "A B C"),
+    ("main-2",                   "Sync A-Z-{A}, closes Z-{B}",               "B!"),
+    ("main-2",                   "Z-{A}: https://example.com/z-{B} Z-{C}",   "A! C!"),
+    ("Z-{B}",                    "Reverts Z-{A}",                            "A B"),
+    ("main-2",                   "Closes Z-{A} and reverts Z-{B}",           "A B"),
+    ("mira/z-{A}/revert",        "Undo the printer",                         "A"),
 ];
 
 /// The table twice: once for the reader alone, once through signed deliveries and Postgres.
@@ -1103,6 +1259,21 @@ async fn whoever_does_not_belong_changes_nothing_and_learns_nothing() {
         "{asked:?}"
     );
 
+    // The app may not ask: not known as a member, and no reason to ask again.
+    lab.world().tight_lipped = true;
+    lab.world().calls.clear();
+    let unknown = Pull {
+        number: 40,
+        author: "NONE",
+        login: "hidden-member",
+        ..named(&open)
+    };
+    lab.deliver("w-tight", &unknown).await;
+    assert_eq!(lab.world().calls, ["acme/site hidden-member"]);
+    assert_eq!(lab.status(&open).await, "triage");
+    assert!(lab.links(&open).await.is_empty());
+    lab.world().tight_lipped = false;
+
     // GitHub calls members whose membership is hidden strangers too. They are asked about.
     let hidden = Pull {
         number: 50,
@@ -1195,11 +1366,8 @@ async fn a_merge_moves_forward_and_people_have_the_last_word() {
     // Set by hand before it opened: moves. Set by hand afterwards: stays.
     let issue = site.issue().await;
     lab.set(mira, &issue, "todo").await;
-    let later = |mut pull: Pull| {
-        pull.opened = chrono::Utc::now() + chrono::TimeDelta::seconds(1);
-        pull
-    };
-    let pull = later(named(47, &issue));
+    // GitHub cuts its times to whole seconds, so its clock can say the opposite.
+    let pull = named(47, &issue);
     lab.deliver("h-1", &pull).await;
     assert_eq!(lab.status(&issue).await, "in_progress");
     let issue = site.issue().await;
@@ -1209,6 +1377,50 @@ async fn a_merge_moves_forward_and_people_have_the_last_word() {
     lab.deliver("h-3", &pull.merged()).await;
     assert_eq!(lab.outcomes("h-3").await, ["changed_by_hand"]);
     assert_eq!(lab.status(&issue).await, "todo");
+    // The number came into the title only after somebody had set the status: moves.
+    let issue = site.issue().await;
+    let pull = site.pull(49, "x", "WIP");
+    lab.deliver("h-4", &pull).await;
+    lab.set(mira, &issue, "todo").await;
+    let pull = pull.titled(format!("Z-{}", issue.number));
+    lab.deliver("h-5", &pull).await;
+    assert_eq!(lab.status(&issue).await, "in_progress");
+    lab.deliver("h-6", &pull.merged()).await;
+    assert_eq!(lab.status(&issue).await, "done");
+
+    // Merged into another branch, the work is not where it has to be yet.
+    let issue = site.issue().await;
+    let pull = Pull {
+        base: "feature/epic",
+        ..named(50, &issue)
+    };
+    lab.deliver("o-1", &pull).await;
+    lab.deliver("o-2", &pull.merged()).await;
+    assert_eq!(lab.outcomes("o-2").await, ["not_the_default_branch"]);
+    assert_eq!(lab.status(&issue).await, "in_progress");
+    let epic = named(51, &issue);
+    lab.deliver("o-3", &epic).await;
+    lab.deliver("o-4", &epic.merged()).await;
+    assert_eq!(lab.status(&issue).await, "done");
+
+    // Other words in the title mean something else from then on.
+    let issue = site.issue().await;
+    let words = |word: &str| format!("{word} Z-{}", issue.number);
+    let pull = site.pull(52, "x", &words("Part of"));
+    lab.deliver("p-1", &pull).await;
+    assert_eq!(lab.status(&issue).await, "triage");
+    let closes = pull.titled(words("Closes"));
+    lab.deliver("p-2", &closes).await;
+    assert_eq!(lab.status(&issue).await, "in_progress");
+    let part = closes.titled(words("Part of"));
+    lab.deliver("p-3", &part).await;
+    assert_eq!(lab.status(&issue).await, "todo");
+    let event = site.event(&issue).await;
+    let note = "GitHub moved it back to Todo, #52 no longer closes it";
+    assert!(event["changes"].to_string().contains(note), "{event}");
+    lab.deliver("p-4", &part.then("closed", "closed")).await;
+    assert_eq!(lab.status(&issue).await, "todo");
+    assert_eq!(lab.links(&issue).await, ["52:closed"]);
 
     // Never backwards, and finished work stays finished.
     for (n, (status, why)) in [
@@ -1222,8 +1434,7 @@ async fn a_merge_moves_forward_and_people_have_the_last_word() {
         let issue = site.issue().await;
         lab.set(mira, &issue, status).await;
         let delivery = format!("b-{n}");
-        lab.deliver(&delivery, &later(named(60 + n as u32, &issue)))
-            .await;
+        lab.deliver(&delivery, &named(60 + n as u32, &issue)).await;
         assert_eq!(lab.outcomes(&delivery).await, [why]);
         assert_eq!(lab.status(&issue).await, status);
     }
@@ -1248,7 +1459,7 @@ async fn a_merge_moves_forward_and_people_have_the_last_word() {
     assert_eq!(lab.status(&issue).await, "in_progress");
     let issue = site.issue().await;
     lab.set(mira, &issue, "in_progress").await;
-    let pull = later(named(71, &issue));
+    let pull = named(71, &issue);
     lab.deliver("c-4", &pull).await;
     lab.deliver("c-5", &pull.then("closed", "closed")).await;
     assert_eq!(lab.outcomes("c-5").await, ["not_moved_by_github"]);
@@ -1305,6 +1516,14 @@ async fn a_merge_moves_forward_and_people_have_the_last_word() {
     .await;
     assert_eq!(lab.status(&wrong).await, "in_progress");
     assert_eq!(lab.status(&right).await, "todo");
+    // Without any number left it hangs on nothing.
+    lab.deliver(
+        "e-7",
+        &fixed.titled(pull.title.clone()).titled("Printer".into()),
+    )
+    .await;
+    assert_eq!(lab.links(&wrong).await.len(), 0);
+    assert_eq!(lab.status(&wrong).await, "todo");
     // Nobody finishes an issue by editing the title of something merged long ago.
     let late = site.issue().await;
     let done = named(91, &issue).merged();
@@ -1354,6 +1573,21 @@ async fn every_disorder_has_one_result() {
         (lab.status(&issue).await.as_str(), lab.links(&issue).await),
         ("done", vec!["2:merged".into()])
     );
+
+    // The same in one second, with another number in the first title.
+    let (first, last) = (site.issue().await, site.issue().await);
+    let opened = named(11, &first);
+    let merged = Pull {
+        title: format!("Z-{}", last.number),
+        tick: opened.tick,
+        ..opened.merged()
+    };
+    lab.deliver("d-15", &merged).await;
+    lab.deliver("d-16", &opened).await;
+    assert_eq!(lab.status(&first).await, "triage");
+    assert!(lab.links(&first).await.is_empty());
+    assert_eq!(lab.status(&last).await, "done");
+    assert_eq!(lab.links(&last).await, ["11:merged"]);
 
     // Renamed: the binding stays, the name follows.
     let renamed = Pull {
@@ -1405,6 +1639,34 @@ async fn every_disorder_has_one_result() {
     .await
     .is(200);
     assert_eq!(lab.text(enabled).await, ["false"]);
+    site.choose(mira, Some(site.project)).await.is(303);
+
+    // Moved to another installation: shown without a project, and that is how it is.
+    lab.world().moved_to = Some(9);
+    lab.hook("installation", "d-17", &json!({ "action": "created" }))
+        .await
+        .is(200);
+    assert_eq!(lab.text(enabled).await, ["false"]);
+    let page = lab.get("/github", &mira.cookie).await.is(200);
+    assert!(page.body.contains("acme/site") && !page.body.contains(" selected"));
+    let issue = site.issue().await;
+    let there = Pull {
+        installation: 9,
+        ..named(12, &issue)
+    };
+    lab.deliver("d-18", &there).await;
+    assert_eq!(lab.status(&issue).await, "triage");
+    site.choose(mira, Some(site.project)).await.is(303);
+    let there = Pull {
+        number: 13,
+        ..there
+    };
+    lab.deliver("d-19", &there).await;
+    assert_eq!(lab.status(&issue).await, "in_progress");
+    lab.world().moved_to = None;
+    lab.hook("installation", "d-20", &json!({ "action": "created" }))
+        .await
+        .is(200);
     site.choose(mira, Some(site.project)).await.is(303);
 
     // Removed on GitHub while its API is down: the signed event is enough to stop, and an event

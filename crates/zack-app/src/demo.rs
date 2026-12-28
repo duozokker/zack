@@ -984,9 +984,7 @@ fn inbox() -> Vec<Ask> {
             to: s(""),
             at: s("41m"),
             q: s("Give hermes-fra the preview deploy keys?"),
-            cx: s(
-                "It uses them for the first preview deploy. Values stay in the vault, the agent only gets references.",
-            ),
+            cx: s("It uses them for the first preview deploy. hermes-fra receives these values."),
             key: s(""),
             collection: s(""),
             opts: vec![opt("Approve", "", false), opt("Decline", "", false)],

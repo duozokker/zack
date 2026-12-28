@@ -10,7 +10,7 @@ use axum::{
     Router,
     body::Bytes,
     extract::{Query, Request, State},
-    http::{HeaderMap, HeaderValue, header},
+    http::{HeaderMap, header},
     response::{IntoResponse, Response},
     routing,
 };
@@ -145,6 +145,7 @@ pub(crate) struct Numbered {
 pub(crate) struct Repository {
     pub id: i64,
     pub full_name: Option<String>,
+    pub default_branch: Option<String>,
 }
 /// Title, branch and login are written by strangers. They have no `Debug`, so no log line can
 /// repeat them, and `github.rs` alone reads them.
@@ -156,8 +157,9 @@ pub(crate) struct PullRequest {
     #[serde(default)]
     pub merged: bool,
     pub head: Head,
+    /// The branch it goes into.
+    pub base: Option<Base>,
     pub updated_at: Time,
-    pub created_at: Option<Time>,
     #[serde(default)]
     pub title: String,
     #[serde(default)]
@@ -171,6 +173,11 @@ pub(crate) struct Head {
     pub branch: String,
     /// Absent once a fork is deleted.
     pub repo: Option<Numbered>,
+}
+#[derive(Deserialize)]
+pub(crate) struct Base {
+    #[serde(rename = "ref")]
+    pub branch: String,
 }
 #[derive(Deserialize)]
 pub(crate) struct Login {
@@ -281,17 +288,17 @@ pub(crate) async fn receive(
             None => "ignored",
             Some(pull) => {
                 // Links exist only after a reviewed binding, or because a name was read.
-                let gone = if names == Names::Read {
+                let taken = if names == Names::Read {
                     let (action, repo) = (event.action.as_str(), repository.id);
                     github::attach(&mut tx, workspace, connector, repo, action, pull).await?
                 } else {
-                    Vec::new()
+                    github::Taken::default()
                 };
                 let changed =
                     update_links(&mut tx, workspace, connector, repository.id, pull).await?;
                 // No person acted, so the delivery row is the record, not an audit event.
                 let links: Vec<_> = changed.iter().map(|l| (l.id, l.rev)).collect();
-                hint = github::announce(&mut tx, workspace, &links, &gone).await?;
+                hint = github::announce(&mut tx, workspace, &links, &taken.off).await?;
                 let mut steps = Vec::new();
                 // A push to an open pull request is not another opening.
                 for link in changed.iter().filter(|l| l.moved) {
@@ -299,14 +306,21 @@ pub(crate) async fn receive(
                         steps.extend(plan(&mut tx, workspace, &config, link, pull).await?);
                     } else if names == Names::Read {
                         let on = state(pull);
-                        steps.extend(
-                            plan_by_name(&mut tx, workspace, connector, link.id, link.issue, on)
-                                .await?,
-                        );
+                        let step =
+                            plan_by_name(&mut tx, workspace, connector, link.id, link.issue, on);
+                        let mut step = step.await?;
+                        // Merged into another branch, the work is not where it has to be yet.
+                        if let Some(step) = step.as_mut().filter(|s| on == "merged" && s.waits())
+                            && !into_default(event, pull)
+                        {
+                            step.end(Err("not_the_default_branch"));
+                        }
+                        steps.extend(step);
                     }
                 }
-                for (link, issue) in gone.iter().map(|l| (l.id, l.issue)) {
-                    let on = "unnamed";
+                let off = taken.off.iter().map(|l| (l.id, l.issue, "unnamed"));
+                let released = taken.released.iter().map(|(l, i)| (*l, *i, "released"));
+                for (link, issue, on) in off.chain(released) {
                     steps.extend(
                         plan_by_name(&mut tx, workspace, connector, link, issue, on).await?,
                     );
@@ -367,6 +381,9 @@ struct Step {
     reason: Option<String>,
 }
 impl Step {
+    fn waits(&self) -> bool {
+        self.outcome.is_none()
+    }
     fn end(&mut self, result: Result<(), &str>) {
         self.outcome = Some(if result.is_ok() { "applied" } else { "skipped" }.into());
         self.reason = result.err().map(str::to_owned);
@@ -926,6 +943,13 @@ fn state(pull: &PullRequest) -> &'static str {
         _ => "closed",
     }
 }
+fn into_default(event: &GithubEvent, pull: &PullRequest) -> bool {
+    let default = event
+        .repository
+        .as_ref()
+        .and_then(|r| r.default_branch.as_deref());
+    default.is_some() && default == pull.base.as_ref().map(|b| b.branch.as_str())
+}
 /// Older deliveries lose against the provider's own timestamp. A merge is final.
 /// Returns the links that look different now. The timestamp moves on either way, or
 /// a delayed event from before this one could still win later.
@@ -1266,7 +1290,7 @@ async fn callback(State(app): AppRef, request: Request) -> Response {
     let mut reply = html::notice(status, title, body);
     reply.headers_mut().insert(
         header::SET_COOKIE,
-        HeaderValue::from_static("zack_slack_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"),
+        auth::set_cookie(&app, STATE_COOKIE, "", 0),
     );
     reply
 }

@@ -484,7 +484,7 @@ async fn desktop_writes() {
         ("name", "BUILD"),
         ("value", CANARY),
     ];
-    stack.submit("/keys", &fields).await.is(200);
+    stack.submit("/keys", &fields).await.is(303);
     until(&mut ui, "the stored key", |s| {
         s.db.vault.iter().any(|c| !c.keys.is_empty())
     })

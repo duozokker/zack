@@ -350,6 +350,7 @@ async fn saving_quiet_hours_releases_queue() {
         .oneshot(
             Request::post("/slack")
                 .header("cookie", &l.cookie)
+                .header("sec-fetch-site", "same-origin")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(body))
                 .unwrap(),

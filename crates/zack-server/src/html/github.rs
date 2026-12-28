@@ -50,10 +50,14 @@ pub(crate) async fn show(State(app): AppRef, request: Request) -> Response {
     run.await.unwrap_or_else(failed)
 }
 
-/// What the address may say: an organization to register the app for, and where the list starts.
+/// What the address may say.
 #[derive(Default)]
 struct Look {
+    /// The answer to the question where the repositories are, as somebody typed it.
     organization: Option<String>,
+    /// Asks before it disconnects.
+    disconnect: bool,
+    /// Where the list starts.
     from: usize,
 }
 impl Look {
@@ -65,15 +69,15 @@ impl Look {
                 .find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
         };
         Self {
-            organization: value("organization")
-                .filter(|name| {
-                    (1..=39).contains(&name.len())
-                        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                })
-                .map(str::to_owned),
+            organization: value("organization").map(str::to_owned),
+            disconnect: value("ask") == Some("disconnect"),
             from: value("from").and_then(|n| n.parse().ok()).unwrap_or(0),
         }
     }
+}
+/// A name that GitHub allows, so it cannot leave the address it goes into.
+fn organization_name(name: &str) -> bool {
+    (1..=39).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 async fn overview(
@@ -107,6 +111,10 @@ async fn overview(
             let name = workspace_name(app, caller).await?;
             offer(app, caller, look, &name)
         }
+        Some(_) if look.disconnect => {
+            let bound = github::bound(&mut tx, p.workspace).await?;
+            question(app, caller, bound)
+        }
         Some(row) => connected(app, caller, look, &row, &mut tx).await?,
     };
     let body = format!("{}{body}{BACK}", note(message));
@@ -126,8 +134,11 @@ async fn overview(
     Ok(reply)
 }
 
+const INTRO: &str = "<h1>Connect GitHub</h1><p>Pull requests that name an issue move it along.</p>";
+
+/// Asks where the repositories are before anything is created: the app belongs to that account
+/// for good, and only it can install it.
 fn offer(app: &App, caller: &Caller, look: &Look, workspace: &str) -> String {
-    let intro = "<h1>Connect GitHub</h1><p>A branch <code>z-12-printer</code> or a pull request titled <code>Z-12 Fix the printer</code> then moves its issue: In progress when it opens, Done when it is merged.</p>";
     // GitHub has to reach this server, and its keys have to be sealed with something.
     let blocked = if app.core.root.is_none() {
         Some("This server has no vault key yet. Set ZACK_REQUEST_SECRET_KEY first.")
@@ -137,27 +148,63 @@ fn offer(app: &App, caller: &Caller, look: &Look, workspace: &str) -> String {
         None
     };
     if let Some(reason) = blocked {
-        return format!("{intro}<p>{reason}</p>");
+        return format!("{INTRO}<p>{reason}</p>");
     }
     let state = csrf(app, &state_holder(caller), github::CALLBACK);
-    let web = github::web(app);
-    let (action, button, other) = match &look.organization {
-        Some(name) => (
-            format!("{web}/organizations/{name}/settings/apps/new?state={state}"),
-            format!("Connect GitHub for {}", esc(name)),
-            "<p class=\"back\"><a href=\"/github\">Use my own account instead</a></p>".to_owned(),
-        ),
-        None => (
-            format!("{web}/settings/apps/new?state={state}"),
-            "Connect GitHub".to_owned(),
-            "<h2>The repositories belong to an organization?</h2><form method=\"get\" action=\"/github\"><label class=\"f\">Its name on GitHub<input class=\"t\" name=\"organization\" pattern=\"[A-Za-z0-9\\-]{1,39}\" maxlength=\"39\" autocapitalize=\"none\" autocomplete=\"off\" spellcheck=\"false\" required></label><button>Continue</button></form>".to_owned(),
-        ),
-    };
     let manifest = github::manifest(app, caller.principal.workspace, workspace).to_string();
+    let create = |account: &str, class: &str, label: &str| {
+        format!(
+            "<form method=\"post\" action=\"{}\"><input type=\"hidden\" name=\"manifest\" value=\"{}\"><button class=\"{class}\">{label}</button></form>",
+            esc(&format!(
+                "{}{account}/settings/apps/new?state={state}",
+                github::web(app)
+            )),
+            esc(&manifest)
+        )
+    };
+    let other = "<p class=\"back\"><a href=\"/github\">← Choose again</a></p>";
+    match look.organization.as_deref() {
+        None => format!(
+            "{INTRO}<p><b>Where are your repositories?</b></p><div class=\"two\">{}<form action=\"/github\"><button name=\"organization\" value=\"\">An organization</button></form></div><p class=\"fine\">With a branch <code>z-12-printer</code>, issue Z-12 is In progress when the pull request opens and Done when it is merged. Zack may read pull requests and the names of the repositories you choose. It sees no code and writes nothing.</p>",
+            create("", "", "My own account")
+        ),
+        Some(name) if organization_name(name) => format!(
+            "<h1>Connect {}</h1><p>GitHub asks you to confirm it.</p>{}{other}",
+            esc(name),
+            create(&format!("/organizations/{name}"), "p", "Continue on GitHub")
+        ),
+        Some(typed) => {
+            let wrong = if typed.is_empty() {
+                ""
+            } else {
+                "<p>Use the name from its address: github.com/<b>name</b></p>"
+            };
+            format!(
+                "<h1>Which organization?</h1>{wrong}<form action=\"/github\"><label class=\"f\">Its name on GitHub<input class=\"t\" name=\"organization\" pattern=\"[A-Za-z0-9\\-]{{1,39}}\" maxlength=\"39\" autocapitalize=\"none\" autocomplete=\"off\" spellcheck=\"false\" required autofocus></label><button class=\"p\">Continue</button></form>{other}"
+            )
+        }
+    }
+}
+
+fn act(token: &str, action: &str, label: &str, class: &str) -> String {
     format!(
-        "{intro}<p>Zack may read pull requests and the names of the repositories you choose. It sees no code and writes nothing.</p><form method=\"post\" action=\"{}\"><input type=\"hidden\" name=\"manifest\" value=\"{}\"><button class=\"p\">{button}</button></form>{other}",
-        esc(&action),
-        esc(&manifest)
+        "<form method=\"post\" action=\"/github\"><input type=\"hidden\" name=\"csrf\" value=\"{token}\"><button class=\"{class}\" name=\"action\" value=\"{action}\">{label}</button></form>"
+    )
+}
+fn question(app: &App, caller: &Caller, bound: i64) -> String {
+    let title = match bound {
+        0 => "Disconnect GitHub?".to_owned(),
+        1 => "Stop moving issues for 1 repository?".to_owned(),
+        n => format!("Stop moving issues for {n} repositories?"),
+    };
+    format!(
+        "<h1>{title}</h1><p>The keys here are deleted at once. Issues and their history stay.</p>{}<p class=\"back\"><a href=\"/github\">← Keep it connected</a></p>",
+        act(
+            &csrf(app, &holder(caller), PATH),
+            "disconnect",
+            "Disconnect",
+            "p"
+        )
     )
 }
 
@@ -174,11 +221,6 @@ async fn connected(
         github::web(app),
         row.get::<&str, _>("slug")
     );
-    let button = |action: &str, label: &str, class: &str| {
-        format!(
-            "<form method=\"post\" action=\"/github\"><input type=\"hidden\" name=\"csrf\" value=\"{token}\"><button class=\"{class}\" name=\"action\" value=\"{action}\">{label}</button></form>"
-        )
-    };
     let mut body = format!(
         "<h1>GitHub</h1><p>Connected to <b>{}</b> by {}.</p>",
         cut(row.get("account"), 60),
@@ -194,7 +236,7 @@ async fn connected(
                 body,
                 "<p>One step is left: choose the repositories on GitHub.</p><a class=\"p\" href=\"{}\">Choose repositories</a>{}",
                 esc(&install),
-                button("refresh", "I have chosen them", "")
+                act(&token, "refresh", "I have chosen them", "")
             );
         }
         (None, Some("suspended")) => body.push_str("<p>The app is suspended on GitHub. Your choices stay, and it goes on once somebody lifts that there.</p>"),
@@ -202,9 +244,9 @@ async fn connected(
             body.push_str(&list(caller, look, &token, tx).await?);
             let _ = write!(
                 body,
-                "<p class=\"back\"><a href=\"{}\">Choose other repositories on GitHub</a></p>{}",
+                "<div class=\"go\"><a href=\"{}\">Choose other repositories on GitHub</a>{}</div>",
                 esc(&install),
-                button("refresh", "Check GitHub again", "q")
+                act(&token, "refresh", "Check GitHub again", "")
             );
         }
     }
@@ -214,8 +256,7 @@ async fn connected(
     };
     let _ = write!(
         body,
-        "<hr><p>{last}</p><p class=\"fine\">Disconnecting deletes the keys here at once. Issues and their history stay.</p>{}",
-        button("disconnect", "Disconnect", "")
+        "<hr><p>{last}</p><form action=\"/github\"><button name=\"ask\" value=\"disconnect\">Disconnect</button></form>"
     );
     Ok(body)
 }
@@ -292,7 +333,7 @@ async fn list(
         String::new()
     };
     Ok(format!(
-        "<form method=\"post\" action=\"/github?from={from}\"><input type=\"hidden\" name=\"csrf\" value=\"{token}\"><p>Choose the project whose issues a repository may move.</p><ul class=\"rows pick\">{rows}</ul><button class=\"p\" name=\"action\" value=\"save\">Save</button></form>{more}"
+        "<form method=\"post\" action=\"/github?from={from}\"><input type=\"hidden\" name=\"csrf\" value=\"{token}\"><p>Choose the project whose issues a repository may move.</p><ul class=\"rows repos\">{rows}</ul><button class=\"p\" name=\"action\" value=\"save\">Save</button></form>{more}"
     ))
 }
 
@@ -330,11 +371,11 @@ pub(crate) async fn save(State(app): AppRef, request: Request) -> Response {
         let message = match done {
             Ok(()) => return Ok(redirect(&format!("{PATH}?from={}", look.from))),
             Err(ErrorCode::StaleRevision) => {
-                "Somebody else changed a repository meanwhile. Here is the current choice."
+                "Somebody else changed a repository meanwhile. Nothing was saved. Here is the current choice."
             }
             Err(ErrorCode::Unavailable) if field("action") == "refresh" => UNREACHED,
             Err(ErrorCode::InvalidInput | ErrorCode::NotFound) => {
-                "One of these repositories or projects is gone. Check the list and save again."
+                "One of these repositories or projects is gone. Nothing was saved. Check the list and save again."
             }
             Err(code) => return Err(code),
         };
@@ -342,8 +383,8 @@ pub(crate) async fn save(State(app): AppRef, request: Request) -> Response {
     };
     run.await.unwrap_or_else(failed)
 }
-/// Saves what differs from the page. Each repository is a change of its own, so one that somebody
-/// else changed stops this without taking back the ones before it.
+/// Saves what differs from the page, all of it or nothing. The list is read again under the
+/// workspace lock, so nobody binds a repository between that and the change.
 async fn choose(
     app: &App,
     caller: &Caller,
@@ -351,9 +392,10 @@ async fn choose(
 ) -> Result<(), ErrorCode> {
     let p = caller.principal;
     let mut tx = app.scoped(p.workspace, p.actor).await?;
+    github::lock(&mut tx, p.workspace).await?;
     let repositories = github::repositories(&mut tx, p.workspace).await?;
     let projects = projects(&mut tx, p.workspace).await?;
-    drop(tx);
+    let mut hints = vec![];
     for (name, value) in form {
         let Some(id) = name.strip_prefix("project.") else {
             continue;
@@ -379,8 +421,10 @@ async fn choose(
         if project == repo.project && !(repo.orphaned && project.is_some()) {
             continue;
         }
-        github::bind(app, caller, repo, project, seen).await?;
+        hints.extend(github::bind(app, &mut tx, caller, repo, project, seen).await?);
     }
+    tx.commit().await.map_err(db)?;
+    hints.into_iter().for_each(|h| app.core.publish_hint(h));
     Ok(())
 }
 
@@ -410,7 +454,9 @@ pub(crate) async fn callback(State(app): AppRef, request: Request) -> Response {
             .map_err(|_| ErrorCode::InvalidInput)?;
         let state = back.state.unwrap_or_default();
         let wrong = "This link was used before, or it belongs to another browser. Nothing was changed. Start again.";
-        if !csrf_valid(&app, &state_holder(&caller), github::CALLBACK, &state) {
+        // It is spent by its text, so only one way to write it may count.
+        let canonical = crate::keys::unb64(&state).is_some_and(|bytes| b64(&bytes) == state);
+        if !canonical || !csrf_valid(&app, &state_holder(&caller), github::CALLBACK, &state) {
             return Ok(again(403, "This link does not work", wrong));
         }
         let p = caller.principal;
