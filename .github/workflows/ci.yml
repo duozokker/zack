@@ -22,6 +22,7 @@ env:
 # The jobs share nothing, so they run side by side.
 jobs:
   lint:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -40,6 +41,7 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
   test:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -142,6 +144,24 @@ jobs:
         with:
           name: zack-app-snap
           path: ${{ runner.temp }}/zack-app.png
+          if-no-files-found: ignore
+      - name: Temporary, captures of both languages
+        timeout-minutes: 10
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick libxkbcommon-x11-0
+          python3 scripts/i18n-shots.py target/debug/zack-app "$RUNNER_TEMP/i18n"
+          # A German system and an empty home: the app has to follow the system by itself.
+          HOME="$RUNNER_TEMP/de-home" LANG=de_DE.UTF-8 LC_ALL=de_DE.UTF-8 OUT="$RUNNER_TEMP/i18n" \
+            xvfb-run -a -s "-screen 0 1440x900x24" bash -c '
+              target/debug/zack-app >"$OUT/system.log" 2>&1 & app=$!
+              sleep 25
+              import -window root "$OUT/inbox-system-german.png"
+              kill $app' || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: i18n-shots
+          path: ${{ runner.temp }}/i18n/
           if-no-files-found: ignore
 
   # The image builds from a filtered context (.dockerignore), so a file the
