@@ -201,13 +201,32 @@ pub async fn get(
     meta(&row)
 }
 
+/// Makes a collection or changes who may do what with its keys.
+///
+/// A collection belongs to a person, and only a person decides about it. An agent may make one
+/// for its own person, who then approves, names nobody else in it and changes none.
 pub async fn collection(
     tx: &mut Tx<'_>,
     root: &VaultRoot,
     auth: AuthContext,
-    input: KeyCollectionInput,
+    mut input: KeyCollectionInput,
 ) -> Result<KeyCollectionOutput, ErrorCode> {
-    principal(tx, auth).await?;
+    let caller = principal(tx, auth).await?;
+    if !caller.human {
+        // Whoever may write replaces what the person stores there later, so the person adds them.
+        let mut named = input.visible_to.iter().chain(&input.writers);
+        if input.expected != Rev::ZERO
+            || named.any(|id| *id != caller.person && *id != auth.actor)
+            || input.approvers.iter().any(|id| *id != caller.person)
+        {
+            return Err(Forbidden);
+        }
+        input.approvers = vec![caller.person];
+        // It goes on adding keys to what it made.
+        if !input.writers.contains(&auth.actor) {
+            input.writers.push(auth.actor);
+        }
+    }
     format!("{}/X", input.slug).parse::<KeyName>()?;
     let members: Vec<Id> = input
         .visible_to
@@ -233,8 +252,10 @@ pub async fn collection(
         Vec::new()
     } else {
         let row = sqlx::query(
-            "SELECT owner_id,slug,rev,visible_to||writers||approvers AS members
-            FROM key_collections WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL FOR
+            "SELECT owner_id,slug,rev,owner_id||visible_to||writers||approvers AS members,
+              EXISTS(SELECT FROM actors a WHERE a.workspace_id=c.workspace_id AND a.id=c.owner_id
+                AND a.kind='human' AND a.enabled AND a.archived_at IS NULL) AS owned
+            FROM key_collections c WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL FOR
                 UPDATE",
         )
         .bind(auth.workspace)
@@ -243,7 +264,9 @@ pub async fn collection(
         .await
         .map_err(db)?
         .ok_or(NotFound)?;
-        if row.get::<Id, _>("owner_id") != auth.actor {
+        // Without a person who owns it, an owner of the workspace takes it over.
+        let orphan = !row.get::<bool, _>("owned");
+        if row.get::<Id, _>("owner_id") != auth.actor && !(orphan && caller.owner) {
             return Err(Forbidden);
         }
         if row.get::<i64, _>("rev") != input.expected.get() {
@@ -261,14 +284,14 @@ pub async fn collection(
         "INSERT INTO key_collections(workspace_id,id,slug,owner_id,purpose,visible_to,writers,approvers)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING"
     } else {
-        "UPDATE key_collections SET purpose=$5,visible_to=$6,writers=$7,approvers=$8,rev=rev+1,updated_at=clock_timestamp()
-        WHERE workspace_id=$1 AND id=$2 AND slug=$3 AND owner_id=$4 AND archived_at IS NULL AND rev=$9"
+        "UPDATE key_collections SET owner_id=$4,purpose=$5,visible_to=$6,writers=$7,approvers=$8,rev=rev+1,updated_at=clock_timestamp()
+        WHERE workspace_id=$1 AND id=$2 AND slug=$3 AND archived_at IS NULL AND rev=$9"
     };
     let mut q = sqlx::query(query)
         .bind(auth.workspace)
         .bind(input.id)
         .bind(&input.slug)
-        .bind(auth.actor)
+        .bind(caller.person)
         .bind(input.purpose)
         .bind(input.visible_to)
         .bind(input.writers)
@@ -315,6 +338,8 @@ pub async fn collection(
     .ok_or(NotFound)
 }
 
+/// Stores a key. An agent only adds new ones: what is there was saved to be used as it is, and
+/// whoever replaces it decides what everybody else gets.
 pub async fn set(
     tx: &mut Tx<'_>,
     root: &VaultRoot,
@@ -324,7 +349,7 @@ pub async fn set(
     if !auth.private {
         return Err(Forbidden);
     }
-    principal(tx, auth).await?;
+    let caller = principal(tx, auth).await?;
     let (slug, name) = input.r#ref.parts();
     let collection = sqlx::query_scalar(
         "SELECT id FROM key_collections WHERE workspace_id=$1 AND slug=$2 AND archived_at IS
@@ -348,6 +373,9 @@ pub async fn set(
     .fetch_optional(&mut **tx)
     .await
     .map_err(db)?;
+    if !caller.human && (current.is_some() || input.expected != Rev::ZERO) {
+        return Err(Forbidden);
+    }
     let (object, version) = current.unwrap_or_else(|| (Id::new_v4(), 0));
     if input.expected.get() != version {
         return Err(StaleRevision);

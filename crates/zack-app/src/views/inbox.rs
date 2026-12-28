@@ -109,7 +109,7 @@ fn entry(s: &State, id: &str, from: &str, q: &str, issue: &str, at: &str, quiet:
         .items_start()
         .radius(6.0);
     if cur {
-        e = e.fill(t.cursor).child(tick(t));
+        e = e.fill(t.cursor);
     } else {
         e = e.hover_fill(t.hover);
     }
@@ -123,7 +123,8 @@ fn entry(s: &State, id: &str, from: &str, q: &str, issue: &str, at: &str, quiet:
     } else {
         format!("{issue}, {}", s.db.name(from))
     };
-    e.child(badge(s, from))
+    let e = e
+        .child(badge(s, from))
         .child(
             col()
                 .grow(1.0)
@@ -132,8 +133,10 @@ fn entry(s: &State, id: &str, from: &str, q: &str, issue: &str, at: &str, quiet:
                 .child(para(whole(s, q), style, ink).test_id(".question"))
                 .child(cut(who, META.lh(20.0), t.ink3).test_id(".who")),
         )
-        .child(txt(at, num(META).lh(20.0), t.ink3).test_id(".at"))
-        .test_id(if quiet { "handled" } else { "entry" })
+        .child(txt(at, num(META).lh(20.0), t.ink3).test_id(".at"));
+    // Last and with a key, so the rest of the row keeps its place and its identity.
+    let e = if cur { e.child(tick(t).key("tick")) } else { e };
+    e.test_id(if quiet { "handled" } else { "entry" })
         .key(format!("item-{id}"))
         .role("option")
         .label(q)
@@ -470,7 +473,14 @@ fn facts(s: &State, a: &Ask, tight: bool) -> El {
                     .child(txt(&a.key, MONO.lh(20.0), t.ink).test_id(".name"))
                     .child(cut(scope, META_M.lh(20.0), t.ink2).test_id(".scope")),
             )
-            .child(txt("Value stays in the vault", META, t.ink3).test_id(".note"));
+            .child(
+                txt(
+                    format!("{} {}", a.to, zack_proto::receives(1)),
+                    META,
+                    t.ink3,
+                )
+                .test_id(".note"),
+            );
         rows.push(("Key", key));
         rows.push(("Access", access(s, a, false, tight)));
     }

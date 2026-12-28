@@ -228,7 +228,7 @@ fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
         .items_center()
         .radius(6.0);
     if cur {
-        e = e.fill(t.cursor).child(tick(t));
+        e = e.fill(t.cursor);
     }
     let half = || row().grow(1.0).w(0.0).min_w(0.0).gap(8.0).items_center();
     let mut who = half()
@@ -238,7 +238,7 @@ fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
         who = who.child(cut(&c.company, BODY, t.ink3).test_id(".company"));
     }
     // The names stand under the name of their stage.
-    let e = e
+    let mut e = e
         .child(el().w(16.0))
         .child(who)
         .child(half().children(next.map(|i| step(s, c, i, BODY).test_id(".step"))))
@@ -250,6 +250,10 @@ fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
                 .child(txt(&c.up, num(META), t.ink3))
                 .test_id(".up"),
         );
+    if cur {
+        // Last and with a key, so the rest of the row keeps its place and its identity.
+        e = e.child(tick(t).key("tick"));
+    }
     interactive(e, s, c).test_id("contact-row")
 }
 

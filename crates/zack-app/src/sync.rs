@@ -2364,16 +2364,27 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
                 .flatten()
                 .filter_map(|v| v["ref"].as_str())
         };
+        // The page in the browser cuts long texts and sends here for the rest of them.
+        let work = || {
+            let done = b["success"]
+                .as_str()
+                .map(|text| format!("Finished when: {text}"));
+            [s(&b["need"]), s(&b["reason"]), done.unwrap_or_default()]
+                .into_iter()
+                .filter(|text| !text.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        };
         let (q, cx, opts, keys) = match kind {
             AskKind::Handoff if refs().next().is_none() => (
                 s(&card["summary"]),
-                s(&b["need"]),
+                work(),
                 vec![opt("Approve".into(), ""), opt("Decline".into(), "")],
                 vec![],
             ),
             AskKind::Handoff => (
                 s(&card["summary"]),
-                s(&b["need"]),
+                work(),
                 vec![
                     opt("Release with key".into(), &format!("{to} starts now")),
                     opt("Release without key".into(), "Work only, no access"),
@@ -2391,7 +2402,7 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
                     .collect();
                 (
                     s(&card["summary"]),
-                    "Values stay in the vault, the agent only gets references.".into(),
+                    format!("{to} {}.", zack_proto::receives(refs().count())),
                     vec![
                         opt("Approve".into(), ""),
                         opt("Decline".into(), "The issue stays blocked"),
