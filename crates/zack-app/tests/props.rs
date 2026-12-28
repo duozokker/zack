@@ -555,7 +555,9 @@ fn every_relation_can_be_made_and_removed() {
         assert!(ui.has(&x), "{:?}", ui.shown("unlink"));
         assert!(ui.el(&x).label.unwrap().contains("Z-50"));
         let all = ui.0.elements();
-        let titles = all.iter().filter(|e| e.text.as_deref() == Some("Relations"));
+        let titles = all
+            .iter()
+            .filter(|e| e.text.as_deref() == Some("Relations"));
         assert_eq!(titles.count(), 1, "one list of relations");
         // A circle is not offered.
         if key != "duplicate-of" {
@@ -1013,9 +1015,18 @@ fn the_menu_fits_every_window_and_copies_the_link() {
     let mut ui = Ui::sized((960.0, 600.0), |_| ());
     ui.right_click("row-Z-40");
     ui.key(Key::Up);
+    let Some(Overlay::Props(x)) = &ui.s().ov else {
+        panic!("no menu, but {:?}", ui.s().ov);
+    };
+    assert_eq!(
+        x.sel.as_deref(),
+        Some("issue.link"),
+        "{:?}",
+        ui.shown("choice-")
+    );
     ui.key(Key::Enter);
     assert!(ui.s().ov.is_none());
-    assert_eq!(ui.toast(), "Link copied");
+    assert_eq!(ui.toast(), "Link copied", "open: {:?}", ui.s().open);
     let copied = ui.0.take_copy_request().map(|w| w.to_string());
     assert_eq!(copied.as_deref(), Some("zack://issue/Z-40"));
 }
