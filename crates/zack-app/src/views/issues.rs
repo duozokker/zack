@@ -310,12 +310,12 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
                 .items_center()
                 .child(number(t, i, META, t.ink3)),
         )
-        // However long the labels are, the title is what the row is about.
-        .child(cut(&i.title, style, ink).min_w_frac(0.4));
+        // The title gets what the rest leaves. Long labels leave it 40 % of the row, or all it needs:
+        // without a minimum of its own, an element keeps the smaller of its width and its content.
+        .child(col().w_frac(0.4).grow(1.0).child(cut(&i.title, style, ink)));
     if i.draft {
         e = e.child(txt(format!("by {}", s.db.name(&i.who)), META, t.ink3));
     }
-    e = e.child(gap());
     if i.draft {
         e = e.child(approve(s, i));
     } else {

@@ -1174,6 +1174,27 @@ fn half_a_label_waits_too_but_a_search_does_not() {
     assert!(!ui.has("choice-new"));
 }
 
+/// Beside a short title there is room, also in a small window and with a pull request.
+#[test]
+fn a_short_title_leaves_the_label_its_room() {
+    for title in ["Short", "Show VAT per line on receipts"] {
+        let ui = Ui::sized((960.0, 600.0), |s| {
+            let i = s.db.issue_mut("Z-45").unwrap();
+            assert!(i.pr.is_some());
+            (i.title, i.labels) = (title.into(), vec!["design".into()]);
+        });
+        let all = ui.0.elements();
+        let row = ui.el("row-Z-45").rect;
+        let inside = |e: &&ElementInfo| e.rect[1] >= row[1] && e.rect[1] < row[1] + row[3];
+        let width = |text: &str| {
+            let mut found = all.iter().filter(inside);
+            let e = found.find(|e| e.text.as_deref() == Some(text)).unwrap();
+            e.rect[2]
+        };
+        assert!(width("design") > 30.0, "{title}: {}", width("design"));
+    }
+}
+
 /// A label may be as long as a sentence. The title keeps its part of the row.
 #[test]
 fn long_labels_leave_the_title_its_room() {
