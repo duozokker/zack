@@ -257,6 +257,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
       - run: cargo test --locked --profile layout -p zack-app --test layout -- --include-ignored --nocapture
+        env:
+          ZACK_LAYOUT_REPORT: ${{ github.workspace }}/layout-report.md
+      # Every finding as sentences, to read what a failed run found.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: layout-report
+          path: layout-report.md
+          retention-days: 7
+          if-no-files-found: ignore
 
   # The image builds from a filtered context (.dockerignore), so a file the
   # build reads can be present in the other jobs and missing in production.
