@@ -5,7 +5,7 @@ use crate::icons;
 use crate::state::palette::{Do, Line, PalItem};
 use crate::state::*;
 use crate::theme::Tokens;
-use rune::{El, Key, ScrollSpec, Span, TextStyle, Tx, col, el, rich, row, text_input};
+use rune::{El, Key, ScrollSpec, Span, TextStyle, Tx, col, rich, row, text_input};
 
 const LIST_PAD: f32 = 6.0;
 const TITLE_H: f32 = 30.0;
@@ -122,12 +122,11 @@ fn item(s: &State, i: PalItem, at: usize, sel: usize) -> El {
     if !i.more.is_empty() {
         top = top.child(ic(&icons::CHEV, 14.0, t.ink3));
     } else if on_it && i.keys.is_empty() {
-        let opens = !i.number.is_empty() || i.draft || i.id.contains(':');
-        top = top
-            .children(keycaps(t, "enter"))
-            .child(txt(if opens { "Open" } else { "Run" }, META, t.ink2).ml(-4.0));
+        top = top.children(keycaps(t, "enter"));
     }
-    top = top.children(keycaps(t, i.keys));
+    if !i.keys.is_empty() {
+        top = top.child(row().gap(4.0).children(keycaps(t, i.keys)));
+    }
     let mut e = col().px(10.0).justify_center().radius(6.0);
     if on_it {
         e = e.fill(t.selected);
@@ -293,8 +292,7 @@ pub fn sheet(s: &State, size: (f32, f32)) -> El {
         row()
             .gap(40.0)
             .items_start()
-            .children(cols.map(|(_, c)| col().w(0.0).grow(1.0).gap(20.0).children(c)))
-            .child(el()),
+            .children(cols.map(|(_, c)| col().w(0.0).grow(1.0).gap(20.0).children(c))),
     );
     dialog(s, size, "Keyboard shortcuts", 680.0, body)
 }

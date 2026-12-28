@@ -76,6 +76,18 @@ fn today(s: &State, on: &On) -> Vec<Row> {
     };
     let ids = match on {
         On::Issues(ids) => ids,
+        // What is open already does not open again.
+        On::Project(p)
+            if s.screen == Screen::Projects
+                && s.proj.as_ref() == Some(p)
+                && s.open.is_none()
+                && !s.on_contacts() =>
+        {
+            return vec![];
+        }
+        On::Page(p) if s.screen == Screen::Wiki && s.page == *p && s.open.is_none() => {
+            return vec![];
+        }
         On::Project(p) => return vec![row("project.open", "Open", 0, Act::OpenProject(p.clone()))],
         On::Page(p) => return vec![row("page.open", "Open", 0, Act::OpenPage(p.clone()))],
         _ => return vec![],

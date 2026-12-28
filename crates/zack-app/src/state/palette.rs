@@ -58,6 +58,9 @@ pub struct Local {
     path: Vec<Crumb>,
     /// What is on screen, and the text it belongs to.
     shown: Option<(String, Vec<PalRow>)>,
+    /// Number and title of every issue ready to compare, and the state of the data they are from.
+    hay: Vec<Hay>,
+    hay_of: Option<u64>,
     /// Nothing here matches the text.
     none: bool,
     /// What the server found that is not above already.
@@ -70,6 +73,16 @@ pub struct Local {
     /// Used last, newest first, and the workspace it belongs to.
     used: Vec<String>,
     used_in: Option<String>,
+}
+/// Number, a space and the title, folded. The title begins at `.1`.
+type Hay = (String, usize);
+fn hay(i: &Issue) -> Hay {
+    let mut text = String::with_capacity(i.title.len() + 8);
+    fold_into(&mut text, i.number());
+    text.push(' ');
+    let title = text.len();
+    fold_into(&mut text, &i.title);
+    (text, title)
 }
 #[derive(Clone, Debug)]
 struct Crumb {
@@ -481,19 +494,24 @@ impl Query {
 }
 /// Order inside a group: how it matches, what was used recently, open before done, Rune's score.
 type Rank = (u8, usize, bool, std::cmp::Reverse<i32>);
-struct Best<T>(Vec<(Rank, T)>);
+struct Best<T>(Vec<((Rank, usize), T)>);
 impl<T> Best<T> {
     fn new() -> Self {
         Self(vec![])
     }
     fn add(&mut self, rank: Rank, x: T) {
-        self.0.push((rank, x));
+        self.0.push(((rank, self.0.len()), x));
     }
     /// The best class in here and the first `n`, finished with `f`.
     fn take(mut self, n: usize, f: impl Fn(T) -> PalItem) -> (u8, Vec<PalItem>) {
-        self.0.sort_by_key(|x| x.0);
-        let class = self.0.first().map_or(u8::MAX, |x| x.0.0);
-        (class, self.0.into_iter().take(n).map(|x| f(x.1)).collect())
+        // One letter finds thousands. Only the first few are put in order.
+        if self.0.len() > n {
+            self.0.select_nth_unstable_by_key(n, |x| x.0);
+            self.0.truncate(n);
+        }
+        self.0.sort_unstable_by_key(|x| x.0);
+        let class = self.0.first().map_or(u8::MAX, |x| x.0.0.0);
+        (class, self.0.into_iter().map(|x| f(x.1)).collect())
     }
 }
 
@@ -523,11 +541,28 @@ fn mark(r: &Row) -> Glyph {
             Glyph::Icon(&icons::COPY)
         }
         Act::Connect => Glyph::Icon(&icons::PLUG),
-        _ => match r.group {
-            2 => Glyph::Icon(&icons::PLUS),
-            3 => Glyph::Icon(&icons::COPY),
-            _ => Glyph::None,
-        },
+        _ => Glyph::Icon(match r.id.rsplit('.').next().unwrap_or_default() {
+            "open" | "issue" => &icons::RIGHT,
+            "status" => return Glyph::Ring(St::Todo),
+            "priority" => &icons::SIGNAL,
+            "assign" => &icons::USER,
+            "move" => &icons::PROJECT,
+            "labels" => &icons::TAG,
+            "due" | "day" | "days" => &icons::CALENDAR,
+            "milestone" => &icons::MILESTONE,
+            "cycle" => &icons::CYCLE,
+            "parent" | "unparent" | "sub" => &icons::SUB,
+            "blocks" | "blocked_by" => &icons::BLOCK,
+            "private" => &icons::LOCK,
+            "approve" => &icons::CHECK,
+            "archive" | "discard" | "revoke" => &icons::X,
+            "facts" => &icons::WIKI,
+            _ => match r.group {
+                2 => &icons::PLUS,
+                3 => &icons::COPY,
+                _ => return Glyph::None,
+            },
+        }),
     }
 }
 fn plain(glyph: Glyph, text: &str, act: Act) -> PalItem {
@@ -689,9 +724,17 @@ impl State {
         self.palette.path.iter().map(|c| &*c.name)
     }
 
+    fn palette_ready(&self) -> bool {
+        let l = &self.palette;
+        l.hay_of == Some(self.db.stamp.0) && l.hay.len() == self.db.issues.len()
+    }
     /// Puts the rows for the text on screen. The only place where rows may move.
     fn palette_fill(&mut self) {
         let text = self.query.text.trim().to_string();
+        if !self.palette_ready() {
+            self.palette.hay = self.db.issues.iter().map(hay).collect();
+            self.palette.hay_of = Some(self.db.stamp.0);
+        }
         let (rows, none) = self.palette_rows(&text);
         let l = &mut self.palette;
         // What the server found for the letters before stays as long as it still fits, so the list
@@ -842,7 +885,7 @@ impl State {
             }
             group("Used last", self.palette_used());
             let (go, run): (Vec<&Row>, Vec<&Row>) = l.all.iter().partition(|r| r.group == 0);
-            group("Go to", go.into_iter().map(action).collect());
+            group("Places", go.into_iter().map(action).collect());
             group("Commands", run.into_iter().map(action).collect());
             return (out, false);
         }
@@ -906,18 +949,17 @@ impl State {
         add("Projects", found.take(MOST, project));
 
         let mut found = Best::new();
-        for i in &d.issues {
-            buf.clear();
-            fold_into(&mut buf, i.number());
-            buf.push(' ');
-            let title = buf.len();
-            fold_into(&mut buf, &i.title);
+        let ready = self.palette_ready();
+        for (n, i) in d.issues.iter().enumerate() {
+            let fresh = (!ready).then(|| hay(i));
+            let (text, title) = fresh.as_ref().unwrap_or_else(|| &l.hay[n]);
+            let title = &text[*title..];
             let number = i.id.rsplit('-').next();
             let class = if !i.draft && q.number.is_some() && number == q.number.as_deref() {
                 0
-            } else if buf[title..].starts_with(&q.text) {
+            } else if title.starts_with(&q.text) {
                 1
-            } else if let Some(class) = q.class(&buf) {
+            } else if let Some(class) = q.class(text) {
                 class.max(2)
             } else {
                 continue;
@@ -926,7 +968,7 @@ impl State {
                 let id = i.remote.as_ref().map_or(&i.id, |r| &r.id);
                 u.strip_prefix("issue:") == Some(id)
             });
-            let score = q.score(&buf[title..]);
+            let score = q.score(title);
             found.add(rank(class, used, i.st == St::Done, score), i);
         }
         add("Issues", found.take(MOST + 2, issue));
@@ -974,8 +1016,9 @@ impl State {
         let agent = |a: &Agent| plain(Glyph::Badge(a.id.clone()), &a.id, Act::Go(Screen::Agents));
         add("Agents", found.take(MOST, agent));
 
-        // Stable: groups that match equally well keep the order above.
-        groups.sort_by_key(|g| g.1.0);
+        // Stable: groups that match equally well keep the order above. Between groups the beginning
+        // of any word counts the same, so a page called like that does not push away the issue.
+        groups.sort_by_key(|g| if g.1.0 == 2 { 1 } else { g.1.0 });
         groups.into_iter().map(|(n, (_, i))| (n, i)).collect()
     }
     /// Rows that match by name or by one of their other words. A choice inside a submenu is found
@@ -1189,13 +1232,15 @@ impl State {
             keys(&actions::rows(self, on), &mut v);
             v
         };
-        /// The moves that no row stands for, then the rows.
-        fn join(moves: Vec<(&str, &'static str)>, rows: Vec<Key>) -> Vec<Key> {
-            let own = moves
-                .into_iter()
-                .filter(|m| rows.iter().all(|r| r.1 != m.1));
-            let own: Vec<Key> = own.map(|m| (m.0.into(), m.1)).collect();
-            own.into_iter().chain(rows).collect()
+        /// The moves, a row in place of the move with its key, then the other rows.
+        fn join(moves: Vec<(&str, &'static str)>, mut rows: Vec<Key>) -> Vec<Key> {
+            let mut out: Vec<Key> = vec![];
+            for (name, k) in moves {
+                let row = rows.iter().position(|r| r.1 == k);
+                out.push(row.map_or_else(|| (name.into(), k), |n| rows.remove(n)));
+            }
+            out.extend(rows);
+            out
         }
         let d = &self.db;
         let inbox = self.screen == Screen::Inbox && self.open.is_none();
@@ -1228,7 +1273,7 @@ impl State {
         let mut out = vec![
             ("On this screen", here),
             ("Everywhere", always),
-            ("Go to", go),
+            ("Places", go),
         ];
         if !inbox {
             out.push(("In the Inbox", join(INBOX.to_vec(), vec![])));
