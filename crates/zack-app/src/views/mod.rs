@@ -1,11 +1,18 @@
 //! Frame: sidebar, main panel, and the layers above it.
 pub mod agents;
+pub mod capture;
 pub mod contacts;
+pub mod history;
 pub mod inbox;
 pub mod inspector;
 pub mod issues;
+pub mod lists;
+pub mod new_issue;
 pub mod overlays;
+pub mod palette;
+pub mod plan;
 pub mod projects;
+pub mod props;
 pub mod widgets;
 pub mod wiki;
 
@@ -91,7 +98,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Screen::Inbox => inbox::view(s, cx.window_size().0),
         Screen::My | Screen::Issues => issues::view(s, cx),
         Screen::Projects => projects::view(s, cx),
-        Screen::Views => projects::saved_views(s),
+        Screen::Views => lists::saved_views(s),
         Screen::Wiki => wiki::view(s, cx),
         Screen::Agents => agents::view(s),
     };
@@ -281,7 +288,7 @@ fn sidebar(s: &State) -> El {
         .key("search")
         .role("button")
         .label("Search or run a command")
-        .on_press(on(Act::Palette));
+        .on_press(on(Act::OpenPalette));
     e = e.child(focusable(find, t));
     // Workspace.
     let mut inbox = go(&icons::INBOX, "Inbox", "G I", Screen::Inbox);

@@ -1,4 +1,5 @@
 //! Zack desktop: a native Rune app over a local replica.
+pub mod actions;
 pub mod app;
 pub mod demo;
 pub mod icons;

@@ -1,5 +1,6 @@
 //! Wiki & Memory: page tree, the compiled page, its facts and backlinks.
 use super::widgets::*;
+use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
 use crate::state::{Act, State};
@@ -89,7 +90,9 @@ fn tree(s: &State) -> El {
             .role("treeitem")
             .label(&*p.name)
             .checked(cur);
-        focusable(e.on_press(on(Act::OpenPage(p.id.clone()))), t)
+        let id = p.id.clone();
+        let e = focusable(e.on_press(on(Act::OpenPage(p.id.clone()))), t);
+        actions::menu(e, move |_| On::Page(id.clone()))
     };
     let mut list = vec![];
     for p in s.db.pages.iter().filter(|p| p.parent.is_none()) {

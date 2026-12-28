@@ -9,8 +9,17 @@ use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use zack_proto::{KeyName, Secret};
 
+pub mod capture;
 pub mod contacts;
+pub mod history;
+pub mod lists;
+pub mod palette;
+pub mod plan;
+pub mod proposals;
+pub mod props;
+pub use capture::Draft;
 use contacts::{ContactAct, Contacts};
+pub use palette::PalItem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -86,6 +95,8 @@ pub enum Overlay {
     Conflict(Box<Pending>),
     Evidence,
     NewIssue,
+    /// The small window of the global shortcut. `views::capture` draws what is in it.
+    Capture,
     NewProject,
     AddKey {
         col: String,
@@ -164,7 +175,7 @@ pub enum Act {
     CopyCommand,
     SaveKey,
     OpenVault,
-    Palette,
+    OpenPalette,
     PaletteRun(usize),
     MenuRun(usize),
     SubmitEvidence,
@@ -195,7 +206,18 @@ pub enum Act {
     Retry(String),
     OpenUrl(String),
     Contact(ContactAct),
+    Props(props::Do),
+    History(history::Do),
+    Capture(capture::Do),
+    Plan(plan::Do),
+    Lists(lists::Do),
+    Palette(palette::Do),
+    Proposals(proposals::Do),
 }
+
+/// Names one question to the server. See [`State::ask`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Token(u64);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ToastAct {
@@ -218,18 +240,6 @@ enum Timer {
     LiveEvents,
     AgentConnects,
     Lease,
-}
-
-/// Fields of the New issue and New project dialogs.
-#[derive(Clone, Debug)]
-pub struct Draft {
-    pub title: TextEdit,
-    pub desc: TextEdit,
-    pub project: String,
-    pub prio: u8,
-    pub who: String,
-    pub lead: String,
-    pub target: String,
 }
 
 pub const ACCESS: [u16; 5] = [15, 30, 60, 480, 1440];
@@ -312,6 +322,16 @@ pub struct State {
     pub pointer: bool,
     pub drop_on: Option<St>,
     pub contacts: Contacts,
+    // What each part keeps for itself. The part owns the type, in its own file.
+    pub props: props::Local,
+    pub history: history::Local,
+    pub capture: capture::Local,
+    pub plan: plan::Local,
+    pub lists: lists::Local,
+    pub palette: palette::Local,
+    pub proposals: proposals::Local,
+    /// Answers to [`State::ask`], by token.
+    replies: HashMap<Token, Result<Value, String>>,
 
     pub reply: HashMap<String, TextEdit>,
     pub comment: TextEdit,
@@ -352,29 +372,6 @@ pub struct State {
     timers: Vec<(f64, Timer)>,
     chord: Option<f64>,
     prefs: Option<std::path::PathBuf>,
-}
-
-type PalRow = Result<PalItem, &'static str>;
-#[derive(Clone, Debug)]
-pub struct PalItem {
-    pub glyph: Glyph,
-    pub text: String,
-    pub number: String,
-    pub draft: bool,
-    pub keys: &'static str,
-    pub act: Act,
-}
-
-fn draft() -> Draft {
-    Draft {
-        title: TextEdit::default(),
-        desc: TextEdit::default(),
-        project: String::new(),
-        prio: 2,
-        who: String::new(),
-        lead: String::new(),
-        target: String::new(),
-    }
 }
 
 impl State {
@@ -422,6 +419,14 @@ impl State {
             pointer: false,
             drop_on: None,
             contacts: Contacts::default(),
+            props: props::Local::default(),
+            history: history::Local::default(),
+            capture: capture::Local::default(),
+            plan: plan::Local::default(),
+            lists: lists::Local::default(),
+            palette: palette::Local::default(),
+            proposals: proposals::Local::default(),
+            replies: HashMap::new(),
             reply: HashMap::new(),
             comment: TextEdit::default(),
             query: TextEdit::default(),
@@ -433,7 +438,7 @@ impl State {
             source_ref: TextEdit::default(),
             evidence: TextEdit::default(),
             awaiting_proof: vec![],
-            draft: draft(),
+            draft: capture::draft(),
             refused_drafts: vec![],
             conflicts: VecDeque::new(),
             kept: None,
@@ -547,7 +552,7 @@ impl State {
                 && !self.on_contacts()
                 && (self.proj.is_some() || self.ptab == PTab::Cycles))
     }
-    pub fn ask(&self, id: &str) -> Option<&Ask> {
+    pub fn asked(&self, id: &str) -> Option<&Ask> {
         self.db.inbox.iter().find(|a| a.id == id)
     }
     /// Access time picked on a card: 8 h for a handoff, 1 h for a key request.
@@ -684,7 +689,7 @@ impl State {
 
     /// Answer an open question. `text` wins over `choice`.
     fn decide(&mut self, id: &str, choice: usize, text: Option<String>) {
-        let Some(ask) = self.ask(id).cloned() else {
+        let Some(ask) = self.asked(id).cloned() else {
             return;
         };
         if self.live.is_some()
@@ -810,9 +815,42 @@ impl State {
         ids
     }
 
+    /// The one way to change fields of issues: one toast, one undo step, one write each.
+    /// `patch` is what the server gets, `f` the same change on this device.
+    #[allow(dead_code)] // the parts call it
+    pub(crate) fn patch(
+        &mut self,
+        ids: &[String],
+        verb: &str,
+        patch: Value,
+        f: impl Fn(&mut Issue),
+    ) {
+        for id in self.set(ids, verb.into(), |_, _| verb.into(), f) {
+            let remote = self.remote(&id);
+            self.send("issue.update", remote, json!({ "patch": patch }));
+        }
+    }
+
+    /// Ask the server something. Only read operations, never queued. Look for the answer with
+    /// [`State::answer`] while drawing.
+    #[allow(dead_code)] // the parts call it
+    pub(crate) fn ask(&mut self, _op: &str, _input: Value) -> Token {
+        self.ids += 1;
+        let token = Token(self.ids);
+        self.replies.insert(token, Err("Offline".into()));
+        token
+    }
+    /// `None` as long as the answer is on its way.
+    #[allow(dead_code)] // the parts call it
+    pub(crate) fn answer(&self, t: Token) -> Option<&Result<Value, String>> {
+        self.replies.get(&t)
+    }
+
     fn menu(&mut self, title: &str, anchor: &str, items: Vec<MenuItem>) {
         let back = match self.ov.take() {
-            Some(o @ (Overlay::NewIssue | Overlay::NewProject)) => Some(Box::new(o)),
+            Some(o @ (Overlay::NewIssue | Overlay::Capture | Overlay::NewProject)) => {
+                Some(Box::new(o))
+            }
             _ => None,
         };
         let sel = items.iter().position(|i| i.on).unwrap_or(0);
@@ -1273,6 +1311,7 @@ impl State {
             Some(Overlay::Palette { .. }) => Some("palette-input"),
             Some(Overlay::Evidence) => Some("proof-source"),
             Some(Overlay::NewIssue) => Some("new-title"),
+            Some(Overlay::Capture) => Some("capture-input"),
             Some(Overlay::NewProject) => Some("newp-title"),
             Some(Overlay::AddKey { .. }) if self.bound => Some("key-name"),
             Some(Overlay::Connect) => Some("server"),
@@ -1356,7 +1395,7 @@ impl State {
                         self.say(text, ToastAct::None);
                     } else if write.op == "issue.create" {
                         let f = &write.input["fields"];
-                        let mut d = draft();
+                        let mut d = capture::draft();
                         d.title = TextEdit::new(f["title"].as_str().unwrap_or_default());
                         d.desc = TextEdit::new(f["body"].as_str().unwrap_or_default());
                         d.prio = PRIORITY_WIRE
@@ -1630,7 +1669,7 @@ impl State {
             }
             Act::Access(id, min) => {
                 if self
-                    .ask(&id)
+                    .asked(&id)
                     .is_some_and(|a| a.kind == AskKind::Keys && a.minutes.is_some())
                 {
                     return self.say(
@@ -1656,7 +1695,7 @@ impl State {
             }
             Act::Snooze(id, z) => {
                 let next = self.next_item(&id);
-                let remote = self.ask(&id).and_then(|a| a.remote.clone());
+                let remote = self.asked(&id).and_then(|a| a.remote.clone());
                 let msg = match z {
                     Snooze::Hour => "Snoozed for 1 hour",
                     Snooze::Tomorrow => "Snoozed until tomorrow",
@@ -1677,7 +1716,7 @@ impl State {
             }
             Act::Dismiss(id) => {
                 let next = self.next_item(&id);
-                if let Some(a) = self.ask(&id).cloned() {
+                if let Some(a) = self.asked(&id).cloned() {
                     let me = self.db.me.clone();
                     self.change(
                         format!("Closed without an answer. {} is blocked.", a.issue),
@@ -2012,32 +2051,7 @@ impl State {
                 self.cur = self.first();
             }
             Act::ClearFilter => self.apply(Act::SetFilter(Filter::default())),
-            Act::SaveView => {
-                if !self.can_save_view() {
-                    return self.say(
-                        "Remove the unsupported filter to save this view.",
-                        ToastAct::None,
-                    );
-                }
-                let parts = self.filter_names();
-                let name = parts
-                    .iter()
-                    .map(|p| p.rsplit(": ").next().unwrap_or(p))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let view = SavedView {
-                    board: self.board,
-                    name: name.clone(),
-                    filter: self.filter.clone(),
-                    caption: parts.join(", "),
-                };
-                self.change(format!("View “{name}” saved"), |db| {
-                    db.views.insert(0, view)
-                });
-                let input = sync::view_input(&name, &self.filter, self.board, &self.db);
-                self.send("view.save", None, input);
-                self.view = name;
-            }
+            Act::SaveView => self.save_view(),
             Act::ProjectTab(t) => {
                 self.ptab = t;
                 self.cur = self.first();
@@ -2256,11 +2270,7 @@ impl State {
                 self.apply(Act::Go(Screen::Agents));
                 self.vault_tab = true;
             }
-            Act::Palette => {
-                self.query.clear();
-                self.team = false;
-                self.ov = Some(Overlay::Palette { sel: 0 });
-            }
+            Act::OpenPalette => self.open_palette(),
             Act::PaletteRun(n) => {
                 let act = self.results().into_iter().flatten().nth(n).map(|i| i.act);
                 self.ov = None;
@@ -2329,24 +2339,7 @@ impl State {
             Act::Team => self.team = !self.team,
             Act::Mini => self.mini = !self.mini,
             Act::Undo { sure } => self.undo(sure),
-            Act::New(title) => {
-                if title.is_empty()
-                    && let Some(draft) = self.refused_drafts.pop()
-                {
-                    self.draft = draft;
-                    self.ov = Some(Overlay::NewIssue);
-                    return;
-                }
-                self.draft = draft();
-                self.draft.title = TextEdit::new(title);
-                self.draft.project = self
-                    .proj
-                    .clone()
-                    .or_else(|| self.db.projects.first().map(|p| p.id.clone()))
-                    .unwrap_or_default();
-                self.draft.who = self.db.me.clone();
-                self.ov = Some(Overlay::NewIssue);
-            }
+            Act::New(title) => self.new_issue(title),
             Act::DraftMenu(p) => {
                 let d = &self.draft;
                 let now = match p {
@@ -2366,54 +2359,8 @@ impl State {
                 Prop::Lead => self.draft.lead = v,
                 _ => self.draft.target = v,
             },
-            Act::Create => {
-                let d = self.draft.clone();
-                let title = d.title.text.trim().to_string();
-                if title.is_empty() {
-                    return;
-                }
-                self.ov = None;
-                self.seq += 1;
-                let id = if self.live.is_some() {
-                    format!("New {}", self.seq)
-                } else {
-                    format!("Z-{}", self.seq)
-                };
-                let desc = d.desc.text.trim().to_string();
-                let issue = Issue {
-                    project: d.project.clone(),
-                    prio: d.prio,
-                    who: d.who.clone(),
-                    up: "now".into(),
-                    desc: if desc.is_empty() {
-                        "No details yet.".into()
-                    } else {
-                        desc.clone()
-                    },
-                    side: self.side,
-                    ..Issue::new(&id, &title, Stored::Todo)
-                };
-                let msg = if self.live.is_some() {
-                    "Issue added locally".into()
-                } else {
-                    format!("{id} created")
-                };
-                self.change(msg, |db| db.issues.insert(0, issue));
-                self.cur = id;
-                let mut fields = json!({
-                    "title": title, "body": desc, "project": self.project_id(&d.project),
-                    "priority": PRIORITY_WIRE[d.prio as usize], "assignee": self.person_id(&d.who),
-                });
-                // Unlike a patch, absent create fields must be omitted.
-                fields.as_object_mut().unwrap().retain(|_, v| !v.is_null());
-                let input = json!({"id": uuid::Uuid::new_v4(), "mode": zack_proto::Mode::Commit, "fields": fields});
-                self.send("issue.create", None, input);
-            }
-            Act::NewProject => {
-                self.draft = draft();
-                self.draft.lead = self.db.me.clone();
-                self.ov = Some(Overlay::NewProject);
-            }
+            Act::Create => self.create_issue(),
+            Act::NewProject => self.new_project(),
             Act::CreateProject => self.create_project(),
             Act::CopyLink(_) => self.say("Link copied", ToastAct::None),
             Act::Shortcuts => self.ov = Some(Overlay::Keys),
@@ -2450,6 +2397,13 @@ impl State {
             }
             Act::OpenUrl(_) => {}
             Act::Contact(a) => self.contact(a),
+            Act::Props(a) => self.props(a),
+            Act::History(a) => self.history(a),
+            Act::Capture(a) => self.capture(a),
+            Act::Plan(a) => self.plan(a),
+            Act::Lists(a) => self.lists(a),
+            Act::Palette(a) => self.palette(a),
+            Act::Proposals(a) => self.proposals(a),
         }
         let vault = self.screen == Screen::Agents && self.vault_tab;
         if was_vault != vault
@@ -2552,389 +2506,6 @@ impl State {
             self.sel.insert(new);
         }
         self.send("proposal.resolve", remote, json!({"decision": "approve"}));
-    }
-
-    fn create_project(&mut self) {
-        let d = self.draft.clone();
-        let name = d.title.text.trim().to_string();
-        if name.is_empty() {
-            return;
-        }
-        let id = self.id("project-");
-        let used: Vec<Bead> = self.db.projects.iter().map(|p| p.bead).collect();
-        let target = chrono::NaiveDate::parse_from_str(&d.target, "%b %d %Y").ok();
-        let day = match d.target.as_str() {
-            "Jan 30" => 90,
-            "Feb 27" => 118,
-            "Mar 27" => 146,
-            _ => target.map_or(0, |date| {
-                self.db.timeline.today
-                    + (date - chrono::Local::now().date_naive()).num_days() as i32
-            }),
-        };
-        let goal = d.desc.text.trim().to_string();
-        let project = Project {
-            id: id.clone(),
-            name: name.clone(),
-            bead: Bead::ALL
-                .into_iter()
-                .find(|b| !used.contains(b))
-                .unwrap_or(Bead::Slate),
-            health: Health::Unknown,
-            lead: d.lead.clone(),
-            target: d.target,
-            goal: goal.clone(),
-            product: false,
-            from: self.db.timeline.today,
-            to: day,
-            ms: vec![],
-            remote: None,
-        };
-        self.ov = None;
-        self.change(format!("{name} created"), |db| db.projects.push(project));
-        let mut input = json!({"id": uuid::Uuid::new_v4(), "expected": "0", "name": name,
-            "goal": goal, "lead_id": self.person_id(&d.lead), "health": "unknown"});
-        if let Some(date) = target {
-            input["target_date"] = json!(date.to_string());
-        }
-        self.send("project.save", None, input);
-        if self.ptab != PTab::Roadmap || self.proj.is_some() {
-            self.apply(Act::OpenProject(id));
-        }
-    }
-
-    fn filter_by(&mut self, n: u8) {
-        let f = self.filter.clone();
-        let with = |g: &dyn Fn(&mut Filter)| {
-            let mut x = f.clone();
-            g(&mut x);
-            Act::SetFilter(x)
-        };
-        let item = |glyph, text: &str, act| MenuItem {
-            glyph,
-            text: text.into(),
-            on: false,
-            act,
-        };
-        let (title, items) = match n {
-            0 => (
-                "Status",
-                St::ORDER
-                    .map(|s| item(Glyph::Ring(s), s.name(), with(&|f| f.st = Some(s))))
-                    .to_vec(),
-            ),
-            1 => (
-                "Project",
-                self.db
-                    .projects
-                    .iter()
-                    .map(|p| {
-                        item(
-                            Glyph::Bead(p.bead),
-                            &p.name,
-                            with(&|f| f.project = Some(p.id.clone())),
-                        )
-                    })
-                    .collect(),
-            ),
-            2 => (
-                "Assignee",
-                vec![
-                    item(
-                        Glyph::Icon(&icons::USERS),
-                        "People",
-                        with(&|f| f.agent = Some(false)),
-                    ),
-                    item(
-                        Glyph::Icon(&icons::BOLT),
-                        "Agents",
-                        with(&|f| f.agent = Some(true)),
-                    ),
-                ],
-            ),
-            3 => (
-                "Label",
-                self.db
-                    .labels()
-                    .iter()
-                    .map(|l| item(Glyph::None, l, with(&|f| f.label = Some(l.clone()))))
-                    .collect(),
-            ),
-            4 => return self.apply(with(&|f| f.draft = true)),
-            _ => return self.apply(with(&|f| f.high = true)),
-        };
-        self.menu(title, "filter", items);
-    }
-    pub fn can_save_view(&self) -> bool {
-        self.live.is_none()
-            || (self.filter.st.is_none_or(|s| s.writes().is_some())
-                && self
-                    .filter
-                    .label
-                    .as_ref()
-                    .is_none_or(|l| self.db.label_ids.contains_key(l))
-                && self
-                    .filter
-                    .project
-                    .as_ref()
-                    .is_none_or(|p| self.db.project(p).is_some_and(|p| p.remote.is_some())))
-    }
-    /// Names of the active filter parts, in chip order.
-    pub fn filter_names(&self) -> Vec<String> {
-        self.filter_parts().into_iter().map(|p| p.0).collect()
-    }
-    /// Chips with the filter that remains when the chip is removed.
-    pub fn filter_parts(&self) -> Vec<(String, Filter)> {
-        let f = &self.filter;
-        let mut out = vec![];
-        let mut add = |name: String, g: &dyn Fn(&mut Filter)| {
-            let mut x = f.clone();
-            g(&mut x);
-            out.push((name, x));
-        };
-        if let Some(s) = f.st {
-            add(format!("Status: {}", s.name()), &|f| f.st = None);
-        }
-        if let Some(p) = &f.project {
-            let name = self.db.project(p).map_or(p.as_str(), |p| &p.name);
-            add(format!("Project: {name}"), &|f| f.project = None);
-        }
-        if let Some(a) = f.agent {
-            add(
-                format!("Assignee: {}", if a { "Agents" } else { "People" }),
-                &|f| f.agent = None,
-            );
-        }
-        if let Some(l) = &f.label {
-            add(format!("Label: {l}"), &|f| f.label = None);
-        }
-        if f.draft {
-            add("Agent drafts".into(), &|f| f.draft = false);
-        }
-        if f.high {
-            add("High and urgent".into(), &|f| f.high = false);
-        }
-        out
-    }
-
-    // ── Command palette ────────────────────────────────────────────────────
-
-    fn commands(&self) -> Vec<PalItem> {
-        let c = |text: &str, icon, act, keys| PalItem {
-            glyph: Glyph::Icon(icon),
-            text: text.into(),
-            number: String::new(),
-            draft: false,
-            keys,
-            act,
-        };
-        let mut v = vec![
-            c("New issue", &icons::PLUS, Act::New(String::new()), "C"),
-            c("Go to Inbox", &icons::INBOX, Act::Go(Screen::Inbox), "G I"),
-            c("Go to My Issues", &icons::USER, Act::Go(Screen::My), "G M"),
-            c(
-                "Go to All Issues",
-                &icons::ISSUES,
-                Act::Go(Screen::Issues),
-                "G A",
-            ),
-            c(
-                "Go to Projects",
-                &icons::PROJECT,
-                Act::Go(Screen::Projects),
-                "G P",
-            ),
-            c("Go to Views", &icons::VIEWS, Act::Go(Screen::Views), "G V"),
-            c(
-                "Go to Wiki & Memory",
-                &icons::WIKI,
-                Act::Go(Screen::Wiki),
-                "G W",
-            ),
-            c(
-                "Go to Agents & Vault",
-                &icons::KEY,
-                Act::Go(Screen::Agents),
-                "G K",
-            ),
-            c(
-                "Open roadmap",
-                &icons::CAL2,
-                Act::ProjectTab(PTab::Roadmap),
-                "",
-            ),
-            c("New project", &icons::PROJECT, Act::NewProject, ""),
-        ];
-        if self.proj.is_some() {
-            v.push(c(
-                "Add contact",
-                &icons::USERS,
-                Act::Contact(ContactAct::Start),
-                if self.on_contacts() { "N" } else { "" },
-            ));
-        }
-        v.extend([
-            c("Copy connect prompt", &icons::COPY, Act::CopyPrompt, ""),
-            c(
-                "Theme and accent",
-                &icons::PALETTE,
-                Act::ThemePicker,
-                "Shift V",
-            ),
-        ]);
-        v.extend(Theme::ALL.map(|t| {
-            c(
-                &format!("Theme: {}", t.name()),
-                &icons::PALETTE,
-                Act::Theme(t),
-                "",
-            )
-        }));
-        v.extend(Accent::ALL.map(|a| {
-            c(
-                &format!("Accent: {}", a.name()),
-                &icons::PALETTE,
-                Act::Accent(a),
-                "",
-            )
-        }));
-        if self.demo {
-            v.push(c("Connect a workspace", &icons::PLUG, Act::Connect, ""));
-        }
-        v.push(c("Keyboard shortcuts", &icons::CMD, Act::Shortcuts, "?"));
-        if self.live.is_none() {
-            v.push(c(
-                "Demo: toggle offline state",
-                &icons::OFF,
-                Act::ToggleOffline,
-                "",
-            ));
-            v.push(c(
-                "Demo: toggle unbound app",
-                &icons::PLUG,
-                Act::ToggleBound,
-                "",
-            ));
-            v.push(c(
-                "Demo: reset the sample data",
-                &icons::UNDO,
-                Act::ResetDemo,
-                "",
-            ));
-        }
-        v
-    }
-    /// Palette rows: `Err` is a group title.
-    pub fn results(&self) -> Vec<PalRow> {
-        let raw = self.query.text.trim();
-        let q = raw.to_lowercase();
-        let hit = |t: &str| {
-            let t = t.to_lowercase();
-            q.split_whitespace().all(|w| t.contains(w))
-        };
-        let mut out: Vec<PalRow> = vec![];
-        let mut group = |title, items: Vec<PalItem>| {
-            if !items.is_empty() {
-                out.push(Err(title));
-                out.extend(items.into_iter().map(Ok));
-            }
-        };
-        let row = |i: &Issue, act| PalItem {
-            glyph: Glyph::Ring(i.st),
-            text: i.title.clone(),
-            number: i.number().into(),
-            draft: i.draft,
-            keys: "",
-            act,
-        };
-        let plain = |glyph, text: &str, act| PalItem {
-            glyph,
-            text: text.into(),
-            number: String::new(),
-            draft: false,
-            keys: "",
-            act,
-        };
-        let cmds = self.commands().into_iter().filter(|c| hit(&c.text));
-        if q.is_empty() {
-            let waiting = self.db.inbox.iter().filter_map(|a| self.db.issue(&a.issue));
-            group(
-                "Waiting for you",
-                waiting.map(|i| row(i, Act::Answer(i.id.clone()))).collect(),
-            );
-            group("Commands", cmds.take(8).collect());
-            return out;
-        }
-        let cmds: Vec<_> = cmds.take(7).collect();
-        let mut issues: Vec<&Issue> = self
-            .db
-            .issues
-            .iter()
-            .filter(|i| hit(&format!("{} {}", i.number(), i.title)))
-            .collect();
-        issues.sort_by_key(|i| i.id.to_lowercase() != q);
-        let issues = issues
-            .into_iter()
-            .take(6)
-            .map(|i| row(i, Act::Open(i.id.clone())))
-            .collect();
-        let mut contacts = self.contact_results(&q, &hit);
-        let named = |items: &[PalItem]| {
-            items
-                .first()
-                .is_some_and(|c| c.text.to_lowercase().starts_with(&q))
-        };
-        if named(&cmds) {
-            group("Commands", cmds);
-            group("Issues", issues);
-        } else {
-            // Who types a name means the person, not the issues that mention them.
-            if named(&contacts) {
-                group("Contacts", std::mem::take(&mut contacts));
-            }
-            group("Issues", issues);
-            group("Commands", cmds);
-        }
-        group("Contacts", contacts);
-        let projects = self.db.projects.iter().filter(|p| hit(&p.name));
-        group(
-            "Projects",
-            projects
-                .map(|p| plain(Glyph::Bead(p.bead), &p.name, Act::OpenProject(p.id.clone())))
-                .collect(),
-        );
-        let pages = self.db.pages.iter().filter(|p| hit(&p.name));
-        group(
-            "Pages",
-            pages
-                .map(|p| {
-                    plain(
-                        Glyph::Icon(&icons::PAGE),
-                        &p.name,
-                        Act::OpenPage(p.id.clone()),
-                    )
-                })
-                .collect(),
-        );
-        let agents = self.db.agents.iter().filter(|a| hit(&a.id));
-        group(
-            "Agents",
-            agents
-                .map(|a| plain(Glyph::Badge(a.id.clone()), &a.id, Act::Go(Screen::Agents)))
-                .collect(),
-        );
-        group(
-            "Create",
-            vec![plain(
-                Glyph::Icon(&icons::PLUS),
-                &format!("New issue “{raw}”"),
-                Act::New(raw.into()),
-            )],
-        );
-        out
-    }
-    pub fn result_count(&self) -> usize {
-        self.results().iter().filter(|r| r.is_ok()).count()
     }
 
     // ── Chord ──────────────────────────────────────────────────────────────

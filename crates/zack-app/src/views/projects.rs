@@ -1,7 +1,9 @@
-//! Projects: overview, roadmap, cycles, project page. Also the list of saved views.
+//! Projects: overview, roadmap, cycles, project page.
 use super::contacts;
 use super::issues::groups;
+use super::plan;
 use super::widgets::*;
+use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
 use crate::state::{Act, PTab, Screen, State};
@@ -104,16 +106,23 @@ fn overview(s: &State) -> El {
                     .child(cut(s.db.name(&p.lead), BODY, t.ink)),
             ))
             .child(cell(70.0, row().justify_end().child(target)).pr(0.0));
-        focusable(
+        let id = p.id.clone();
+        let e = focusable(
             e.key(format!("project-{}", p.id))
                 .role("button")
                 .label(&*p.name)
                 .on_press(on(Act::OpenProject(p.id.clone()))),
             t,
-        )
+        );
+        actions::menu(e, move |_| On::Project(id.clone()))
     });
     let (outer, inner) = tables("projects");
-    outer.child(inner.child(table_head(t, &heads)).children(rows))
+    outer.child(
+        inner
+            .child(table_head(t, &heads))
+            .children(rows)
+            .children(plan::archived(s)),
+    )
 }
 
 // ── Roadmap ────────────────────────────────────────────────────────────────
@@ -187,12 +196,14 @@ fn roadmap(s: &State) -> El {
                         .child(txt(p.health.name(), BODY, t.ink)),
                 )
                 .child(next_milestone(s, p, p.ms.iter().find(|m| !hit(p, m))));
-            focusable(
+            let id = p.id.clone();
+            let e = focusable(
                 e.role("button")
                     .label(format!("{}, {}", p.name, p.health.name()))
                     .on_press(on(Act::OpenProject(p.id.clone()))),
                 t,
-            )
+            );
+            actions::menu(e, move |_| On::Project(id.clone()))
         }));
 
     let mut chart = el()
@@ -468,7 +479,8 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
         .pb(20.0)
         .child(txt(&p.name, TITLE, t.ink).role("heading"))
         .child(para(&p.goal, CONTEXT, t.ink2).mt(4.0))
-        .child(facts);
+        .child(facts)
+        .children(plan::settings(s, p));
     if !p.ms.is_empty() {
         let today = s.db.timeline.today;
         inner = inner.child(
@@ -523,44 +535,4 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
                     .child(groups(s, cx)),
             ),
     )
-}
-
-pub fn saved_views(s: &State) -> El {
-    let t = &s.t;
-    let rows = s.db.views.iter().map(|v| {
-        let n =
-            s.db.issues
-                .iter()
-                .filter(|i| s.db.matches(i, &v.filter))
-                .count();
-        let e = table_row(t)
-            .hover_fill(t.hover)
-            .child(cell(240.0, row().child(cut(&v.name, MEDIUM, t.ink))))
-            .child(cell(0.0, row().child(cut(&v.caption, BODY, t.ink2))))
-            .child(
-                cell(
-                    60.0,
-                    row()
-                        .justify_end()
-                        .child(txt(n.to_string(), num(BODY), t.ink)),
-                )
-                .pr(0.0),
-            );
-        focusable(
-            e.role("button")
-                .label(&*v.name)
-                .on_press(on(Act::View(v.name.clone()))),
-            t,
-        )
-    });
-    let (outer, inner) = tables("views");
-    let head = table_head(t, &[("View", 240.0), ("Shows", 0.0), ("Issues", 60.0)]);
-    let hint = txt("Filter any issue list, then press Save view.", META, t.ink3)
-        .px(8.0)
-        .mt(14.0);
-    col()
-        .grow(1.0)
-        .min_h(0.0)
-        .child(header(t, "Views", vec![], vec![]))
-        .child(outer.child(inner.child(head).children(rows).child(hint)))
 }

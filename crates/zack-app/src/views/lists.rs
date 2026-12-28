@@ -1,0 +1,49 @@
+//! Tools of the issue lists, and the list of saved views.
+use super::widgets::*;
+use crate::state::{Act, State};
+use rune::{El, col, row};
+
+/// Tools in the header of a list, before the layout switch.
+pub fn tools(_: &State) -> Vec<El> {
+    vec![]
+}
+
+pub fn saved_views(s: &State) -> El {
+    let t = &s.t;
+    let rows = s.db.views.iter().map(|v| {
+        let n =
+            s.db.issues
+                .iter()
+                .filter(|i| s.db.matches(i, &v.filter))
+                .count();
+        let e = table_row(t)
+            .hover_fill(t.hover)
+            .child(cell(240.0, row().child(cut(&v.name, MEDIUM, t.ink))))
+            .child(cell(0.0, row().child(cut(&v.caption, BODY, t.ink2))))
+            .child(
+                cell(
+                    60.0,
+                    row()
+                        .justify_end()
+                        .child(txt(n.to_string(), num(BODY), t.ink)),
+                )
+                .pr(0.0),
+            );
+        focusable(
+            e.role("button")
+                .label(&*v.name)
+                .on_press(on(Act::View(v.name.clone()))),
+            t,
+        )
+    });
+    let (outer, inner) = tables("views");
+    let head = table_head(t, &[("View", 240.0), ("Shows", 0.0), ("Issues", 60.0)]);
+    let hint = txt("Filter any issue list, then press Save view.", META, t.ink3)
+        .px(8.0)
+        .mt(14.0);
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(header(t, "Views", vec![], vec![]))
+        .child(outer.child(inner.child(head).children(rows).child(hint)))
+}

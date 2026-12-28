@@ -1,5 +1,7 @@
 //! All Issues and My Issues: list, board, filters, selection.
+use super::lists;
 use super::widgets::*;
+use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
 use crate::state::{Act, Prop, Screen, State};
@@ -33,6 +35,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .key("filter"),
         );
     }
+    tools.extend(lists::tools(s));
     let part = |i, name: &str, board| {
         let c = if s.board == board { t.ink } else { t.ink3 };
         (
@@ -330,12 +333,14 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
                 .radius(6.0),
         );
     }
-    e.key(format!("row-{}", i.id))
+    let e = e
+        .key(format!("row-{}", i.id))
         .role("option")
         .label(format!("{} {}, {}", i.number(), i.title, i.st.name()))
         .checked(sel)
         .on_hover_change(hover_cursor(i.id.clone()))
-        .on_press(open(i.id.clone()))
+        .on_press(open(i.id.clone()));
+    menu(e, i.id.clone())
 }
 fn dashed(s: &State) -> El {
     el().border(1.0, s.t.draft).border_dash(2.0, 3.0).inert()
@@ -486,11 +491,24 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
     if !i.draft {
         e = e.drag_payload(i.id.clone());
     }
-    e.key(format!("row-{}", i.id))
+    let e = e
+        .key(format!("row-{}", i.id))
         .role("option")
         .label(format!("{} {}, {}", i.number(), i.title, i.st.name()))
         .on_hover_change(hover_cursor(i.id.clone()))
-        .on_press(open(i.id.clone()))
+        .on_press(open(i.id.clone()));
+    menu(e, i.id.clone())
+}
+
+/// What a right-click on a row is about: the whole selection, when the row is part of it.
+fn menu(e: El, id: String) -> El {
+    actions::menu(e, move |s| {
+        On::Issues(if s.sel.contains(&id) {
+            s.sel.iter().cloned().collect()
+        } else {
+            vec![id.clone()]
+        })
+    })
 }
 
 /// Floating bar for the selection.

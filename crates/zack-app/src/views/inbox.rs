@@ -34,7 +34,7 @@ pub fn view(s: &State, width: f32) -> El {
             list = list.child(entry(s, &q.id, &q.from, &q.q, &q.issue, &q.at, true));
         }
     }
-    let ask = s.item.as_ref().and_then(|id| s.ask(id));
+    let ask = s.item.as_ref().and_then(|id| s.asked(id));
     let quiet = s
         .item
         .as_ref()

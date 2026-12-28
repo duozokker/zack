@@ -1,6 +1,7 @@
 //! Everything that floats: palette, peek, menus, theme, dialogs, team, toast.
 use super::inspector::stand;
 use super::widgets::*;
+use super::{capture, new_issue, palette};
 use crate::icons;
 use crate::model::*;
 use crate::state::*;
@@ -80,7 +81,7 @@ fn layer(size: (f32, f32), e: El) -> El {
         .child(e)
 }
 /// Centered dialog over the scrim, 14 % from the top.
-fn dialog(s: &State, size: (f32, f32), name: &str, w: f32, body: El) -> El {
+pub(super) fn dialog(s: &State, size: (f32, f32), name: &str, w: f32, body: El) -> El {
     let t = &s.t;
     // The clip sits inside the shell, so it never cuts the shell's top edge.
     let body = col()
@@ -102,11 +103,12 @@ fn dialog(s: &State, size: (f32, f32), name: &str, w: f32, body: El) -> El {
 
 pub fn view(s: &State, size: (f32, f32)) -> Option<El> {
     Some(match s.ov.as_ref()? {
-        Overlay::Palette { sel } => palette(s, size, *sel),
+        Overlay::Palette { .. } => palette::view(s, size),
         Overlay::Peek { id } => peek(s, size, s.db.issue(id)?),
         Overlay::Menu(m) => menu(s, m),
         Overlay::Theme => theme(s),
-        Overlay::NewIssue => new_issue(s, size),
+        Overlay::NewIssue => dialog(s, size, "New issue", 560.0, new_issue::view(s)),
+        Overlay::Capture => dialog(s, size, "New issue", 560.0, capture::view(s)),
         Overlay::NewProject => new_project(s, size),
         Overlay::AddKey { col } => add_key(s, size, col),
         Overlay::Keys => shortcuts(s, size),
@@ -117,104 +119,7 @@ pub fn view(s: &State, size: (f32, f32)) -> Option<El> {
     })
 }
 
-const LIST_PAD: f32 = 6.0;
-
-fn palette(s: &State, size: (f32, f32), sel: usize) -> El {
-    let t = &s.t;
-    let input = text_input(&s.query, BODY.lh(22.0))
-        .key("palette-input")
-        .font(rune::TextStyle::new(15.0, 400.0).lh(22.0).tracking(-0.09))
-        .label("Search or run")
-        // The thin space keeps the caret off the first letter.
-        .placeholder("\u{2009}Search or run", t.ink3)
-        .color(t.ink)
-        .autofocus()
-        .on_edit(|s: &mut State| &mut s.query)
-        .on_input_change(|s: &mut State, _tx| s.ov = Some(Overlay::Palette { sel: 0 }));
-    let top = row()
-        .h(48.0)
-        .px(14.0)
-        .gap(10.0)
-        .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
-        .child(ic(&icons::SEARCH, 16.0, t.ink3))
-        .child(input.grow(1.0).min_w(0.0))
-        .children(caps(t, "Esc"));
-    let mut n = 0;
-    let results = s.results();
-    // The list ends after a whole row, never inside one.
-    let room = (size.1 * 0.6).min(430.0);
-    let mut height = LIST_PAD;
-    for r in &results {
-        let next = height + if r.is_err() { 30.0 } else { 36.0 };
-        if next > room {
-            break;
-        }
-        height = next;
-    }
-    let rows = results.into_iter().map(|r| match r {
-        Err(title) => txt(title, META, t.ink3).px(10.0).pt(8.0).pb(4.0),
-        Ok(i) => {
-            let at = n;
-            n += 1;
-            let mut e = row().h(36.0).px(10.0).gap(10.0).items_center().radius(6.0);
-            if at == sel {
-                e = e.fill(t.selected);
-            }
-            e = e.children(glyph(s, &i.glyph));
-            if i.draft {
-                e = e.child(draft_badge(t));
-            } else if !i.number.is_empty() {
-                e = e.child(txt(&i.number, num(BODY), t.ink3));
-            }
-            e = e.child(cut(&i.text, BODY, t.ink).grow(1.0));
-            if at == sel && i.keys.is_empty() {
-                let verb = if i.number.is_empty() && !i.draft {
-                    "Run"
-                } else {
-                    "Open"
-                };
-                e = e
-                    .children(caps(t, "ret"))
-                    .child(txt(verb, META, t.ink2).ml(-4.0));
-            }
-            e.children(caps(t, i.keys))
-                .key(format!("pal-{at}"))
-                .role("option")
-                .checked(at == sel)
-                .label(if i.number.is_empty() {
-                    i.text.clone()
-                } else {
-                    format!("{} {}", i.number, i.text)
-                })
-                .on_hover_change(move |s: &mut State, over, _| {
-                    if over {
-                        s.ov = Some(Overlay::Palette { sel: at });
-                    }
-                })
-                .on_press(on(Act::PaletteRun(at)))
-        }
-    });
-    let list = col()
-        .key("palette-list")
-        .max_h(height)
-        .min_h(0.0)
-        .px(6.0)
-        .pt(LIST_PAD)
-        .scroll(ScrollSpec::default())
-        .role("listbox")
-        .label("Results")
-        .children(rows);
-    dialog(
-        s,
-        size,
-        "Search or run",
-        600.0,
-        col().pb(10.0).child(top).child(list),
-    )
-}
-
-fn foot(s: &State) -> El {
+pub(super) fn foot(s: &State) -> El {
     row()
         .px(12.0)
         .py(10.0)
@@ -488,7 +393,7 @@ fn theme(s: &State) -> El {
     grow(s, e.pin(Some(8.0), None, None, Some(90.0)))
 }
 
-fn prop(s: &State, p: Prop, g: El, l: &str) -> El {
+pub(super) fn prop(s: &State, p: Prop, g: El, l: &str) -> El {
     let t = &s.t;
     let e = row()
         .h(26.0)
@@ -506,7 +411,7 @@ fn prop(s: &State, p: Prop, g: El, l: &str) -> El {
         .label(format!("{p:?}: {l}"));
     focusable(e.on_press(on(Act::DraftMenu(p))), t)
 }
-fn title_input(
+pub(super) fn title_input(
     s: &State,
     key: &'static str,
     name: &'static str,
@@ -523,7 +428,7 @@ fn title_input(
         .on_edit(|s: &mut State| &mut s.draft.title)
         .on_submit(on(done))
 }
-fn details(s: &State, name: &'static str, hint: &'static str, lines: f32) -> El {
+pub(super) fn details(s: &State, name: &'static str, hint: &'static str, lines: f32) -> El {
     let t = &s.t;
     text_input(&s.draft.desc, CONTEXT)
         .key("new-details")
@@ -535,58 +440,6 @@ fn details(s: &State, name: &'static str, hint: &'static str, lines: f32) -> El 
         .min_h(22.0 * lines)
         .mt(8.0)
         .on_edit(|s: &mut State| &mut s.draft.desc)
-}
-fn new_issue(s: &State, size: (f32, f32)) -> El {
-    let t = &s.t;
-    let d = &s.draft;
-    let project = s.db.project(&d.project);
-    let props = row()
-        .mt(8.0)
-        .gap(6.0)
-        .child(prop(
-            s,
-            Prop::Project,
-            project_bead(s, &d.project),
-            project.map_or("No project", |p| &p.name),
-        ))
-        .child(prop(
-            s,
-            Prop::Priority,
-            prio(t, d.prio),
-            PRIORITY[d.prio as usize],
-        ))
-        .child(prop(s, Prop::Who, badge(s, &d.who), s.db.name(&d.who)));
-    let body = col()
-        .px(20.0)
-        .pt(18.0)
-        .pb(14.0)
-        .child(title_input(
-            s,
-            "new-title",
-            "Title",
-            "What needs to happen?",
-            Act::Create,
-        ))
-        .child(details(s, "Details", "Details", 3.0))
-        .child(props);
-    let bar = foot(s)
-        .child(button(
-            t,
-            Kind::Quiet,
-            None,
-            "Cancel",
-            "",
-            Act::CloseOverlay,
-        ))
-        .child(button(
-            t,
-            Kind::Primary,
-            None,
-            "Create issue",
-            "ret",
-            Act::Create,
-        ));
-    dialog(s, size, "New issue", 560.0, col().child(body).child(bar))
 }
 fn new_project(s: &State, size: (f32, f32)) -> El {
     let t = &s.t;
@@ -845,7 +698,13 @@ fn add_key(s: &State, size: (f32, f32), now: &str) -> El {
                 )
             })
             .collect();
-    let cols = row().py(4.0).child(segment(t, "Collection", parts));
+    let more = crate::state::capture::key_rows(s)
+        .into_iter()
+        .map(|r| button(t, Kind::Quiet, None, &r.name, "", r.act).key(r.id));
+    let cols = row()
+        .py(4.0)
+        .child(segment(t, "Collection", parts))
+        .children(more);
     let command = command(t, s.key_command(), Act::CopyCommand);
     let state = if s.bound {
         "Verified device"

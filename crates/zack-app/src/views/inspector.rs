@@ -1,9 +1,10 @@
 //! Issue inspector, 480 wide, over the list.
 use super::widgets::*;
+use super::{history, props};
 use crate::icons;
 use crate::model::*;
-use crate::state::{Act, Prop, State};
-use rune::{El, Icon, Transition, col, el, row, text_input};
+use crate::state::{Act, State};
+use rune::{El, Icon, col, el, row, text_input};
 
 pub fn view(s: &State) -> El {
     let t = &s.t;
@@ -71,7 +72,7 @@ pub fn view(s: &State) -> El {
                 )),
         );
     }
-    body = body.child(props(s, i));
+    body = body.child(props::chips(s, i));
     if let Some(x) = &i.stand {
         body = body.child(stand(s, x, true).mt(16.0));
     }
@@ -86,22 +87,7 @@ pub fn view(s: &State) -> El {
             .on_edit(|s: &mut State| &mut s.desc_edit)
             .mt(18.0),
     );
-    if !i.subs.is_empty() {
-        let subs: Vec<&Issue> = i.subs.iter().filter_map(|x| s.db.issue(x)).collect();
-        let done = subs.iter().filter(|x| x.st == St::Done).count();
-        body = body.child(
-            section(s, "Sub-issues", &format!("{done} of {}", subs.len())).children(
-                subs.iter().map(|x| {
-                    line(s, &x.id)
-                        .child(issue_ring(t, x))
-                        .child(number(t, x, BODY, t.ink3))
-                        .child(cut(&x.title, BODY, t.ink))
-                        .child(gap())
-                        .child(badge(s, &x.who))
-                }),
-            ),
-        );
-    }
+    body = body.children(props::subs(s, i));
     let by = s.db.blockers(&i.id);
     if !by.is_empty() || !i.blocks.is_empty() {
         let rel = |g: &'static Icon, l: &str, x: &Issue| {
@@ -129,7 +115,7 @@ pub fn view(s: &State) -> El {
                 ),
         );
     }
-    body = body.child(activity(s, i));
+    body = body.child(history::section(s, i));
     let input = text_input(&s.comment, BODY)
         .key("comment")
         .label("Comment")
@@ -149,36 +135,6 @@ pub fn view(s: &State) -> El {
     let label = format!("{} {}", i.number(), i.title);
     drawer(s, "inspector", label, [head, body, foot])
 }
-/// The panel over the right side of a list, with its header, its scrolling body and its foot.
-pub(super) fn drawer(s: &State, key: &'static str, label: String, parts: [El; 3]) -> El {
-    let t = &s.t;
-    let mut e = col()
-        .key(key)
-        .pin(None, Some(0.0), Some(0.0), Some(0.0))
-        .w(480.0)
-        .max_w_full()
-        .fill(t.drawer)
-        .border_sides([0.0, 0.0, 0.0, 1.0], t.line2)
-        .role("complementary")
-        .label(label)
-        .children(parts);
-    for x in t.overlay_shadow() {
-        e = e.box_shadow(x);
-    }
-    if t.glass() {
-        e = e.backdrop_blur(t.overlay_blur());
-    }
-    if s.pointer {
-        e = e.transition(Transition::asymmetric(
-            Transition::offset(16.0, 0.0).combined(Transition::opacity()),
-            Transition::none(),
-        ));
-    } else {
-        e = e.transition(Transition::none());
-    }
-    sheen(t, e)
-}
-
 pub(super) fn section(s: &State, title: &str, note: &str) -> El {
     let t = &s.t;
     let head = row()
@@ -213,57 +169,6 @@ pub(super) fn line(s: &State, id: &str) -> El {
             .label(name)
             .on_press(on(Act::Open(id.into()))),
         t,
-    )
-}
-
-/// A property with its value. Pressing it opens the choices.
-pub(super) fn prop_chip(s: &State, key: String, name: String, g: El, l: &str, act: Act) -> El {
-    let t = &s.t;
-    let e = row()
-        .h(26.0)
-        .px(9.0)
-        .gap(6.0)
-        .items_center()
-        .radius(6.0)
-        .border(1.0, t.line)
-        .hover_fill(t.hover)
-        .child(g)
-        .child(txt(l, META_M, t.ink2));
-    focusable(e.key(key).role("button").label(name).on_press(on(act)), t)
-}
-
-fn props(s: &State, i: &Issue) -> El {
-    let t = &s.t;
-    let chip = |p: Prop, g: El, l: &str| {
-        let act = Act::PropMenu(p, i.id.clone());
-        prop_chip(s, format!("prop-{p:?}"), format!("{p:?}: {l}"), g, l, act)
-    };
-    let mut e = row()
-        .flex_wrap()
-        .gap(6.0)
-        .mt(14.0)
-        .child(chip(
-            Prop::Status,
-            issue_ring(t, i),
-            if i.canceled() {
-                "Canceled"
-            } else {
-                i.st.name()
-            },
-        ))
-        .child(chip(
-            Prop::Priority,
-            prio(t, i.prio),
-            PRIORITY[i.prio as usize],
-        ))
-        .child(chip(Prop::Who, badge(s, &i.who), s.db.name(&i.who)));
-    if let Some(p) = s.db.project(&i.project) {
-        e = e.child(chip(Prop::Project, bead(t, p.bead), &p.name));
-    }
-    e.children(
-        i.labels
-            .iter()
-            .map(|l| tag(t, l).h(26.0).px(9.0).radius(6.0)),
     )
 }
 
@@ -307,62 +212,4 @@ pub fn stand(s: &State, x: &Stand, full: bool) -> El {
                         .min_w(0.0),
                 )
         }))
-}
-
-fn activity(s: &State, i: &Issue) -> El {
-    let t = &s.t;
-    let mut list = i.act.clone();
-    if list.is_empty() {
-        list.push(Activity {
-            who: i.who.clone(),
-            text: "was assigned".into(),
-            at: i.up.clone(),
-            ..Activity::default()
-        });
-    }
-    section(s, "Activity", "").children(list.into_iter().enumerate().map(|(n, a)| {
-        let name = s.db.name(&a.who).to_string();
-        let ink = if a.undone { t.ink3 } else { t.ink2 };
-        let words = if a.say {
-            col()
-                .child(txt(&name, MEDIUM, t.ink))
-                .child(para(&a.text, BODY, t.ink).selectable(true))
-        } else {
-            let all = format!("{name} {}", a.text);
-            let who = rune::Span::new(0, name.len())
-                .weight(500.0)
-                .color(if a.undone { t.ink3 } else { t.ink });
-            let mut e = rune::rich(all.clone(), vec![who])
-                .font(BODY)
-                .color(ink)
-                .wrap();
-            if a.undone {
-                e = e.strike(0, all.len(), None);
-            }
-            e
-        };
-        let mut e = row()
-            .py(6.0)
-            .gap(10.0)
-            .items_start()
-            .child(row().h(20.0).items_center().child(badge(s, &a.who)))
-            .child(words.grow(1.0).w(0.0).min_w(0.0));
-        if a.undo.is_some() && !a.undone {
-            let u = row()
-                .h(20.0)
-                .gap(4.0)
-                .items_center()
-                .radius(4.0)
-                .hover_group()
-                .child(ic(&icons::UNDO, 12.0, t.ink2).group_color(t.ink))
-                .child(txt("Undo", MEDIUM, t.ink2).group_color(t.ink));
-            let u = u.role("button").label(format!("Undo: {name} {}", a.text));
-            e = e.child(focusable(
-                u.key(format!("undo-{n}"))
-                    .on_press(on(Act::UndoActivity(i.id.clone(), n))),
-                t,
-            ));
-        }
-        e.child(txt(&a.at, num(META).lh(20.0), t.ink3))
-    }))
 }

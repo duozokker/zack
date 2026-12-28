@@ -1,5 +1,6 @@
 //! Agents & Vault. Every security action asks once, in place, and has no undo.
 use super::widgets::*;
+use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
 use crate::state::{Act, State, left};
@@ -95,7 +96,8 @@ fn agents(s: &State) -> El {
         } else {
             a.id.clone()
         };
-        table_row(t)
+        let id = a.id.clone();
+        let e = table_row(t)
             .key(format!("agent-{}", a.id))
             .child(cell(
                 0.25,
@@ -112,7 +114,8 @@ fn agents(s: &State) -> El {
                 format!("a:{}", a.id),
                 &what,
                 Act::RevokeAgent(a.id.clone()),
-            )))
+            )));
+        actions::menu(e, move |_| On::Agent(id.clone()))
     });
     let (outer, inner) = tables("agents");
     let mut inner = inner
@@ -269,7 +272,8 @@ fn vault(s: &State) -> El {
                     .px(8.0)
                     .pb(10.0)
                     .children(c.keys.iter().map(|(k, right)| {
-                        row()
+                        let id = format!("{}/{k}", c.name);
+                        let e = row()
                             .h(32.0)
                             .items_center()
                             .child(
@@ -278,7 +282,8 @@ fn vault(s: &State) -> El {
                                     .child(ic(&icons::LOCK, 12.0, t.ink3))
                                     .child(cut(k, MONO, t.ink)),
                             )
-                            .children(about(t, right))
+                            .children(about(t, right));
+                        actions::menu(e, move |_| On::Key(id.clone()))
                     })),
             );
         }

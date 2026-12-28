@@ -16,7 +16,7 @@ fn issues(s: &mut State) {
 }
 fn palette(s: &mut State, q: &str) {
     issues(s);
-    at(s, [Act::Palette]);
+    at(s, [Act::OpenPalette]);
     s.query = TextEdit::new(q);
 }
 /// The open handoff, with nothing over it. The launch film cuts between these.

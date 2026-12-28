@@ -696,3 +696,49 @@ pub fn table_row(t: &Tokens) -> El {
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
 }
+
+/// The panel over the right side of a list, with its header, its scrolling body and its foot.
+pub fn drawer(s: &State, key: &'static str, label: String, parts: [El; 3]) -> El {
+    let t = &s.t;
+    let mut e = col()
+        .key(key)
+        .pin(None, Some(0.0), Some(0.0), Some(0.0))
+        .w(480.0)
+        .max_w_full()
+        .fill(t.drawer)
+        .border_sides([0.0, 0.0, 0.0, 1.0], t.line2)
+        .role("complementary")
+        .label(label)
+        .children(parts);
+    for x in t.overlay_shadow() {
+        e = e.box_shadow(x);
+    }
+    if t.glass() {
+        e = e.backdrop_blur(t.overlay_blur());
+    }
+    if s.pointer {
+        e = e.transition(Transition::asymmetric(
+            Transition::offset(16.0, 0.0).combined(Transition::opacity()),
+            Transition::none(),
+        ));
+    } else {
+        e = e.transition(Transition::none());
+    }
+    sheen(t, e)
+}
+
+/// A property with its value. Pressing it opens the choices.
+pub fn prop_chip(s: &State, key: String, name: String, g: El, l: &str, act: Act) -> El {
+    let t = &s.t;
+    let e = row()
+        .h(26.0)
+        .px(9.0)
+        .gap(6.0)
+        .items_center()
+        .radius(6.0)
+        .border(1.0, t.line)
+        .hover_fill(t.hover)
+        .child(g)
+        .child(txt(l, META_M, t.ink2));
+    focusable(e.key(key).role("button").label(name).on_press(on(act)), t)
+}

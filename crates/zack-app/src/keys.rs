@@ -60,7 +60,7 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
             if open {
                 Act::CloseOverlay
             } else {
-                Act::Palette
+                Act::OpenPalette
             },
         );
     }
@@ -246,6 +246,7 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
         Overlay::NewIssue if matches!(k, K::Enter) && e.mods.cmd => go(s, Act::Create),
         Overlay::NewProject if matches!(k, K::Enter) && e.mods.cmd => go(s, Act::CreateProject),
         Overlay::NewIssue
+        | Overlay::Capture
         | Overlay::NewProject
         | Overlay::AddKey { .. }
         | Overlay::Connect
@@ -287,7 +288,7 @@ fn inbox(s: &mut State, k: &K, tx: &mut Tx) -> bool {
     if matches!(k, K::Char("e" | "E")) {
         return go(s, Act::Dismiss(id));
     }
-    let Some(ask) = s.ask(&id).cloned() else {
+    let Some(ask) = s.asked(&id).cloned() else {
         return false;
     };
     match k {

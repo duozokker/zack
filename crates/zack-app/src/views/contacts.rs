@@ -1,5 +1,5 @@
 //! Contacts of a project: one line to add, a list or a board by stage, and the drawer of one contact.
-use super::inspector::{drawer, line, prop_chip, section};
+use super::inspector::{line, section};
 use super::issues::{Head, blank_card, clamp, columns, title_width};
 use super::widgets::*;
 use crate::icons;
