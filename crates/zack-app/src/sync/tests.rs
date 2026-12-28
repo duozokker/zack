@@ -1,6 +1,5 @@
 use super::*;
 use crate::state::{Act, State};
-use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -206,7 +205,6 @@ struct Seen {
     line: String,
     head: HashMap<String, String>,
     body: Value,
-    raw: Vec<u8>,
 }
 type Denied = (String, &'static str, u16, &'static str);
 const EMPTY: &str = "";
@@ -215,7 +213,6 @@ const PAGE: &str = "<html>Sign in first</html>";
 struct Fake {
     title: String,
     rev: u32,
-    refuse: bool,
     /// Answer writes with 503, so they stay queued.
     down: bool,
     /// Answer nobody.
@@ -224,6 +221,8 @@ struct Fake {
     quiet: bool,
     /// Workspace, actor and connection behind a token. Every other token is [1, 2, 3].
     who: HashMap<String, [u128; 3]>,
+    /// Answer one write with a newer revision.
+    refuse: bool,
     /// Token, part of the address, status and code of requests that are refused. The codes `EMPTY`
     /// and `PAGE` stand for a refusal without JSON, as a proxy sends it.
     denied: Vec<Denied>,
@@ -245,7 +244,6 @@ impl Fake {
         let seq = self.rev.to_string();
         let event = if op == "contact.save" { C1 } else { I9 };
         let data = match op {
-            "key.set" => json!({"ref": input["ref"], "version":"1"}),
             "event.undo" => json!({"id":event,"seq":seq,"actor":actor,"op":op,
                 "subjects":[],"changes":[],"at":AT,"undoable":false,"inverse_of":input["event_id"]}),
             "issue.relate" => {
@@ -490,7 +488,6 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
         line,
         head,
         body: serde_json::from_slice(&body).unwrap_or_default(),
-        raw: body,
     });
     drop(f);
     if status == 0 {
@@ -574,14 +571,6 @@ impl Device {
     fn open(&self) -> State {
         State::live(self.start().unwrap())
     }
-    /// Everything SQLite wrote, its log included.
-    fn on_disk(&self) -> Vec<u8> {
-        let files = std::fs::read_dir(&self.0).unwrap().flatten();
-        files
-            .filter(|f| f.path().to_string_lossy().contains("replica"))
-            .flat_map(|f| std::fs::read(f.path()).unwrap())
-            .collect()
-    }
 }
 impl Drop for Device {
     fn drop(&mut self) {
@@ -602,83 +591,6 @@ fn posts(f: &Mutex<Fake>) -> Vec<(String, String)> {
         .map(|s| (s.head["authorization"].clone(), s.line.clone()))
         .collect()
 }
-fn save_key(s: &mut State, name: &str, value: &str) {
-    s.apply(Act::AddKey);
-    s.key_name = rune::TextEdit::new(name);
-    s.key_value.insert(value);
-    s.apply(Act::SaveKey);
-}
-fn told(s: &mut State, rest: &mut VecDeque<News>, text: &str) {
-    until(
-        s.live.as_mut().unwrap(),
-        rest,
-        |n| matches!(n, News::Say(x) if x.contains(text)),
-    );
-}
-
-#[test]
-fn a_bound_window_saves_a_key_signed_and_never_on_disk() {
-    use ed25519_dalek::{Signature, Verifier};
-    let (origin, fake) = serve();
-    let device = Device::new(&origin);
-    let mut s = device.open();
-    let mut rest = VecDeque::new();
-    assert!(s.bound);
-    until(s.live.as_mut().unwrap(), &mut rest, |n| {
-        titled(n, "Verify webhooks")
-    });
-
-    // The CLI renewed the token in the meantime.
-    device.sign_in(&origin, "new-token");
-    save_key(&mut s, "mail key", "canary-4711");
-    assert!(s.ov.is_none() && s.key_value.is_empty());
-    assert_eq!(s.toast.as_ref().unwrap().text, "Saving MAIL_KEY");
-    told(&mut s, &mut rest, "payments/MAIL_KEY is in the vault");
-    {
-        let f = fake.lock().unwrap();
-        let sets: Vec<&Seen> = f
-            .seen
-            .iter()
-            .filter(|x| x.line == "POST /api/v1/op/key.set")
-            .collect();
-        assert_eq!(sets.len(), 1);
-        let (x, h) = (sets[0], |k: &str| sets[0].head[k].as_str());
-        let body = json!({"ref": "payments/MAIL_KEY", "expected": "0", "value": "canary-4711"});
-        assert_eq!(x.body, body);
-        assert_eq!(h("authorization"), "Bearer new-token");
-        assert!(h("idempotency-key").len() >= 16);
-        let hex = |b: &[u8]| -> String {
-            let sum = Sha256::digest(b);
-            sum.iter().map(|x| format!("{x:02x}")).collect()
-        };
-        let message = format!(
-            "POST\n/api/v1/op/key.set\n{}\n{}\n{}\n{}",
-            hex(&x.raw),
-            hex(b"new-token"),
-            h("x-zack-timestamp"),
-            h("x-zack-nonce")
-        );
-        let proof = URL_SAFE_NO_PAD.decode(h("x-zack-proof")).unwrap();
-        SigningKey::from_bytes(&[7; 32])
-            .verifying_key()
-            .verify(message.as_bytes(), &Signature::from_slice(&proof).unwrap())
-            .unwrap();
-    }
-
-    // An existing key stays as it is, and a refused value is not kept for a retry either.
-    fake.lock().unwrap().refuse = true;
-    save_key(&mut s, "MAIL_KEY", "canary-4712");
-    told(&mut s, &mut rest, "already exists");
-    let disk = device.on_disk();
-    assert!(disk.windows(15).any(|w| w == b"Verify webhooks"));
-    assert!(!disk.windows(9).any(|w| w == b"canary-47"));
-
-    // Offline the sheet stays open with what was typed.
-    s.offline = true;
-    save_key(&mut s, "OTHER", "canary-4713");
-    assert!(s.ov.is_some() && !s.key_value.is_empty());
-}
-
 #[test]
 fn the_live_connect_prompt_works_on_a_fresh_machine() {
     let (origin, _fake) = serve();
@@ -768,9 +680,6 @@ fn queued_writes_never_reach_the_workspace_a_profile_switched_to() {
             f.down = false;
             f.seen.clear();
         }
-        let value = Secret::new("canary-4714".into()).unwrap();
-        h.save_key("payments/MAIL_KEY".parse().unwrap(), value);
-        until(&mut h, &mut rest, said);
         until(&mut h, &mut rest, |n| queued(n, 1));
         {
             let f = fake.lock().unwrap();
@@ -829,7 +738,7 @@ fn origins_are_https_or_this_machine() {
 }
 
 #[test]
-fn a_cleartext_server_gets_no_request_and_no_key_value() {
+fn a_cleartext_server_gets_no_request() {
     let (origin, fake) = serve();
     let login = |origin: &str| Login {
         origin: origin.into(),
@@ -884,18 +793,9 @@ fn a_cleartext_server_gets_no_request_and_no_key_value() {
         );
         fake.lock().unwrap().seen.clear();
 
-        let value = Secret::new("canary-4715".into()).unwrap();
-        let text = w
-            .save_key("payments/MAIL_KEY".parse().unwrap(), value)
-            .await
-            .unwrap();
-        assert!(
-            text.contains("was not saved") && text.contains("Use https"),
-            "{text}"
-        );
         assert!(
             w.login
-                .post(&w.http, "key.set", Some("k"), None, b"{}".to_vec())
+                .post(&w.http, "issue.update", Some("k"), None, b"{}".to_vec())
                 .await
                 .is_err()
         );
@@ -1125,19 +1025,6 @@ fn a_token_of_another_actor_under_the_same_ids_closes_the_open_window() {
             f.down = false;
             f.seen.clear();
         }
-        // A key value typed now does not leave either.
-        ui.update(|s, _| {
-            let value = Secret::new("canary-4716".into()).unwrap();
-            let name = "payments/MAIL_KEY".parse().unwrap();
-            s.live.as_mut().unwrap().save_key(name, value);
-        });
-        wait(&mut ui, "the refusal", |s| {
-            s.locked
-                .as_ref()
-                .is_some_and(|t| t.starts_with("Not saved."))
-        });
-        assert_eq!(posts(&fake), vec![]);
-
         // With the right login back, the window opens again and both edits go out.
         device.sign_in(&origin, "old-token-2");
         ui.update(|s, _| s.live.as_mut().unwrap().undo(vec![]));
@@ -1155,26 +1042,6 @@ fn a_token_of_another_actor_under_the_same_ids_closes_the_open_window() {
             }
         }
     }
-}
-
-#[test]
-fn a_key_value_never_follows_a_token_the_server_gives_to_somebody_else() {
-    let (origin, fake) = serve();
-    let device = Device::new(&origin);
-    let mut h = device.start().unwrap();
-    let mut rest = VecDeque::new();
-    until(&mut h, &mut rest, |n| titled(n, "Verify webhooks"));
-    let who = ("foreign-token".to_string(), [1, 9, 3]);
-    fake.lock().unwrap().who.extend([who]);
-    device.sign_in(&origin, "foreign-token");
-    let value = Secret::new("canary-4717".into()).unwrap();
-    h.save_key("payments/MAIL_KEY".parse().unwrap(), value);
-    until(
-        &mut h,
-        &mut rest,
-        |n| matches!(n, News::Locked(t) if t.starts_with("Not saved.")),
-    );
-    assert_eq!(posts(&fake), vec![]);
 }
 
 #[test]
@@ -1269,90 +1136,61 @@ fn refused_replacement_credentials_close_the_open_window() {
         ([7; 32], Some((403, "forbidden"))),
     ];
     for (key, refusal) in cases {
-        for save_a_key in [false, true] {
-            let (origin, fake) = serve();
-            let device = Device::new(&origin);
-            fake.lock().unwrap().down = true;
-            let mut ui = window(&device);
-            wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
-            ui.update(|s, tx| {
-                s.run(Act::Open("Z-42".into()), tx);
-                s.run(Act::Priority(vec!["Z-42".into()], 1), tx);
-            });
-            wait(&mut ui, "a queued write", |s| s.queued == 1);
-            assert!(words(&mut ui).iter().any(|w| w.contains("webhooks")));
+        let (origin, fake) = serve();
+        let device = Device::new(&origin);
+        fake.lock().unwrap().down = true;
+        let mut ui = window(&device);
+        wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
+        ui.update(|s, tx| {
+            s.run(Act::Open("Z-42".into()), tx);
+            s.run(Act::Priority(vec!["Z-42".into()], 1), tx);
+        });
+        wait(&mut ui, "a queued write", |s| s.queued == 1);
+        assert!(words(&mut ui).iter().any(|w| w.contains("webhooks")));
 
-            device.sign_in_with(&origin, renewed, [1, 2, 3], key);
-            {
-                let mut f = fake.lock().unwrap();
-                f.down = false;
-                let denied = refusal.map(|(status, code)| (renewed.into(), "", status, code));
-                f.denied.extend(denied);
-            }
-            let why = if save_a_key {
-                let value = Secret::new("canary-4718".into()).unwrap();
-                let name = "payments/MAIL_KEY".parse().unwrap();
-                ui.update(|s, _| s.live.as_mut().unwrap().save_key(name, value));
-                format!("Not saved. {SIGNED_OUT}")
-            } else {
-                round_now(&mut ui);
-                SIGNED_OUT.to_string()
-            };
-            wait(&mut ui, "the lock", |s| s.locked.is_some());
-            assert_closed(&mut ui, &why);
-            let lines = asked(&fake, renewed);
-            assert!(!lines.is_empty() && lines.iter().all(|l| l == "GET /api/v1/whoami"));
-
-            // No answer at all does not open it again.
-            fake.lock().unwrap().gone = true;
-            round_now(&mut ui);
-            wait(&mut ui, "the next round", |s| {
-                s.locked
-                    .as_ref()
-                    .is_some_and(|t| t.contains("did not confirm"))
-            });
-            assert_closed(
-                &mut ui,
-                "Not saved. The server did not confirm this sign-in.",
-            );
-
-            // Signed in again, the window opens and the write goes out.
-            {
-                let mut f = fake.lock().unwrap();
-                f.gone = false;
-                f.seen.clear();
-            }
-            device.sign_in(&origin, "old-token");
-            round_now(&mut ui);
-            wait(&mut ui, "the rows again", |s| {
-                s.locked.is_none() && s.db.issue("Z-42").is_some() && s.queued == 0
-            });
-            let sent = posts(&fake);
-            assert!(sent.iter().all(|p| p.0 != format!("Bearer {renewed}")));
-            assert_eq!(sent.last().unwrap().0, "Bearer old-token");
-            // The login from before is not simply trusted again.
-            assert_eq!(asked(&fake, "old-token")[0], "GET /api/v1/whoami");
+        device.sign_in_with(&origin, renewed, [1, 2, 3], key);
+        {
+            let mut f = fake.lock().unwrap();
+            f.down = false;
+            let denied = refusal.map(|(status, code)| (renewed.into(), "", status, code));
+            f.denied.extend(denied);
         }
-    }
-}
+        round_now(&mut ui);
+        wait(&mut ui, "the lock", |s| s.locked.is_some());
+        assert_closed(&mut ui, SIGNED_OUT);
+        let lines = asked(&fake, renewed);
+        assert!(!lines.is_empty() && lines.iter().all(|l| l == "GET /api/v1/whoami"));
 
-#[test]
-fn a_key_value_refused_with_its_login_closes_the_window_and_says_so() {
-    let (origin, fake) = serve();
-    let device = Device::new(&origin);
-    let mut h = device.start().unwrap();
-    let mut rest = VecDeque::new();
-    until(&mut h, &mut rest, |n| titled(n, "Verify webhooks"));
-    let denied = ("old-token".into(), "/op/key.set", 401, "unauthenticated");
-    fake.lock().unwrap().denied.push(denied);
-    let value = Secret::new("canary-4720".into()).unwrap();
-    h.save_key("payments/MAIL_KEY".parse().unwrap(), value);
-    let why = format!("payments/MAIL_KEY was not saved. {SIGNED_OUT}");
-    until(
-        &mut h,
-        &mut rest,
-        |n| matches!(n, News::Locked(t) if *t == why),
-    );
+        // No answer at all does not open it again.
+        fake.lock().unwrap().gone = true;
+        round_now(&mut ui);
+        wait(&mut ui, "the next round", |s| {
+            s.locked
+                .as_ref()
+                .is_some_and(|t| t.contains("did not confirm"))
+        });
+        assert_closed(
+            &mut ui,
+            "Not saved. The server did not confirm this sign-in.",
+        );
+
+        // Signed in again, the window opens and the write goes out.
+        {
+            let mut f = fake.lock().unwrap();
+            f.gone = false;
+            f.seen.clear();
+        }
+        device.sign_in(&origin, "old-token");
+        round_now(&mut ui);
+        wait(&mut ui, "the rows again", |s| {
+            s.locked.is_none() && s.db.issue("Z-42").is_some() && s.queued == 0
+        });
+        let sent = posts(&fake);
+        assert!(sent.iter().all(|p| p.0 != format!("Bearer {renewed}")));
+        assert_eq!(sent.last().unwrap().0, "Bearer old-token");
+        // The login from before is not simply trusted again.
+        assert_eq!(asked(&fake, "old-token")[0], "GET /api/v1/whoami");
+    }
 }
 
 #[test]
@@ -1445,13 +1283,6 @@ fn a_confirmed_window_stays_readable_without_an_answer() {
         device.sign_in(&origin, &renewed);
         ui.update(|s, tx| s.run(Act::Priority(vec!["Z-42".into()], n as u8 + 1), tx));
         wait(&mut ui, "offline", |s| s.offline && s.queued == n + 1);
-        let value = Secret::new("canary-4719".into()).unwrap();
-        let name = "payments/MAIL_KEY".parse().unwrap();
-        ui.update(|s, _| s.live.as_mut().unwrap().save_key(name, value));
-        wait(&mut ui, "the refusal", |s| {
-            let toast = s.toast.as_ref().map(|t| t.text.as_str());
-            toast.is_some_and(|t| t.contains("MAIL_KEY was not saved. The server did not"))
-        });
         assert!(ui.state.locked.is_none());
         assert!(words(&mut ui).iter().any(|w| w.contains("webhooks")));
         assert_eq!(posts(&fake), vec![]);
@@ -1468,7 +1299,6 @@ fn a_confirmed_window_stays_readable_without_an_answer() {
 // ── Refused requests ───────────────────────────────────────────────────────
 
 const UPDATE: &str = "/op/issue.update";
-const KEY_SET: &str = "/op/key.set";
 const WHOAMI: &str = "/whoami";
 const SYNC: &str = "/api/v1/sync";
 
@@ -1492,16 +1322,10 @@ fn deny(f: &Mutex<Fake>, path: &'static str, status: u16, code: &'static str) {
     let denied = ("old-token".into(), path, status, code);
     f.lock().unwrap().denied.push(denied);
 }
-/// Use the refused path: type an edit or save a key.
-fn write_to(ui: &mut Window, path: &str) {
+fn write_to(ui: &mut Window) {
     ui.update(|s, _| {
         let live = s.live.as_mut().unwrap();
-        if path == KEY_SET {
-            let value = Secret::new("canary-4721".into()).unwrap();
-            live.save_key("payments/MAIL_KEY".parse().unwrap(), value);
-        } else {
-            live.send("issue.update", "4".into(), edit("Mine"));
-        }
+        live.send("issue.update", "4".into(), edit("Mine"));
     });
 }
 fn toasted(s: &State, text: &str) -> bool {
@@ -1581,12 +1405,12 @@ fn a_refusal_without_json_closes_the_window_too() {
                 // Only the pull after the opaque write reply should close the window.
                 let denied = ("old-token".into(), SYNC, status, body);
                 fake.lock().unwrap().then_denied.push(denied);
-                write_to(&mut ui, path);
+                write_to(&mut ui);
             }
         }
         wait(&mut ui, "the lock", |s| s.locked.is_some());
         let why = match path {
-            KEY_SET | UPDATE => {
+            UPDATE => {
                 let lines = asked(&fake, "old-token");
                 let mut after = lines.iter().skip_while(|line| !line.contains(path));
                 assert!(after.any(|line| line.contains(SYNC)), "{path}: {lines:?}");
@@ -1602,7 +1426,7 @@ fn a_refusal_without_json_closes_the_window_too() {
     std::thread::scope(|s| {
         let close = &close;
         for body in [EMPTY, PAGE] {
-            for path in [WHOAMI, SYNC, UPDATE, KEY_SET] {
+            for path in [WHOAMI, SYNC, UPDATE] {
                 s.spawn(move || close(path, 401, body));
             }
             for path in [WHOAMI, SYNC] {
@@ -1622,7 +1446,7 @@ fn a_forbidden_write_closes_the_window_when_the_login_is_gone_too() {
         (Some((404, "not_found")), UNCONFIRMED),
         (None, MISMATCH),
     ];
-    let close = |path: &'static str, whoami: Option<(u16, &'static str)>, why: &str| {
+    let close = |whoami: Option<(u16, &'static str)>, why: &str| {
         let (fake, device, mut ui) = open_window();
         match whoami {
             Some((status, code)) => deny(&fake, WHOAMI, status, code),
@@ -1631,26 +1455,19 @@ fn a_forbidden_write_closes_the_window_when_the_login_is_gone_too() {
                 fake.lock().unwrap().who.extend([who]);
             }
         }
-        deny(&fake, path, 403, "forbidden");
-        write_to(&mut ui, path);
+        deny(&fake, UPDATE, 403, "forbidden");
+        write_to(&mut ui);
         wait(&mut ui, "the lock", |s| s.locked.is_some());
-        let why = match path {
-            KEY_SET => format!("payments/MAIL_KEY was not saved. {why}"),
-            _ => why.into(),
-        };
-        assert_closed(&mut ui, &why);
+        assert_closed(&mut ui, why);
         // The write waits for its owner and is no conflict.
-        let queued = (path == UPDATE) as usize;
-        assert_eq!(kept(&device), (queued, 0), "{path} {whoami:?}");
+        assert_eq!(kept(&device), (1, 0), "{whoami:?}");
         ui.update(|s, _| s.live = None);
         assert_closed_offline(&fake, &device);
     };
     std::thread::scope(|s| {
         let close = &close;
         for (whoami, why) in cases {
-            for path in [UPDATE, KEY_SET] {
-                s.spawn(move || close(path, whoami, why));
-            }
+            s.spawn(move || close(whoami, why));
         }
     });
 }
@@ -1660,22 +1477,17 @@ fn a_forbidden_write_of_a_valid_login_is_only_that_write() {
     for body in ["forbidden", EMPTY] {
         let (fake, device, mut ui) = open_window();
         deny(&fake, UPDATE, 403, body);
-        deny(&fake, KEY_SET, 403, body);
         {
             // The old title comes back although no pull brings it.
             let mut f = fake.lock().unwrap();
             f.quiet = true;
             f.seen.clear();
         }
-        write_to(&mut ui, UPDATE);
+        write_to(&mut ui);
         if body == EMPTY {
             wait(&mut ui, "unconfirmed edit", |s| s.offline && s.queued == 1);
             assert_eq!(kept(&device), (1, 0));
             assert_eq!(ui.state.db.issue("Z-42").unwrap().title, "Mine");
-            write_to(&mut ui, KEY_SET);
-            wait(&mut ui, "unconfirmed key", |s| {
-                toasted(s, "No answer for payments/MAIL_KEY")
-            });
             assert!(ui.state.locked.is_none());
             continue;
         }
@@ -1695,23 +1507,8 @@ fn a_forbidden_write_of_a_valid_login_is_only_that_write() {
                 .count(),
             1
         );
-
-        write_to(&mut ui, KEY_SET);
-        wait(&mut ui, "the denial", |s| {
-            toasted(
-                s,
-                "payments/MAIL_KEY was not saved, you may not write there.",
-            )
-        });
         assert!(ui.state.locked.is_none());
         assert!(words(&mut ui).iter().any(|w| w.contains("webhooks")));
-        assert_eq!(
-            asked(&fake, "old-token")
-                .iter()
-                .filter(|l| whoami(l))
-                .count(),
-            2
-        );
     }
 }
 
@@ -1720,11 +1517,7 @@ fn a_forbidden_write_waits_while_nobody_says_whose_login_it_is() {
     let (fake, device, mut ui) = open_window();
     deny(&fake, WHOAMI, 503, "unavailable");
     deny(&fake, UPDATE, 403, "forbidden");
-    deny(&fake, KEY_SET, 403, "forbidden");
-    write_to(&mut ui, KEY_SET);
-    let why = format!("payments/MAIL_KEY was not saved. {UNCONFIRMED}");
-    wait(&mut ui, "the key's answer", |s| toasted(s, &why));
-    write_to(&mut ui, UPDATE);
+    write_to(&mut ui);
     let why = format!("Not sent yet. {UNCONFIRMED}");
     wait(&mut ui, "the write's answer", |s| {
         toasted(s, &why) && s.queued == 1
@@ -2649,8 +2442,8 @@ fn a_closed_worker_never_reports_a_write_as_saved() {
     let (_out, rx) = mpsc::channel();
     let mut handle = Handle {
         origin: String::new(),
-        bound: false,
         legacy: vec![],
+        agents: None,
         tx,
         rx,
         sent: 0,
@@ -2670,7 +2463,7 @@ fn an_edit_uses_the_counter_shown_to_its_window() {
     let (out, rx) = mpsc::channel();
     let mut handle = Handle {
         origin: String::new(),
-        bound: false,
+        agents: None,
         legacy: vec![],
         tx,
         rx,

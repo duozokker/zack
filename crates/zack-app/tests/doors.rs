@@ -15,7 +15,9 @@ impl Ui {
         let mut rt = Runtime::new(s, views::view, (w, h), Env::new(true, 1.0));
         rt.hooks.on_key_capture = Some(keys::capture);
         rt.frame(0.0);
+        // A question takes an answer once it has been in sight for a moment.
         rt.frame(0.0);
+        rt.frame(0.5);
         Self(rt)
     }
     fn new() -> Self {
@@ -716,6 +718,68 @@ fn a_row_that_opens_the_sheet_leaves_the_field_behind_it_alone() {
     assert_eq!(ui.s().reply[&item].text, "Half");
     ui.key(Key::Escape);
     assert!(ui.s().ov.is_none());
+}
+
+/// The menu hangs on the row, the property or the selection bar behind Cmd K.
+#[test]
+fn a_menu_out_of_cmd_k_is_on_the_screen_and_picks_with_a_key() {
+    let mock = State::mock();
+    let free = |i: &&Issue| !i.draft && !i.project.is_empty() && i.subs.is_empty();
+    let mut s = State::mock();
+    s.apply(Act::Go(Screen::Issues));
+    let order = s.order();
+    let all = order.iter().filter_map(|id| mock.db.issue(id)).filter(free);
+    let ids: Vec<String> = all.take(2).map(|i| i.id.clone()).collect();
+    let one = ids[0].clone();
+    let project = mock.db.issue(&one).unwrap().project.clone();
+    let list = vec![Act::Go(Screen::Issues), Act::Board(false)];
+    for (place, acts, ids) in [
+        ("list", list.clone(), &ids[..1]),
+        (
+            "several",
+            [list.clone(), ids.iter().cloned().map(Act::Pick).collect()].concat(),
+            &ids[..],
+        ),
+        (
+            "open",
+            vec![Act::Go(Screen::Issues), Act::Open(one.clone())],
+            &ids[..1],
+        ),
+        (
+            "board",
+            vec![Act::Go(Screen::Issues), Act::Board(true)],
+            &ids[..1],
+        ),
+        ("project", vec![Act::OpenProject(project)], &ids[..1]),
+    ] {
+        let mut s = State::mock();
+        acts.into_iter().for_each(|a| s.apply(a));
+        s.cur.clone_from(&one);
+        let mut ui = Ui::of(s, 1440.0, 900.0);
+        ui.open();
+        ui.keys("move to project");
+        assert_eq!(items(ui.s())[0].id, "issue.move", "{place}");
+        ui.key(Key::Enter);
+        ui.0.frame(0.2);
+        let Some(Overlay::Menu(m)) = &ui.s().ov else {
+            panic!("{place}: no menu");
+        };
+        let last = m.items.len() - 1;
+        assert_eq!(m.items[last].text, "No project");
+        let (x, y) = ui.0.find(&format!("menu-{last}")).expect(place);
+        assert!(
+            (0.0..1440.0).contains(&x) && (0.0..900.0).contains(&y),
+            "{place}: the menu stands at {x}, {y}"
+        );
+        ui.keys(&(last + 1).to_string());
+        assert!(ui.s().ov.is_none(), "{place}");
+        for id in ids {
+            assert_eq!(ui.s().db.issue(id).unwrap().project, "", "{place}: {id}");
+        }
+        // The keyboard belongs to the screen again.
+        ui.keys("c");
+        assert!(matches!(ui.s().ov, Some(Overlay::NewIssue)), "{place}");
+    }
 }
 
 #[test]

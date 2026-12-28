@@ -197,6 +197,7 @@ impl Lab {
             home: Default::default(),
             limiter: Default::default(),
             mcp: Default::default(),
+            taps: Default::default(),
             core,
             slack: Api { base, ..Api::new() },
             config: ServerConfig {

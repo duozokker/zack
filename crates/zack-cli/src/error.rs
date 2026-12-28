@@ -47,6 +47,10 @@ impl Error {
     pub fn is_not_found(&self) -> bool {
         matches!(self, Self::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound)
     }
+    /// Something already has this name.
+    pub fn is_taken(&self) -> bool {
+        matches!(self, Self::Io { source, .. } if source.kind() == std::io::ErrorKind::AlreadyExists)
+    }
     /// Nothing this process repeats can succeed any more.
     pub fn is_final(&self) -> bool {
         matches!(self, Self::Reconnect(_) | Self::Replaced)

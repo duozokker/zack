@@ -43,10 +43,6 @@ pub struct Local {}
 pub fn rows(_: &State, _: &On) -> Vec<Row> {
     vec![]
 }
-/// Extra rows of the collection choice in the Add key sheet.
-pub fn key_rows(_: &State) -> Vec<Row> {
-    vec![]
-}
 
 impl State {
     pub(super) fn capture(&mut self, act: Do) {

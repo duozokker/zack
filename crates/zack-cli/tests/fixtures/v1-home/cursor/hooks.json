@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "'/home/ada/.nvm/versions/node/v22.11.0/bin/node' '/home/ada/.nvm/versions/node/v22.11.0/bin/zack' 'hook' 'session-start' 'cursor' '--profile' 'default'"
+      }
+    ],
+    "beforeSubmitPrompt": [
+      {
+        "command": "./audit.sh"
+      },
+      {
+        "command": "'/home/ada/.nvm/versions/node/v22.11.0/bin/node' '/home/ada/.nvm/versions/node/v22.11.0/bin/zack' 'hook' 'prompt' 'cursor' '--profile' 'default'"
+      }
+    ],
+    "stop": [
+      {
+        "command": "'/home/ada/.nvm/versions/node/v22.11.0/bin/node' '/home/ada/.nvm/versions/node/v22.11.0/bin/zack' 'hook' 'stop' 'cursor' '--profile' 'default'"
+      }
+    ]
+  }
+}

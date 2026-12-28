@@ -1,7 +1,9 @@
 //! Private profile files and the lock shared by the CLI, daemon and stdio MCP processes.
 use crate::{
-    dir::{Access, Dir},
+    dir::{Access, Accounts, Dir},
+    door::own,
     error::{Context, Error, Result},
+    receipt::Receipt,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -48,6 +50,11 @@ impl Drop for Profile {
 impl Profile {
     pub fn signed_in(&self) -> bool {
         !self.refresh_token.is_empty()
+    }
+    /// Ends the sign-in at the server. The access token does it when there is no other.
+    pub fn last_token(&self) -> Option<&str> {
+        let tokens = [&*self.refresh_token, &*self.access_token];
+        tokens.into_iter().find(|t| !t.is_empty())
     }
     pub fn clear_credentials(&mut self) {
         self.access_token.zeroize();
@@ -103,6 +110,8 @@ pub fn valid_profile_id(id: &str) -> bool {
 pub struct Store {
     root: Dir,
     profiles: Dir,
+    closed: Vec<PathBuf>,
+    made: Vec<PathBuf>,
 }
 /// Released when dropped or when the process dies, so a crash never leaves it stale.
 pub struct Lock {
@@ -160,36 +169,88 @@ fn save(dir: &Dir, profile: &Profile) -> Result<()> {
     // Sized up front, so growth leaves no stray copy of a token behind.
     let mut bytes = Zeroizing::new(Vec::with_capacity(16 * 1024));
     serde_json::to_writer(&mut *bytes, profile).map_err(|_| Error::invalid("profile encoding"))?;
-    dir.replace(PROFILE, &bytes, 0o600, || dir.check_replaceable(PROFILE))
+    own::write(dir, PROFILE, &bytes)
 }
 
+/// Where the Zack files of this user are.
+fn env_root() -> Result<PathBuf> {
+    let var = |name| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    var("ZACK_HOME")
+        .or_else(|| var("ZACK_TEST_HOME").map(|h| h.join(".config/zack")))
+        .or_else(|| var("XDG_CONFIG_HOME").map(|h| h.join("zack")))
+        .or_else(|| var("HOME").map(|h| h.join(".config/zack")))
+        .ok_or_else(|| Error::invalid("Set HOME or ZACK_HOME."))
+}
 impl Store {
     pub fn from_env() -> Result<Self> {
-        let var = |name| {
-            std::env::var_os(name)
-                .filter(|v| !v.is_empty())
-                .map(PathBuf::from)
-        };
-        let root = var("ZACK_HOME")
-            .or_else(|| var("ZACK_TEST_HOME").map(|h| h.join(".config/zack")))
-            .or_else(|| var("XDG_CONFIG_HOME").map(|h| h.join("zack")))
-            .or_else(|| var("HOME").map(|h| h.join(".config/zack")))
-            .ok_or_else(|| Error::invalid("Set HOME or ZACK_HOME."))?;
-        Self::open(root)
+        let root = env_root()?;
+        let home = ["ZACK_TEST_HOME", "HOME"].map(std::env::var_os);
+        match home.into_iter().flatten().find(|h| Path::new(h).is_dir()) {
+            Some(home) => Self::open_at_home(root, Path::new(&home), &Accounts::here(), false),
+            None => Self::open(root),
+        }?
+        .noted()
+    }
+    /// For `zack connect`, see `Dir::trusted_at_home`.
+    pub fn from_env_for_setup(home: &Path) -> Result<Self> {
+        Self::open_at_home(env_root()?, home, &Accounts::here(), true)?.noted()
+    }
+    /// Only whoever creates a folder knows that it was not there before.
+    fn noted(self) -> Result<Self> {
+        if !self.made.is_empty() {
+            Receipt::of(&self)?;
+        }
+        Ok(self)
+    }
+    pub fn open_at_home(
+        root: impl AsRef<Path>,
+        home: &Path,
+        accounts: &Accounts,
+        close: bool,
+    ) -> Result<Self> {
+        Self::open_in(root.as_ref(), |above| {
+            Dir::trusted_at_home(above, home, accounts, close)
+        })
     }
     /// Nothing is created or repaired before every directory above has passed.
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
-        let path = std::path::absolute(root.as_ref()).at("profile directory")?;
+        Self::open_in(root.as_ref(), |above| Ok((Dir::trusted(above)?, vec![])))
+    }
+    fn open_in(
+        root: &Path,
+        walk: impl FnOnce(&Path) -> Result<(Dir, Vec<PathBuf>)>,
+    ) -> Result<Self> {
+        let path = std::path::absolute(root).at("profile directory")?;
         let (Some(above), Some(name)) = (path.parent(), path.file_name()) else {
             return Err(Error::invalid(format!(
                 "{} cannot hold the Zack profiles.",
                 path.display()
             )));
         };
-        let above = Dir::trusted(above)?.shown_as(above.into());
-        let root = above.private_child(name)?;
+        let missing = |p: &&Path| p.symlink_metadata().is_err();
+        let made = path.ancestors().take_while(missing).map(Into::into);
+        let made = made.collect();
+        let (dir, closed) = walk(above)?;
+        let root = dir.shown_as(above.into()).private_child(name)?;
         let profiles = root.private_child("profiles")?;
-        Ok(Self { root, profiles })
+        Ok(Self {
+            root,
+            profiles,
+            closed,
+            made,
+        })
+    }
+    /// Folders above the store that only now nobody but the user can write to.
+    pub fn closed(&self) -> &[PathBuf] {
+        &self.closed
+    }
+    /// The store and the folders above it, as far as they were not there before.
+    pub fn made(&self) -> &[PathBuf] {
+        &self.made
     }
     pub fn root(&self) -> &Path {
         self.root.path()
@@ -281,7 +342,7 @@ impl Store {
         Ok(profile)
     }
     pub fn set_default(&self, id: &str) -> Result<()> {
-        self.root.write("default-profile", id.as_bytes(), 0o600)
+        own::write(&self.root, "default-profile", id.as_bytes())
     }
     pub fn select(&self, explicit: Option<&str>) -> Result<String> {
         if let Some(id) = explicit {
@@ -296,7 +357,7 @@ impl Store {
         }
         match ids.as_slice() {
             [] => Err(Error::invalid(
-                "No profile yet. Run:\nzack connect --url https://zack.artesiana.de",
+                "No profile yet. Run:\nzack connect --url <address of your Zack server>",
             )),
             [id] => Ok(id.clone()),
             _ => Err(Error::invalid(format!(
