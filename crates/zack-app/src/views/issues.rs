@@ -35,10 +35,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             ],
         ));
     }
-    let title = match () {
-        _ if my => "My Issues",
-        _ if s.is_archived() => "Archived issues",
-        _ => "All Issues",
+    let title = if my {
+        "My Issues"
+    } else if s.is_archived() {
+        "Archived issues"
+    } else {
+        "All Issues"
     };
     let mut top = head(t)
         .pr(16.0)
@@ -322,7 +324,11 @@ impl<N: AsRef<str>> Head<N> {
             .child(ic(&icons::CHEV, 14.0, t.ink3))
             .self_start()
             .role("button")
-            .label(format!("{}, {}. Show column", self.name.as_ref(), self.count))
+            .label(format!(
+                "{}, {}. Show column",
+                self.name.as_ref(),
+                self.count
+            ))
             .help(format!("Show {}", self.name.as_ref().to_lowercase()))
             .on_press(on(self.fold));
         focusable(rail, t)

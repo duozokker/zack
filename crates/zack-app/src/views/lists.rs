@@ -20,7 +20,11 @@ pub(super) fn grip(s: &State, e: El, i: &Issue, label: bool) -> El {
         return e;
     }
     let mut e = e.drag_payload(Held);
-    let many = if s.sel.contains(&i.id) { s.sel.len() } else { 1 };
+    let many = if s.sel.contains(&i.id) {
+        s.sel.len()
+    } else {
+        1
+    };
     e = if many > 1 {
         e.drag_preview_label(format!("{many} issues"))
     } else if label {
@@ -181,7 +185,11 @@ fn name_field(s: &State) -> El {
 /// What the list is filtered by, and how to keep it.
 pub(super) fn chips(s: &State) -> Option<El> {
     let t = &s.t;
-    let naming = s.lists.naming.as_ref().filter(|_| s.screen == Screen::Issues);
+    let naming = s
+        .lists
+        .naming
+        .as_ref()
+        .filter(|_| s.screen == Screen::Issues);
     let (filter, soon) = s.sieve();
     let same = s.open_saved().is_some_and(|v| v.filter == *filter) && soon.is_none();
     if naming.is_none() && (same || (filter.is_empty() && soon.is_none())) {

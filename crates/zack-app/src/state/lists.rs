@@ -262,8 +262,7 @@ fn seat(i: &Issue) -> f64 {
     }
 }
 fn key(i: &Issue, sort: Sort, prio: u8, changed: i64) -> [i64; 4] {
-    let plain = [-i64::from(prio), bits(seat(i)), number(i)];
-    let [a, b, c] = plain;
+    let (a, b, c) = (-i64::from(prio), bits(seat(i)), number(i));
     match sort {
         Sort::Priority => [a, b, c, 0],
         Sort::Due => [i.due.as_ref().map_or(i64::MAX, |d| d.day.into()), a, b, c],
@@ -542,11 +541,7 @@ impl State {
         if !self.order().contains(&self.cur) {
             self.cur = self.first();
         }
-        let Some(file) = self
-            .prefs
-            .as_ref()
-            .map(|p| p.with_file_name("lists.json"))
-        else {
+        let Some(file) = self.prefs.as_ref().map(|p| p.with_file_name("lists.json")) else {
             return;
         };
         // Another window may have written since.
@@ -758,12 +753,7 @@ impl State {
             .collect()
     }
     /// Put `held` into the gap `gap` of `list`, counted without them. The same for hand and keys.
-    fn place(
-        &self,
-        list: &[usize],
-        held: &[usize],
-        gap: usize,
-    ) -> Option<((String, bool), Act)> {
+    fn place(&self, list: &[usize], held: &[usize], gap: usize) -> Option<((String, bool), Act)> {
         let of = |n: usize| &self.db.issues[n];
         let prio = of(*held.first()?).prio;
         if !self.can_place() || held.iter().any(|n| of(*n).prio != prio || of(*n).draft) {
@@ -771,7 +761,7 @@ impl State {
         }
         let rest: Vec<usize> = list.iter().filter(|n| !held.contains(n)).copied().collect();
         let mut next = rest.clone();
-        next.splice(gap..gap, held.iter().copied());
+        drop(next.splice(gap..gap, held.iter().copied()));
         if next == list {
             return None;
         }
@@ -928,8 +918,8 @@ impl State {
             Part::Milestone(m) => {
                 let of = |p: &&Project| p.ms.iter().chain(&p.undated).any(|x| x.id == *m);
                 let home = d.projects.iter().find(of);
-                let fits = m.is_empty()
-                    || home.is_some_and(|p| found.iter().all(|i| i.project == p.id));
+                let fits =
+                    m.is_empty() || home.is_some_and(|p| found.iter().all(|i| i.project == p.id));
                 fits.then(|| Act::Lists(Do::Milestone(ids, m.clone())))
             }
             Part::All => None,
@@ -1054,7 +1044,7 @@ impl State {
         let Some(v) = self.saved(id) else {
             return vec![];
         };
-        let act = |x| Act::Lists(x);
+        let act = Act::Lists;
         let mut out = vec![];
         if self.open_saved().is_none_or(|o| o.id != v.id) {
             out.push(row("view.open", "Open", 0, Act::View(v.id.clone())));
@@ -1066,7 +1056,12 @@ impl State {
         out.extend([
             Row {
                 words: &["name"],
-                ..row("view.rename", "Rename", 1, act(Do::Name(Some(v.id.clone()))))
+                ..row(
+                    "view.rename",
+                    "Rename",
+                    1,
+                    act(Do::Name(Some(v.id.clone()))),
+                )
             },
             Row {
                 words: &["private", "share", "teilen", "privat"],
@@ -1085,7 +1080,7 @@ impl State {
         out
     }
     fn list_rows(&self) -> Vec<Row> {
-        let act = |x| Act::Lists(x);
+        let act = Act::Lists;
         let mut out = vec![];
         if self.is_list() && !self.is_archived() {
             let (group, sort) = self.how();
@@ -1139,7 +1134,8 @@ impl State {
     }
     /// The data changed: drop what no longer exists.
     pub(super) fn repair_lists(&mut self) {
-        let known = matches!(self.view.as_str(), "All" | "Active") || self.saved(&self.view).is_some();
+        let known =
+            matches!(self.view.as_str(), "All" | "Active") || self.saved(&self.view).is_some();
         if !known {
             self.view = "All".into();
         }
@@ -1175,7 +1171,9 @@ impl State {
                 id: text(&v["id"]),
                 rev: text(&v["rev"]),
             },
-            number: v["number"].as_u64().map_or_else(String::new, |n| format!("Z-{n}")),
+            number: v["number"]
+                .as_u64()
+                .map_or_else(String::new, |n| format!("Z-{n}")),
             title: text(&v["title"]),
             project: self
                 .db
@@ -1270,9 +1268,8 @@ impl State {
                     .collect(),
             ),
             2 => {
-                let kind = |agent| {
-                    with(&move |f: &mut Filter| (f.agent, f.who) = (Some(agent), None))
-                };
+                let kind =
+                    |agent| with(&move |f: &mut Filter| (f.agent, f.who) = (Some(agent), None));
                 let mut items = vec![
                     item(
                         Glyph::Icon(&icons::USERS),
@@ -1372,9 +1369,7 @@ impl State {
                 && known(&f.project, &|p| {
                     d.project(p).is_some_and(|p| p.remote.is_some())
                 })
-                && known(&f.who, &|w| {
-                    d.person(w).is_some_and(|w| w.remote.is_some())
-                }))
+                && known(&f.who, &|w| d.person(w).is_some_and(|w| w.remote.is_some())))
     }
     /// Names of the active filter parts, in chip order.
     pub fn filter_names(&self) -> Vec<String> {

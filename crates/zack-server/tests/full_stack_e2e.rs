@@ -931,5 +931,8 @@ mod contacts;
 #[path = "desktop/frame.rs"]
 mod frame;
 
+#[path = "desktop/lists.rs"]
+mod lists;
+
 #[path = "desktop/writes.rs"]
 mod writes;
