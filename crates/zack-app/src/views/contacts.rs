@@ -58,13 +58,13 @@ pub fn header_end(s: &State, p: &Project, head: El) -> El {
     head.child(layout.test_id("contacts-layout"))
 }
 
-pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     let lists = s.stage_rows();
     let body = if lists.iter().all(Vec::is_empty) {
         let hint = "Type a name above, or paste a line from an email.";
         scroll("contacts").child(empty(&s.t, "No contacts yet", hint, None))
     } else if s.contacts.board {
-        board(s, cx.window_size().0, lists)
+        board(s, room.width, lists)
     } else {
         list(s, cx, lists)
     };
@@ -260,7 +260,7 @@ fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
 fn board(s: &State, width: f32, lists: [Rows; 5]) -> El {
     let t = &s.t;
     let rail = s.contacts.fold.contains(&Stage::Lost);
-    let line = title_width(s, width, Stage::ALL.len(), rail);
+    let line = title_width(width, Stage::ALL.len(), rail);
     columns("contact-board").children(Stage::ALL.into_iter().zip(lists).map(|(stage, l)| {
         let mut e = col().key(format!("stage-col-{stage:?}")).radius(8.0);
         if s.contacts.drop_on == Some(stage) {

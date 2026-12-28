@@ -487,7 +487,11 @@ pub fn clean(homes: &Homes, receipt: &Receipt) -> Vec<Cleaned> {
                 let (text, n, as_written) = match form {
                     Form::Text => without_blocks(text, &written),
                     _ => {
-                        let (text, n) = jsonc::prune(text, &hooks)?;
+                        let (mut text, n) = jsonc::prune(text, &hooks)?;
+                        if n > 0 && text.trim().is_empty() {
+                            // Its tool may not read a file with nothing in it.
+                            text = "{}\n".into();
+                        }
                         (text, n, true)
                     }
                 };
@@ -498,8 +502,14 @@ pub fn clean(homes: &Homes, receipt: &Receipt) -> Vec<Cleaned> {
             match edited {
                 Ok(Outcome::Updated) => {
                     cleaned.removed += count.get();
-                    // Version 1 created some text files only for its block.
-                    if let Err(e) = take(&path, Ours::File(&|b| b.trim_ascii().is_empty())) {
+                    // This one has the name of version 1. Of the others nobody knows who made
+                    // them, so they stay, also with nothing in them.
+                    let real = |to: &Path| Some(fs::canonicalize(&homes.home).ok()?.join(to));
+                    let below = path.strip_prefix(&homes.home).ok().and_then(real);
+                    let own =
+                        path.ends_with("rules/zack.mdc") && below.as_deref() == Some(spot.place());
+                    let empty = |b: &[u8]| own && b.trim_ascii().is_empty();
+                    if let Err(e) = take(&path, Ours::File(&empty)) {
                         cleaned.kept.push(format!("{} stayed: {e}", path.display()));
                     }
                     if let Some(copy) = saved.take() {

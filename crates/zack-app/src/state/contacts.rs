@@ -63,6 +63,8 @@ pub struct Contacts {
     pub words: TextEdit,
     /// The field to put the caret in after the current action.
     pub focus: Option<&'static str>,
+    /// Half-typed text about contacts that are not open, until they are.
+    pub half: Vec<Value>,
 }
 impl Default for Contacts {
     fn default() -> Self {
@@ -89,13 +91,56 @@ impl Default for Contacts {
             fix: None,
             words: TextEdit::default(),
             focus: None,
+            half: vec![],
         }
     }
 }
 impl Contacts {
+    /// What nobody saved yet about the open contact.
+    pub fn typed_half(&self) -> Option<Value> {
+        let id = self.open.as_ref()?;
+        let fix = self.fix.as_ref().map(|n| json!([n, self.words.text]));
+        let any = [&self.step, &self.note, &self.with].map(typed);
+        (any.contains(&true) || fix.is_some()).then(|| {
+            json!({"contact": id, "step": self.step.text, "note": self.note.text,
+                "with": self.with.text, "meeting": self.meeting, "day": self.day, "fix": fix})
+        })
+    }
+    /// Lays it aside. Every way to clear these fields, to leave the contact or to switch to another
+    /// one begins here.
+    fn park(&mut self) {
+        self.half.extend(self.typed_half());
+        for e in [&mut self.step, &mut self.note, &mut self.with] {
+            e.clear();
+        }
+        (self.meeting, self.day, self.fix) = (false, 0, None);
+    }
+    /// No contact is open.
+    fn shut(&mut self) {
+        self.park();
+        self.open = None;
+    }
+    /// Puts it back once that contact is open.
+    pub fn take_half(&mut self) {
+        if self.typed_half().is_some() {
+            return;
+        }
+        let of = |v: &Value| self.open.as_ref().is_some_and(|id| v["contact"] == **id);
+        let Some(at) = self.half.iter().position(of) else {
+            return;
+        };
+        let v = self.half.remove(at);
+        let text = |v: &Value| TextEdit::new(v.as_str().unwrap_or_default());
+        [self.step, self.note, self.with] = ["step", "note", "with"].map(|k| text(&v[k]));
+        self.meeting = v["meeting"] == true;
+        self.day = v["day"].as_u64().unwrap_or(0) as u32;
+        if let Some(id) = v["fix"][0].as_str() {
+            (self.fix, self.words) = (Some(id.into()), text(&v["fix"][1]));
+        }
+    }
     pub fn leave(&mut self) {
         self.on = false;
-        self.open = None;
+        self.shut();
     }
     fn typed(&self) -> [String; 4] {
         [&self.name, &self.company, &self.email, &self.phone].map(|e| e.text.trim().to_string())
@@ -612,9 +657,16 @@ impl State {
                 let latest = self.live.as_ref().map(|h| h.seen(&c.id));
                 self.contacts.follow(c, latest);
                 let fix = self.contacts.fix.take();
+                let gone = fix.is_some();
                 self.contacts.fix = fix.filter(|id| c.notes.iter().any(|n| n.id == *id));
+                // Somebody removed the note while this person corrected it. The words become a new one.
+                if gone && self.contacts.fix.is_none() {
+                    let new = [&self.contacts.note, &self.contacts.words].map(|e| e.text.trim());
+                    let new = new.into_iter().filter(|t| !t.is_empty());
+                    self.contacts.note = TextEdit::new(new.collect::<Vec<_>>().join("\n"));
+                }
             }
-            _ => (self.contacts.open, self.contacts.fix) = (None, None),
+            _ => self.contacts.shut(),
         }
         if self.on_contacts() && self.db.contact(&self.contacts.cur).is_none() {
             self.contacts.cur = self.contact_order().into_iter().next().unwrap_or_default();
@@ -925,7 +977,7 @@ impl State {
             Tab(on) => {
                 self.commit_inspector();
                 self.contacts.on = on;
-                self.contacts.open = None;
+                self.contacts.shut();
                 self.open = None;
                 self.sel.clear();
                 self.repair_contacts();
@@ -950,10 +1002,7 @@ impl State {
                 self.commit_inspector();
                 // A half-typed note belongs to the contact it was typed for.
                 if self.contacts.open.as_ref() != Some(&id) {
-                    self.contacts.step.clear();
-                    self.contacts.note.clear();
-                    self.contacts.with.clear();
-                    (self.contacts.meeting, self.contacts.day) = (false, 0);
+                    self.contacts.shut();
                 }
                 let c = self.db.contact(&id).cloned().unwrap_or(c);
                 self.contacts.seen = self.live.as_ref().map(|h| h.seen(&id));
@@ -961,13 +1010,14 @@ impl State {
                 self.contacts.on = true;
                 self.contacts.cur = id.clone();
                 self.contacts.open = Some(id);
+                self.contacts.take_half();
                 self.open = None;
                 self.ov = None;
                 self.team = false;
             }
             Close => {
                 self.commit_contact();
-                self.contacts.open = None;
+                self.contacts.shut();
             }
             StageMenu(id) => {
                 let Some(now) = self.db.contact(&id).map(|c| c.stage) else {
@@ -1057,7 +1107,7 @@ impl State {
                     return;
                 };
                 self.commit_contact();
-                self.contacts.open = None;
+                self.contacts.shut();
                 self.change(format!("{} removed", brief(&c.name)), |db| {
                     db.contacts.retain(|x| x.id != id)
                 });
@@ -1127,7 +1177,8 @@ impl State {
                 let Some((on, n)) = self.note(&id) else {
                     return;
                 };
-                self.contacts.fix = None;
+                // The correction of another note goes on.
+                self.contacts.fix = self.contacts.fix.take().filter(|n| *n != id);
                 self.change("Note removed", |db| {
                     if let Some(c) = db.contact_mut(&on) {
                         c.notes.retain(|n| n.id != id);

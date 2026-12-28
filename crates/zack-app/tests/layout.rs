@@ -44,7 +44,7 @@ const ZOOMS: [f32; 3] = [0.8, 1.0, 1.6];
 const KNOWN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/layout-known.txt");
 /// Whether the app draws its own title bar, under the window's buttons. Set it in the change that
 /// does: the test fails while this and the app disagree, on any of the three platforms.
-const OWN_TITLE_BAR: bool = false;
+const OWN_TITLE_BAR: bool = true;
 const PLATFORMS: [&str; 3] = ["macOS", "Windows", "GNOME"];
 /// What every platform is drawn with: the demo workspace, and the longest words.
 const PLATFORM_DATA: [(Data, bool); 2] = [(Data::Normal, false), (Data::Long, true)];

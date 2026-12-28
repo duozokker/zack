@@ -87,7 +87,8 @@ install_mac() {
 }
 install_linux() {
   [ "$arch" = x86_64 ] || fail "there is no Linux build for $arch yet. See $ORIGIN/download"
-  if [ -n "$screen" ]; then
+  # With the app, the command is a link into it.
+  if [ -n "$screen" ] || [ -h "$BIN/zack" ]; then
     download Zack-linux-x64.tar.gz
     tar -xzf "$tmp/Zack-linux-x64.tar.gz" -C "$tmp" || fail 'the app could not be unpacked'
     install "$tmp/Zack/bin/zack" "$tmp/Zack"
@@ -110,6 +111,25 @@ open_app() {
 listed() {
   if [ -h "$BIN/zack" ]; then entry="\"$BIN/zack\": \"$(readlink "$BIN/zack")\""; else entry="\"$(sum "$BIN/zack")\""; fi
   grep -qF "$entry" "$root/receipt.json"
+}
+# Agents that start Zack. Only the command can read their files, so a checked one from the release
+# looks and is thrown away again. `places` in adapters.rs has the same files.
+look() {
+  config="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+  maybe= starts=
+  for file in "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" "${CODEX_HOME:-$HOME/.codex}/config.toml" \
+    "$HOME/.cursor/mcp.json" "$HOME/.gemini/antigravity/mcp_config.json" \
+    "$HOME/.gemini/config/mcp_config.json" "$HOME/.gemini/settings.json" \
+    "$config/opencode.jsonc" "$config/opencode.json" "$HOME/.hermes/config.yaml"; do
+    [ -e "$file" ] || continue
+    if [ ! -r "$file" ] || grep -q zack "$file"; then maybe="$maybe
+  $file"; fi
+  done
+  # Without the word there is no entry.
+  [ -n "$maybe" ] || return 0
+  cli="zack-$arch-$os"
+  if [ -n "$BASE" ] && [ -n "$KEY" ] && have curl && (download "$cli") 2>/dev/null &&
+    chmod 755 "$tmp/$cli" && starts=$("$tmp/$cli" setup look </dev/null 2>/dev/null); then maybe=; else starts=; fi
 }
 uninstall() {
   why='there is no list of what Zack put on this computer, so nothing was removed. If these are from Zack, run zack disconnect, then delete them yourself'
@@ -141,7 +161,16 @@ uninstall() {
     if [ -e "$agent" ]; then left="$left
   $agent, after: launchctl bootout gui/$(id -u)/${label%.plist}"; fi
   done
-  [ -z "$left" ] || fail "$why:$left"
+  look
+  if [ -n "$left" ]; then left="$why:$left"; elif [ -n "$starts$maybe" ]; then
+    left='there is no list of what Zack put on this computer, so nothing was removed'
+  fi
+  [ -z "$starts" ] || left="$left
+Agents still start Zack. Take the entry named zack out of these files:
+$starts"
+  [ -z "$maybe" ] || left="$left
+These files speak of zack, and nobody checked them, because the zack command is not here and could not be downloaded. If there is an entry named zack in one, take it out:$maybe"
+  [ -z "$left" ] || fail "$left"
   [ ! -e "$data" ] || say "The app's own files stay in $data. Delete that folder when you want"
   say 'Zack is removed'
 }

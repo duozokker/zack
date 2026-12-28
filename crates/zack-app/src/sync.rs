@@ -28,26 +28,47 @@ pub enum News {
     Retired(String),
     Rejected {
         write: Pending,
+        before: Option<Value>,
         stale: bool,
         restored: bool,
         text: String,
     },
     Say(String),
+    /// The disk did not take an undo, a retry or a choice. Unlike text, nothing of it comes back.
+    Refused(String),
+    /// Text the last window of this login left behind, right after the first list.
+    Drafts(Option<Value>),
     /// The credentials are not those of this workspace identity. Nothing of it may stay on screen.
     Locked(String),
 }
 enum Cmd {
     Vault(bool),
     Write(Pending, Option<String>, Seen),
-    Retry(String, String),
+    Retry(String, String, Option<Value>),
     Keep(String, bool),
     Undo(Vec<String>),
+    /// Typed text no queue has. Takes the place of what was there.
+    Drafts(Option<Value>),
+    /// Answers once everything before it is in the store, or with the reason it is not.
+    Settle(mpsc::SyncSender<Result<(), String>>),
 }
+
+impl Cmd {
+    /// Nothing for the server.
+    fn stays_here(&self) -> bool {
+        matches!(self, Self::Drafts(_) | Self::Settle(_))
+    }
+}
+
+const UNSAVED: &str = "Not saved. Check disk space and try again.";
+/// How long a window may wait for its own disk before it says so.
+const SETTLE: std::time::Duration = std::time::Duration::from_secs(4);
 
 /// Only editable rows travel back with their projection. Editors keep the
 /// exact row they opened, even after its pending overlay is acknowledged.
 #[derive(Default)]
 struct Frame {
+    confirmed: bool,
     rows: HashMap<String, Arc<Row>>,
     restores: Option<String>,
 }
@@ -90,6 +111,7 @@ pub struct Handle {
     /// What the last sign-in left open about the agents on this computer.
     pub agents: Option<String>,
     tx: chan::UnboundedSender<Cmd>,
+    /// Tells the worker, which may be waiting for an answer, that there is something for the disk.
     hurry: Arc<Notify>,
     rx: mpsc::Receiver<(u64, News, Frame)>,
     /// Writes handed over. A snapshot that has not seen all of them is stale and skipped.
@@ -99,9 +121,22 @@ pub struct Handle {
     reported_stop: bool,
 }
 impl Handle {
+    pub(crate) fn current(&self, p: &Pending) -> Option<&Value> {
+        let row = self.frame.rows.get(p.subject())?;
+        (store::replacement(&p.op) == Some(row.kind.as_str())).then_some(&row.data)
+    }
+
+    pub(crate) fn confirmed(&self) -> bool {
+        self.frame.confirmed
+    }
+
     fn submit(&mut self, cmd: Cmd) {
-        let urgent = matches!(&cmd, Cmd::Write(..) | Cmd::Retry(..) | Cmd::Undo(..));
+        let urgent = matches!(
+            &cmd,
+            Cmd::Write(..) | Cmd::Retry(..) | Cmd::Keep(..) | Cmd::Undo(..)
+        );
         if self.tx.send(cmd).is_ok() {
+            self.frame.confirmed = false;
             self.sent += 1;
             if urgent {
                 self.hurry.notify_one();
@@ -109,6 +144,25 @@ impl Handle {
         } else {
             self.reported_stop = false;
         }
+    }
+    /// Waits until every edit handed over is on this disk. Never waits for the network. Before a
+    /// window goes: what only the memory of this process holds goes with it.
+    pub fn settle(&mut self) -> Result<(), String> {
+        let (answer, done) = mpsc::sync_channel(1);
+        if self.tx.send(Cmd::Settle(answer)).is_err() {
+            return Err("Sync stopped. Your last change may not be saved.".into());
+        }
+        self.hurry.notify_one();
+        done.recv_timeout(SETTLE)
+            .unwrap_or_else(|_| Err("Zack is still saving your last change.".into()))
+    }
+    /// Not a write: nobody but this disk hears of it.
+    pub fn drafts(&mut self, drafts: Option<Value>) {
+        let _ = self.tx.send(Cmd::Drafts(drafts));
+    }
+    /// The worker ended, so waiting any longer saves nothing.
+    pub fn gone(&self) -> bool {
+        self.tx.is_closed()
     }
     pub fn send(&mut self, op: &str, base_rev: String, input: Value) -> String {
         self.send_replacing(op, base_rev, input, None)
@@ -167,8 +221,11 @@ impl Handle {
         key
     }
     pub fn retry(&mut self, key: String) -> String {
+        self.retry_reviewed(key, None)
+    }
+    pub(crate) fn retry_reviewed(&mut self, key: String, reviewed: Option<Value>) -> String {
         let new_key = uuid::Uuid::new_v4().to_string();
-        self.submit(Cmd::Retry(key, new_key.clone()));
+        self.submit(Cmd::Retry(key, new_key.clone(), reviewed));
         new_key
     }
     pub fn keep(&mut self, key: String, kept: bool) {
@@ -523,9 +580,9 @@ pub fn start(
         legacy: legacy.unwrap_or_default(),
         agents,
         tx,
+        hurry,
         rx,
         sent: 0,
-        hurry,
         frame: Frame::default(),
         reported_stop: false,
     })
@@ -563,6 +620,12 @@ struct Worker {
     locked: bool,
     /// Locked only because nobody answered. A definite answer may still replace the reason.
     unanswered: bool,
+    /// Edits the disk did not take. They stay on screen, and every round tries again.
+    unstored: Vec<(Pending, Option<String>, Seen)>,
+    /// The same for typed text.
+    undrafted: Option<Option<Value>>,
+    /// Why an edit that went back to the person is in no queue.
+    unsaved: Option<String>,
     /// The last flush changed something the window has not been told yet.
     stale: bool,
     /// The confirmed login, for the hint stream.
@@ -615,6 +678,9 @@ impl Worker {
             store,
             out,
             wake,
+            unstored: vec![],
+            undrafted: None,
+            unsaved: None,
             seen: 0,
             cmds,
             hurry,
@@ -650,7 +716,7 @@ impl Worker {
                 "Cannot read the queue. Check disk space and restart Zack.".into(),
             ));
         };
-        let queued = pending.len();
+        let queued = pending.len() + self.unstored.len();
         self.tell(News::Link {
             offline: self.offline,
             queued,
@@ -670,7 +736,9 @@ impl Worker {
     async fn admit(&mut self) -> Res<bool> {
         let file = self.login.profile.as_ref().map(|p| p.path.clone());
         if let Some(file) = &file {
-            crate::signin::renew(&self.http, file, None).await;
+            let http = self.http.clone();
+            self.receiving(crate::signin::renew(&http, file, None))
+                .await;
         }
         let Some(new) = self.login.reload().filter(|_| self.owned()) else {
             return Ok(false);
@@ -754,9 +822,10 @@ impl Worker {
                 base_rev: input["expected"].as_str().unwrap_or("0").into(),
             };
             let restored = error["code"] == "cursor_expired";
-            if restored || write.draft_text().is_some() {
+            if restored || write.reviewable() {
                 self.tell(News::Rejected {
                     write,
+                    before: local.get("before").filter(|b| b.is_object()).cloned(),
                     stale,
                     restored,
                     text: if restored {
@@ -767,6 +836,10 @@ impl Worker {
                     .into(),
                 });
             }
+        }
+        match self.store.drafts() {
+            Ok(d) => self.tell(News::Drafts(d)),
+            Err(e) => tracing::warn!("drafts not read: {e}"),
         }
     }
     /// Clear the screen and keep the queue where it is. Whatever comes next has to be confirmed anew,
@@ -804,7 +877,7 @@ impl Worker {
         self.stale = false;
         let Ok(store::View {
             mut rows,
-            pending,
+            mut pending,
             restores,
         }) = self.store.view()
         else {
@@ -813,6 +886,7 @@ impl Worker {
                 "Cannot read local changes. Check disk space and restart Zack.".into(),
             ));
         };
+        pending.extend(self.unstored.iter().map(|(p, ..)| p.clone()));
         for r in rows.iter_mut().filter(|r| r.kind == "key_collection") {
             if let Some(leases) = self.leases.get(&r.id) {
                 r.data["leases"] = leases.clone();
@@ -838,6 +912,7 @@ impl Worker {
         self.tell_at(
             News::Db(Box::new(db)),
             Frame {
+                confirmed: pending.is_empty(),
                 rows: editable,
                 restores,
             },
@@ -852,13 +927,21 @@ impl Worker {
             tokio::select! {
                 biased;
                 result = &mut reply => return result,
-                () = self.hurry.notified(), if self.shown => {
-                    while self.shown && let Ok(c) = self.cmds.try_recv() {
-                        Box::pin(self.take(c)).await;
-                        self.stale = true;
+                () = self.hurry.notified() => {
+                    // All of them, whatever is on screen by now: nobody tells us about them again.
+                    while let Ok(c) = self.cmds.try_recv() {
+                        self.meanwhile(c);
                     }
                 }
             }
+        }
+    }
+    /// A command that arrives while a request is on its way. It is on the disk at once, and the round
+    /// after this one asks the server.
+    fn meanwhile(&mut self, c: Cmd) {
+        if self.note(c) && self.shown {
+            self.stay_open(&Ok(self.login.reload().is_some()));
+            self.stale = true;
         }
     }
 
@@ -893,17 +976,28 @@ impl Worker {
             wait = if ok { 1 } else { (wait * 2).min(60) };
             let pause = if ok { 60 } else { wait };
             let pause = tokio::time::sleep(std::time::Duration::from_secs(pause));
-            tokio::select! {
-                c = self.cmds.recv() => {
-                    let Some(c) = c else { return };
-                    self.take(c).await;
-                    while let Ok(c) = self.cmds.try_recv() {
+            tokio::pin!(pause);
+            loop {
+                tokio::select! {
+                    c = self.cmds.recv() => {
+                        let Some(c) = c else { return };
+                        let late = !self.unstored.is_empty();
+                        let mut news = !c.stays_here();
                         self.take(c).await;
+                        while let Ok(c) = self.cmds.try_recv() {
+                            news |= !c.stays_here();
+                            self.take(c).await;
+                        }
+                        // What only concerns this disk is no reason to ask the server, and must not
+                        // make the pause after a failed round any longer.
+                        if news || (late && self.unstored.is_empty()) {
+                            self.publish();
+                            break;
+                        }
                     }
-                    self.publish();
+                    Some(()) = hints.recv() => break,
+                    () = &mut pause => break,
                 }
-                Some(()) = hints.recv() => {}
-                () = pause => {}
             }
         }
     }
@@ -919,6 +1013,7 @@ impl Worker {
                 return false;
             }
         }
+        self.store_rest();
         let flushed = match self.flush().await {
             Err(e @ (Fail::No(_) | Fail::Lost(_))) => return self.failed(e),
             done => done,
@@ -1007,92 +1102,149 @@ impl Worker {
         false
     }
 
-    async fn take(&mut self, c: Cmd) {
+    /// One edit into the queue on this disk. False when the disk does not take it.
+    fn keep(&mut self, p: &mut Pending, replaces: Option<&str>, seen: &Seen) -> bool {
+        if let Some(row) = seen.row.as_deref() {
+            complete(p, std::slice::from_ref(row));
+        } else if matches!(p.op.as_str(), "page.save" | "project.save") {
+            let Ok(rows) = self.store.rows() else {
+                return false;
+            };
+            complete(p, &rows);
+        }
+        if let Some(id) = p.input["id"].as_str()
+            && let Some((from, to)) = self.own_revs.get(id)
+            && from.iter().any(|rev| p.input["expected"] == *rev)
+        {
+            p.input["expected"] = json!(to);
+            p.base_rev = to.clone();
+        }
+        let (restores, row) = (seen.restores.as_deref(), seen.row.as_deref());
+        self.store.push_seen(p, replaces, restores, row).is_ok()
+    }
+    fn write_down(&mut self, mut p: Pending, replaces: Option<String>, seen: Seen) {
+        // Text from a dialog goes back into it. Everything else waits here for the disk.
+        let returns = matches!(p.op.as_str(), "issue.create" | "issue.comment")
+            || p.input.get("evidence").is_some();
+        if !returns {
+            self.unstored.push((p, replaces, seen));
+            if !self.store_rest() {
+                self.tell(News::Say(UNSAVED.into()));
+            }
+        } else if !self.keep(&mut p, replaces.as_deref(), &seen) {
+            self.unsaved = Some(UNSAVED.into());
+            self.tell(News::Rejected {
+                write: p,
+                before: None,
+                text: UNSAVED.into(),
+                stale: false,
+                restored: false,
+            });
+        }
+    }
+    /// The edits that still wait for the disk, in their order.
+    fn store_rest(&mut self) -> bool {
+        while !self.unstored.is_empty() {
+            let (mut p, replaces, seen) = self.unstored.remove(0);
+            if !self.keep(&mut p, replaces.as_deref(), &seen) {
+                self.unstored.insert(0, (p, replaces, seen));
+                return false;
+            }
+        }
+        if let Some(d) = &self.undrafted
+            && self.store.set_drafts(d.as_ref()).is_ok()
+        {
+            self.undrafted = None;
+        }
+        self.undrafted.is_none()
+    }
+
+    /// What a command changes is on the disk before this returns, and the next command waits until
+    /// then. The store belongs to whoever did it, also after the login ended, and nothing leaves it
+    /// before the server confirmed that login. So nobody is asked first, and no command waits in the
+    /// memory of this process for an answer. False if there is nothing for the server in it.
+    fn note(&mut self, c: Cmd) -> bool {
+        match c {
+            Cmd::Drafts(d) => {
+                self.undrafted = Some(d);
+                self.store_rest();
+                return false;
+            }
+            Cmd::Settle(answer) => {
+                let stored = self.store_rest();
+                let why = self.unsaved.take();
+                let _ = answer.send(match why {
+                    None if stored => Ok(()),
+                    why => Err(why.unwrap_or_else(|| UNSAVED.into())),
+                });
+                return false;
+            }
+            Cmd::Vault(open) => self.vault_open = open,
+            Cmd::Write(p, replaces, seen) => self.write_down(p, replaces, seen),
+            Cmd::Undo(keys) => self.undo(keys),
+            Cmd::Retry(key, new_key, reviewed) => {
+                let done = self.store.retry_reviewed(&key, &new_key, reviewed.as_ref());
+                self.noted(done);
+            }
+            // Text the disk refused was never there. Then there is nothing to take away either.
+            Cmd::Keep(key, kept) => {
+                let done = self.store.keep(&key, kept).map(|found| found || kept);
+                self.noted(done);
+            }
+        }
         self.seen += 1;
-        // A write only joins the queue here, and the next round asks the server before it sends. A
-        // locked window first needs the right login back.
+        true
+    }
+    fn noted(&mut self, done: rusqlite::Result<bool>) {
+        match done {
+            Err(_) => self.refused(UNSAVED),
+            Ok(false) => self.tell(News::Say(
+                "That edit is no longer waiting for retry.".into(),
+            )),
+            Ok(true) => {}
+        }
+    }
+    /// The disk did not take it. Whoever leaves now hears it before the window is gone.
+    fn refused(&mut self, why: &str) {
+        self.unsaved = Some(why.into());
+        self.tell(News::Refused(why.into()));
+    }
+    fn undo(&mut self, mut keys: Vec<String>) {
+        if keys.is_empty() {
+            return;
+        }
+        keys.retain(|k| {
+            let at = self.unstored.iter().position(|(p, ..)| p.key == *k);
+            at.map(|n| self.unstored.remove(n)).is_none()
+        });
+        if keys.is_empty() {
+            return self.tell(News::Say("Unsent changes cancelled".into()));
+        }
+        let msg = match self.store.undo(&keys, &self.done, &self.uncertain) {
+            Ok(true) => "Undo queued",
+            Ok(false) => "Unsent changes cancelled",
+            Err(rusqlite::Error::QueryReturnedNoRows) => "This action has no further undo.",
+            Err(_) => return self.refused("Undo failed. Check disk space and try again."),
+        };
+        self.tell(News::Say(msg.into()));
+    }
+    async fn take(&mut self, c: Cmd) {
+        if !self.note(c) {
+            return;
+        }
+        // A locked window first needs the right login back. Otherwise the next round asks the server.
         let admitted = if self.locked {
             self.admit().await
         } else {
             Ok(self.login.reload().is_some())
         };
+        self.stay_open(&admitted);
+    }
+    /// Closes the window unless this login may have it.
+    fn stay_open(&mut self, admitted: &Res<bool>) {
         if !matches!(admitted, Ok(true)) {
-            self.lock(format!("Not saved. {}", refusal(&admitted)));
+            self.lock(refusal(admitted).into());
             self.unanswered = matches!(admitted, Err(Fail::Later(_) | Fail::Reset));
-            return;
-        }
-        let write = match c {
-            Cmd::Vault(open) => {
-                self.vault_open = open;
-                return;
-            }
-            Cmd::Write(mut p, replaces, seen) => {
-                if let Some(row) = seen.row.as_deref() {
-                    complete(&mut p, std::slice::from_ref(row));
-                } else if matches!(p.op.as_str(), "page.save" | "project.save") {
-                    let Ok(rows) = self.store.rows() else {
-                        return self.tell(News::Say(
-                            "Not saved. Cannot read the local copy. Restart Zack and try again."
-                                .into(),
-                        ));
-                    };
-                    complete(&mut p, &rows);
-                }
-                if let Some(id) = p.input["id"].as_str()
-                    && let Some((from, to)) = self.own_revs.get(id)
-                    && from.iter().any(|rev| p.input["expected"] == *rev)
-                {
-                    p.input["expected"] = json!(to);
-                    p.base_rev = to.clone();
-                }
-                if self
-                    .store
-                    .push_seen(
-                        &p,
-                        replaces.as_deref(),
-                        seen.restores.as_deref(),
-                        seen.row.as_deref(),
-                    )
-                    .is_err()
-                {
-                    let text = "Not saved. Check disk space and try again.".to_string();
-                    if matches!(p.op.as_str(), "issue.create" | "issue.comment")
-                        || p.input.get("evidence").is_some()
-                    {
-                        return self.tell(News::Rejected {
-                            write: p,
-                            text,
-                            stale: false,
-                            restored: false,
-                        });
-                    }
-                    return self.tell(News::Say(text));
-                }
-                Ok(true)
-            }
-            Cmd::Undo(keys) => {
-                if keys.is_empty() {
-                    return;
-                }
-                let msg = match self.store.undo(&keys, &self.done, &self.uncertain) {
-                    Ok(true) => "Undo queued",
-                    Ok(false) => "Unsent changes cancelled",
-                    Err(rusqlite::Error::QueryReturnedNoRows) => "This action has no further undo.",
-                    Err(_) => "Undo failed. Check disk space and try again.",
-                };
-                return self.tell(News::Say(msg.into()));
-            }
-            Cmd::Retry(key, new_key) => self.store.retry(&key, &new_key),
-            Cmd::Keep(key, kept) => self.store.keep(&key, kept),
-        };
-        match write {
-            Err(_) => self.tell(News::Say(
-                "Not saved. Check disk space and try again.".into(),
-            )),
-            Ok(false) => self.tell(News::Say(
-                "That edit is no longer waiting for retry.".into(),
-            )),
-            Ok(true) => {}
         }
     }
 
@@ -1185,8 +1337,8 @@ impl Worker {
                         self.pull().await?;
                     }
                     match self.store.resolve(&p, rev).map_err(sql)? {
-                        store::Resolution::Done => {
-                            self.store.retire(&p).map_err(sql)?;
+                        store::Resolution::Done(successor) => {
+                            self.store.retire(&p, successor).map_err(sql)?;
                             self.uncertain.remove(&p.key);
                             self.tell(News::Retired(p.key));
                             continue;
@@ -1212,11 +1364,12 @@ impl Worker {
                             e["message"].as_str().unwrap_or("the server refused it")
                         ),
                     };
-                    self.store.conflict(&p, &e).map_err(sql)?;
+                    let before = self.store.conflict(&p, &e).map_err(sql)?;
                     self.uncertain.remove(&p.key);
                     if self.shown {
                         self.rejected.push(News::Rejected {
                             write: p,
+                            before,
                             stale: e["code"] == "stale_revision",
                             restored: e["code"] == "cursor_expired",
                             text: why,
@@ -1731,22 +1884,10 @@ fn slug(s: &str) -> String {
 
 /// `project.save` and `page.save` replace the whole object. Fill what the UI did not touch from the replica.
 fn complete(p: &mut Pending, rows: &[Row]) {
-    let fields: &[&str] = match p.op.as_str() {
-        "project.save" => &[
-            "name",
-            "slug",
-            "tier",
-            "side",
-            "goal",
-            "lead_id",
-            "start_date",
-            "target_date",
-            "health",
-            "archived",
-        ],
-        "page.save" => &["slug", "title", "markdown", "project", "purpose", "scope"],
-        _ => return,
-    };
+    let fields = store::full_fields(&p.op);
+    if fields.is_empty() {
+        return;
+    }
     let old = rows
         .iter()
         .find(|r| p.input["id"] == r.id.as_str())

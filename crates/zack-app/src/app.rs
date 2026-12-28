@@ -1,8 +1,8 @@
 //! Window, fonts and wiring.
 use crate::state::State;
 use crate::sync::Login;
-use crate::{keys, scenes, signin, store, sync, views};
-use rune::{App, AppSpec, Tx, Waker};
+use crate::{keys, platform, scenes, signin, store, sync, views};
+use rune::{App, AppSpec, KeyEvent, Tx, Waker};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
@@ -163,7 +163,7 @@ fn saved(home: &Path) -> Result<Option<PathBuf>, String> {
     }
 }
 
-fn data_dir() -> Option<PathBuf> {
+pub(crate) fn data_dir() -> Option<PathBuf> {
     let env = |k: &str| {
         std::env::var_os(k)
             .filter(|v| !v.is_empty())
@@ -202,7 +202,11 @@ fn setup(_: &mut State, waker: Waker) {
     let _ = WAKER.set(waker);
 }
 fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
-    s.poll(now, tx)
+    let changed = s.poll(now, tx);
+    platform::poll(s, now, tx) | changed
+}
+fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
+    platform::context::keys(s, e, tx) || platform::menu::keys(s, e, tx) || keys::capture(s, e, tx)
 }
 
 pub fn spec() -> AppSpec<State> {
@@ -230,27 +234,58 @@ fn export(file: &Path) -> Result<String, String> {
     serde_json::to_string_pretty(&edits).map_err(|e| broken(&e))
 }
 
+/// What there is one window of. The first screen turns into the workspace without another start, so
+/// both have the name of the file that the person's own sign-in is in.
+fn window_name(start: &Start, own: Option<&Path>) -> Option<String> {
+    let of = |file: &Path| format!("own {}", file.display());
+    match start {
+        Start::Mock => None,
+        Start::Welcome(..) => Some(own.map(of).unwrap_or_default()),
+        Start::Live(login) => {
+            let file = login.profile.as_ref().map(|p| p.path.as_path());
+            let file = file.filter(|f| Some(*f) == own);
+            Some(file.map_or_else(|| login.identity().file_name(), of))
+        }
+    }
+}
+
 pub fn run(args: Args) -> Result<(), String> {
     if let Some(file) = &args.unsent {
         // A closed pipe is an error like any other, not a panic.
         return writeln!(std::io::stdout(), "{}", export(file)?).map_err(|e| e.to_string());
     }
     // Snapshots and scripts must not depend on this machine's saved theme.
-    let still = std::env::args()
-        .any(|a| matches!(a.as_str(), "--snap" | "--tree" | "--scene" | "--script"));
+    let still = platform::still();
+    let start = args.start(still, |k| std::env::var_os(k))?;
+    let own = signin::root(|k| std::env::var_os(k)).map(|root| signin::file(&root));
+    let what = window_name(&start, own.as_deref());
+    if !platform::claim(what.as_deref(), data_dir().as_deref())? {
+        return Ok(());
+    }
     let prefs = data_dir().filter(|_| !still).map(|d| d.join("theme"));
-    let mut state = match args.start(still, |k| std::env::var_os(k))? {
-        Start::Mock => State::mock(),
+    let mut state = match start {
+        Start::Mock => {
+            let mut s = State::mock();
+            if !still {
+                s.shell.rehearsal = platform::notify::Rehearsal::from_env();
+            }
+            s
+        }
         Start::Welcome(origin, problem) => State::welcome(origin, problem),
         Start::Live(login) => State::live(open(*login)?),
     };
     if let Some(p) = prefs {
         state = state.with_prefs(p);
     }
-    App::new(spec())
+    state.shell.pretend = std::env::var("ZACK_FRAME")
+        .ok()
+        .filter(|_| still)
+        .and_then(|f| platform::frame::pretend(&f));
+    let app = App::new(spec())
+        .color_scheme(platform::frame::scheme(state.t.theme))
         .with_state(state)
-        .on_key_capture(keys::capture)
-        .run();
+        .on_key_capture(capture);
+    platform::attach(app, data_dir()).run();
     Ok(())
 }
 
@@ -325,6 +360,13 @@ mod tests {
         );
         let s = State::live(sync::start(login, None, || {}).unwrap());
         assert!(s.live.is_some() && !s.demo && s.welcome.is_none());
+        // The window that asked for the sign-in is still the only one of this workspace.
+        let own = home.0.join("app/profile.json");
+        let name = |start: &Start| window_name(start, Some(&own)).unwrap();
+        assert_eq!(name(&home.start("")), name(&Start::Welcome(None, None)));
+        let agent = home.0.join("profiles/one-00000001/profile.json");
+        let agent = home.start(&format!("--profile {}", agent.display()));
+        assert_ne!(name(&agent), name(&home.start("")));
     }
     #[test]
     fn a_named_profile_opens_without_an_installation_key() {

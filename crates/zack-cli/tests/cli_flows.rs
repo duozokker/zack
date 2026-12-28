@@ -3654,7 +3654,8 @@ fn a_version_one_home_is_cleaned_and_connected() {
         "# My rules\n\nWrite short commits.\n\nNever touch `vendor/`.\n"
     );
     assert_eq!(text(".gemini/GEMINI.md"), "Answer in German.\n");
-    assert!(!home.join(".codex/AGENTS.md").exists());
+    // Nobody knows who made this one.
+    assert_eq!(fs::read(home.join(".codex/AGENTS.md")).unwrap(), b"");
     assert!(!home.join(".cursor/rules/zack.mdc").exists());
     assert!(!home.join(".agents/skills/zack-handoff").exists());
     assert!(!home.join(".claude/skills/zack-handoff").exists());

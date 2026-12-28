@@ -3,6 +3,7 @@ use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use zack_app::model::*;
 use zack_app::signin::Step;
 use zack_app::state::{Act, Overlay, Screen, State, ToastAct};
+use zack_app::store::Pending;
 use zack_app::theme::{Accent, Theme};
 use zack_app::{keys, scenes, views};
 
@@ -552,6 +553,178 @@ fn the_first_screen_has_one_button_and_no_invented_data() {
     ui.0.frame(0.0);
     assert!(ui.has("demo"), "fresh sample data is still sample data");
     assert!(!Ui::new().has("demo"), "--mock looks as before");
+}
+
+/// A dialog that holds something typed keeps everything else away, and never its own way on.
+#[test]
+fn every_dialog_takes_its_own_buttons_and_keys() {
+    let page = Pending {
+        key: "one".into(),
+        op: "page.save".into(),
+        input: serde_json::json!({"id": "x", "title": "Mine", "markdown": "My words"}),
+        base_rev: "1".into(),
+    };
+    let issue = "Z-42".to_string();
+    let all = [
+        Overlay::Palette { sel: 0 },
+        Overlay::Peek { id: issue.clone() },
+        Overlay::Theme,
+        Overlay::Conflict(Box::new(page.into())),
+        Overlay::Evidence,
+        Overlay::NewIssue,
+        Overlay::NewProject,
+        Overlay::Keys,
+        Overlay::Connect,
+        Overlay::Question { issue },
+    ];
+    let enter = || (Key::Enter, Mods::default());
+    let send = || {
+        let cmd = true;
+        let mods = Mods {
+            cmd,
+            ..Mods::default()
+        };
+        (Key::Enter, mods)
+    };
+    // A new dialog needs its keys here, and a place in the list above.
+    let keys = |ov: &Overlay| match ov {
+        Overlay::NewIssue | Overlay::NewProject => vec![enter(), send()],
+        Overlay::Palette { .. }
+        | Overlay::Peek { .. }
+        | Overlay::Menu(_)
+        | Overlay::Evidence
+        | Overlay::Connect
+        | Overlay::Question { .. } => vec![enter()],
+        Overlay::Theme | Overlay::Conflict(_) | Overlay::Keys => vec![],
+    };
+    let open = |ov: &Overlay| {
+        let mut ui = Ui::new();
+        ui.0.update(|s, _| {
+            for field in [
+                &mut s.draft.title,
+                &mut s.draft.desc,
+                &mut s.question,
+                &mut s.evidence,
+            ] {
+                field.text = "Something typed".into();
+            }
+            s.source_ref.text = "Z-1".into();
+            // Refused before anybody is asked.
+            s.server.text = "http://zack.example".into();
+            s.ov = Some(ov.clone());
+        });
+        ui.rest();
+        ui
+    };
+    let buttons = |ui: &Ui| -> Vec<(String, [f32; 4])> {
+        let all = ui.0.elements();
+        let Some(dialog) = all.iter().find(|e| e.role == "dialog") else {
+            return vec![];
+        };
+        let inside =
+            |e: &&rune::ElementInfo| e.role == "button" && e.path.starts_with(&dialog.path);
+        let found = all.iter().filter(inside);
+        found
+            .map(|e| (e.accessible_name.clone().unwrap_or_default(), e.rect))
+            .collect()
+    };
+    let took = |ui: &Ui, what: &str| {
+        let said = ui.label("toast");
+        assert!(!said.starts_with("Finish or close"), "{what}: {said}");
+    };
+    let (mut pressed, mut sent) = (vec![], 0);
+    for ov in &all {
+        let name = format!("{ov:?}");
+        let name = name.split([' ', '(']).next().unwrap();
+        for (label, [x, y, w, h]) in buttons(&open(ov)) {
+            let what = format!("{name}, {label}");
+            let mut ui = open(ov);
+            ui.0.pointer_down(x + w / 2.0, y + h / 2.0);
+            ui.0.pointer_up(x + w / 2.0, y + h / 2.0);
+            ui.rest();
+            took(&ui, &what);
+            if matches!(ui.s().ov, Some(Overlay::Menu(_))) {
+                ui.key(Key::Enter);
+                took(&ui, &format!("{what}, its menu"));
+            }
+            pressed.push(what);
+        }
+        for (key, mods) in keys(ov) {
+            let mut ui = open(ov);
+            if matches!(ov, Overlay::Evidence) {
+                // The source comes first, and Enter sends from the note.
+                ui.click("proof-note");
+            }
+            ui.press(key, mods);
+            took(&ui, &format!("{name}, a key"));
+            let same = ui.s().ov.as_ref().map(std::mem::discriminant);
+            let all = ui.0.elements();
+            let focus = all.iter().find(|e| e.focused).and_then(|e| e.key.clone());
+            assert_ne!(
+                same,
+                Some(std::mem::discriminant(ov)),
+                "{name} did nothing, in {focus:?}: {}",
+                ui.label("toast")
+            );
+            sent += 1;
+        }
+    }
+    assert_eq!(sent, 9);
+    // The main button of each dialog that holds something, so that none is overlooked.
+    for main in [
+        "Conflict, Copy draft",
+        "Conflict, Close",
+        "Evidence, Send",
+        "NewIssue, Create",
+        "NewProject, Create",
+        "Connect, Sign in",
+        "Question, Ask",
+    ] {
+        let found = pressed.iter().any(|p| p.starts_with(main));
+        assert!(found, "{main} in {pressed:?}");
+    }
+}
+
+/// What Zack says is said once. All of it is on screen, also in the smallest window.
+#[test]
+fn a_message_is_never_cut() {
+    let (w, h) = (960.0, 600.0);
+    for (text, one_line) in [
+        ("Link copied", true),
+        (
+            "Not saved. Check disk space and try again. The window stays open until it is saved.",
+            false,
+        ),
+        (
+            "Your new issue, new project and comment are not sent. Restart again to discard it.",
+            false,
+        ),
+    ] {
+        for act in [ToastAct::None, ToastAct::Undo] {
+            let mut ui = Ui::sized(w, h);
+            ui.0.update(|s, _| s.say(text, act.clone()));
+            ui.rest();
+            let all = ui.0.elements();
+            let toast = all.iter().find(|e| e.key.as_deref() == Some("toast"));
+            let words = all.iter().find(|e| e.text.as_deref() == Some(text));
+            let (toast, words) = (toast.unwrap().rect, words.unwrap());
+            assert!(!words.text_cut, "{text}");
+            let [_, high] = words.text_size.unwrap();
+            assert!(
+                high <= words.rect[3] + 0.5,
+                "{text}: {high}, {:?}",
+                words.rect
+            );
+            assert!(
+                words.rect[1] >= toast[1] && words.rect[1] + words.rect[3] <= toast[1] + toast[3]
+            );
+            assert!(
+                toast[0] >= 0.0 && toast[1] + toast[3] <= h && toast[2] <= 520.5,
+                "{toast:?}"
+            );
+            assert_eq!(toast[3] < 45.0, one_line, "{text}: {toast:?}");
+        }
+    }
 }
 
 /// A build that knows no server asks for the address at once, and asks nobody before.
@@ -1149,4 +1322,31 @@ fn how_long_a_frame_takes_with_two_thousand_contacts() {
         &mut ui,
         &|ui, _| ui.key(Key::Down),
     );
+}
+
+#[test]
+fn an_answer_cannot_land_on_the_next_question() {
+    let mut ui = Ui::new();
+    let question = |key: &str, rev: &str| {
+        Overlay::Conflict(Box::new(Pending {
+        key:key.into(), op:"project.save".into(), base_rev:rev.into(),
+        input:serde_json::json!({"id":"missing","expected":rev,"name":"Shop","goal":"Keep these words"}),
+    }.into()))
+    };
+    ui.0.update(|s, _| s.ov = Some(question("first", "1")));
+    ui.rest();
+    ui.words("It is not there any more.");
+    ui.words("Copy draft");
+    assert!(!ui.has("retry-first"));
+    let (x, y) = ui.0.find("keep-first").unwrap();
+    ui.0.pointer_down(x, y);
+    ui.0.update(|s, _| s.ov = Some(question("second", "1")));
+    ui.rest();
+    ui.0.pointer_up(x, y);
+    ui.rest();
+    assert!(ui.has("keep-second"));
+    ui.0.update(|s, _| s.ov = Some(question("third", "0")));
+    ui.rest();
+    ui.words("Could not create it. Copy your draft to try again.");
+    assert!(!ui.has("retry-third"));
 }

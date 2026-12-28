@@ -166,19 +166,16 @@ async fn desktop_writes() {
     ui.state.comment.text = "Looks good".into();
     act!(Act::Comment);
     assert_eq!(ui.state.db.issue(&id).unwrap().act[0].text, "Looks good");
-    // The second comment must never leave the device, even though the
-    // preceding comment has already been acknowledged and is undoable.
-    proxy.abort();
-    assert!(proxy.await.unwrap_err().is_cancelled());
-    // The relay's open connections end a little later. A comment sent on one of them could have
-    // arrived, and would rightly stay queued.
-    ui.state.live.as_mut().unwrap().vault(false);
-    until(&mut ui, "offline", |s| s.offline).await;
+    // The preceding comment is still in the window's undo history.
+    // Cancelling the second comment must never send it to the server.
+    disconnect(&mut ui, proxy, &login, &file).await;
+    assert!(ui.state.can_undo());
     ui.state.comment.text = "Cancelled".into();
     ui.state.apply(Act::Comment);
     until(&mut ui, "offline comment", |s| s.offline && s.queued == 1).await;
+    let cancelled = store::unsent(&file).unwrap().pop().unwrap();
     ui.state.apply(Act::Undo { sure: false });
-    until(&mut ui, "offline undo", |s| s.offline && s.queued != 1).await;
+    until(&mut ui, "offline undo", |s| s.offline && s.queued == 0).await;
     assert!(store::unsent(&file).unwrap().is_empty());
     ui.state.comment.text = "Replay me".into();
     ui.state.apply(Act::Comment);
@@ -223,15 +220,17 @@ async fn desktop_writes() {
         .map(|c| text(&c["body"]))
         .collect();
     assert_eq!(bodies, ["Looks good", "Replay me"]);
-    let receipts: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM operation_receipts WHERE workspace_id=$1 AND idempotency_key=$2",
-    )
-    .bind(stack.ws)
-    .bind(pending.key)
-    .fetch_one(&stack.pool)
-    .await
-    .unwrap();
-    assert_eq!(receipts, 1);
+    for (comment, expected) in [(cancelled, 0), (pending, 1)] {
+        let receipts: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM operation_receipts WHERE workspace_id=$1 AND idempotency_key=$2",
+        )
+        .bind(stack.ws)
+        .bind(comment.key)
+        .fetch_one(&stack.pool)
+        .await
+        .unwrap();
+        assert_eq!(receipts, expected);
+    }
     ui.state.apply(Act::Close);
 
     ui.state.apply(Act::NewProject);
@@ -644,6 +643,22 @@ async fn check(stack: &Stack, ui: &mut Window, what: &str) {
         Some(text(&actor["actor"]).parse().unwrap()),
     );
     until(ui, what, |s| s.db == expected).await;
+}
+
+/// Keep the window and its undo stack, but start sync with an empty connection pool.
+/// A failed pull alone leaves other sockets usable. With the relay down the new
+/// worker cannot confirm the login, so it queues edits without attempting a POST.
+async fn disconnect(
+    ui: &mut Window,
+    proxy: tokio::task::JoinHandle<()>,
+    login: &sync::Login,
+    file: &Path,
+) {
+    proxy.abort();
+    assert!(proxy.await.unwrap_err().is_cancelled());
+    ui.state.live = None;
+    ui.state.live = Some(sync::start(login.clone(), Some(file.into()), || {}).unwrap());
+    until(ui, "offline", |s| s.offline).await;
 }
 
 /// Only forwards bytes. Dropping this task cuts existing TCP connections too.

@@ -595,8 +595,7 @@ async fn a_restored_server_can_reuse_the_desktops_last_sequence() {
         s.db.issue("Z-2").is_some_and(|i| i.title == "After backup")
     })
     .await;
-    proxy.abort();
-    assert!(proxy.await.unwrap_err().is_cancelled());
+    disconnect(&mut ui, proxy, &login, &file).await;
     edit_title(&mut ui, "Z-1", "Offline");
     until(&mut ui, "offline", |s| s.queued == 1 && s.offline).await;
     drop(ui);
@@ -651,8 +650,7 @@ async fn privacy_change_replaces_snapshot_without_losing_offline_edits() {
     until(&mut ui, "snapshot", |s| s.db.issue("Z-2").is_some()).await;
     let cache = Store::open(Some(&file)).unwrap();
     let epoch = cache.checkpoint(store::MAIN).unwrap().unwrap().1;
-    proxy.abort();
-    assert!(proxy.await.unwrap_err().is_cancelled());
+    disconnect(&mut ui, proxy, &login, &file).await;
     edit_title(&mut ui, "Z-1", "Kept title");
     ui.state.apply(Act::Open("Z-1".into()));
     ui.state.desc_edit.text = "Kept body".into();
@@ -947,8 +945,7 @@ async fn offline_through_restore(legacy: bool) {
     let file = home.0.join("db");
     let mut ui = window(&login, &file);
     until(&mut ui, "snapshot", |s| s.db.issue("Z-1").is_some()).await;
-    proxy.abort();
-    assert!(proxy.await.unwrap_err().is_cancelled());
+    disconnect(&mut ui, proxy, &login, &file).await;
     edit_title(&mut ui, "Z-1", "Local text");
     ui.state.apply(Act::Priority(vec!["Z-1".into()], 3));
     ui.state.apply(Act::Status(vec!["Z-1".into()], St::Working));

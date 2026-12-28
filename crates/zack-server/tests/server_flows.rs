@@ -4423,17 +4423,23 @@ async fn download_links_name_released_files() {
     println!("downloads: {files:?}");
     assert_eq!(files.len(), 9);
     let workflow = include_str!("../../../.github/workflows/desktop-release.yml");
-    // The names are agreed with the packaging, which may arrive after this page.
-    let packaged = workflow.contains("Zack.dmg");
+    // The list of the job that signs them.
+    let list = workflow.split_once("files=(").unwrap().1;
+    let list = list.split_once("\n          )").unwrap().0;
+    let sums = ["SHA256SUMS", "SHA256SUMS.sig", "SHA256SUMS.sshsig"];
+    let mut built = HashSet::from(sums.map(String::from));
+    assert!(sums.iter().all(|s| workflow.contains(s)));
+    for word in list.split_whitespace() {
+        match word.split_once('{') {
+            Some((before, rest)) => {
+                let (all, after) = rest.split_once('}').unwrap();
+                built.extend(all.split(',').map(|one| format!("{before}{one}{after}")));
+            }
+            None => _ = built.insert(word.to_owned()),
+        }
+    }
     for file in files {
-        let built = match file.strip_prefix("zack-") {
-            Some(target) => workflow
-                .lines()
-                .any(|l| l.contains(&format!("target: {target}")) && l.contains("cli: true")),
-            None if file.starts_with("SHA256SUMS") => workflow.contains(file),
-            None => !packaged || workflow.contains(file),
-        };
-        assert!(built, "{file} is never released");
+        assert!(built.contains(file), "{file} is never released");
     }
 }
 

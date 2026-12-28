@@ -26,6 +26,8 @@ pub const SCHEMA: &str = r#"
 
 /// The replica's one checkpoint row. It also says whose replica this is.
 pub const MAIN: &str = "main";
+/// The row of `conflicts` with text that was still being typed.
+const DRAFTS: &str = "drafts";
 
 /// Whose replica this is. Cached rows and queued writes belong to exactly one of these.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -192,12 +194,61 @@ pub(crate) struct Delivery {
 }
 
 pub(crate) enum Resolution {
-    Done,
+    Done(Option<String>),
     Rebase,
     Compare,
 }
 
+/// Only these operations replace the entire row, including optional fields
+/// that were absent when the editor opened.
+pub(crate) fn full_fields(op: &str) -> &'static [&'static str] {
+    match op {
+        "project.save" => &[
+            "name",
+            "slug",
+            "tier",
+            "side",
+            "goal",
+            "lead_id",
+            "start_date",
+            "target_date",
+            "health",
+            "archived",
+        ],
+        "page.save" => &["slug", "title", "markdown", "project", "purpose", "scope"],
+        _ => &[],
+    }
+}
+
 impl Pending {
+    /// These are requests to the server. Matching row fields cannot
+    /// establish that the server executed a command.
+    pub(crate) fn has_command(&self) -> bool {
+        self.op == "issue.update" && self.input["patch"]["renew_backlog"] == true
+    }
+
+    pub(crate) fn is_save(&self) -> bool {
+        matches!(self.op.as_str(), "contact.save" | "note.save")
+            || !full_fields(&self.op).is_empty()
+    }
+
+    pub(crate) fn reviewable(&self) -> bool {
+        self.is_save() || self.has_command() || self.draft_text().is_some()
+    }
+
+    /// The same comparison drives the dialog and its answer. Compare normalized
+    /// values, but keep the original input bytes for fields the editor touched.
+    pub(crate) fn changes(
+        &self,
+        before: &Value,
+        current: &Value,
+    ) -> Option<serde_json::Map<String, Value>> {
+        let before = before.as_object()?;
+        let mut fields = self.patch()?;
+        fields.retain(|k, v| before.get(k).is_some_and(|old| old != v) && current[k] != *v);
+        Some(fields)
+    }
+
     /// Only user-authored text can be copied out of a refused edit.
     pub(crate) fn draft_text(&self) -> Option<String> {
         let v = &self.input;
@@ -634,7 +685,7 @@ impl Store {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        Self::insert(&tx, p, restores, seen)?;
+        Self::insert(&tx, p, restores, seen, None)?;
         if let Some(key) = replaces {
             tx.execute("DELETE FROM conflicts WHERE key=?1", [key])?;
         }
@@ -645,6 +696,7 @@ impl Store {
         p: &Pending,
         restores: Option<&str>,
         seen: Option<&Row>,
+        retry_from: Option<&Value>,
     ) -> Result<()> {
         let mut input = p.input.clone();
         let mut base = p.base_rev.clone();
@@ -661,6 +713,11 @@ impl Store {
                     )
                     .optional()?,
             };
+            if retry_from.is_some() {
+                for &k in full_fields(&p.op) {
+                    fields.entry(k).or_insert(Value::Null);
+                }
+            }
             // The UI can send two edits before it has seen a new frame.
             let mut earlier = db.prepare_cached(
                 "SELECT key,op,input,base_rev FROM pending WHERE json_extract(input,'$.id')=?1
@@ -683,7 +740,26 @@ impl Store {
                 }
             }
             if original.is_some() {
-                before = Some(Value::Object(fields).to_string());
+                let current = Value::Object(fields);
+                if let Some(old) = retry_from {
+                    let changes = p
+                        .changes(old, &current)
+                        .ok_or(rusqlite::Error::InvalidQuery)?;
+                    if changes.is_empty() {
+                        return Ok(());
+                    }
+                    let data = input.as_object_mut().ok_or(rusqlite::Error::InvalidQuery)?;
+                    for (field, value) in current.as_object().unwrap() {
+                        if !changes.contains_key(field) {
+                            if value.is_null() || full_fields(&p.op).is_empty() {
+                                data.remove(field);
+                            } else {
+                                data.insert(field.clone(), value.clone());
+                            }
+                        }
+                    }
+                }
+                before = Some(current.to_string());
             }
         }
         db.execute(
@@ -735,9 +811,9 @@ impl Store {
             )
             .optional()?;
         if undo != Some(false) {
-            return Ok(Resolution::Done);
+            return Ok(Resolution::Done(None));
         }
-        let Some(fields) = p.patch().filter(|m| !m.is_empty()) else {
+        let Some(fields) = p.patch().filter(|m| !m.is_empty() || p.has_command()) else {
             return Ok(Resolution::Compare);
         };
         if let Some(rev) = rev {
@@ -753,8 +829,14 @@ impl Store {
             let Some((before, current)) = values else {
                 return Ok(Resolution::Compare);
             };
-            if fields.iter().all(|(k, v)| current[k] == *v) {
-                return Ok(Resolution::Done);
+            if (!p.has_command() && fields.iter().all(|(k, v)| current[k] == *v))
+                || (p.is_save()
+                    && before
+                        .as_ref()
+                        .and_then(|b| p.changes(b, &current))
+                        .is_some_and(|c| c.is_empty()))
+            {
+                return Ok(Resolution::Done(None));
             }
             // Old queues have no saved base. Never guess what the user saw.
             if (replacement(&p.op) == Some("issue")
@@ -769,27 +851,61 @@ impl Store {
                 return Ok(Resolution::Rebase);
             }
         }
+        if p.has_command() {
+            return Ok(Resolution::Compare);
+        }
         let mut later = self.db.prepare_cached(
             "SELECT key,op,input,base_rev FROM pending WHERE order_no >
              (SELECT order_no FROM pending WHERE key=?1) AND json_extract(input,'$.id')=?2
              AND json_type(input,'$.evidence') IS NULL AND undo_after=0",
         )?;
         for next in later.query_map(params![p.key, p.subject()], pending_row)? {
-            if let Some(newer) = next?.patch()
+            let next = next?;
+            if let Some(newer) = next.patch()
                 && fields.keys().all(|k| newer.get(k).is_some())
             {
-                return Ok(Resolution::Done);
+                return Ok(Resolution::Done(
+                    (p.is_save() && p.op == next.op).then_some(next.key),
+                ));
             }
         }
         Ok(Resolution::Compare)
     }
 
-    pub(crate) fn retire(&self, p: &Pending) -> Result<()> {
-        self.db.execute(
-            "DELETE FROM pending WHERE key=?1 AND base_rev=?2",
-            params![p.key, p.base_rev],
-        )?;
-        Ok(())
+    pub(crate) fn retire(&mut self, p: &Pending, successor: Option<String>) -> Result<()> {
+        let tx = self.db.transaction()?;
+        let old = tx
+            .query_row(
+                "DELETE FROM pending WHERE key=?1 AND base_rev=?2 RETURNING before_json",
+                params![p.key, p.base_rev],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .optional()?;
+        // Two offline saves can become one comparison. The later edit saw
+        // the earlier one optimistically, not as a confirmed server value.
+        if let (Some(key), Some(old)) = (successor, old) {
+            let next = tx.query_row(
+                "SELECT before_json FROM pending WHERE key=?1",
+                [&key],
+                |r| r.get::<_, Option<String>>(0),
+            )?;
+            let base = old.zip(next).map(|(old, next)| {
+                let mut next = json(next);
+                if let Value::Object(first) = json(old) {
+                    for (field, value) in first {
+                        if next.get(&field) == p.input.get(&field) {
+                            next[field] = value;
+                        }
+                    }
+                }
+                next.to_string()
+            });
+            tx.execute(
+                "UPDATE pending SET before_json=?1 WHERE key=?2",
+                params![base, key],
+            )?;
+        }
+        tx.commit()
     }
 
     /// The original attempt was definitively refused. Keep the local undo key
@@ -818,6 +934,7 @@ impl Store {
                 base_rev: "0".into(),
             },
             restores(tx)?.as_deref(),
+            None,
             None,
         )?;
         if let Some(position) = position {
@@ -920,27 +1037,55 @@ impl Store {
     }
 
     /// A rejected write leaves the queue and is kept for Retry.
-    pub fn conflict(&mut self, p: &Pending, remote: &Value) -> Result<()> {
+    pub fn conflict(&mut self, p: &Pending, remote: &Value) -> Result<Option<Value>> {
         let tx = self.db.transaction()?;
-        if tx.execute(
-            "DELETE FROM pending WHERE key=?1 AND base_rev=?2",
-            params![p.key, p.base_rev],
-        )? == 0
-        {
-            return Ok(());
-        }
-        let local = serde_json::json!({ "op": p.op, "input": p.input });
+        let Some(before) = tx
+            .query_row(
+                "DELETE FROM pending WHERE key=?1 AND base_rev=?2 RETURNING before_json",
+                params![p.key, p.base_rev],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .optional()?
+        else {
+            return Ok(None);
+        };
+        let before = before.filter(|_| p.is_save()).map(json);
+        let local = serde_json::json!({ "op": p.op, "input": p.input, "before":before });
         tx.execute(
             "INSERT OR REPLACE INTO conflicts(key,local,remote) VALUES(?1,?2,?3)",
             params![p.key, local.to_string(), remote.to_string()],
         )?;
-        tx.commit()
+        tx.commit()?;
+        Ok(before)
+    }
+
+    /// Typed text that is in no queue yet, one value for all of it.
+    pub fn drafts(&self) -> Result<Option<Value>> {
+        let mut q = self
+            .db
+            .prepare_cached("SELECT json_extract(local,'$.input') FROM conflicts WHERE key=?1")?;
+        q.query_row([DRAFTS], |r| r.get(0).map(json)).optional()
+    }
+    pub fn set_drafts(&self, drafts: Option<&Value>) -> Result<()> {
+        match drafts {
+            Some(d) => self.db.execute(
+                "INSERT OR REPLACE INTO conflicts(key,local,remote) VALUES(?1,?2,'{}')",
+                params![
+                    DRAFTS,
+                    serde_json::json!({"op": DRAFTS, "input": d}).to_string()
+                ],
+            ),
+            None => self
+                .db
+                .execute("DELETE FROM conflicts WHERE key=?1", [DRAFTS]),
+        }
+        .map(drop)
     }
 
     pub fn conflicts(&self) -> Result<Vec<(String, Value, Value)>> {
         let mut q = self.db.prepare_cached(
             "SELECT key,local,remote FROM conflicts
-                WHERE coalesce(json_extract(local,'$.kept'),0)=0 ORDER BY rowid",
+                WHERE coalesce(json_extract(local,'$.kept'),0)=0 AND key<>'drafts' ORDER BY rowid",
         )?;
         let rows = q.query_map([], |r| Ok((r.get(0)?, json(r.get(1)?), json(r.get(2)?))))?;
         rows.collect()
@@ -958,7 +1103,17 @@ impl Store {
     /// Requeue and remove the conflict in one transaction. If the disk fills up,
     /// the original edit is still available.
     pub fn retry(&mut self, key: &str, new_key: &str) -> Result<bool> {
-        let tx = self.db.transaction()?;
+        self.retry_reviewed(key, new_key, None)
+    }
+    pub(crate) fn retry_reviewed(
+        &mut self,
+        key: &str,
+        new_key: &str,
+        reviewed: Option<&Value>,
+    ) -> Result<bool> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let found = tx
             .query_row(
                 "DELETE FROM conflicts WHERE key=?1 RETURNING local,remote",
@@ -969,29 +1124,40 @@ impl Store {
         let Some((local, remote)) = found else {
             return Ok(false);
         };
-        let mut input = local["input"].clone();
-        let rev = remote["current_rev"]
-            .as_str()
-            .or(input["expected"].as_str())
-            .unwrap_or("0")
-            .to_string();
-        if input.get("expected").is_some() {
-            input["expected"] = serde_json::json!(rev);
+        let mut write = Pending {
+            key: new_key.into(),
+            op: local["op"]
+                .as_str()
+                .ok_or(rusqlite::Error::InvalidQuery)?
+                .into(),
+            input: local["input"].clone(),
+            base_rev: String::new(),
+        };
+        let before = reviewed
+            .or_else(|| local.get("before"))
+            .filter(|v| write.is_save() && v.is_object());
+        if write.is_save() && before.is_none() {
+            return Err(rusqlite::Error::InvalidQuery);
         }
-        Self::insert(
-            &tx,
-            &Pending {
-                key: new_key.into(),
-                op: local["op"]
-                    .as_str()
-                    .ok_or(rusqlite::Error::InvalidQuery)?
-                    .into(),
-                input,
-                base_rev: rev,
-            },
-            restores(&tx)?.as_deref(),
-            None,
-        )?;
+        // The refusal may be older than this replica. Without the row there
+        // is no safe replacement. Roll back, leaving the conflict intact.
+        write.base_rev = if before.is_some() {
+            tx.query_row(
+                "SELECT rev FROM replica WHERE kind=?1 AND id=?2",
+                params![replacement(&write.op), write.subject()],
+                |r| r.get(0),
+            )?
+        } else {
+            remote["current_rev"]
+                .as_str()
+                .or(write.input["expected"].as_str())
+                .unwrap_or("0")
+                .into()
+        };
+        if write.input.get("expected").is_some() {
+            write.input["expected"] = serde_json::json!(write.base_rev);
+        }
+        Self::insert(&tx, &write, restores(&tx)?.as_deref(), None, before)?;
         tx.commit()?;
         Ok(true)
     }
@@ -1208,7 +1374,7 @@ mod tests {
         s.replace(MAIN, &[current], "2", "1").unwrap();
         assert!(matches!(
             s.resolve(&p, Some("2")).unwrap(),
-            Resolution::Done
+            Resolution::Done(None)
         ));
     }
 
@@ -1353,12 +1519,18 @@ mod tests {
         remote.data["title"] = json!("Two");
         s.replace(MAIN, &[remote], "2", "1").unwrap();
         for p in [&first, &last] {
-            assert!(matches!(s.resolve(p, Some("2")).unwrap(), Resolution::Done));
+            assert!(matches!(
+                s.resolve(p, Some("2")).unwrap(),
+                Resolution::Done(None)
+            ));
         }
         let keys = [last.key.clone()];
         s.undo(&keys, &Default::default(), &keys.clone().into())
             .unwrap();
-        assert!(matches!(s.resolve(&last, None).unwrap(), Resolution::Done));
+        assert!(matches!(
+            s.resolve(&last, None).unwrap(),
+            Resolution::Done(None)
+        ));
     }
 
     #[test]
@@ -1527,3 +1699,6 @@ mod tests {
         assert_eq!(s.rows().unwrap(), vec![row(A, "1")]);
     }
 }
+
+#[cfg(test)]
+mod retry_tests;

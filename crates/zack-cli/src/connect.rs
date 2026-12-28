@@ -471,7 +471,7 @@ pub async fn leave(store: &Store, homes: &Homes, receipt: &Receipt<'_>) -> Resul
         left.stays |= gone.stays;
         commands::print_line(&gone.text)?;
     }
-    for (name, path) in adapters::unlisted(homes, receipt) {
+    for (name, path) in adapters::unlisted(homes, Some(receipt)) {
         left.stays = true;
         commands::print_line(&format!(
             "{name} still starts Zack. That entry is not on Zack's list, so you added it yourself or the list is gone. Take it out of {}",

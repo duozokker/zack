@@ -268,6 +268,114 @@ fn a_file_behind_a_link_changes_there_and_the_link_stays() {
         }
     }
 }
+/// Zack made these files. Only as long as one is where Zack made it, it goes again. An empty file
+/// anywhere else is the person's.
+#[test]
+fn an_empty_file_goes_only_where_zack_made_it() {
+    let folders = CLIENTS.map(|f| Path::new(f).parent().unwrap());
+    for case in ["untouched", "moved", "back", "linked", "own", "folder"] {
+        for again in [false, true] {
+            let what = format!("{case}, connected again: {again}");
+            let home = Home::new();
+            fs::create_dir(home.at(".claude")).unwrap();
+            for dir in folders {
+                fs::create_dir_all(home.at(dir.to_str().unwrap())).unwrap();
+            }
+            home.connect(false);
+            let files = CLIENTS.into_iter().filter(|f| home.at(f).exists());
+            let files: Vec<&str> = files.collect();
+            assert_eq!(
+                files.len(),
+                6,
+                "Zack makes one for each client but Gemini CLI"
+            );
+            fs::create_dir_all(home.at("dot")).unwrap();
+            let mut links = vec![];
+            for (n, file) in files.iter().enumerate() {
+                let (at, empty) = (home.at(file), home.at(&format!("dot/{n}")));
+                match case {
+                    "moved" => links.push((at, move_behind_link(&home, n, file).1)),
+                    "back" => {
+                        move_behind_link(&home, n, file);
+                    }
+                    "linked" => {
+                        fs::remove_file(&at).unwrap();
+                        fs::write(&empty, "").unwrap();
+                        chmod(&empty, 0o640);
+                        symlink(&empty, &at).unwrap();
+                        links.push((at, empty));
+                    }
+                    "own" => {
+                        fs::remove_file(&at).unwrap();
+                        fs::write(&at, "").unwrap();
+                        chmod(&at, 0o640);
+                    }
+                    _ => {}
+                }
+            }
+            if case == "folder" {
+                for dir in [
+                    ".codex",
+                    ".cursor",
+                    ".gemini",
+                    ".hermes",
+                    ".config/opencode",
+                ] {
+                    let to = home.at("dot").join(dir.replace('/', "-"));
+                    fs::rename(home.at(dir), &to).unwrap();
+                    symlink(&to, home.at(dir)).unwrap();
+                    links.push((home.at(dir), to));
+                }
+            }
+            if case == "back" {
+                for (n, file) in files.iter().enumerate() {
+                    fs::remove_file(home.at(file)).unwrap();
+                    fs::rename(home.at(&format!("dot/{n}")), home.at(file)).unwrap();
+                }
+            }
+            if again {
+                home.connect(true);
+            }
+            let (gone, said) = home.disconnect();
+            assert!(gone, "{what}: {said}");
+            for file in &files {
+                let at = home.at(file);
+                let stays = match case {
+                    // Back in its place it is the file of the list again.
+                    "untouched" | "back" => false,
+                    "folder" => file.contains('/'),
+                    _ => true,
+                };
+                assert_eq!(at.exists(), stays, "{what}: {file}");
+                if stays {
+                    assert_eq!(fs::read(&at).unwrap(), b"", "{what}: {file}");
+                }
+                if matches!(case, "linked" | "own") {
+                    assert_eq!(mode(&at), 0o640, "{what}: {file}");
+                }
+            }
+            for (link, target) in links {
+                assert_eq!(fs::read_link(&link).unwrap(), target, "{what}");
+            }
+        }
+    }
+}
+/// The list followed a file to the other place, and then the person took it back. No list says
+/// that this entry is Zack's, so it stays and is named.
+#[test]
+fn an_entry_that_was_moved_twice_stays_and_is_named() {
+    let home = Home::new();
+    home.write(CURSOR, sample(CURSOR));
+    let (place, _) = move_behind_link(&home, 0, CURSOR);
+    home.connect(false);
+    fs::remove_file(home.at(CURSOR)).unwrap();
+    fs::rename(&place, home.at(CURSOR)).unwrap();
+    let before = home.read(CURSOR);
+    let (gone, said) = home.disconnect();
+    assert!(!gone, "{said}");
+    assert!(said.contains("Cursor still starts Zack"), "{said}");
+    assert_eq!(home.read(CURSOR), before);
+}
 /// The person moves the file or its link while Zack works on it.
 #[test]
 fn a_link_that_changes_in_between_stops_the_edit() {
@@ -349,6 +457,55 @@ fn old_instructions_and_hooks_behind_links_go_and_the_links_stay() {
         }
         let (gone, said) = home.disconnect();
         assert!(gone, "{said}");
+    }
+}
+/// Version 1 kept no list of the files that it made. What is left of one is empty and stays.
+#[test]
+fn a_file_with_only_old_things_in_it_stays_without_them() {
+    let block = "<!-- zack:begin v4 -->\nnotes\n<!-- zack:end -->\n";
+    let texts = [
+        ".claude/CLAUDE.md",
+        ".codex/AGENTS.md",
+        ".codex/AGENTS.override.md",
+        ".gemini/GEMINI.md",
+    ];
+    let own = ".cursor/rules/zack.mdc";
+    for link in [false, true] {
+        let home = Home::new();
+        let mut all = vec![];
+        for (n, file) in texts.into_iter().chain([own]).enumerate() {
+            home.write(file, block);
+            all.push((file, link.then(|| move_behind_link(&home, n, file).1)));
+        }
+        for (n, (file, client)) in [
+            (".claude/settings.json", "claude"),
+            (".codex/hooks.json", "codex"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let hook = json!({"type":"command","command":format!("node /opt/bin/zack hook stop {client}")});
+            let hooks = json!({"hooks":{"Stop":[{"hooks":[hook]}]}});
+            home.write(file, hooks.to_string());
+            all.push((file, link.then(|| move_behind_link(&home, 10 + n, file).1)));
+        }
+        home.connect(false);
+        let (gone, said) = home.disconnect();
+        assert!(gone, "{said}");
+        for (file, target) in all {
+            let at = home.at(file);
+            assert_eq!(fs::read_link(&at).ok(), target, "{file}");
+            // This name is Zack's own.
+            assert_eq!(at.exists(), link || file != own, "{file}");
+            if at.exists() {
+                let json = file.ends_with(".json");
+                assert_eq!(
+                    home.read(file).trim(),
+                    if json { "{}" } else { "" },
+                    "{file}"
+                );
+            }
+        }
     }
 }
 #[test]

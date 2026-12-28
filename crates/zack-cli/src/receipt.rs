@@ -266,6 +266,11 @@ impl<'a> Receipt<'a> {
             None => drop(list.files.remove(path)),
         })
     }
+    /// The link on the list that leads to this file. It stays when the file gets another place.
+    pub fn link_to(&self, file: &Path) -> Option<PathBuf> {
+        let leads = |link: &&PathBuf| fs::canonicalize(link).is_ok_and(|to| to == file);
+        self.list().links.keys().find(leads).cloned()
+    }
     /// Puts a link in its place. The caller has asked for the `state` of the place.
     pub fn link(&self, path: &Path, target: &Path) -> Result<()> {
         if fs::read_link(path).is_ok_and(|to| to == target) {

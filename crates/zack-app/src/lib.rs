@@ -4,6 +4,7 @@ pub mod demo;
 pub mod icons;
 pub mod keys;
 pub mod model;
+pub mod platform;
 pub mod scenes;
 pub mod signin;
 pub mod state;

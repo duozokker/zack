@@ -57,6 +57,27 @@ impl Desk {
             s.poll(tx.clock(), tx);
         });
     }
+    fn tell(&self, news: News) {
+        self.news.send((u64::MAX, news, Frame::default())).unwrap();
+    }
+    /// The app looks for news, and the disk answers whoever waits for it.
+    fn poll(&mut self, disk: Result<(), String>) {
+        let Self { ui, cmds, .. } = self;
+        std::thread::scope(|t| {
+            t.spawn(|| {
+                loop {
+                    match cmds.blocking_recv() {
+                        Some(Cmd::Settle(done)) => break done.send(disk).unwrap(),
+                        Some(Cmd::Drafts(_)) => {}
+                        _ => panic!("something else than typed text was sent"),
+                    }
+                }
+            });
+            ui.update(|s, tx| {
+                s.poll(tx.clock(), tx);
+            });
+        });
+    }
     /// Time passes. After news a new card fades in, so it comes into sight with the second frame, and
     /// the third one reports it. A window draws these at once, before it rests.
     fn wait(&mut self, secs: f64) {
@@ -115,11 +136,16 @@ impl Desk {
             self.next(1.0 / 30.0);
         }
     }
-    /// Scrolls the card. There is more on it than fits.
+    /// Scrolls the card. There is more on it than fits. In a low window only the part above the answers
+    /// scrolls, and the answers stay.
     fn scroll(&mut self, to: f32) {
-        self.ui.update(|s, tx| {
+        let id = self.ui.state.item.clone().unwrap();
+        let part = format!("question-{id}");
+        let low = self.ui.find(&part).is_some();
+        let pane = if low { part } else { format!("card-{id}") };
+        self.ui.update(|_, tx| {
             tx.instant();
-            tx.scroll_to_y(format!("card-{}", s.item.as_ref().unwrap()), to);
+            tx.scroll_to_y(pane, to);
         });
         self.wait(0.0);
     }
@@ -754,6 +780,28 @@ fn a_broken_off_reply_keeps_the_keyboard() {
     }
 }
 
+/// The disk refuses what is being written, so the workspace closes only once it takes it.
+#[test]
+fn a_workspace_that_closes_late_breaks_a_reply_off() {
+    let mut d = Desk::new("i2");
+    d.keys("ryes");
+    d.tell(News::Locked("Signed out".into()));
+    d.poll(Err("The disk is full.".into()));
+    assert!(d.ui.state.locked.is_none());
+    d.wait(0.5);
+    d.keys("!");
+    assert_eq!(d.ui.state.reply["i2"].text, "yes!");
+    d.wait(2.0);
+    d.poll(Ok(()));
+    assert!(d.ui.state.locked.is_some());
+    d.sync(|_| {});
+    d.wait(1.0);
+    d.keys("1ja");
+    d.enter();
+    d.ignored(BROKEN);
+    assert_eq!(d.ui.state.item.as_deref(), Some("i2"));
+}
+
 /// The app hangs while the workspace closes and opens again, so both arrive in one poll.
 #[test]
 fn a_workspace_that_closes_and_opens_at_once_breaks_a_reply_off() {
@@ -762,9 +810,9 @@ fn a_workspace_that_closes_and_opens_at_once_breaks_a_reply_off() {
     let mut withdrawn = Desk::broken_off();
     withdrawn.wait(1.0);
     for (what, mut d) in [("typing", typing), ("withdrawn", withdrawn)] {
-        let closed = News::Locked("Signed out".into());
-        d.news.send((u64::MAX, closed, Frame::default())).unwrap();
-        d.sync(|_| {});
+        d.tell(News::Locked("Signed out".into()));
+        d.tell(News::Db(Box::new(d.db.clone())));
+        d.poll(Ok(()));
         assert!(d.ui.state.locked.is_none(), "{what}");
         assert_eq!(d.ui.state.item.as_deref(), Some("i2"), "{what}");
         d.wait(1.0);
@@ -896,11 +944,8 @@ fn a_broken_off_reply_ends_with_esc_or_a_click() {
     // The workspace closes and opens again while somebody types.
     let mut d = Desk::new("i2");
     d.keys("ryes");
-    let closed = News::Locked("Signed out".into());
-    d.news.send((u64::MAX, closed, Frame::default())).unwrap();
-    d.ui.update(|s, tx| {
-        s.poll(tx.clock(), tx);
-    });
+    d.tell(News::Locked("Signed out".into()));
+    d.poll(Ok(()));
     d.wait(1.0);
     d.keys("ja");
     d.enter();
@@ -932,13 +977,20 @@ fn an_empty_inbox_has_nowhere_to_walk() {
 
 #[test]
 fn only_words_in_sight_are_read() {
-    let long = "The contacts came from three exports. ".repeat(60);
+    // The part above the answers scrolls, or the whole card.
+    for (height, low) in [(500.0, true), (800.0, false)] {
+        words_in_sight(height, low);
+    }
+}
+fn words_in_sight(height: f32, low: bool) {
+    let long = "The contacts came from three exports. ".repeat(120);
     let desk = || {
         let mut d = Desk::new("i2");
-        d.ui.set_viewport((1440.0, 500.0), 1.0);
+        d.ui.set_viewport((1440.0, height), 1.0);
         d.sync(|d| d.inbox[0].cx = long.clone());
         d.wait(0.0);
         d.wait(0.5);
+        assert_eq!(d.ui.find("question-i2").is_some(), low);
         d
     };
     // Whoever has read the question and scrolled on to the answers can answer.

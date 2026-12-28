@@ -355,7 +355,7 @@ pub struct Installed {
     back: Option<Undo>,
     /// The section came with the entry.
     made: bool,
-    /// The file was not there before.
+    /// The file was not there before, and it still is the one that Zack made then.
     created: bool,
 }
 impl Installed {
@@ -475,9 +475,14 @@ fn install_client(
     let place = spot.place().to_owned();
     let before = listed(receipt, &place);
     if let Some((old, known)) = before.as_ref().filter(|(old, _)| *old != place) {
+        // This is another file, or the person has put it somewhere. Zack did not make it there.
+        let known = Installed {
+            created: false,
+            ..known.clone()
+        };
         receipt.note(|list| {
             list.clients.remove(old);
-            list.clients.insert(place.clone(), known.clone());
+            list.clients.insert(place.clone(), known);
             if !list.copies.contains_key(&place)
                 && let Some(copy) = list.copies.remove(old)
             {
@@ -485,7 +490,12 @@ fn install_client(
             }
         })?;
     }
-    let known = before.as_ref().map(|(_, k)| k);
+    // Only as long as it has its place.
+    let before = before.map(|(old, known)| Installed {
+        created: known.created && old == place,
+        ..known
+    });
+    let known = before.as_ref();
     // Only Gemini CLI has hooks and servers in one file. One edit, so that the copy is the file
     // as it was.
     let hooks = legacy::old_hooks("Gemini CLI");
@@ -496,7 +506,7 @@ fn install_client(
         earlier: known.map(|k| k.launch.clone()).filter(|l| l != launch),
         back: None,
         made: known.is_some_and(|k| k.made),
-        created: known.map_or(!place.exists(), |k| k.created),
+        created: known.is_some_and(|k| k.created),
     });
     // The person wrote the same entry, or another tool did. It works, and it is not ours.
     let theirs = Cell::new(false);
@@ -544,6 +554,8 @@ fn install_client(
             let mut mine = mine.borrow_mut();
             mine.back = clean.map(|clean| Undo::between(&clean, after));
             if *outcome == Outcome::Installed {
+                // Without the entry it is not the file of an earlier time, if there is one.
+                mine.created = !is_there(&place);
                 mine.made = data.get(client.section).is_none();
             }
         }
@@ -656,7 +668,7 @@ pub fn remove_clients(receipt: &Receipt) -> Result<Vec<Gone>> {
             }
             Ok(Found::Nothing) => {}
             Ok(Found::Ours(own)) => {
-                if mine.created {
+                if mine.created && Spot::of(&place)?.place() == old {
                     take(&place, Ours::File(&|bytes| bytes.is_empty())).at(place.display())?;
                 }
                 let own = match own.len() {
@@ -675,11 +687,11 @@ pub fn remove_clients(receipt: &Receipt) -> Result<Vec<Gone>> {
 }
 /// Entries that start Zack although nothing on the list says so. Only looks, and into every file
 /// that a client may read.
-pub fn unlisted(homes: &Homes, receipt: &Receipt) -> Vec<(&'static str, PathBuf)> {
+pub fn unlisted(homes: &Homes, receipt: Option<&Receipt>) -> Vec<(&'static str, PathBuf)> {
     let starts = |target: &Target| {
         let client = Client::of(target.name);
         let spot = Spot::of(&target.path).ok()?;
-        if listed(receipt, spot.place()).is_some() {
+        if receipt.is_some_and(|r| listed(r, spot.place()).is_some()) {
             return None;
         }
         let data = look(spot.place(), client.form)?;
@@ -702,6 +714,24 @@ pub fn unlisted(homes: &Homes, receipt: &Receipt) -> Vec<(&'static str, PathBuf)
     all.filter(|t| starts(t).is_some())
         .map(|t| (t.name, t.path))
         .collect()
+}
+/// For `install.sh`, when there is no command and no list. One line for each file of a client that
+/// starts Zack, or that nobody can read although it speaks of Zack.
+pub fn look_for_entries(homes: &Homes) -> Vec<String> {
+    let starts = unlisted(homes, None);
+    let line = |t: Target| {
+        let at = t.path.display();
+        if starts.iter().any(|(_, path)| *path == t.path) {
+            return Some(format!("{} starts Zack: {at}", t.name));
+        }
+        if !t.path.exists() || look(&t.path, Client::of(t.name).form).is_some() {
+            return None;
+        }
+        let bytes = fs::read(&t.path);
+        let speaks = bytes.map_or(true, |b| b.windows(4).any(|w| w == b"zack"));
+        speaks.then(|| format!("{} may start Zack, nobody can read {at}", t.name))
+    };
+    places(homes).into_iter().filter_map(line).collect()
 }
 fn remove_client(receipt: &Receipt, name: &str, place: &Path, mine: &Installed) -> Result<Found> {
     let client = Client::of(name);

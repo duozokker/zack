@@ -6,7 +6,7 @@ use crate::state::{Act, Prop, Screen, State};
 use crate::theme::Tokens;
 use rune::{Cx, El, col, el, row};
 
-pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     let t = &s.t;
     let my = s.screen == Screen::My;
     let tabs = if my {
@@ -93,7 +93,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         );
     }
     e = e.child(if s.board {
-        board(s, cx.window_size().0)
+        board(s, room.width)
     } else {
         scroll("issues")
             .role("listbox")
@@ -384,10 +384,9 @@ fn approve(s: &State, i: &Issue) -> El {
 
 /// The room for a title on a card: the same shares as the layout below, so it can be cut between
 /// words before it is drawn.
-pub(super) fn title_width(s: &State, width: f32, columns: usize, rail: bool) -> f32 {
+pub(super) fn title_width(width: f32, columns: usize, rail: bool) -> f32 {
     let n = columns as f32;
-    let side = if s.mini { 52.0 } else { 220.0 };
-    let inner = width - side - 8.0 - 2.0 - 24.0 - 8.0 * (n - 1.0);
+    let inner = width - 24.0 - 8.0 * (n - 1.0);
     let share = if rail {
         (inner - 44.0) / (n - 1.0)
     } else {
@@ -408,7 +407,7 @@ pub(super) fn columns(key: &str) -> El {
 fn board(s: &State, width: f32) -> El {
     let t = &s.t;
     let pool = s.pool();
-    let line = title_width(s, width, St::ORDER.len(), s.fold.contains(&St::Done));
+    let line = title_width(width, St::ORDER.len(), s.fold.contains(&St::Done));
     columns("board").children(St::ORDER.into_iter().map(|st| {
         let list: Vec<&Issue> = pool.iter().copied().filter(|i| i.st == st).collect();
         let over = s.drop_on == Some(st);

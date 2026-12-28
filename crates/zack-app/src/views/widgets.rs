@@ -366,6 +366,17 @@ pub fn button(
     keys: &str,
     act: Act,
 ) -> El {
+    button_press(t, kind, icon_, label, keys, on(act))
+}
+
+pub(super) fn button_press(
+    t: &Tokens,
+    kind: Kind,
+    icon_: Option<&'static Icon>,
+    label: &str,
+    keys: &str,
+    press: impl Fn(&mut State, &mut rune::Tx) + 'static,
+) -> El {
     let (ink, glyph) = match kind {
         Kind::Primary => (t.on, t.on),
         Kind::Secondary => (t.ink, t.ink2),
@@ -392,7 +403,7 @@ pub fn button(
     } else {
         e = e.children(caps(t, keys));
     }
-    focusable(e.role("button").label(label).on_press(on(act)), t)
+    focusable(e.role("button").label(label).on_press(press), t)
 }
 /// 22 high, inside a row or card. Only "Approve" on drafts.
 pub fn micro(t: &Tokens, label: &str, name: String, act: Act) -> El {
@@ -633,6 +644,7 @@ pub fn tab_strip(t: &Tokens, tabs: Vec<(String, bool, Act)>) -> [El; 2] {
 pub fn head(t: &Tokens) -> El {
     row()
         .h(44.0)
+        .window_drag()
         .pl(16.0)
         .pr(10.0)
         .gap(8.0)

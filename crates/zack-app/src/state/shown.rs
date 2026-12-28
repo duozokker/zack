@@ -15,7 +15,7 @@ const GONE: &str = "Not counted. This question is no longer open.";
 const COVERED: &str = "Not counted. Something covers the question.";
 const UNREAD: &str = "Not counted. The question is out of sight. Scroll up to read it.";
 const BROKEN: &str = "Not counted. Your reply was interrupted. Press Esc to go on.";
-const DRAFT: &str = "This question has changed. Read it, then press Enter to send.";
+const DRAFT: &str = "This question may have changed. Read it, then press Enter to send.";
 
 /// One version of one question.
 #[derive(Clone, Debug, PartialEq)]
@@ -227,6 +227,8 @@ impl State {
             },
             Some(s) if s.card == *card && !s.changed => Err(NEW),
             Some(s) if s.card.id == card.id => Err(CHANGED),
+            // One pane, and the list is in it.
+            None if self.listing => Err(COVERED),
             _ => Err(NEW),
         }
     }

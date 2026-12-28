@@ -7,9 +7,9 @@ use crate::model::*;
 use crate::state::{Act, PTab, Screen, State};
 use rune::{Cx, El, col, el, row};
 
-pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     if let Some(p) = s.proj.as_ref().and_then(|p| s.db.project(p)) {
-        return page(s, p, cx);
+        return page(s, p, cx, room);
     }
     let t = &s.t;
     let mut tabs = vec![("Overview", PTab::Overview), ("Roadmap", PTab::Roadmap)];
@@ -414,7 +414,7 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
 
 // ── Project page ───────────────────────────────────────────────────────────
 
-fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
+fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
     let t = &s.t;
     let (d, n) = s.db.progress(&p.id);
     let health = Health::SET
@@ -442,7 +442,7 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
             .grow(1.0)
             .min_h(0.0)
             .child(top)
-            .child(contacts::view(s, cx));
+            .child(contacts::view(s, cx, room));
     }
     let facts = row()
         .flex_wrap()
