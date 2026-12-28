@@ -345,6 +345,10 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
             go(s, Act::Undo { sure: true })
         }
         // ⌘Enter sends from any field of a dialog. Plain Enter belongs to the title.
+        // With Shift the dialog stays open for the next one.
+        Overlay::NewIssue if matches!(k, K::Enter) && e.mods.cmd && e.mods.shift => {
+            go(s, Act::Capture(capture::Do::CreateMore))
+        }
         Overlay::NewIssue if matches!(k, K::Enter) && e.mods.cmd => go(s, Act::Create),
         Overlay::NewProject if matches!(k, K::Enter) && e.mods.cmd => go(s, Act::CreateProject),
         Overlay::NewIssue

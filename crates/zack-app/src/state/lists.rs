@@ -168,8 +168,8 @@ pub enum Do {
     Fold(Part),
     /// The whole filter, with the days that are only here.
     Filter(Filter, Option<Soon>),
-    /// Issues and their new positions.
-    Place(Vec<(String, f64)>),
+    /// Issues, in this order, behind another one of their priority, or before all of them.
+    Place(Vec<String>, Option<String>),
     Nobody(Vec<String>),
     Milestone(Vec<String>, String),
     Side(Vec<String>, Side),
@@ -284,6 +284,46 @@ fn key(i: &Issue, sort: Sort, prio: u8, changed: i64) -> [i64; 4] {
         Sort::Changed => [-changed, a, b, c],
     }
 }
+/// The order of the server: priority, place, number.
+pub(crate) fn rank(i: &Issue) -> [i64; 4] {
+    key(i, Sort::Priority, i.prio, 0)
+}
+/// The next place behind `above`, or the first of all. Places are positions with their numbers.
+fn below(all: impl Iterator<Item = (f64, i64)>, above: Option<(f64, i64)>) -> Option<f64> {
+    let rank = |x: &(f64, i64)| (bits(x.0), x.1);
+    let above = above.as_ref().map(rank);
+    all.filter(|x| above.is_none_or(|a| rank(x) > a))
+        .min_by_key(rank)
+        .map(|x| x.0)
+}
+/// Where a move that is still on its way puts an issue. The server gets the neighbour and gives the
+/// position, so until then this device works one out. `None` without a move or a neighbour.
+pub(crate) fn moved(rows: &[crate::store::Row], id: &str, patch: &Value) -> Option<f64> {
+    let after = patch["after"].as_str();
+    if after.is_none() && patch["first"] != true {
+        return None;
+    }
+    let mine = &rows.iter().find(|r| r.id == id)?.data["priority"];
+    let near = || {
+        rows.iter()
+            .filter(move |r| r.kind == "issue" && r.id != id && r.data["priority"] == *mine)
+    };
+    let place = |r: &crate::store::Row| {
+        let at = &r.data["position"];
+        let at = at.as_f64().or_else(|| at.as_str()?.parse().ok())?;
+        Some((at, r.data["number"].as_i64().unwrap_or(i64::MAX)))
+    };
+    let above = match after {
+        Some(a) => Some(place(near().find(|r| r.id == a)?)?),
+        None => None,
+    };
+    between(
+        above.map(|x| x.0),
+        below(near().filter_map(place), above),
+        1,
+    )?
+    .pop()
+}
 /// Room for `n` issues between two neighbours, never on zero, which means "nobody moved it".
 fn between(above: Option<f64>, below: Option<f64>, n: usize) -> Option<Vec<f64>> {
     let below = below.filter(|b| b.is_finite());
@@ -316,16 +356,31 @@ impl State {
                 }
             }
             Do::Filter(f, soon) => self.sift(f, soon),
-            Do::Place(seats) => {
-                let ids: Vec<String> = seats.iter().map(|x| x.0.clone()).collect();
-                let at: HashMap<String, f64> = seats.into_iter().collect();
+            Do::Place(ids, after) => {
+                let Some(seats) = self.seats(&ids, after.as_deref()) else {
+                    return;
+                };
+                let at: HashMap<&String, f64> = ids.iter().zip(seats).collect();
                 let to = |i: &Issue| at.get(&i.id).copied().unwrap_or(i.position);
+                // Each one goes behind the one before it.
+                let ahead = std::iter::once(after.as_ref()).chain(ids.iter().map(Some));
+                let wire: HashMap<&String, Value> = ids
+                    .iter()
+                    .zip(ahead)
+                    .map(|(id, ahead)| {
+                        let patch = match ahead {
+                            Some(a) => json!({"after": self.remote(a).map(|r| r.id)}),
+                            None => json!({"first": true}),
+                        };
+                        (id, patch)
+                    })
+                    .collect();
                 let picked = std::mem::take(&mut self.sel);
                 self.patch_each(
                     &ids,
                     "moved",
                     "changed the order",
-                    |i| json!({"position": to(i)}),
+                    |i| wire.get(&i.id).cloned().unwrap_or_default(),
                     |i| i.position = to(i),
                 );
                 // The next step moves the same ones.
@@ -784,14 +839,40 @@ impl State {
             (i.prio == prio && !i.draft).then_some(i)
         };
         let (above, below) = (gap.checked_sub(1).and_then(near), near(gap));
-        let seats = between(above.map(seat), below.map(seat), held.len())?;
+        // Issues that this list does not show keep their place between the others.
+        let after = above.or_else(|| self.ahead(below?, held));
+        if after.is_some_and(|i| !seat(i).is_finite()) {
+            return None;
+        }
         let line = match (above, below) {
             (_, Some(i)) => (i.id.clone(), false),
             (Some(i), None) => (i.id.clone(), true),
             _ => return None,
         };
-        let ids = held.iter().map(|n| of(*n).id.clone());
-        Some((line, Act::Lists(Do::Place(ids.zip(seats).collect()))))
+        let ids = held.iter().map(|n| of(*n).id.clone()).collect();
+        let after = after.map(|i| i.id.clone());
+        Some((line, Act::Lists(Do::Place(ids, after))))
+    }
+    /// The issue right before this one among all of its priority.
+    fn ahead(&self, i: &Issue, held: &[usize]) -> Option<&Issue> {
+        let all = self.db.issues.iter().enumerate();
+        all.filter(|(n, x)| x.prio == i.prio && !x.draft && !held.contains(n))
+            .map(|(_, x)| x)
+            .filter(|x| rank(x) < rank(i))
+            .max_by_key(|x| rank(x))
+    }
+    /// The positions these get here until the server says which they are.
+    fn seats(&self, ids: &[String], after: Option<&str>) -> Option<Vec<f64>> {
+        let d = &self.db;
+        let prio = d.issue(ids.first()?)?.prio;
+        let place = |i: &Issue| (seat(i), number(i));
+        let above = match after {
+            Some(a) => Some(place(d.issue(a)?)),
+            None => None,
+        };
+        let rest = d.issues.iter();
+        let rest = rest.filter(|i| i.prio == prio && !i.draft && !ids.contains(&i.id));
+        between(above.map(|x| x.0), below(rest.map(place), above), ids.len())
     }
     /// One step up or down inside the same priority of the same group.
     fn step(&self, ids: &[String], down: bool) -> Option<Act> {
@@ -1416,7 +1497,7 @@ impl State {
             add("status", format!("Status: {}", s.name()), &|f| f.st = None);
         }
         if let Some(p) = &f.project {
-            let name = d.project(p).map_or(p.as_str(), |p| &p.name);
+            let name = d.project(p).map_or("not available", |p| &p.name);
             add("project", format!("Project: {name}"), &|f| f.project = None);
         }
         if let Some(a) = f.agent {
@@ -1424,12 +1505,13 @@ impl State {
             add("kind", format!("Assignee: {who}"), &|f| f.agent = None);
         }
         if let Some(w) = &f.who {
-            add("person", format!("Assignee: {}", d.name(w)), &|f| {
-                f.who = None
-            });
+            let name = d.person(w).map_or("not available", |w| &w.name);
+            add("person", format!("Assignee: {name}"), &|f| f.who = None);
         }
         if let Some(l) = &f.label {
-            add("label", format!("Label: {l}"), &|f| f.label = None);
+            let known = self.live.is_none() || d.label_ids.contains_key(l);
+            let name = if known { l.as_str() } else { "archived" };
+            add("label", format!("Label: {name}"), &|f| f.label = None);
         }
         if let Some(m) = &f.milestone {
             let name = self.milestone(m).map_or("archived", |m| &m.name);

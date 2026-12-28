@@ -4,9 +4,9 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 use zack_app::actions::{self, On, Row as Action};
 use zack_app::model::{Db, Filter, Side, St};
-use zack_app::state::{Act, Screen, State};
+use zack_app::state::{Act, Overlay, Screen, State};
 use zack_app::store::{Pending, Row};
-use zack_app::sync;
+use zack_app::{keys, sync, views};
 
 fn row(kind: &str, id: &str, data: Value) -> Row {
     Row {
@@ -472,4 +472,53 @@ fn an_undo_brings_the_stamp_back_with_the_data() {
     assert_ne!(s.db.stamp.0, old);
     s.apply(Act::Undo { sure: true });
     assert_eq!(s.db.stamp.0, old);
+}
+
+/// The menu hangs on a chip of the dialog. Without the dialog it had nowhere to be drawn.
+#[test]
+fn a_menu_of_a_dialog_is_on_the_screen_with_it() {
+    let env = rune::Env::new(true, 1.0);
+    let mut ui = rune::Runtime::new(State::mock(), views::view, (1440.0, 900.0), env);
+    ui.hooks.on_key_capture = Some(keys::capture);
+    ui.frame(0.0);
+    let click = |ui: &mut rune::Runtime<State>, x: f32, y: f32| {
+        ui.pointer_down(x, y);
+        ui.pointer_up(x, y);
+        ui.frame(0.2);
+        ui.frame(0.2);
+    };
+    let key = |ui: &mut rune::Runtime<State>, text: &str| {
+        ui.key(rune::KeyEvent {
+            key: rune::Key::Text(text.into()),
+            mods: rune::Mods::default(),
+        });
+        ui.frame(0.2);
+    };
+    key(&mut ui, "c");
+    let in_dialog = |ui: &rune::Runtime<State>| matches!(ui.state.ov, Some(Overlay::NewIssue));
+    assert!(in_dialog(&ui));
+
+    let (x, y) = ui.find("new-Priority").unwrap();
+    click(&mut ui, x, y);
+    assert!(ui.find("menu-0").is_some() && ui.find("new-title").is_some());
+    // A press beside it closes the menu, not the dialog.
+    click(&mut ui, 720.0, 880.0);
+    assert!(in_dialog(&ui) && ui.find("menu-0").is_none());
+
+    // A number picks and is no text for the title behind it.
+    let (x, y) = ui.find("new-Priority").unwrap();
+    click(&mut ui, x, y);
+    key(&mut ui, "1");
+    assert!(in_dialog(&ui));
+    assert_eq!(
+        (ui.state.draft.prio, ui.state.draft.title.text.as_str()),
+        (4, "")
+    );
+
+    // So does a press on the row.
+    click(&mut ui, x, y);
+    let (x, y) = ui.find("menu-3").unwrap();
+    click(&mut ui, x, y);
+    assert!(in_dialog(&ui));
+    assert_eq!(ui.state.draft.prio, 1);
 }

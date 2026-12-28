@@ -7,7 +7,7 @@ use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode};
 
 struct Desk {
     ui: Window,
-    news: mpsc::Sender<(u64, News)>,
+    news: mpsc::Sender<(u64, News, Frame)>,
     cmds: chan::UnboundedReceiver<Cmd>,
     db: Db,
 }
@@ -23,6 +23,8 @@ impl Desk {
             tx,
             rx,
             sent: 0,
+            frame: Frame::default(),
+            hurry: Arc::new(Notify::new()),
             reported_stop: false,
         });
         let env = rune::Env::new(true, 1.0);
@@ -48,7 +50,7 @@ impl Desk {
     fn sync(&mut self, f: impl FnOnce(&mut Db)) {
         f(&mut self.db);
         let news = News::Db(Box::new(self.db.clone()));
-        self.news.send((u64::MAX, news)).unwrap();
+        self.news.send((u64::MAX, news, Frame::default())).unwrap();
         self.ui.update(|s, tx| {
             s.poll(tx.clock(), tx);
         });
@@ -132,7 +134,7 @@ impl Desk {
     fn sent(&mut self) -> Vec<(String, Value)> {
         std::iter::from_fn(|| self.cmds.try_recv().ok())
             .filter_map(|c| match c {
-                Cmd::Write(p, _) => Some((p.op, p.input)),
+                Cmd::Write(p, ..) => Some((p.op, p.input)),
                 _ => None,
             })
             .collect()
