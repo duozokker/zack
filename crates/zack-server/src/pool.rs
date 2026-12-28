@@ -2,6 +2,10 @@
 use sqlx::{Connection, postgres::PgPoolOptions};
 use std::time::Duration;
 
+/// How often Postgres looks whether the client is still there. One on Windows cannot, and refuses
+/// anything but 0. The server runs there only to prove the installer.
+const LOOKS: &str = if cfg!(windows) { "0" } else { "100ms" };
+
 pub fn runtime() -> PgPoolOptions {
     PgPoolOptions::new()
         .max_connections(24)
@@ -13,8 +17,9 @@ pub fn runtime() -> PgPoolOptions {
                 sqlx::query(
                     "SELECT set_config('statement_timeout','14s',false),
                            set_config('lock_timeout','14s',false),
-                           set_config('client_connection_check_interval','100ms',false)",
+                           set_config('client_connection_check_interval',$1,false)",
                 )
+                .bind(LOOKS)
                 .execute(conn)
                 .await?;
                 Ok(())
