@@ -1,0 +1,21 @@
+name: Open probe
+on:
+  push:
+    branches: [dc/open-clean-probe]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: gh run download 52310601686 --repo "$GITHUB_REPOSITORY" -n mac-desktop -D got
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: bash scripts/desktop/open-probe.sh "$PWD/got/dist/Zack.dmg" "$PWD/shots"
+        timeout-minutes: 10
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: probe, path: shots }
