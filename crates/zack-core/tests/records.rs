@@ -1071,6 +1071,27 @@ async fn a_quiet_project_steps_aside_and_says_so() {
     assert_eq!(w.event("project", &lone).await["op"], "sweep.project");
 }
 
+/// The suggestion was made for the project as it is. Waking it would outdate the suggestion.
+#[tokio::test]
+async fn a_change_suggested_to_a_quiet_project_can_be_approved() {
+    let w = World::new().await;
+    let source = w.issue(json!({"title":"Source"})).await;
+    let project = w.project(json!({})).await;
+    w.age(TWO_WEEKS + 1).await;
+    assert_eq!(w.sweep().await, 1);
+    let quiet = w.projects(true).await[0].clone();
+    let input = json!({"id":project["id"],"expected":quiet["rev"],"name":"Shop","slug":project["slug"],"tier":"firma",
+        "health":"unknown","archived":false,"lead_id":w.bob.actor,
+        "evidence":{"note":"It sells things","source_ref":format!("issue:{}", s(&source["id"]))}});
+    let card = w.ok(w.agent, "project.save", input).await["value"].clone();
+    assert_eq!(w.projects(true).await, [quiet]);
+    let yes = json!({"id":card["id"],"expected":card["rev"],"decision":"approve"});
+    w.ok(w.bob, "proposal.resolve", yes).await;
+    let live = w.projects(false).await;
+    assert_eq!((&live[0]["name"], live.len()), (&json!("Shop"), 1));
+    assert!(live[0].get("quiet").is_none());
+}
+
 #[tokio::test]
 async fn release_day_archives_nothing() {
     let w = World::new().await;

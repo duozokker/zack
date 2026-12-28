@@ -150,7 +150,10 @@ pub(crate) async fn wake(tx: &mut Tx<'_>, workspace: Id) -> Result<(), ErrorCode
         return Ok(());
     }
     let next = crate::sync::pending_seq(tx, workspace).await?;
-    let touched: Vec<Option<Id>> = sqlx::query_scalar(touched!("e.sync_seq=$2"))
+    // A save of the project itself says whether it is there. One that is only suggested would be
+    // outdated at once if it moved the project it is about.
+    let entries = touched!("e.sync_seq=$2 AND e.op<>'project.save'");
+    let touched: Vec<Option<Id>> = sqlx::query_scalar(entries)
         .bind(workspace)
         .bind(next.get())
         .fetch_all(&mut **tx)

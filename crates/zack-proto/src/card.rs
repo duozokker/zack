@@ -181,10 +181,11 @@ enum Sort {
     /// Many of them, in no order.
     Many(&'static str),
     Stand,
+    Number,
     /// An instruction, which has no current value.
     Order,
 }
-use Sort::{Flag, Many, One, Order, Text};
+use Sort::{Flag, Many, Number, One, Order, Text};
 type Fields = &'static [(&'static str, &'static str, Sort)];
 
 const ISSUE: Fields = &[
@@ -201,6 +202,8 @@ const ISSUE: Fields = &[
     ("due_on", "Due", Text),
     ("planned_on", "Planned", Text),
     ("renew_backlog", "Renew backlog", Order),
+    ("position", "Place in the list", Number),
+    ("archived", "Archived", Flag),
     ("body", "Description", Text),
     ("stand", "Stand", Sort::Stand),
 ];
@@ -217,7 +220,11 @@ const PROJECT: Fields = &[
     ("archived", "Archived", Flag),
     ("goal", "Goal", Text),
 ];
-const LABEL: Fields = &[("name", "Name", Text), ("color", "Color", Text)];
+const LABEL: Fields = &[
+    ("name", "Name", Text),
+    ("color", "Color", Text),
+    ("archived", "Archived", Flag),
+];
 const PAGE: Fields = &[
     ("title", "Title", Text),
     ("slug", "Slug", Text),
@@ -236,7 +243,15 @@ const STAND: [(&str, &str); 5] = [
 /// Parts of a write that say which record it means and why, not what changes.
 const FRAME: [&str; 4] = ["id", "expected", "mode", "evidence"];
 /// What the server keeps itself. No write can change it.
-const KEPT: [&str; 6] = ["id", "rev", "author", "updated_at", "links", "backlinks"];
+const KEPT: [&str; 7] = [
+    "id",
+    "rev",
+    "author",
+    "updated_at",
+    "links",
+    "backlinks",
+    "quiet",
+];
 
 /// The ids in a suggestion and in the current version, for whoever has to look their names up.
 pub fn ids(op: &str, input: &Value, now: Option<&Value>) -> BTreeSet<String> {
@@ -316,6 +331,10 @@ pub fn suggestion(
             Flag => put(&|v| match v {
                 Value::Null => Some(EMPTY.into()),
                 v => v.as_bool().map(yes),
+            }),
+            Number => put(&|v| match v {
+                Value::Number(n) => Some(n.to_string()),
+                v => blank(v).then(|| EMPTY.into()),
             }),
             Order => match after.as_bool() {
                 Some(b) => card.put(title, None, Some(yes(b)), false),
@@ -571,6 +590,19 @@ mod tests {
             &names,
         );
         assert!(card.lines.is_empty() && card.offer(false, 9_000) == Offer::Approve);
+    }
+
+    #[test]
+    fn a_place_and_a_quiet_project_can_be_approved() {
+        let card = update(json!({"position": 2.5}), json!({"position": 7.0}), &[]);
+        assert_eq!(lines(&card), ["Place in the list: 7.0 → 2.5"]);
+        assert_eq!(card.offer(false, 9_000), Offer::Approve);
+        let input = json!({"id": "p", "expected": "2", "name": "B", "archived": false});
+        let now =
+            json!({"id": "p", "rev": "2", "name": "A", "archived": true, "quiet": "2026-01-02"});
+        let card = suggestion("project.save", &input, Some(&now), Base::Same, &[]);
+        assert_eq!(lines(&card), ["Name: A → B", "Archived: yes → no"]);
+        assert_eq!(card.offer(false, 9_000), Offer::Approve);
     }
 
     #[test]
