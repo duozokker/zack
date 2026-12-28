@@ -1,7 +1,7 @@
 //! Everything that floats: palette, peek, menus, theme, dialogs, team, toast.
 use super::inspector::stand;
 use super::widgets::*;
-use super::{capture, new_issue, palette};
+use super::{capture, new_issue, palette, plan, props};
 use crate::icons;
 use crate::model::*;
 use crate::state::*;
@@ -62,11 +62,11 @@ const KEYS: [(&str, &[(&str, &str)]); 4] = [
     ),
 ];
 
-fn close(s: &mut State) {
+pub(super) fn close(s: &mut State) {
     s.apply(Act::CloseOverlay);
 }
 /// Popovers opened by pointer grow in 120 ms. Keyboard opens are instant.
-fn grow(s: &State, e: El) -> El {
+pub(super) fn grow(s: &State, e: El) -> El {
     let small = Transition::asymmetric(
         Transition::scale(0.97).combined(Transition::opacity()),
         Transition::none(),
@@ -109,6 +109,8 @@ pub fn view(s: &State, size: (f32, f32)) -> Option<El> {
         Overlay::Theme => theme(s),
         Overlay::NewIssue => dialog(s, size, "New issue", 560.0, new_issue::view(s)),
         Overlay::Capture => dialog(s, size, "New issue", 560.0, capture::view(s)),
+        Overlay::Props(x) => props::sheet(s, size, x),
+        Overlay::Plan(x) => plan::sheet(s, x),
         Overlay::NewProject => new_project(s, size),
         Overlay::AddKey { col } => add_key(s, size, col),
         Overlay::Keys => shortcuts(s, size),
@@ -211,7 +213,7 @@ fn menu(s: &State, m: &Menu) -> El {
         .min_w(200.0)
         .max_w(300.0)
         .padding(4.0)
-        .max_h(360.0)
+        .max_h(440.0)
         .scroll(ScrollSpec::default());
     if !m.title.is_empty() {
         e = e.child(txt(&m.title, META, t.ink3).px(8.0).pt(6.0).pb(4.0));

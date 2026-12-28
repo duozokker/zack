@@ -1,8 +1,8 @@
 //! Projects: overview, roadmap, cycles, project page.
 use super::contacts;
 use super::issues::groups;
-use super::plan;
 use super::widgets::*;
+use super::{lists, plan};
 use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
@@ -235,7 +235,9 @@ fn roadmap(s: &State) -> El {
                 .fill(t.line),
         );
         let (d, total) = s.db.progress(&p.id);
-        if p.to > p.from {
+        // Days outside the window end at its edge.
+        let (from, to) = (p.from.max(0), p.to.clamp(0, tl.span));
+        if to > from {
             let share = if total == 0 {
                 0.0
             } else {
@@ -243,8 +245,8 @@ fn roadmap(s: &State) -> El {
             };
             let bar = el()
                 .pin(None, Some(top + 14.0), None, None)
-                .left_frac(x(p.from))
-                .w_frac(x(p.to - p.from))
+                .left_frac(x(from))
+                .w_frac(x(to - from))
                 .h(BAR_H)
                 .radius(6.0)
                 .fill(t.plate)
@@ -265,12 +267,12 @@ fn roadmap(s: &State) -> El {
             ));
         }
         // Overdue is one calm line from the missed date to today. The words stand in the column.
-        if p.health == Health::Off && p.to > 0 && p.to < tl.today {
+        if p.health == Health::Off && to > 0 && to < tl.today {
             chart = chart.child(
                 row()
                     .pin(None, Some(top + ROW_H / 2.0 - 1.0), None, None)
-                    .left_frac(x(p.to))
-                    .w_frac(x(tl.today - p.to))
+                    .left_frac(x(to))
+                    .w_frac(x(tl.today - to))
                     .pl(MARK / 2.0 + 3.0)
                     .pr(4.0)
                     .child(el().h(2.0).grow(1.0).radius(1.0).fill(t.needs.glyph))
@@ -521,12 +523,7 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
         );
     }
     if p.product {
-        let part = |x: Side, l: &str| (None, l.to_string(), s.side == x, Act::Side(x));
-        inner = inner.child(row().mt(28.0).child(segment(
-            t,
-            "Side",
-            vec![part(Side::Sales, "Sales"), part(Side::Product, "Product")],
-        )));
+        inner = inner.child(row().mt(28.0).child(lists::sides(s)));
     }
     col().grow(1.0).min_h(0.0).child(top).child(
         scroll(&format!("project-{}", p.id))

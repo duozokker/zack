@@ -1,4 +1,5 @@
 //! Keyboard. Every shortcut ends in the same [`Act`] a click would send, and lands in the next frame.
+use crate::actions;
 use crate::model::*;
 use crate::state::contacts::ContactAct;
 use crate::state::*;
@@ -44,6 +45,50 @@ fn digit(k: &K) -> Option<usize> {
     }
 }
 
+/// The key as a row spells it: "l", "mod+backspace".
+fn spelled(e: &KeyEvent) -> Option<String> {
+    let name = match &e.key {
+        Key::Text(t) => t.to_lowercase(),
+        Key::Command(c) => c.to_string(),
+        Key::Enter => "enter".into(),
+        Key::Backspace => "backspace".into(),
+        Key::Delete => "delete".into(),
+        Key::Up => "up".into(),
+        Key::Down => "down".into(),
+        Key::Left => "left".into(),
+        Key::Right => "right".into(),
+        _ => return None,
+    };
+    let mut out = String::new();
+    // Rune sets `cmd` for ⌘ on a Mac and for Ctrl elsewhere.
+    if e.mods.cmd {
+        out.push_str("mod+");
+    } else if e.mods.ctrl {
+        return None;
+    }
+    if e.mods.alt {
+        out.push_str("alt+");
+    }
+    // A shifted letter arrives as its capital.
+    if e.mods.shift {
+        out.push_str("shift+");
+    }
+    Some(out + &name)
+}
+/// Every key that belongs to a row, after the keys of the app itself.
+fn row_key(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
+    let act = spelled(e).and_then(|k| actions::by_key(s, &actions::current(s), &k));
+    let Some(act) = act else { return false };
+    s.pointer = false;
+    tx.instant();
+    s.run(act, tx);
+    // The row may stand somewhere else now.
+    if s.is_list() {
+        tx.scroll_into_view(format!("row-{}", s.cur));
+    }
+    true
+}
+
 /// `on_key_capture`: true means the key is used up.
 pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     let k = key(e);
@@ -75,6 +120,7 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
         if matches!(k, K::Esc) {
             tx.instant();
             tx.blur();
+            s.leave_name();
             if s.editing.is_some() {
                 s.run(Act::EndEdit, tx);
             } else {
@@ -85,7 +131,7 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     if e.mods.cmd || e.mods.ctrl || e.mods.alt {
-        return false;
+        return row_key(s, e, tx);
     }
     // A focused button keeps its own Enter and Space.
     let on_button = tx.focused().is_some() && matches!(k, K::Enter | K::Char(" "));
@@ -150,15 +196,12 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
         _ => {}
     }
     if s.screen == Screen::Inbox && s.open.is_none() {
-        return inbox(s, &k, tx);
+        return inbox(s, &k, tx) || row_key(s, e, tx);
     }
     if s.on_contacts() && s.open.is_none() {
-        return contacts(s, &k, tx);
+        return contacts(s, &k, tx) || row_key(s, e, tx);
     }
-    if s.is_list() {
-        return list(s, &k, e.mods.shift, tx);
-    }
-    false
+    (s.is_list() && list(s, &k, e.mods.shift, tx)) || row_key(s, e, tx)
 }
 
 fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool {
@@ -233,6 +276,8 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
                 _ => true,
             }
         }
+        Overlay::Props(_) => props::key(s, e, tx),
+        Overlay::Plan(_) => plan::key(s, e, tx),
         Overlay::Keys => {
             if matches!(k, K::Char("?")) {
                 return go(s, Act::CloseOverlay);
@@ -403,21 +448,7 @@ fn list(s: &mut State, k: &K, shift: bool, tx: &mut Tx) -> bool {
         return true;
     }
     if s.is_board() && matches!(k, K::Left | K::Right) {
-        let pool = s.pool();
-        let at =
-            s.db.issue(&s.cur)
-                .and_then(|i| St::ORDER.iter().position(|x| *x == i.st))
-                .unwrap_or(0);
-        let first = |st: &St| {
-            let open = !(*st == St::Done && s.fold.contains(st));
-            pool.iter()
-                .find(|i| i.st == *st && open)
-                .map(|i| i.id.clone())
-        };
-        let next = match k {
-            K::Right => St::ORDER[at + 1..].iter().find_map(first),
-            _ => St::ORDER[..at].iter().rev().find_map(first),
-        };
+        let next = s.beside(matches!(k, K::Right));
         if let Some(id) = next {
             tx.instant();
             tx.scroll_into_view(format!("row-{id}"));
@@ -440,7 +471,7 @@ fn list(s: &mut State, k: &K, shift: bool, tx: &mut Tx) -> bool {
         K::Char("s" | "S") => go(s, Act::PropMenu(Prop::Status, cur)),
         K::Char("p" | "P") => go(s, Act::PropMenu(Prop::Priority, cur)),
         K::Char("a" | "A") => go(s, Act::PropMenu(Prop::Who, cur)),
-        K::Char("f" | "F") if s.screen == Screen::Issues => go(s, Act::FilterMenu),
+        K::Char("f" | "F") if s.can_filter() => go(s, Act::FilterMenu),
         K::Char("v" | "V") if s.screen != Screen::Projects => go(s, Act::Board(!s.board)),
         _ => false,
     }

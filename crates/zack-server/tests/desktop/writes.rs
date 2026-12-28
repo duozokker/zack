@@ -272,6 +272,7 @@ async fn desktop_writes() {
         agent: Some(true),
         draft: true,
         high: true,
+        ..Default::default()
     };
     ui.state.apply(Act::SetFilter(filter.clone()));
     ui.state.apply(Act::Board(true));
