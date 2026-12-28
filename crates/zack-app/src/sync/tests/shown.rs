@@ -67,7 +67,9 @@ impl Desk {
     }
     /// A key goes down. The next frame takes it.
     fn down(&mut self, key: Key) {
-        let mods = Mods::default();
+        self.press(key, Mods::default());
+    }
+    fn press(&mut self, key: Key, mods: Mods) {
         self.ui.key(KeyEvent { key, mods });
     }
     fn key(&mut self, key: Key) {
@@ -274,6 +276,23 @@ fn a_reply_belongs_to_the_version_it_was_written_for() {
     d.keys("rmerge them and keep the newest one");
     d.enter();
     d.answered("i2");
+
+    // Each version is told once and then has one fixed moment. Enter every 300 ms: the first is told
+    // why, the second comes too early, the third sends.
+    let mut d = Desk::new("i2");
+    d.keys("ryes");
+    for q in ["Delete the contacts?", "Delete all contacts?"] {
+        d.sync(|d| d.inbox[0].q = q.into());
+        d.wait(1.0);
+        d.enter();
+        d.ignored(REREAD);
+    }
+    d.next(0.3);
+    d.enter();
+    d.ignored(REREAD);
+    d.next(0.3);
+    d.enter();
+    assert_eq!(d.answered("i2")["reply"]["text"], "yes");
 
     // A text begun after the change was written for the new version.
     let mut d = Desk::new("i2");
@@ -639,6 +658,136 @@ fn typing_that_loses_its_question_decides_nothing() {
     d.keys("je");
     d.enter();
     assert_eq!(d.sent(), []);
+}
+
+#[test]
+fn every_key_is_typing_until_the_hands_rest() {
+    let broken_off = || {
+        let mut d = Desk::new("i1");
+        d.keys("ryes");
+        d.sync(|d| {
+            d.inbox.remove(0);
+        });
+        d.wait(0.0);
+        d
+    };
+    let (none, ctrl, alt, shift) = (
+        Mods::default(),
+        Mods {
+            ctrl: true,
+            ..Default::default()
+        },
+        Mods {
+            alt: true,
+            ..Default::default()
+        },
+        Mods {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    let cmd = Mods {
+        cmd: true,
+        ..Default::default()
+    };
+    // Whatever a keyboard types, and characters no shortcut of the app knows.
+    let mut keys: Vec<(Key, Mods)> = (' '..='~')
+        .chain("ßé☃".chars())
+        .map(|c| (Key::Text(c.into()), none))
+        .collect();
+    let named = [
+        Key::Enter,
+        Key::Backspace,
+        Key::Delete,
+        Key::Left,
+        Key::Right,
+        Key::Up,
+        Key::Down,
+        Key::Home,
+        Key::End,
+        Key::PageUp,
+        Key::PageDown,
+        Key::Insert,
+        Key::PrintScreen,
+        Key::ModeChange,
+        Key::GroupNext,
+        Key::Pause,
+        Key::Escape,
+        Key::Tab,
+        Key::ContextMenu,
+        Key::BrowserBack,
+        Key::BrowserForward,
+        Key::Function(1),
+        Key::Function(24),
+    ];
+    for key in named {
+        keys.extend([none, ctrl, alt, shift].map(|m| (key.clone(), m)));
+    }
+    let through = ['q', 'w', 'h', 'm'];
+    let letters = ('a'..='z').filter(|c| !through.contains(c));
+    keys.extend(letters.map(|c| (Key::Command(c), cmd)));
+
+    // J, the key, J, always 300 ms apart. If the key did not count, the second J would walk.
+    let mut d = broken_off();
+    d.keys("j");
+    for (key, mods) in keys {
+        for key in [key.clone(), Key::Text("j".into())] {
+            d.ui.state.toast = None;
+            d.press(key.clone(), mods);
+            d.next(0.3);
+            assert!(d.toast().contains(TYPING), "{key:?} {mods:?}");
+        }
+        let s = &d.ui.state;
+        let still = s.item.as_deref() == Some("i2") && s.screen == crate::state::Screen::Inbox;
+        assert!(still && s.ov.is_none() && !s.team, "{key:?} {mods:?}");
+    }
+    assert_eq!(d.sent(), []);
+    assert_eq!(d.ui.state.db.inbox.len(), 3);
+
+    // Only these go through, and they are typing too.
+    let mut pass = vec![Key::CapsLock, Key::NumLock, Key::ScrollLock];
+    pass.extend(through.map(Key::Command));
+    for key in pass {
+        let mods = if matches!(key, Key::Command(_)) {
+            cmd
+        } else {
+            none
+        };
+        let e = KeyEvent { key, mods };
+        let mut used = true;
+        d.ui.update(|s, tx| used = crate::keys::capture(s, &e, tx));
+        assert!(!used, "{:?}", e.key);
+        d.next(0.3);
+        d.keys("j");
+        assert_eq!(d.ui.state.item.as_deref(), Some("i2"), "{:?}", e.key);
+        d.next(0.3);
+    }
+
+    // The text that was meant to go is deleted, pressed or held, and typing goes on.
+    let erase = [
+        (PhysicalKeyCode::Backspace, Key::Backspace),
+        (PhysicalKeyCode::Delete, Key::Delete),
+    ];
+    for (code, key) in erase {
+        for hold in [false, true] {
+            let mut d = broken_off();
+            if hold {
+                d.hold(code, key.clone());
+            } else {
+                for _ in 0..8 {
+                    d.down(key.clone());
+                    d.next(0.11);
+                }
+            }
+            d.keys("ja");
+            d.enter();
+            d.ignored(TYPING);
+            assert_eq!(d.ui.state.item.as_deref(), Some("i2"), "{key:?}");
+            d.wait(0.5);
+            d.enter();
+            d.answered("i2");
+        }
+    }
 }
 
 #[test]

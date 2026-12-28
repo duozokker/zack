@@ -294,15 +294,16 @@ impl State {
                 Act::SnoozeMenu(id) => self.sight.menu = self.card_of(id),
                 _ => {}
             }
-            // Letters never get here while somebody types, so this was a click or a shortcut.
+            // Keys never get here while somebody types, so this was a click or a field.
             self.sight.typing = None;
             return false;
         };
         match act {
             Act::MenuRun(_) => self.ov = None,
-            // Told once, the next deliberate Enter sends.
+            // Told once for each version, then a moment to read it. No further Enter moves that.
             Act::Reply(id) if why == DRAFT => {
-                if let Some(c) = self.card_of(id) {
+                let told = self.sight.drafts.get(id).map(|d| &d.0);
+                if let Some(c) = self.card_of(id).filter(|c| Some(c) != told) {
                     self.sight.drafts.insert(id.clone(), (c, now + SETTLE));
                 }
             }
@@ -344,19 +345,20 @@ impl State {
             self.sight.typing = Some(now + SETTLE);
         }
     }
-    /// A key without Ctrl, Alt or Cmd. True: it was meant for a reply that news took away. That ends
-    /// when the hands rest, or with a click or a key that says so.
-    pub fn typed(&mut self, field: bool, tx: &mut Tx) -> bool {
+    /// Any key at all. True: it was meant for a reply that news took away, so it does nothing. That
+    /// ends when the hands rest, or with a click. Every key starts the rest again, also one that goes
+    /// `through` to a field or the window.
+    pub fn typed(&mut self, through: bool, tx: &mut Tx) -> bool {
         let now = tx.clock();
         self.sight.typing.take_if(|until| now >= *until);
         if self.sight.typing.is_none() {
             return false;
         }
         self.sight.typing = Some(now + SETTLE);
-        if !field {
+        if !through {
             self.tell(TYPING, tx);
         }
-        !field
+        !through
     }
     /// The person has left the field.
     pub fn done_typing(&mut self) {

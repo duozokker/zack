@@ -4,7 +4,7 @@ use crate::model::*;
 use crate::state::contacts::ContactAct;
 use crate::state::*;
 use crate::theme::{Accent, Theme};
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent, KeyFallback, Tx};
 
 enum K<'a> {
     Char(&'a str),
@@ -116,11 +116,26 @@ fn behind(s: &mut State, k: &K, tx: &mut Tx) -> bool {
     true
 }
 
+/// The only keys that go through while somebody types for a question that is gone: they close or
+/// hide the window, or are nothing but a modifier or a lock. Any other key waits, known here or not.
+fn passes(e: &KeyEvent, tx: &Tx) -> bool {
+    let window = matches!(
+        tx.key_fallback(),
+        Some(KeyFallback::Close | KeyFallback::Minimize | KeyFallback::WindowMenu)
+    );
+    let app = matches!(e.key, Key::Command('q' | 'w' | 'h' | 'm'));
+    let alone = matches!(
+        e.key,
+        Key::Modifier { .. } | Key::CapsLock | Key::NumLock | Key::ScrollLock
+    );
+    window || app || alone
+}
+
 /// `on_key_capture`: true means the key is used up.
 pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     let k = key(e);
-    let plain = !(e.mods.cmd || e.mods.ctrl || e.mods.alt);
-    if plain && !matches!(k, K::Esc | K::Tab | K::Other) && s.typed(tx.text_focused(), tx) {
+    let through = tx.text_focused() || passes(e, tx);
+    if s.typed(through, tx) {
         return true;
     }
     if tx.key_repeat() && commands(s, &k, e, tx) {
