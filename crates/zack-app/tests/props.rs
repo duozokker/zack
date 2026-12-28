@@ -350,7 +350,7 @@ fn a_due_day_is_understood_before_it_is_taken() {
     assert!(ui.shown("choice-").is_empty());
     ui.key(Key::Enter);
     assert_eq!(ui.label("prop-Due"), "Due: Jan 9");
-    ui.act(Act::CloseOverlay);
+    ui.key(Key::Escape);
     // A press right after the window opens counts, while it still grows.
     ui.click("prop-Due");
     ui.click("choice-none");
@@ -753,63 +753,4 @@ fn no_window_hides_behind_the_bar_of_the_selection() {
             assert_eq!(ui.el("props-sheet").rect[1], y, "{key}");
         }
     }
-}
-
-#[test]
-fn zz_probe() {
-    let mut out = vec![];
-    for n in 0..16 {
-        let [plain, nonsense, wait, escape] = [1, 2, 4, 8].map(|b| n & b > 0);
-        let mut ui = if plain {
-            Ui::open(|_| ())
-        } else {
-            Ui::open(bare)
-        };
-        ui.keys("d");
-        ui.keys("9.1.");
-        ui.key(Key::Enter);
-        if nonsense {
-            ui.click("prop-Due");
-            ui.keys("xyz");
-            ui.key(Key::Enter);
-            if escape {
-                ui.key(Key::Escape);
-            } else {
-                ui.act(Act::CloseOverlay);
-            }
-        }
-        ui.click("prop-Due");
-        if wait {
-            (0..20).for_each(|_| ui.draw());
-        }
-        let (x, y) = ui.0.find("choice-none").unwrap();
-        let under = ui.0.elements_at(x, y);
-        let under: Vec<_> = under
-            .into_iter()
-            .filter_map(|p| p.key().map(str::to_owned))
-            .collect();
-        let sheet = ui.el("props-sheet");
-        out.push(format!(
-            "plain {plain} nonsense {nonsense} wait {wait} escape {escape}: {x} {y} under {under:?} sheet {:?} {} {} top {:?} at {:?}",
-            sheet.rect, sheet.opacity, sheet.scale, ui.s().props.top, ui.s().props.at
-        ));
-        ui.0.pointer_down(x, y);
-        let down = (ui.s().ov.is_some(), ui.issue(ONE).due.is_some());
-        ui.0.pointer_up(x, y);
-        let up = (ui.s().ov.is_some(), ui.issue(ONE).due.is_some());
-        ui.draw();
-        let one = (
-            ui.s().ov.is_some(),
-            ui.issue(ONE).due.is_some(),
-            ui.has("prop-Due"),
-        );
-        ui.draw();
-        out.push(format!(
-            "   down {down:?} up {up:?} drawn {one:?} {:?} toast {:?} {:?}",
-            ui.has("prop-Due"),
-            ui.toast(),
-            ui.shown("prop-")
-        ));
-    }
-    panic!("PROBE\n{}", out.join("\n"));
 }
