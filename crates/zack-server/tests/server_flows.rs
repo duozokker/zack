@@ -36,6 +36,8 @@ const SLACK: &str = "slack-test-secret";
 const VERIFIER: &str = "a-pkce-verifier-of-sufficient-length-0123456789";
 #[path = "server_flows/agent_rights.rs"]
 mod agent_rights;
+#[path = "server_flows/ready.rs"]
+mod ready;
 #[path = "server_flows/records.rs"]
 mod records;
 

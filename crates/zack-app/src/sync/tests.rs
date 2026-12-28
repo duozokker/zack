@@ -355,7 +355,7 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
         )
     } else if line.ends_with("/op/inbox.list") {
         let data = json!({"items": f.cards, "total_count": f.cards.len()});
-        (200, json!({ "data": data }))
+        (200, json!({"data": data, "seq": f.rev.to_string()}))
     } else if f.down {
         (503, json!({"error": {"code": "unavailable"}}))
     } else if f.refuse {

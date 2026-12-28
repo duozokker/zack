@@ -984,7 +984,7 @@ pub struct Issue {
     )]
     #[schemars(with = "Time")]
     pub expires_at: Option<Time>,
-    /// True while an open issue blocks this one, also one the reader may not see. Otherwise absent.
+    /// An open issue blocks this one.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -992,7 +992,7 @@ pub struct Issue {
     )]
     #[schemars(with = "bool")]
     pub blocked: Option<bool>,
-    /// True when somebody could start this now. Otherwise absent.
+    /// Somebody could start this now.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1187,7 +1187,7 @@ pub struct IssueDetail {
     )]
     #[schemars(with = "Time")]
     pub expires_at: Option<Time>,
-    /// True while an open issue blocks this one, also one the reader may not see. Otherwise absent.
+    /// An open issue blocks this one.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1195,7 +1195,7 @@ pub struct IssueDetail {
     )]
     #[schemars(with = "bool")]
     pub blocked: Option<bool>,
-    /// True when somebody could start this now. Otherwise absent.
+    /// Somebody could start this now.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

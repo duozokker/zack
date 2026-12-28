@@ -74,7 +74,7 @@ fn project(id: &str, rev: &str, lead: Option<Id>, archived: bool) -> Value {
     let mut v = json!({"id":id,"expected":rev,"name":"Checkout","slug":format!("p-{}", &id[..8]),
         "tier":"firma","health":"unknown","archived":archived});
     if let Some(lead) = lead {
-        v["lead"] = json!(lead);
+        v["lead_id"] = json!(lead);
     }
     v
 }
@@ -193,10 +193,11 @@ async fn replicas_learn_what_became_ready_without_a_write_of_its_own() {
     w.ok(w.ada, "project.save", project(&place, "0", None, false))
         .await;
     let task = w.todo("Task", json!({ "project": place })).await;
-    let other = w.todo("Other parent", json!({})).await;
+    let other = w.todo("Other parent", json!({ "project": place })).await;
     let hidden = json!({"title":"Hidden","scope":"private"});
     let hidden = w.issue_with(w.ada, hidden).await;
-    let child = w.issue(w.ada, "Child").await;
+    let child = json!({"title":"Child","project":place});
+    let child = w.issue_with(w.ada, child).await;
     let mut all = Followers::new(&w, &[w.ada, w.bob, w.bob_agent]).await;
     let key = ("issue".to_owned(), s(&task["id"]).parse::<Id>().unwrap());
     let flags = |all: &Followers| {
@@ -295,7 +296,7 @@ async fn finished_work_waits_for_exactly_one_person() {
 async fn the_card_carries_the_work_and_sending_it_back_ends_its_proof() {
     let w = World::new().await;
     let fields = json!({"title":"Refund flow","assignee":w.ada_agent.actor,
-        "stand":{"goal":"Refunds","done":"Built it","next":"Look at it","where":"branch refund"}});
+        "stand":{"goal":"Refunds","done":"Built it","next":"Look at it","where":"branch refund","open":"Nothing"}});
     let task = w.issue_with(w.ada, fields).await;
     w.to(w.ada, &task, "in_progress").await;
     let comment = id();
