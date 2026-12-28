@@ -291,7 +291,7 @@ pub fn sheet(s: &State, size: (f32, f32)) -> El {
             .child(txt(title, MEDIUM, t.ink).role("heading").mb(6.0))
             .children(keys.into_iter().map(|(name, k)| {
                 row()
-                    .h(28.0)
+                    .h(26.0)
                     .gap(4.0)
                     .items_center()
                     .child(cut(&name, BODY, t.ink2).grow(1.0))
