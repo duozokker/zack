@@ -1,8 +1,8 @@
 //! Window, fonts and wiring.
-use crate::state::State;
+use crate::state::{State, capture};
 use crate::sync::Login;
 use crate::{keys, scenes, store, sync, views};
-use rune::{App, AppSpec, Tx, Waker};
+use rune::{App, AppHandle, AppSpec, Tx, Waker};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
@@ -200,8 +200,17 @@ fn setup(_: &mut State, waker: Waker) {
     waker();
     let _ = WAKER.set(waker);
 }
+/// Asks whether the desktop gave us the global shortcut.
+static HANDLE: OnceLock<AppHandle<State>> = OnceLock::new();
+
 fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
-    s.poll(now, tx)
+    let refused = HANDLE
+        .get()
+        .is_some_and(|h| !h.take_shortcut_errors().is_empty());
+    if refused {
+        s.shortcut_taken();
+    }
+    s.poll(now, tx) || refused
 }
 
 pub fn spec() -> AppSpec<State> {
@@ -254,10 +263,17 @@ pub fn run(args: Args) -> Result<(), String> {
     if let Some(p) = prefs {
         state = state.with_prefs(p);
     }
-    App::new(spec())
+    let app = App::new(spec())
         .with_state(state)
         .on_key_capture(keys::capture)
-        .run();
+        .global_shortcut_named(
+            capture::SHORTCUT,
+            "quick-capture",
+            "Quick capture",
+            views::capture::show,
+        );
+    let _ = HANDLE.set(app.handle());
+    app.run();
     Ok(())
 }
 
