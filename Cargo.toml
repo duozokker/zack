@@ -43,3 +43,15 @@ toml = "1"
 yaml-rust2 = { version = "0.13", default-features = false }
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 tear-pbt = { git = "https://github.com/anomalyco/tear", tag = "v0.4.0" }
+
+# For the layout test alone (the `layout` job in CI): it draws thousands of windows, and unoptimized
+# Rune lays them out ten times slower. Nothing else is built with it.
+[profile.layout]
+inherits = "dev"
+debug = false
+opt-level = 2
+debug-assertions = false
+overflow-checks = false
+
+[profile.layout.package."*"]
+opt-level = 2

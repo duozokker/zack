@@ -27,7 +27,8 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
         "New project",
         "",
         Act::NewProject,
-    );
+    )
+    .test_id("new-project");
     col()
         .grow(1.0)
         .min_h(0.0)
@@ -63,12 +64,10 @@ fn overview(s: &State) -> El {
         let (d, n) = s.db.progress(&p.id);
         let next = p.ms.iter().find(|m| m.day >= today).or(p.ms.last());
         let next = match next {
-            Some(m) => {
-                row()
-                    .child(cut(&m.name, BODY, t.ink))
-                    .child(txt(&m.date, num(BODY), t.ink3))
-            }
-            None => row().child(txt("None yet", BODY, t.ink3)),
+            Some(m) => row()
+                .child(cut(&m.name, BODY, t.ink).test_id(".milestone"))
+                .child(txt(&m.date, num(BODY), t.ink3).test_id(".date")),
+            None => row().child(txt("None yet", BODY, t.ink3).test_id(".milestone")),
         };
         let target = match (p.target.as_str(), p.health) {
             ("", _) => txt("No date", BODY, t.ink3),
@@ -77,34 +76,33 @@ fn overview(s: &State) -> El {
         };
         let e = table_row(t)
             .hover_fill(t.hover)
+            .test_id("project")
             .child(cell(
                 0.3,
                 row()
                     .child(bead(t, p.bead))
-                    .child(cut(&p.name, MEDIUM, t.ink)),
+                    .child(cut(&p.name, MEDIUM, t.ink).test_id(".name")),
             ))
             .child(cell(
                 0.17,
                 row()
                     .child(health_dot(t, p.health))
-                    .child(txt(p.health.name(), BODY, t.ink)),
+                    .child(txt(p.health.name(), BODY, t.ink).test_id(".health")),
             ))
             .child(cell(
                 0.16,
-                row().child(progress_ring(t, d, n)).child(txt(
-                    format!("{d} of {n}"),
-                    num(BODY),
-                    t.ink,
-                )),
+                row()
+                    .child(progress_ring(t, d, n))
+                    .child(txt(format!("{d} of {n}"), num(BODY), t.ink).test_id(".progress")),
             ))
             .child(cell(0.37, next))
             .child(cell(
                 130.0,
                 row()
                     .child(badge(s, &p.lead))
-                    .child(cut(s.db.name(&p.lead), BODY, t.ink)),
+                    .child(cut(s.db.name(&p.lead), BODY, t.ink).test_id(".lead")),
             ))
-            .child(cell(70.0, row().justify_end().child(target)).pr(0.0));
+            .child(cell(70.0, row().justify_end().child(target.test_id(".target"))).pr(0.0));
         focusable(
             e.key(format!("project-{}", p.id))
                 .role("button")
@@ -135,15 +133,19 @@ fn next_milestone(s: &State, p: &Project, next: Option<&Milestone>) -> El {
             "" => "No target date".to_string(),
             d => format!("Target {d}"),
         };
-        return e.child(cut(words, BODY, t.ink3));
+        return e.child(cut(words, BODY, t.ink3).test_id(".target"));
     };
-    let mut date = row().gap(6.0).child(txt(&m.date, num(META), t.ink3));
+    let mut date = row()
+        .gap(6.0)
+        .child(txt(&m.date, num(META), t.ink3).test_id(".date"));
     let late = s.db.timeline.today - m.day;
     if late > 0 {
         let days = if late == 1 { "day" } else { "days" };
-        date = date.child(txt(format!("{late} {days} late"), num(META_M), t.needs.ink));
+        let words = txt(format!("{late} {days} late"), num(META_M), t.needs.ink);
+        date = date.child(words.test_id(".late"));
     }
-    e.child(cut(&m.name, BODY, t.ink)).child(date)
+    e.child(cut(&m.name, BODY, t.ink).test_id(".milestone"))
+        .child(date)
 }
 
 fn roadmap(s: &State) -> El {
@@ -153,7 +155,10 @@ fn roadmap(s: &State) -> El {
     let x = move |d: i32| d as f32 / span;
     let hit = |p: &Project, m: &Milestone| m.day < tl.today && p.health != Health::Off;
 
-    let title = |w: f32, l: &str| txt(l, META, t.ink3).w(w);
+    let title = |w: f32, l: &str| {
+        let name = format!("head-{}", l.to_lowercase().replace(' ', "-"));
+        txt(l, META, t.ink3).w(w).test_id(name)
+    };
     let names = col()
         .child(
             row()
@@ -177,7 +182,7 @@ fn roadmap(s: &State) -> El {
                         .gap(8.0)
                         .items_center()
                         .child(bead(t, p.bead))
-                        .child(cut(&p.name, MEDIUM, t.ink)),
+                        .child(cut(&p.name, MEDIUM, t.ink).test_id(".name")),
                 )
                 .child(
                     row()
@@ -185,9 +190,10 @@ fn roadmap(s: &State) -> El {
                         .gap(8.0)
                         .items_center()
                         .child(health_dot(t, p.health))
-                        .child(txt(p.health.name(), BODY, t.ink)),
+                        .child(txt(p.health.name(), BODY, t.ink).test_id(".health")),
                 )
-                .child(next_milestone(s, p, p.ms.iter().find(|m| !hit(p, m))));
+                .child(next_milestone(s, p, p.ms.iter().find(|m| !hit(p, m))))
+                .test_id("roadmap-row");
             focusable(
                 e.role("button")
                     .label(format!("{}, {}", p.name, p.health.name()))
@@ -206,6 +212,7 @@ fn roadmap(s: &State) -> El {
         chart = chart
             .child(
                 txt(name, META, t.ink3)
+                    .test_id("month")
                     .pin(None, Some(6.0), None, None)
                     .left_frac(x(*d))
                     .ml(8.0),
@@ -248,7 +255,8 @@ fn roadmap(s: &State) -> El {
                 );
             let bar = bar
                 .role("button")
-                .label(format!("{}, {d} of {total} done", p.name));
+                .label(format!("{}, {d} of {total} done", p.name))
+                .test_id("roadmap-bar");
             chart = chart.child(focusable(
                 bar.on_press(on(Act::OpenProject(p.id.clone()))),
                 t,
@@ -274,7 +282,8 @@ fn roadmap(s: &State) -> El {
                 .left_frac(x(m.day))
                 .ml(-MARK / 2.0);
             let name = format!("{}, {}", m.name, m.date);
-            chart = chart.child(e.role("image").label(&*name).help(name));
+            let e = e.role("image").label(&*name).help(name);
+            chart = chart.child(e.test_id("milestone-mark"));
         }
     }
     chart = chart
@@ -298,6 +307,7 @@ fn roadmap(s: &State) -> El {
                 .justify_end()
                 .radius(4.0)
                 .fill(t.panel_solid)
+                .test_id("today")
                 .child(txt(&tl.today_label, num(META_M), t.ink)),
         );
     let key = |g: El, l: &str| {
@@ -306,6 +316,7 @@ fn roadmap(s: &State) -> El {
             .items_center()
             .child(g)
             .child(txt(l, META, t.ink3))
+            .test_id("legend")
     };
     let share = el()
         .size(16.0, 10.0)
@@ -347,14 +358,20 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
             row()
                 .gap(8.0)
                 .items_center()
-                .child(txt(&c.name, LEAD.lh(20.0), t.ink))
-                .child(txt(format!("{}, {}", c.dates, c.note), num(BODY), t.ink3))
+                .child(txt(&c.name, LEAD.lh(20.0), t.ink).test_id("cycle-name"))
+                .child(
+                    txt(format!("{}, {}", c.dates, c.note), num(BODY), t.ink3)
+                        .test_id("cycle-dates"),
+                )
                 .child(gap())
-                .child(txt(
-                    format!("{} of {} done", done as usize, pool.len()),
-                    num(BODY),
-                    t.ink2,
-                )),
+                .child(
+                    txt(
+                        format!("{} of {} done", done as usize, pool.len()),
+                        num(BODY),
+                        t.ink2,
+                    )
+                    .test_id("cycle-count"),
+                ),
         )
         .child(
             row()
@@ -378,7 +395,8 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
                 .mt(12.0)
                 .px(16.0)
                 .items_center()
-                .child(txt("Earlier", MEDIUM, t.ink2)),
+                .child(txt("Earlier", MEDIUM, t.ink2))
+                .test_id("earlier-head"),
         );
     }
     e.children(s.db.earlier.iter().map(|c| {
@@ -387,10 +405,11 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
             .px(16.0)
             .gap(10.0)
             .items_center()
-            .child(txt(&c.name, MEDIUM, t.ink))
-            .child(txt(&c.dates, num(BODY), t.ink3))
+            .child(txt(&c.name, MEDIUM, t.ink).test_id(".name"))
+            .child(txt(&c.dates, num(BODY), t.ink3).test_id(".dates"))
             .child(gap())
-            .child(txt(&c.note, num(BODY), t.ink3))
+            .child(txt(&c.note, num(BODY), t.ink3).test_id(".note"))
+            .test_id("earlier-cycle")
     }))
 }
 
@@ -414,10 +433,10 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
         })
         .to_vec();
     let top = head(t)
-        .child(link(t, "Projects", t.ink2, Act::Go(Screen::Projects)))
-        .child(txt("/", BODY, t.ink3))
+        .child(link(t, "Projects", t.ink2, Act::Go(Screen::Projects)).test_id("project-crumb"))
+        .child(txt("/", BODY, t.ink3).test_id("crumb-slash"))
         .child(bead(t, p.bead))
-        .child(cut(&p.name, BOLD, t.ink));
+        .child(cut(&p.name, BOLD, t.ink).test_id("project-name"));
     let top = contacts::header_end(s, p, top);
     if s.contacts.on {
         return col()
@@ -431,20 +450,22 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
         .gap(20.0)
         .mt(20.0)
         .items_center()
-        .child(segment(t, "Health", health))
+        .child(segment(t, "Health", health).test_id("health-switch"))
         .child(
             row()
                 .gap(8.0)
                 .items_center()
                 .child(progress_ring(t, d, n))
-                .child(txt(format!("{d} of {n} done"), num(BODY), t.ink)),
+                .child(txt(format!("{d} of {n} done"), num(BODY), t.ink))
+                .test_id("project-progress"),
         )
         .child(
             row()
                 .gap(8.0)
                 .items_center()
                 .child(badge(s, &p.lead))
-                .child(txt(s.db.name(&p.lead), BODY, t.ink)),
+                .child(txt(s.db.name(&p.lead), BODY, t.ink).test_id(".name"))
+                .test_id("project-lead"),
         )
         .child(
             row()
@@ -459,7 +480,8 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
                     },
                     num(BODY),
                     t.ink2,
-                )),
+                ))
+                .test_id("project-target"),
         );
     let mut inner = col()
         .w_full()
@@ -467,15 +489,27 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
         .px(32.0)
         .pt(28.0)
         .pb(20.0)
-        .child(txt(&p.name, TITLE, t.ink).role("heading"))
-        .child(para(&p.goal, CONTEXT, t.ink2).mt(4.0))
+        .child(
+            txt(&p.name, TITLE, t.ink)
+                .role("heading")
+                .test_id("project-title"),
+        )
+        .child(
+            para(&p.goal, CONTEXT, t.ink2)
+                .mt(4.0)
+                .test_id("project-goal"),
+        )
         .child(facts);
     if !p.ms.is_empty() {
         let today = s.db.timeline.today;
         inner = inner.child(
             col()
                 .mt(24.0)
-                .child(txt("Milestones", BOLD, t.ink).mb(8.0))
+                .child(
+                    txt("Milestones", BOLD, t.ink)
+                        .mb(8.0)
+                        .test_id("milestones-head"),
+                )
                 .children(p.ms.iter().map(|m| {
                     let past = m.day < today;
                     let late = past && p.health == Health::Off;
@@ -489,27 +523,24 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
                         .gap(8.0)
                         .items_center()
                         .child(diamond(t, past && !late, 12.0))
-                        .child(txt(
-                            &m.name,
-                            BODY,
-                            if past && !late { t.ink3 } else { t.ink },
-                        ))
+                        .child(
+                            txt(&m.name, BODY, if past && !late { t.ink3 } else { t.ink })
+                                .test_id(".name"),
+                        )
                         .child(gap())
-                        .child(txt(
-                            date,
-                            num(BODY),
-                            if late { t.needs.ink } else { t.ink3 },
-                        ))
+                        .child(
+                            txt(date, num(BODY), if late { t.needs.ink } else { t.ink3 })
+                                .test_id(".date"),
+                        )
+                        .test_id("milestone")
                 })),
         );
     }
     if p.product {
         let part = |x: Side, l: &str| (None, l.to_string(), s.side == x, Act::Side(x));
-        inner = inner.child(row().mt(28.0).child(segment(
-            t,
-            "Side",
-            vec![part(Side::Sales, "Sales"), part(Side::Product, "Product")],
-        )));
+        let sides = vec![part(Side::Sales, "Sales"), part(Side::Product, "Product")];
+        let sides = segment(t, "Side", sides).test_id("side-switch");
+        inner = inner.child(row().mt(28.0).child(sides));
     }
     col()
         .grow(1.0)
@@ -541,14 +572,21 @@ pub fn saved_views(s: &State) -> El {
                 .count();
         let e = table_row(t)
             .hover_fill(t.hover)
-            .child(cell(240.0, row().child(cut(&v.name, MEDIUM, t.ink))))
-            .child(cell(0.0, row().child(cut(&v.caption, BODY, t.ink2))))
+            .test_id("saved-view")
+            .child(cell(
+                240.0,
+                row().child(cut(&v.name, MEDIUM, t.ink).test_id(".name")),
+            ))
+            .child(cell(
+                0.0,
+                row().child(cut(&v.caption, BODY, t.ink2).test_id(".caption")),
+            ))
             .child(
                 cell(
                     60.0,
                     row()
                         .justify_end()
-                        .child(txt(n.to_string(), num(BODY), t.ink)),
+                        .child(txt(n.to_string(), num(BODY), t.ink).test_id(".count")),
                 )
                 .pr(0.0),
             );
@@ -563,7 +601,8 @@ pub fn saved_views(s: &State) -> El {
     let head = table_head(t, &[("View", 240.0), ("Shows", 0.0), ("Issues", 60.0)]);
     let hint = txt("Filter any issue list, then press Save view.", META, t.ink3)
         .px(8.0)
-        .mt(14.0);
+        .mt(14.0)
+        .test_id("views-hint");
     col()
         .grow(1.0)
         .min_h(0.0)

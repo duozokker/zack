@@ -238,6 +238,36 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
+  # Every screen in every size, once. It has a job and a cache of its own, because it alone is built
+  # optimized; `cargo test` in the other jobs leaves the windows out.
+  layout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # This job fails whenever the list needs a new line or one less. The build is still good.
+          cache-on-failure: true
+      - name: Install libraries Rune links to
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
+      - run: cargo test --locked --profile layout -p zack-app --test layout -- --include-ignored --nocapture
+        env:
+          ZACK_LAYOUT_REPORT: ${{ github.workspace }}/layout-report.md
+      # Every finding as sentences, to read what a failed run found.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: layout-report
+          path: layout-report.md
+          retention-days: 7
+          if-no-files-found: ignore
+
   # The image builds from a filtered context (.dockerignore), so a file the
   # build reads can be present in the other jobs and missing in production.
   image:
@@ -261,7 +291,7 @@ jobs:
   # cancelled, because GitHub counts a skipped required check as passed. A draft
   # leaves out the image, so this fails on a draft until a full run has passed.
   check:
-    needs: [lint, test, image, day]
+    needs: [lint, test, layout, image, day]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -269,7 +299,7 @@ jobs:
     steps:
       - name: Every part passed
         env:
-          RESULTS: lint=${{ needs.lint.result }} test=${{ needs.test.result }} image=${{ needs.image.result }} day=${{ needs.day.result }}
+          RESULTS: lint=${{ needs.lint.result }} test=${{ needs.test.result }} layout=${{ needs.layout.result }} image=${{ needs.image.result }} day=${{ needs.day.result }}
         run: |
           echo "$RESULTS"
-          [ "$RESULTS" = "lint=success test=success image=success day=success" ]
+          [ "$RESULTS" = "lint=success test=success layout=success image=success day=success" ]

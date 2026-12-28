@@ -124,14 +124,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                     .items_center()
                     .gap(14.0)
                     .children(inbox::interrupted_alone(s))
-                    .child(button(
-                        t,
-                        Kind::Primary,
-                        None,
-                        "Sign in again",
-                        "",
-                        Act::SignIn,
-                    )),
+                    .child(
+                        button(t, Kind::Primary, None, "Sign in again", "", Act::SignIn)
+                            .test_id("sign-in-again"),
+                    ),
             ),
         )
         .role("status"),
@@ -245,8 +241,8 @@ fn notice(t: &Tokens, key: String, text: &str, more: String, action: El) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(para(text, MEDIUM, t.ink))
-                .child(para(more, META, t.ink2)),
+                .child(para(text, MEDIUM, t.ink).test_id(".text"))
+                .child(para(more, META, t.ink2).test_id(".more")),
         )
         .child(action)
 }
@@ -266,15 +262,16 @@ fn legacy(t: &Tokens, n: usize, l: &Legacy) -> El {
         &icons::X,
         "Hide until the next start",
         Act::HideLegacy(n),
-    );
-    notice(t, format!("legacy-{n}"), &l.notice(), how_to_read(l), hide)
+    )
+    .test_id(".hide");
+    notice(t, format!("legacy-{n}"), &l.notice(), how_to_read(l), hide).test_id("legacy")
 }
 const AGAIN: &str = "Try again";
 const ONCE_MORE: &str = "You approve once more in your browser.";
 /// The sign-in ended without a clear answer about the agents.
 fn agents_open(t: &Tokens, text: &str) -> El {
-    let again = button(t, Kind::Secondary, None, AGAIN, "", Act::SignIn);
-    notice(t, "agents-open".into(), text, ONCE_MORE.into(), again)
+    let again = button(t, Kind::Secondary, None, AGAIN, "", Act::SignIn).test_id(".again");
+    notice(t, "agents-open".into(), text, ONCE_MORE.into(), again).test_id("agents-open")
 }
 
 fn nav(
@@ -303,7 +300,8 @@ fn nav(
     }
     e = e.child(ic(i, 16.0, if active { t.ink } else { t.ink3 }));
     if !mini {
-        e = e.child(cut(name, MEDIUM, if active { t.ink } else { t.ink2 }).grow(1.0));
+        let words = cut(name, MEDIUM, if active { t.ink } else { t.ink2 });
+        e = e.child(words.grow(1.0).test_id(".label"));
     }
     let help = if keys.is_empty() {
         name.to_string()
@@ -319,6 +317,7 @@ fn nav(
             .on_press(on(act)),
         t,
     )
+    .test_id(format!("nav-{}", name.to_lowercase().replace(' ', "-")))
 }
 
 fn sidebar(s: &State, f: Frame, (width, height): (f32, f32)) -> El {
@@ -410,11 +409,16 @@ fn sidebar(s: &State, f: Frame, (width, height): (f32, f32)) -> El {
         find.radius(16.0)
             .pl(12.0)
             .pr(7.0)
-            .child(txt("Search or run", BODY, t.ink3).grow(1.0))
+            .child(
+                txt("Search or run", BODY, t.ink3)
+                    .grow(1.0)
+                    .test_id(".label"),
+            )
             .children(caps(t, "cmd"))
     };
     let find = find
         .key("search")
+        .test_id("search")
         .role("button")
         .label("Search or run a command")
         .on_press(on(Act::Palette));
@@ -425,6 +429,7 @@ fn sidebar(s: &State, f: Frame, (width, height): (f32, f32)) -> El {
         let n = d.inbox.len();
         let count = row()
             .key("inbox-count")
+            .test_id("inbox-count")
             .items_center()
             .justify_center()
             .fill(t.needs.solid)
@@ -479,15 +484,19 @@ fn sidebar(s: &State, f: Frame, (width, height): (f32, f32)) -> El {
             if active {
                 k = k.fill(t.selected).hover_fill(t.selected);
             }
-            k = k
-                .child(bead16(t, p.bead))
-                .child(cut(&p.name, BODY, if active { t.ink } else { t.ink2 }).grow(1.0));
+            k = k.child(bead16(t, p.bead)).child(
+                cut(&p.name, BODY, if active { t.ink } else { t.ink2 })
+                    .grow(1.0)
+                    .test_id(".name"),
+            );
             // Only a slipping project speaks up, and in words.
             if matches!(p.health, Health::Risk | Health::Off) {
-                k = k.child(txt(p.health.name(), META, health_ink(t, p.health)));
+                let ink = health_ink(t, p.health);
+                k = k.child(txt(p.health.name(), META, ink).test_id(".health"));
             }
             let k = k
                 .key(format!("nav-project-{}", p.id))
+                .test_id("nav-project")
                 .role("button")
                 .label(format!("{}, {}", p.name, p.health.name()))
                 .checked(active)
@@ -561,6 +570,7 @@ fn sidebar(s: &State, f: Frame, (width, height): (f32, f32)) -> El {
     if s.demo {
         let mut o = row()
             .key("demo")
+            .test_id("demo-button")
             .h(28.0)
             .mb(6.0)
             .px(10.0)
@@ -589,6 +599,7 @@ fn sidebar(s: &State, f: Frame, (width, height): (f32, f32)) -> El {
             .gap(7.0)
             .items_center()
             .role("status")
+            .test_id("offline")
             .child(ic(&icons::OFF, 14.0, t.ink2));
         if !mini {
             let n = s.queued;
@@ -634,7 +645,8 @@ fn presence(s: &State, mini: bool) -> El {
             .size(9.0, 9.0)
             .radius(4.5)
             .fill(t.av_side)
-            .child(dot(6.0, c).absolute(1.5, 1.5));
+            .child(dot(6.0, c).absolute(1.5, 1.5))
+            .test_id(".dot");
         // The box holds the badge and its dot, so 3 between boxes keeps every dot off its neighbor.
         badges = badges.child(
             el().size(21.0, 24.0)
@@ -653,6 +665,7 @@ fn presence(s: &State, mini: bool) -> El {
     };
     let mut e = row()
         .key("presence")
+        .test_id("presence")
         .h(42.0)
         .mt(6.0)
         .px(8.0)
@@ -665,7 +678,8 @@ fn presence(s: &State, mini: bool) -> El {
     if mini {
         e = e.px(0.0).justify_center();
     } else {
-        e = e.child(cut(words, num(META), t.ink2).grow(1.0));
+        let words = cut(words, num(META), t.ink2).grow(1.0);
+        e = e.child(words.test_id(".words"));
     }
     let label = format!("{work} working, {wait} waiting for you. Open team.");
     focusable(

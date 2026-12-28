@@ -94,10 +94,11 @@ pub fn view(s: &State, cx: &mut Cx<State>, width: f32) -> El {
     let t = &s.t;
     let fit = Fit::new(s, width);
     if let Some(k) = s.lost() {
+        let title = cut(&k.mine.title, BOLD, t.ink).role("heading");
         let top = head(t)
-            .child(txt("Wiki", BODY, t.ink3))
-            .child(txt("/", BODY, t.ink3))
-            .child(cut(&k.mine.title, BOLD, t.ink).role("heading"));
+            .child(txt("Wiki", BODY, t.ink3).test_id("wiki-crumb"))
+            .child(txt("/", BODY, t.ink3).test_id("crumb-slash"))
+            .child(title.test_id("wiki-name"));
         let body = row()
             .grow(1.0)
             .min_h(0.0)
@@ -114,6 +115,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, width: f32) -> El {
             "",
             act(Do::New(None)),
         );
+        let new = new.test_id("wiki-first");
         let none = empty(
             t,
             "No pages yet",
@@ -132,25 +134,35 @@ pub fn view(s: &State, cx: &mut Cx<State>, width: f32) -> El {
     let mut top = head(t);
     if fit.wide {
         top = top
-            .child(txt("Wiki", BODY, t.ink3))
-            .child(txt("/", BODY, t.ink3));
+            .child(txt("Wiki", BODY, t.ink3).test_id("wiki-crumb"))
+            .child(txt("/", BODY, t.ink3).test_id("crumb-slash"));
         if let Some(q) = p.parent.as_ref().and_then(|q| s.db.page(q)) {
+            let parent = link(t, &q.name, t.ink2, Act::OpenPage(q.id.clone()));
             top = top
-                .child(link(t, &q.name, t.ink2, Act::OpenPage(q.id.clone())))
-                .child(txt("/", BODY, t.ink3));
+                .child(parent.test_id("wiki-parent"))
+                .child(txt("/", BODY, t.ink3).test_id("crumb-slash"));
         }
     }
     let (words, more) = status(s, p);
     top = top
-        .child(cut(name(s, p), BOLD, t.ink).role("heading"))
+        .child(
+            cut(name(s, p), BOLD, t.ink)
+                .role("heading")
+                .test_id("wiki-name"),
+        )
         .child(gap())
-        .child(cut(words, BODY, t.ink3).role("status").mr(6.0));
+        .child(
+            cut(words, BODY, t.ink3)
+                .role("status")
+                .mr(6.0)
+                .test_id("wiki-status"),
+        );
     if let Some((label, a)) = more {
-        top = top.child(ghost(t, label, t.ink, act(a)));
+        top = top.child(ghost(t, label, t.ink, act(a)).test_id("wiki-action"));
     }
     let open = s.wiki.history.is_some();
     let ink = if open { t.ink } else { t.ink2 };
-    top = top.child(ghost(t, "History", ink, act(Do::History)));
+    top = top.child(ghost(t, "History", ink, act(Do::History)).test_id("wiki-history"));
     let n = p.back.len();
     if n > 0 && fit.wide {
         let l = if n == 1 {
@@ -158,7 +170,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, width: f32) -> El {
         } else {
             format!("{n} backlinks")
         };
-        top = top.child(ghost(t, &l, t.ink2, Act::Jump("back")));
+        top = top.child(ghost(t, &l, t.ink2, Act::Jump("back")).test_id("wiki-backlinks"));
     }
     let version = s.wiki.history.as_ref().and_then(|h| h.shown.as_ref());
     let beside = s.wiki.history.is_some() && !fit.one;
@@ -211,25 +223,27 @@ fn lost(s: &State, k: &Kept) -> El {
         // An agent has to say what supports a page, and there is no field for it here.
         if !s.needs_proof() {
             let save = act(Do::SaveLost(page.clone()));
-            keys = keys.child(button(
-                t,
-                Kind::Primary,
-                None,
-                "Save as a new page",
-                "",
-                save,
-            ));
+            keys = keys.child(
+                button(t, Kind::Primary, None, "Save as a new page", "", save).test_id("lost-save"),
+            );
         }
         let copy = act(Do::CopyLost(page.clone()));
-        keys = keys.child(button(t, Kind::Secondary, None, "Copy", "", copy));
+        let copy = button(t, Kind::Secondary, None, "Copy", "", copy);
+        keys = keys.child(copy.test_id("lost-copy"));
         let drop = act(Do::DropLost(page));
-        keys = keys.child(button(t, Kind::Quiet, None, "Discard", "", drop));
+        let drop = button(t, Kind::Quiet, None, "Discard", "", drop);
+        keys = keys.child(drop.test_id("lost-discard"));
     }
     let mut e = col()
         .pt(36.0)
         .pb(80.0)
-        .child(flow(&k.mine.title, PAGE, t.ink))
-        .child(para(say, BODY, t.ink2).mt(8.0).role("status"))
+        .child(flow(&k.mine.title, PAGE, t.ink).test_id("lost-title"))
+        .child(
+            para(say, BODY, t.ink2)
+                .mt(8.0)
+                .role("status")
+                .test_id("lost-say"),
+        )
         .child(keys);
     if renamed {
         e = e.child(titles(s, &k.base.title, &k.mine.title));
@@ -258,6 +272,7 @@ fn titles(s: &State, old: &str, new: &str) -> El {
     )
     .key("titles")
     .mt(24.0)
+    .test_id("titles")
 }
 
 /// A page that was to be archived, when somebody had changed it: what is new in it, and what is gone.
@@ -272,14 +287,21 @@ fn changed(s: &State, p: &Page, seen: &Text) -> El {
         .flex_wrap()
         .gap(6.0)
         .mt(16.0)
-        .child(button(t, Kind::Primary, None, "Archive anyway", "", anyway))
-        .child(button(t, Kind::Secondary, None, "Keep the page", "", keep));
+        .child(
+            button(t, Kind::Primary, None, "Archive anyway", "", anyway).test_id("changed-anyway"),
+        )
+        .child(button(t, Kind::Secondary, None, "Keep the page", "", keep).test_id("changed-keep"));
     let say = "Somebody changed this page since you opened it. Archive anyway?";
     let mut e = col()
         .pt(36.0)
         .pb(80.0)
-        .child(flow(&p.name, PAGE, t.ink))
-        .child(para(say, BODY, t.ink2).mt(8.0).role("status"))
+        .child(flow(&p.name, PAGE, t.ink).test_id("changed-title"))
+        .child(
+            para(say, BODY, t.ink2)
+                .mt(8.0)
+                .role("status")
+                .test_id("changed-say"),
+        )
         .child(keys);
     if seen.title != p.name {
         e = e.child(titles(s, &seen.title, &p.name));
@@ -290,6 +312,7 @@ fn changed(s: &State, p: &Page, seen: &Text) -> El {
     ];
     for (name, blocks) in parts.iter().filter(|x| !x.1.is_empty()) {
         let head = txt(*name, META_M, t.ink3).role("heading").mt(24.0).mb(4.0);
+        let head = head.test_id("changed-part");
         e = e.child(head).child(passage(s, blocks));
     }
     pane("changed")
@@ -377,7 +400,7 @@ fn tree(s: &State, width: f32) -> El {
         let c = if cur { t.ink } else { t.ink2 };
         let e = e
             .child(ic(&icons::PAGE, 14.0, if cur { t.ink } else { t.ink3 }))
-            .child(cut(name(s, p), BODY, c).grow(1.0));
+            .child(cut(name(s, p), BODY, c).grow(1.0).test_id(".name"));
         let e = if s.wiki.kept.contains_key(p.key()) {
             e.child(dot(6.0, t.needs.glyph).role("image").label("Not saved"))
         } else {
@@ -391,10 +414,12 @@ fn tree(s: &State, width: f32) -> El {
         );
         let e = e.child(
             menu.group_opacity(if cur { 1.0 } else { 0.0 }, 1.0)
-                .group_focus_within(format!("page-{}", p.id)),
+                .group_focus_within(format!("page-{}", p.id))
+                .test_id(".menu"),
         );
         let e = e
             .key(format!("page-{}", p.id))
+            .test_id("tree-page")
             .role("treeitem")
             .label(name(s, p))
             .checked(cur);
@@ -431,7 +456,8 @@ fn tree(s: &State, width: f32) -> El {
         .radius(6.0)
         .hover_fill(t.hover)
         .child(ic(&icons::PLUS, 14.0, t.ink3))
-        .child(txt("New page", BODY, t.ink3))
+        .child(txt("New page", BODY, t.ink3).test_id(".label"))
+        .test_id("tree-new")
         .key("new-page")
         .role("button")
         .label("New page")
@@ -477,7 +503,8 @@ fn tree(s: &State, width: f32) -> El {
             };
             let e = e
                 .child(dot(6.0, t.needs.glyph).mx(4.0))
-                .child(cut(&k.mine.title, BODY, c).grow(1.0))
+                .child(cut(&k.mine.title, BODY, c).grow(1.0).test_id(".name"))
+                .test_id("not-saved-page")
                 .key(format!("not-saved-{}", k.page))
                 .role("button")
                 .label(format!("{}, not saved", k.mine.title))
@@ -491,7 +518,8 @@ fn tree(s: &State, width: f32) -> El {
                 txt("Not saved", META_M, t.ink3)
                     .role("heading")
                     .px(8.0)
-                    .mb(4.0),
+                    .mb(4.0)
+                    .test_id("not-saved-head"),
             )
             .children(rows)
     });
@@ -558,6 +586,7 @@ fn title(s: &State) -> El {
     let t = &s.t;
     let input = text_input(&s.wiki.title, PAGE)
         .key(TITLE)
+        .test_id("wiki-title")
         .label("Page title")
         .color(t.ink)
         .placeholder("Untitled", t.ink3)
@@ -588,7 +617,7 @@ fn title(s: &State) -> El {
             .cursor(rune::Cursor::Pointer)
             .on_press(on(Act::Jump("facts")))
     };
-    column(e.child(row().mt(4.0).child(note)))
+    column(e.child(row().mt(4.0).child(note.test_id("page-note"))))
 }
 
 /// Below the last block: room to go on writing, then facts and backlinks.
@@ -603,7 +632,8 @@ fn end(s: &State) -> El {
         .h(48.0)
         .w_full()
         .cursor(rune::Cursor::Text)
-        .on_press(on(act(Do::End)));
+        .on_press(on(act(Do::End)))
+        .test_id("doc-room");
     let mut e = col().pb(80.0);
     if s.wiki.gap == Some(n) {
         e = e.child(block::mark(t));
@@ -627,17 +657,18 @@ fn end(s: &State) -> El {
                 14.0,
                 t.ink3,
             ))
-            .child(txt("Timeline and facts", MEDIUM, t.ink2));
+            .child(txt("Timeline and facts", MEDIUM, t.ink2).test_id(".name"));
         let count = if old > 0 {
             format!("{valid} current, {old} superseded")
         } else {
             format!("{valid} current")
         };
-        head = head.child(txt(&count, num(BODY), t.ink3));
+        head = head.child(txt(&count, num(BODY), t.ink3).test_id(".count"));
         let head = head
             .role("button")
             .label(format!("Timeline and facts, {count}"))
-            .expanded(s.facts);
+            .expanded(s.facts)
+            .test_id("facts-head");
         let mut all = col()
             .key("facts")
             .mt(36.0)
@@ -659,7 +690,8 @@ fn end(s: &State) -> El {
                 .hover_fill(t.hover);
             let x = x
                 .child(ic(&icons::PAGE, 14.0, t.ink3))
-                .child(cut(&b.name, BODY, t.ink));
+                .child(cut(&b.name, BODY, t.ink))
+                .test_id("backlink");
             focusable(
                 x.role("button")
                     .label(&*b.name)
@@ -673,7 +705,12 @@ fn end(s: &State) -> El {
                 .mt(20.0)
                 .pt(16.0)
                 .border_sides([1.0, 0.0, 0.0, 0.0], t.line)
-                .child(txt("Linked from", BOLD, t.ink).mb(8.0).role("heading"))
+                .child(
+                    txt("Linked from", BOLD, t.ink)
+                        .mb(8.0)
+                        .role("heading")
+                        .test_id("linked-from"),
+                )
                 .children(list),
         );
     }
@@ -687,17 +724,20 @@ fn fact(s: &State, f: &Fact) -> El {
     if old {
         words = words.strike(0, f.text.len(), None);
     }
+    let words = words.test_id(".text");
     let mut middle = row().grow(1.0).w(0.0).min_w(0.0).gap(6.0).child(words);
     if let Some(d) = &f.superseded {
-        middle = middle.child(txt(format!("· Superseded {d}"), META.lh(20.0), t.ink2));
+        let since = txt(format!("· Superseded {d}"), META.lh(20.0), t.ink2);
+        middle = middle.child(since.test_id(".superseded"));
     }
     row()
         .py(9.0)
         .gap(12.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.line)
-        .child(txt(&f.date, num(BODY), t.ink3).w(56.0))
+        .child(txt(&f.date, num(BODY), t.ink3).w(56.0).test_id(".date"))
         .child(middle)
-        .child(txt(&f.source, META.lh(20.0), t.ink3))
+        .child(txt(&f.source, META.lh(20.0), t.ink3).test_id(".source"))
+        .test_id("fact")
 }
 
 fn history(s: &State, h: &History, fit: Fit) -> El {
@@ -714,8 +754,8 @@ fn history(s: &State, h: &History, fit: Fit) -> El {
         let head = row()
             .gap(8.0)
             .items_center()
-            .child(cut(&v.who, MEDIUM, t.ink).grow(1.0))
-            .child(txt(&v.at, num(META), t.ink3));
+            .child(cut(&v.who, MEDIUM, t.ink).grow(1.0).test_id(".who"))
+            .child(txt(&v.at, num(META), t.ink3).test_id(".at"));
         let what = if n == 0 {
             format!("Now · {}", v.what)
         } else {
@@ -725,7 +765,8 @@ fn history(s: &State, h: &History, fit: Fit) -> El {
         let show = Do::Version((!cur).then_some(n));
         let e = e
             .child(head)
-            .child(cut(&what, META, t.ink3))
+            .child(cut(&what, META, t.ink3).test_id(".what"))
+            .test_id("version")
             .key(format!("version-{}", v.rev))
             .role("option")
             .checked(cur)
@@ -750,6 +791,7 @@ fn history(s: &State, h: &History, fit: Fit) -> El {
         let edge = [0.0, 0.0, 0.0, 1.0];
         pane("history").w(VERSIONS).border_sides(edge, t.line)
     };
+    let foot = foot.map(|e| e.test_id("history-foot"));
     e.padding(8.0)
         .role("listbox")
         .label("Versions")
@@ -758,8 +800,15 @@ fn history(s: &State, h: &History, fit: Fit) -> El {
                 .h(30.0)
                 .px(10.0)
                 .items_center()
-                .child(txt("Versions", BOLD, t.ink).grow(1.0))
-                .child(icon_button(t, &icons::X, "Close history", act(Do::History))),
+                .child(
+                    txt("Versions", BOLD, t.ink)
+                        .grow(1.0)
+                        .test_id("history-title"),
+                )
+                .child(
+                    icon_button(t, &icons::X, "Close history", act(Do::History))
+                        .test_id("history-close"),
+                ),
         )
         .children(list)
         .children(foot)
@@ -784,28 +833,31 @@ fn version_page(s: &State, fit: Fit) -> El {
         .items_center()
         .fill(t.plate)
         .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
-        .child(cut(format!("{} · {}", v.who, v.at), MEDIUM, t.ink2).grow(1.0))
-        .child(ghost(
-            t,
-            // The list is what stood here before.
-            if fit.one {
-                "All versions"
-            } else {
-                "Back to the page"
-            },
-            t.ink2,
-            act(Do::Version(None)),
-        ));
+        .child(
+            cut(format!("{} · {}", v.who, v.at), MEDIUM, t.ink2)
+                .grow(1.0)
+                .test_id("version-name"),
+        )
+        .child(
+            ghost(
+                t,
+                // The list is what stood here before.
+                if fit.one {
+                    "All versions"
+                } else {
+                    "Back to the page"
+                },
+                t.ink2,
+                act(Do::Version(None)),
+            )
+            .test_id("version-back"),
+        );
     if *n > 0 {
         let a = act(Do::Restore(*n));
-        bar = bar.child(button(
-            t,
-            Kind::Secondary,
-            None,
-            "Restore this version",
-            "",
-            a,
-        ));
+        bar = bar.child(
+            button(t, Kind::Secondary, None, "Restore this version", "", a)
+                .test_id("version-restore"),
+        );
     }
     let count = doc.blocks.len() + 1;
     let build = |s: &State, i: usize| {
@@ -820,7 +872,8 @@ fn version_page(s: &State, fit: Fit) -> El {
         match i.checked_sub(1) {
             None => {
                 let title = h.list.get(*n).map(|v| v.title.clone()).unwrap_or_default();
-                column(col().pt(36.0).pb(20.0).child(flow(title, PAGE, s.t.ink)))
+                let title = flow(title, PAGE, s.t.ink).test_id("version-title");
+                column(col().pt(36.0).pb(20.0).child(title))
             }
             Some(i) => doc.blocks.get(i).map_or_else(el, |b| {
                 let prev = i.checked_sub(1).and_then(|i| doc.blocks.get(i));
@@ -872,8 +925,9 @@ fn popup(s: &State, cx: &mut Cx<State>) -> Option<El> {
                 Pop::Block => txt(hint, MONO, t.ink3),
                 Pop::Link => cut(hint, num(META), t.ink3).max_w(110.0),
             };
-            e.child(cut(&text, BODY, t.ink).grow(1.0))
-                .child(hint)
+            e.child(cut(&text, BODY, t.ink).grow(1.0).test_id(".text"))
+                .child(hint.test_id(".hint"))
+                .test_id("choice")
                 .key(format!("choice-{n}"))
                 .role("option")
                 .label(text)

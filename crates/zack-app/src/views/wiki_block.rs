@@ -170,8 +170,11 @@ fn input(s: &State, spot: Spot, text: String, style: TextStyle, label: &str) -> 
     };
     let focused = s.wiki.ed.focus == Some(spot);
     let b = s.wiki.ed.block(spot.block);
+    // One name for each kind of field: "Heading 2" and "Row 1, column 3" are kinds too.
+    let kind = label.split(' ').next().unwrap_or_default().to_lowercase();
     let e = text_input(field, style)
         .key(field_key(spot))
+        .test_id(format!("block-{kind}"))
         .label(label)
         .color(t.ink)
         .wrap_anywhere()
@@ -202,31 +205,25 @@ pub fn choice(s: &State, who: &str, theirs: El, pick: impl Fn(Pick) -> Act, both
     let mut buttons = line()
         .gap(6.0)
         .mt(10.0)
-        .child(button(
-            t,
-            Kind::Secondary,
-            None,
-            "Keep mine",
-            "",
-            pick(Pick::Mine),
-        ))
-        .child(button(
-            t,
-            Kind::Secondary,
-            None,
-            "Take theirs",
-            "",
-            pick(Pick::Theirs),
-        ));
+        .child(
+            button(t, Kind::Secondary, None, "Keep mine", "", pick(Pick::Mine))
+                .test_id("keep-mine"),
+        )
+        .child(
+            button(
+                t,
+                Kind::Secondary,
+                None,
+                "Take theirs",
+                "",
+                pick(Pick::Theirs),
+            )
+            .test_id("take-theirs"),
+        );
     if both {
-        buttons = buttons.child(button(
-            t,
-            Kind::Quiet,
-            None,
-            "Keep both",
-            "",
-            pick(Pick::Both),
-        ));
+        buttons = buttons.child(
+            button(t, Kind::Quiet, None, "Keep both", "", pick(Pick::Both)).test_id("keep-both"),
+        );
     }
     col()
         .my(8.0)
@@ -237,7 +234,7 @@ pub fn choice(s: &State, who: &str, theirs: El, pick: impl Fn(Pick) -> Act, both
         .fill(t.plate)
         .role("group")
         .label("Two versions")
-        .child(txt(who, META_M, t.ink2).mb(6.0))
+        .child(txt(who, META_M, t.ink2).mb(6.0).test_id("dispute-who"))
         .child(theirs)
         .child(buttons)
 }
@@ -258,6 +255,7 @@ pub fn dispute(s: &State, at: Option<u64>) -> Vec<El> {
         } else {
             flow(d.theirs.trim_end(), READ, s.t.ink)
         };
+        let theirs = theirs.test_id("dispute-theirs");
         let who = if mine.is_empty() {
             "You deleted this, and it was changed meanwhile"
         } else {
@@ -295,7 +293,7 @@ fn marker(s: &State, b: &Block, live: bool) -> Option<El> {
     let t = &s.t;
     let e = match b.kind {
         Part::Bullet => dot(5.0, t.ink3).ml(5.0),
-        Part::Number => txt(format!("{}.", b.ordinal), num(READ), t.ink3),
+        Part::Number => txt(format!("{}.", b.ordinal), num(READ), t.ink3).test_id(".number"),
         Part::Check(done) => {
             let e = checkbox(t, done);
             if !live {
@@ -311,7 +309,8 @@ fn marker(s: &State, b: &Block, live: bool) -> Option<El> {
                     .role("checkbox")
                     .label(label)
                     .checked(done)
-                    .on_press(on(act(Do::Tick(b.id))));
+                    .on_press(on(act(Do::Tick(b.id))))
+                    .test_id("todo");
                 focusable(e, t)
             }
         }
@@ -351,7 +350,9 @@ pub fn row(s: &State, b: &Block, n: usize, column: f32) -> El {
         Part::Rule => rule(s, id),
         Part::Code(lang) => {
             let name = if lang.is_empty() { "Plain text" } else { lang };
-            let menu = ghost(t, name, t.ink3, act(Do::Language(id))).key(format!("lang-{id}"));
+            let menu = ghost(t, name, t.ink3, act(Do::Language(id)))
+                .key(format!("lang-{id}"))
+                .test_id("code-language");
             boxed(id, plate(t), field(CODE, "Code")).child(menu.mt(-4.0).mr(-6.0))
         }
         Part::Raw => boxed(id, plate(t), field(CODE, "Source")),
@@ -367,6 +368,7 @@ pub fn row(s: &State, b: &Block, n: usize, column: f32) -> El {
                 .py(2.0)
                 .items_start()
                 .cursor(rune::Cursor::Text)
+                .test_id("issue-links")
                 .key(format!("chips-{id}"))
                 .role("button")
                 .label("Edit issue links")
@@ -415,6 +417,7 @@ pub fn row(s: &State, b: &Block, n: usize, column: f32) -> El {
         .hover_fill(t.hover)
         .cursor(rune::Cursor::Grab)
         .key(format!("handle-{id}"))
+        .test_id("block-handle")
         .role("button")
         .label("Move or change this block")
         .child(dots())
@@ -473,14 +476,14 @@ pub fn words(s: &State, b: &Block, prev: Option<&Block>) -> El {
     let t = &s.t;
     let text = b.plain();
     let words = |style: TextStyle| {
-        let e = flow(&text, style, t.ink);
+        let e = flow(&text, style, t.ink).test_id("version-text");
         dress(s, e, &text, style, None)
     };
     let body = match &b.kind {
         Part::Heading(l) => words(heading(*l)),
         Part::Rule => line().h(25.0).items_center().child(hair(t.line2)),
         k if k.is_verbatim() => {
-            let code = flow(&text, CODE, t.ink);
+            let code = flow(&text, CODE, t.ink).test_id("version-code");
             plate(t).child(code.grow(1.0).w(0.0).min_w(0.0))
         }
         _ => words(READ),
@@ -524,15 +527,16 @@ fn image(s: &State, b: &Block, url: &str, alt: &str) -> El {
         .radius(8.0)
         .border(1.0, t.line)
         .key(format!("image-{id}"))
+        .test_id("wiki-image")
         .role("button")
         .label(format!("Edit image, {name}"))
         .cursor(rune::Cursor::Text)
         .on_press(on(act(Do::Write(id))))
         .child(ic(&crate::icons::PAGE, 14.0, t.ink3))
-        .child(cut(name, MEDIUM, t.ink))
-        .child(cut(place, META, t.ink3).grow(1.0));
+        .child(cut(name, MEDIUM, t.ink).test_id(".name"))
+        .child(cut(place, META, t.ink3).grow(1.0).test_id(".place"));
     if url.starts_with("https://") || url.starts_with("http://") {
-        e = e.child(ghost(t, "Open", t.ink2, Act::OpenUrl(url.into())));
+        e = e.child(ghost(t, "Open", t.ink2, Act::OpenUrl(url.into())).test_id("image-open"));
     }
     e
 }
@@ -599,7 +603,11 @@ fn table(s: &State, b: &Block, here: bool) -> El {
     let Some(spot) = s.wiki.ed.focus.filter(|_| here) else {
         return whole;
     };
-    let tool = |label: &str, a: Do| ghost(t, label, t.ink3, act(a)).preserve_focus_on_press(true);
+    let tool = |label: &str, a: Do| {
+        let name = label.to_lowercase().replace(' ', "-");
+        let e = ghost(t, label, t.ink3, act(a)).preserve_focus_on_press(true);
+        e.test_id(name)
+    };
     let mut tools = line()
         .mt(4.0)
         .child(tool("Add row", Do::Row(spot, true)))
@@ -627,6 +635,7 @@ fn figure(s: &State, b: &Block, width: f32) -> El {
     );
     let source = || input(s, id.into(), b.plain(), CODE, "Diagram source");
     let mut words = None;
+    let tabs = tabs.test_id("diagram-view");
     let body = if raw {
         source().mx(16.0).mt(4.0).mb(14.0)
     } else {
@@ -660,7 +669,13 @@ fn figure(s: &State, b: &Block, width: f32) -> El {
                 .key(format!("diagram-{id}"))
                 .scroll_x()
                 .child(gap())
-                .child(d.el.pt(6.0).pb(16.0).role("image").label("Flow diagram"))
+                .child(
+                    d.el.pt(6.0)
+                        .pb(16.0)
+                        .role("image")
+                        .label("Flow diagram")
+                        .test_id("diagram"),
+                )
                 .child(gap()),
             // Never pretend: say that this is not the diagram, and why.
             Err(e) => {
@@ -677,7 +692,10 @@ fn figure(s: &State, b: &Block, width: f32) -> El {
         .items_center()
         .raise();
     head = match words {
-        Some(w) => head.child(cut(w, META, t.ink2).role("status").grow(1.0)),
+        Some(w) => {
+            let why = cut(w, META, t.ink2).role("status").grow(1.0);
+            head.child(why.test_id("diagram-problem"))
+        }
         None => head.child(gap()),
     };
     col()
