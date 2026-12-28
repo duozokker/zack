@@ -61,7 +61,7 @@ pub fn normalize_origin(url: &str) -> Result<String> {
         .filter(|u| matches!(u.scheme(), "http" | "https"))
         .map_or_else(|| "this".into(), |u| u.origin().ascii_serialization());
     let bad = |why: &str| Error::invalid(format!("Cannot use {shown} as the Zack URL. {why}"));
-    let parsed = parsed.ok_or_else(|| bad("Example: https://zack.artesiana.de"))?;
+    let parsed = parsed.ok_or_else(|| bad("Example: https://zack.example.com"))?;
     if !parsed.username().is_empty() || parsed.password().is_some() {
         return Err(bad("Leave out user name and password."));
     }
@@ -69,7 +69,7 @@ pub fn normalize_origin(url: &str) -> Result<String> {
         "https" if parsed.host_str().is_some() => {}
         "http" if is_loopback(&parsed) => {}
         "http" => return Err(bad("Use https outside this machine.")),
-        _ => return Err(bad("Example: https://zack.artesiana.de")),
+        _ => return Err(bad("Example: https://zack.example.com")),
     }
     Ok(parsed.origin().ascii_serialization())
 }

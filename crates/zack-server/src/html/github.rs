@@ -125,7 +125,6 @@ async fn overview(
         .insert(header::CONTENT_SECURITY_POLICY, policy);
     Ok(reply)
 }
-const BACK: &str = "<p><a href=\"/\">Back to Zack</a></p>";
 
 fn offer(app: &App, caller: &Caller, look: &Look, workspace: &str) -> String {
     let intro = "<h1>Connect GitHub</h1><p>A branch <code>z-12-printer</code> or a pull request titled <code>Z-12 Fix the printer</code> then moves its issue: In progress when it opens, Done when it is merged.</p>";
@@ -146,7 +145,7 @@ fn offer(app: &App, caller: &Caller, look: &Look, workspace: &str) -> String {
         Some(name) => (
             format!("{web}/organizations/{name}/settings/apps/new?state={state}"),
             format!("Connect GitHub for {}", esc(name)),
-            "<p><a href=\"/github\">Use my own account instead</a></p>".to_owned(),
+            "<p class=\"back\"><a href=\"/github\">Use my own account instead</a></p>".to_owned(),
         ),
         None => (
             format!("{web}/settings/apps/new?state={state}"),
@@ -193,7 +192,7 @@ async fn connected(
         (None, None) => {
             let _ = write!(
                 body,
-                "<p>One step is left: choose the repositories on GitHub.</p><p><a class=\"go\" href=\"{}\">Choose repositories</a></p>{}",
+                "<p>One step is left: choose the repositories on GitHub.</p><a class=\"p\" href=\"{}\">Choose repositories</a>{}",
                 esc(&install),
                 button("refresh", "I have chosen them", "")
             );
@@ -203,7 +202,7 @@ async fn connected(
             body.push_str(&list(caller, look, &token, tx).await?);
             let _ = write!(
                 body,
-                "<p><a href=\"{}\">Choose other repositories on GitHub</a></p>{}",
+                "<p class=\"back\"><a href=\"{}\">Choose other repositories on GitHub</a></p>{}",
                 esc(&install),
                 button("refresh", "Check GitHub again", "q")
             );
@@ -286,7 +285,7 @@ async fn list(
     let next = from + shown;
     let more = if next < repositories.len() {
         format!(
-            "<p><a href=\"/github?from={next}\">Show {} more</a></p>",
+            "<p class=\"back\"><a href=\"/github?from={next}\">Show {} more</a></p>",
             repositories.len() - next
         )
     } else {
@@ -403,7 +402,7 @@ pub(crate) async fn callback(State(app): AppRef, request: Request) -> Response {
                 status,
                 title,
                 &format!(
-                    "<h1>{title}</h1><p>{why}</p><p><a href=\"/github\">Back to the GitHub page</a></p>"
+                    "<h1>{title}</h1><p>{why}</p><p class=\"back\"><a href=\"/github\">← Back to the GitHub page</a></p>"
                 ),
             )
         };

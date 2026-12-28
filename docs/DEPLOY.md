@@ -53,6 +53,7 @@ Names only. `BETTER_AUTH_URL`, `SLACK_*` and the other v1 names are **not** read
 | `ZACK_SLACK_SIGNING_SECRET`, `ZACK_SLACK_CLIENT_ID` | for Slack | v1: `SLACK_SIGNING_SECRET` |
 | `ZACK_GITHUB_WEBHOOK_SECRET` | only for a GitHub webhook set up by hand. The app from `/github` needs no variable | new |
 | `ZACK_RELEASE_BASE_URL`, `ZACK_RELEASE_PUBLIC_KEY` | for `/install.sh` | See [Desktop and CLI releases](#desktop-and-cli-releases) |
+| `ZACK_RELEASE_NOTARIZED` | once Apple notarized the release | `1` makes the Mac download the main button. Until then `/download` leads with the command, which opens without a warning |
 | `RUST_LOG` | no | Default `info,sqlx=warn` |
 
 The image sets `MIGRATIONS_DIR` and `ZACK_COMMIT`. Never set `ZACK_DEV_MODE` on a server: it prints sign-in codes and allows a public vault key.
@@ -132,7 +133,7 @@ The commands need `pg_dump` and `pg_restore` 18, for example from the `postgres:
 
 4. **Rehearse.** Run steps 6 to 8 with a dump of the running v1. Dumping does not block v1. Write down the time each step takes. Then drop and recreate both databases and restart `zack-v2`, so the real run starts empty.
 
-   Rehearse the domain move too, with a spare name such as `zack-next.artesiana.de`: attach it to one service, move it to the other, and time the DNS change and certificate. I could not verify whether Railway accepts a name on the new service while the old one still holds it.
+   Rehearse the domain move too, with a spare name such as `zack-next.example.com`: attach it to one service, move it to the other, and time the DNS change and certificate. I could not verify whether Railway accepts a name on the new service while the old one still holds it.
 
    Lower the TTL of the `zack` CNAME at Cloudflare to 60 s a day ahead.
 
@@ -191,7 +192,7 @@ The commands need `pg_dump` and `pg_restore` 18, for example from the `postgres:
    - A member without access cannot see a private item, using the runtime login.
    - Ten pages and ten issues match v1 by eye.
 
-9. **Switch.** Move `zack.artesiana.de` from `web` to `zack-v2`, port 3000. Update the CNAME and the verification TXT record at Cloudflare. Set `ZACK_PUBLIC_ORIGIN` to `https://zack.artesiana.de` and let the service restart. Check health on the public name, sign in again, and watch the logs for 15 minutes.
+9. **Switch.** Move `zack.example.com` from `web` to `zack-v2`, port 3000. Update the CNAME and the verification TXT record at Cloudflare. Set `ZACK_PUBLIC_ORIGIN` to `https://zack.example.com` and let the service restart. Check health on the public name, sign in again, and watch the logs for 15 minutes.
 
    v1 sessions and agent OAuth connections do not carry over. People sign in again and agents run `zack connect`. v1 paths that v2 does not serve, such as `/cli/*`, `/install.ps1` and `/mcp.readonly`, stop working. Tell people before step 5.
 
@@ -345,10 +346,14 @@ A tag `v2-desktop-<version>` that matches the workspace version runs [desktop-re
 
 | File | Content |
 |---|---|
-| `zack-v2-<version>-<target>.tar.gz` or `.zip` | `zack-app`, plus `zack` on Linux and macOS |
-| `zack-<target>` | The bare command that `/install.sh` downloads |
-| `SHA256SUMS`, `SHA256SUMS.sig` | Checksums, and their Ed25519 signature when the key is set |
+| `Zack.dmg`, `Zack-macos.zip` | The app for both kinds of Mac with the command inside. `/install.sh` uses the zip |
+| `Zack-windows-x64-setup.exe`, `Zack-windows-x64.zip` | The app for Windows |
+| `Zack-linux-x64.tar.gz`, `Zack-linux-x64.AppImage` | The app and the command for Linux. `/install.sh` uses the archive |
+| `zack-<target>` | The bare command, which `/install.sh` uses on a Linux machine without a screen |
+| `SHA256SUMS`, `SHA256SUMS.sig`, `SHA256SUMS.sshsig` | Checksums, and their Ed25519 signature for OpenSSL 3 and for `ssh-keygen`, when the key is set |
 
-- **Windows has no CLI yet**, because `zack-cli` refuses to compile outside Unix. `/download` offers exactly what the workflow builds: the app for four targets, and the command for Linux x86-64 and both kinds of Mac. There is no Linux ARM64 build. A test compares the page with the workflow.
-- For `/install.sh`, create an Ed25519 key of its own. Store the private half as the GitHub secret `ZACK_V2_RELEASE_PRIVATE_KEY` and set `ZACK_RELEASE_PUBLIC_KEY` on the server. `ZACK_RELEASE_BASE_URL` is the download address of one release. The files have to be public: release files of a private repository need a login.
+Publish a release with these files before you deploy a server whose pages name them.
+
+- **Windows has no CLI yet**, because `zack-cli` refuses to compile outside Unix. The app for Windows is built but not offered yet: `/download` says that it comes with the next version. It offers the app for Mac and Linux, and the command for Linux x86-64 and both kinds of Mac. There is no Linux ARM64 build. A test compares the page with the workflow.
+- For `/install.sh`, create an Ed25519 key of its own. Store the private half as the GitHub secret `ZACK_V2_RELEASE_PRIVATE_KEY` and set `ZACK_RELEASE_PUBLIC_KEY` on the server. `ZACK_RELEASE_BASE_URL` is the download address of one release. The files have to be public: release files of a private repository need a login. `scripts/sshsig.sh <private.pem> SHA256SUMS` writes the second signature, because a stock Mac has no OpenSSL that knows Ed25519.
 - The app is not signed by Apple or Microsoft, so both systems warn when it opens.

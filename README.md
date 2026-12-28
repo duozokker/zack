@@ -17,6 +17,8 @@ cargo install --locked --path crates/zack-cli
 zack connect --url http://localhost:3000
 ```
 
+A build from source knows no server, so it asks for the address once. `cargo run` and `cargo test` reach nothing outside this machine: [.cargo/config.toml](.cargo/config.toml) says why and how to change it.
+
 The first person to sign in becomes the owner. This setup uses a public vault key, so do not store real secrets in it. For a real server see [Deploy](docs/DEPLOY.md).
 
 The desktop app, with sample data:
@@ -29,7 +31,7 @@ On Linux it needs `libxkbcommon-dev` and `libwayland-dev`.
 
 ## Command line
 
-`zack connect` signs in and sets up Claude Code, Codex, Cursor, Antigravity and OpenCode where it finds them.
+`zack connect` signs in and sets up Claude Code, Codex, Cursor, Antigravity, Gemini CLI, OpenCode and Hermes where it finds them. `zack doctor` repairs that, `zack disconnect` takes it back.
 
 ```sh
 zack prime --since last                 # what changed since the last briefing
