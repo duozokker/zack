@@ -75,6 +75,9 @@ jobs:
       - run: cargo test --locked -p zack-cli --features migration
         env:
           DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
+      - name: The command with the importer, as in the server image (rehearsal only)
+        if: ${{ !cancelled() }}
+        run: cargo build --locked -p zack-server -p zack-cli --features zack-cli/migration
       # Whoever tries out a branch takes the programs this job tested instead of building them again.
       # That is a service, so its failure never decides about the pull request.
       - name: Collect the programs
