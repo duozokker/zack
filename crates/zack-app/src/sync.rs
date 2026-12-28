@@ -1020,6 +1020,10 @@ impl Worker {
                     }
                     self.uncertain.remove(&p.key);
                     let event = v["event_id"].as_str();
+                    // A proposal has not changed anything yet.
+                    if rev.is_some() && v["data"]["id"] == id {
+                        self.store.ours(&p).map_err(sql)?;
+                    }
                     let inverse = self.store.settle(&p.key, event, advance).map_err(sql)?;
                     if let Some(to) = rev {
                         if v["data"]["id"] == id {
