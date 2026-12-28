@@ -2609,9 +2609,12 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
             cycle: f["cycle"].as_str().map(Into::into),
             private: f["scope"] == "private",
         };
+        let owner = person(&r.data["owner"]);
         db.views.push(SavedView {
             id: r.id.clone(),
             private: r.data["visibility"] == "private",
+            // One that still waits for its receipt names no owner.
+            mine: owner.is_empty() || owner == db.me,
             remote: remote(r),
             board: r.data["layout"] == "board",
             name: s(&r.data["name"]),

@@ -2872,3 +2872,24 @@ fn unsent_text_is_there_after_a_restart() {
     wait(&mut ui, "the text", |s| s.draft("comment/1").is_some());
     assert_eq!(ui.state.draft("comment/1").unwrap(), "Half a sentence");
 }
+
+#[test]
+fn renaming_a_view_keeps_the_filter_the_app_does_not_know() {
+    let row = Row {
+        kind: "saved_view".into(),
+        id: I1.into(),
+        rev: "4".into(),
+        data: json!({"name": "Mine", "filter": {"later": 1}, "layout": "board",
+            "visibility": "private", "owner": U1}),
+    };
+    let mut p = Pending {
+        key: "k".into(),
+        op: "view.save".into(),
+        input: json!({"id": I1, "expected": "4", "name": "Ours"}),
+        base_rev: "4".into(),
+    };
+    complete(&mut p, &[row]);
+    let all = json!({"id": I1, "expected": "4", "name": "Ours", "filter": {"later": 1},
+        "layout": "board", "visibility": "private"});
+    assert_eq!(p.input, all);
+}
