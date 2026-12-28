@@ -58,7 +58,10 @@ windows)
   cli=${3:?path of zack.exe, from the root of the repository}
   bundle --format win-zip,win-setup --icon "$assets/icon/zack.ico" --resource "$cli:zack.exe" \
     --resource "$assets/icon/notification-icon.png:notification-icon.png"
-  cp "$work"/out/*setup*.exe "$dist/Zack-windows-x64-setup.exe"
+  # The setup is the app with the package behind it. This word tells it so, also when the end is missing.
+  setup=$dist/Zack-windows-x64-setup.exe
+  LC_ALL=C sed -b 's/zack-app is: app/zack-app is: set/' "$work"/out/*setup*.exe > "$setup"
+  LC_ALL=C grep -qa 'zack-app is: set' "$setup"
   cp "$work"/out/*.zip "$dist/Zack-windows-x64.zip"
   ;;
 linux)

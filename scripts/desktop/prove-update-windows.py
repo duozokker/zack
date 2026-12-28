@@ -154,6 +154,8 @@ class Case:
         self.root = around / "app"
         self.program = self.root / "zack-app.exe"
         print(sh(old / SETUP, "--quiet", "--no-launch", *(["--root", place] if place else []), env=self.env).strip())
+        if olds(tempfile.gettempdir()):
+            raise SystemExit(f"the setup leaves {olds(tempfile.gettempdir())}")
         self.before = version(self.program)
         self.mine = write({around / "notes.txt": "mine", around / ".app.notes": "mine"})
         if foreign:
@@ -371,10 +373,8 @@ def again(case, name):
     end("zack-app.exe")
     case.uninstall()
     second.alive(f"{name}, after the uninstall")
-    print(f"{name}: {case.before} -> {case.after} and uninstalled, both agents went on, until they end there is {olds(around, temp)}")
     second.close()
-    for path in olds(around, temp):
-        os.remove(path)
+    print(f"{name}: {case.before} -> {case.after} and uninstalled, both agents went on. Until the next setup stays {olds(around, temp)}")
 
 
 def run(at, old, new):

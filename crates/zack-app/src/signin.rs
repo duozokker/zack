@@ -28,11 +28,9 @@ pub fn root(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     };
     dir("ZACK_HOME", "")
         .or_else(|| dir("XDG_CONFIG_HOME", "zack"))
-        .or_else(|| match cfg!(windows) {
-            // Some shells there set a HOME of their own, and other programs do not see it.
-            true => dir("APPDATA", "zack"),
-            false => dir("HOME", ".config/zack"),
-        })
+        // Some shells on Windows set a HOME of their own, and other programs do not see it.
+        .or_else(|| dir("HOME", ".config/zack").filter(|_| !cfg!(windows)))
+        .or_else(|| dir("APPDATA", "zack"))
 }
 pub fn file(root: &Path) -> PathBuf {
     root.join("app").join("profile.json")

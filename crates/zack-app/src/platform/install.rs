@@ -507,13 +507,21 @@ mod os {
     }
     const COPY: &str = "zack-uninstall-";
 
+    /// `package.sh` writes another last word into the setup. One that was cut off has lost its package,
+    /// but still knows what it is.
+    static KIND: [u8; 16] = *b"zack-app is: app";
+
     /// The setup is this program with the package behind it.
     fn install(f: Flags) -> Result<Option<String>, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let packed = win::read_overlay_from_path(&exe)?;
-        if packed.is_none() && f.payload.is_none() {
-            return Ok(None);
+        let packed = win::read_overlay_from_path(&exe);
+        if f.payload.is_none() && !matches!(packed, Ok(Some(_))) {
+            return match std::hint::black_box(&KIND).ends_with(b"set") {
+                true => Err("This download is not complete. Download it again.".into()),
+                false => Ok(None),
+            };
         }
+        let packed = packed?;
         let mut spec = update::product();
         if let Some(p) = &packed {
             spec.version.clone_from(&p.meta.version);
@@ -596,7 +604,7 @@ mod os {
             let dirs = dirs.iter().flatten();
             dirs.map(|dir| dir.join(format!("{name}.lnk"))).collect()
         };
-        // Rune writes over whatever has the name, so it gets one that is free or Zack's.
+        // A name that is free or Zack's.
         let free = |link: &PathBuf| {
             !owned::there(link) || r.desk.shortcuts.contains(link) && desk::leads(link, &exe)
         };
@@ -605,7 +613,14 @@ mod os {
             .ok_or("every name for a shortcut is taken")?;
         r.desk.shortcuts.extend(links(&name));
         r.write(root).map_err(io)?;
-        win::register(&spec.with_shortcut_basename(name), root, desktop)?;
+        // One that is there already may have a hotkey or a flag of the person by now.
+        for link in links(&name).iter().filter(|link| !owned::there(link)) {
+            let (id, clsid) = (&spec.app_id, spec.toast_activator());
+            let start = win::folders::profile().unwrap_or(root.into());
+            win::shortcut::create(link, &exe, id, Some(&clsid), &spec.name, &start)?;
+        }
+        win::registry::write_entry(&spec, root, 0)?;
+        win::refresh(&spec.with_shortcut_basename(name), root)?;
         if let Err(e) = desk::claim(&desk::Hive::default(), root, EXE) {
             eprintln!("zack-app: links or the search path: {e}");
         }

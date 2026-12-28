@@ -269,7 +269,7 @@ Check 'the start at login ends at once and leaves the command running' ($p.HasEx
 Check "and shows no window $seen" ($seen.Count -eq 0)
 $behind | Stop-Process -Force
 
-# A sign-in opens the browser. The app takes no link with a `?`, so `&` is for the other way below.
+# A sign-in opens the browser. The app takes no link with a `?`, so there is no `&`.
 $asked = "$Out\asked.txt"; Set-Content $asked $null
 $page = '/connect/AB%26CD%25%20J%C3%B6rg%25PATH%25'
 $server = Start-Process python -ArgumentList "$PSScriptRoot\signin-server.py", '47822', $asked, $page -WindowStyle Hidden -PassThru
@@ -281,16 +281,6 @@ $h = Window $p
 $came = Soon { @(Get-Content $asked) -ccontains $page } 60
 Shot 'sign-in'
 Check 'the sign-in page reaches the browser to the letter' ([bool]$came)
-# The ways a command has.
-$more = 'http://127.0.0.1:47822/connect?code=AB%26CD%25&next=%2Fa%20b&name=J%C3%B6rg&way='
-Start-Process explorer.exe -ArgumentList "${more}plain"
-Start-Process explorer.exe -ArgumentList "`"${more}quoted`""
-Start-Process rundll32.exe -ArgumentList "url.dll,FileProtocolHandler ${more}rundll"
-foreach ($way in 'plain', 'quoted', 'rundll') {
-  $came = Soon { @(Get-Content $asked) -ccontains "$more$way".Substring(22) } 20
-  Note "      a link with `&` by $($way): $([bool]$came)"
-}
-Shot 'links'
 Note "      asked for: $(@(Get-Content $asked) -join ' ')"
 $server | Stop-Process -Force
 Get-Process msedge, firefox, chrome -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -301,7 +291,7 @@ $plain = Start-Process $exe -PassThru
 $h = Window $plain
 Link $h
 Shot 'link'
-function Ask {
+function Ask($name) {
   $env:ZACK_DEMO_ASK = '5'
   $script:sample = Start-Process $exe -ArgumentList '--mock' -PassThru -RedirectStandardOutput "$Out\sample.txt"
   $script:window = Window $sample
@@ -311,14 +301,15 @@ function Ask {
   $script:other = Start-Process notepad -PassThru
   $n = Window $other
   if ($n) { [void][Desk]::SetForegroundWindow($n) }
-  $hit = Soon { Banner 'Ship the importer today' } 12
+  # Zack asks about now, and the banner stays for a few seconds.
+  Start-Sleep 5; Shot "banner-$name"
+  $hit = Banner 'Ship the importer today'
   if (-not $hit) {
     # It is at least in the list, and a click there does the same.
     Note '      no banner, looking into the list'
-    Shot "no-banner-$($args[0])"
     $hit = Listed 'Ship the importer today'
   }
-  Shot "notification-$($args[0])"
+  Shot "notification-$name"
   if (-not $hit) { [Desk]::Keys(0x1B) }
   $hit
 }
@@ -337,14 +328,15 @@ Note "      $("$said".Trim() -replace '\r?\n', ' | ')"
 Check 'Windows lets Zack notify and has it in its list' ($said -match 'notifications: Allowed' -and $said -match 'delivered: \S*rehearsal')
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
 End
-# Another program has the links: the click comes back to the window that asked.
+# Another program has the links.
 Remove-Item $links -Recurse
 $hit = Ask 'own'
 Check 'without the links a notification shows as well' ([bool]$hit)
 if ($hit) {
   Click $hit
-  Check 'and a click brings that window back, in front' ([bool](Soon { Front $window }))
-  Check 'with the question it was about' ([bool](Soon { Says $window 'Ship the importer today' }))
+  # Windows tells the window only of a click on the banner. One in the list starts Zack, and without the
+  # sample that is another app here.
+  Check 'and a click leads to Zack' ([bool](Soon { Zacks | Where-Object { Front ([Desk]::Of($_.Id)) } }))
   Shot 'notification-own-clicked'
 }
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force

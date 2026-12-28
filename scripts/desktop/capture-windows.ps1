@@ -98,6 +98,16 @@ function Take {
   Set-ItemProperty $handler '(default)' $theirs
 }
 
+# A download that was cut off says so, and does not open as if it were the app.
+$short = Join-Path $env:TEMP 'Zack-short-setup.exe'
+Copy-Item $Setup $short
+$file = [IO.File]::OpenWrite($short); $file.SetLength($file.Length - 1); $file.Close()
+Check 'a setup without its last byte installs nothing' (-not (Run $short '--quiet', '--no-launch') -and -not (Entry))
+Check 'and says why' ((Get-Content "$env:TEMP\zack-said.txt" -Raw) -like '*Download it again*')
+$p = Start-Process $short -PassThru; Start-Sleep 3; Shot 'short-setup'
+Check 'a double click on it shows one small window' ($p.MainWindowTitle -eq 'Zack' -and -not $p.HasExited)
+$p | Stop-Process -Force; $p.WaitForExit(); Remove-Item $short
+
 # What another program or a person had here before Zack: a handler for zack: links, a shortcut with
 # the same name, a search path of their own, a folder beside the installation whose name looks like a
 # leftover.
@@ -134,7 +144,7 @@ Remove-Item $links -Recurse; Take
 $hadLinks = Links
 Uninstall
 Check 'somebody who took the links over after Zack keeps them' ($ok -and (Links) -eq $hadLinks)
-Check 'a search path that was not there is gone again' ((Search) -eq 'none')
+Check 'a search path that was not there is empty again' ((Search) -eq 'ExpandString ')
 Remove-Item $links -Recurse
 # A program for everybody on this computer has them.
 New-Item 'HKLM:\Software\Classes\zack\shell\open\command' -Force | Out-Null
@@ -143,6 +153,10 @@ Set-ItemProperty 'HKLM:\Software\Classes\zack\shell\open\command' '(default)' $t
 Check 'nor from a program for all users' ((Run $Setup '--quiet', '--no-launch') -and -not (Test-Path $links))
 Uninstall
 Remove-Item 'HKLM:\Software\Classes\zack' -Recurse
+New-ItemProperty HKCU:\Environment Path -PropertyType String -Force -Value '' | Out-Null
+$ok = Run $Setup '--quiet', '--no-launch'
+Uninstall
+Check 'an empty search path is empty again, of its own kind' ($ok -and (Search) -eq 'String ')
 New-ItemProperty HKCU:\Environment Path -PropertyType ExpandString -Force -Value "C:\Something;$home1" | Out-Null
 $ok = Run $Setup '--quiet', '--no-launch'
 Uninstall
@@ -162,7 +176,10 @@ Check 'zack:// belongs to Zack' ((Get-ItemProperty 'HKCU:\Software\Classes\zack\
 # Files Zack did not bring survive a second install and the uninstall.
 $root = Split-Path $target
 Set-Content "$root\notes.txt" 'mine'
+$own = Shortcut $link.FullName; $own.Arguments = '--mock'; $own.Hotkey = 'CTRL+ALT+Z'; $own.Save()
 Check 'installing again keeps a foreign file' ((Run $Setup '--quiet', '--no-launch') -and (Test-Path "$root\notes.txt"))
+$own = Shortcut $link.FullName
+Check 'and what somebody changed on the shortcut' ($own.Arguments -eq '--mock' -and $own.Hotkey -like '*Ctrl*Z' -and (Leads $link.FullName) -eq $target)
 # A folder of another program, with a receipt that would pass for ours.
 $other = Join-Path $env:TEMP 'OtherApp'
 New-Item -ItemType Directory -Force "$other\app" | Out-Null

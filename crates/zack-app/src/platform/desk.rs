@@ -205,13 +205,9 @@ mod os {
         }
         fn write_search(&self, ty: u32, text: &str) -> io::Result<()> {
             let key = CURRENT_USER.create(&self.path).map_err(failed)?;
-            if text.is_empty() {
-                key.remove_value("Path").map_err(failed)?;
-            } else {
-                let units = text.encode_utf16().chain([0]);
-                let bytes: Vec<u8> = units.flat_map(u16::to_le_bytes).collect();
-                key.set_bytes("Path", ty, &bytes).map_err(failed)?;
-            }
+            let units = text.encode_utf16().chain([0]);
+            let bytes: Vec<u8> = units.flat_map(u16::to_le_bytes).collect();
+            key.set_bytes("Path", ty, &bytes).map_err(failed)?;
             if self.real {
                 tell();
             }
@@ -401,7 +397,11 @@ mod os {
         }
         #[test]
         fn the_search_path_keeps_its_kind_and_every_letter() {
-            for (ty, was) in [(1, r"C:\a"), (REG_EXPAND_SZ, r"%USERPROFILE%\bin;;C:\ü b;")] {
+            for (ty, was) in [
+                (1, ""),
+                (1, r"C:\a"),
+                (REG_EXPAND_SZ, r"%USERPROFILE%\bin;;C:\ü b;"),
+            ] {
                 let lab = Lab::new();
                 lab.0.write_search(ty, was).unwrap();
                 let before = lab.all();
