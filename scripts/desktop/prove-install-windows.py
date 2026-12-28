@@ -87,7 +87,7 @@ def everything():
 def processes(name):
     """Running programs of that name with their files."""
     text = sh("powershell", "-NoProfile", "-Command",
-              f"Get-Process {name} -ErrorAction SilentlyContinue | ForEach-Object {{ \"$($_.Id) $($_.Path)\" }}")
+              f"Get-Process {name} -ErrorAction SilentlyContinue | ForEach-Object {{ \"$($_.Id) $($_.Path)\" }}; exit 0")
     return {int(row.split(" ", 1)[0]): pathlib.Path(row.split(" ", 1)[1]) for row in text.splitlines() if row.strip()}
 
 
