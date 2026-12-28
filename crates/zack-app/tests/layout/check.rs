@@ -5,6 +5,7 @@
 //! words in it, never a size or a number of pixels, so it stays the same while the app changes
 //! around it.
 use rune::{ElementInfo, Pick, Runtime};
+use std::collections::HashMap;
 
 /// Ordered by how bad it is for a person.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -97,7 +98,9 @@ const LAYERS: [&str; 7] = [
     "capsule",
 ];
 /// Keys that end in an id.
-const NUMBERED: [&str; 8] = [
+const NUMBERED: [&str; 10] = [
+    "agent-",
+    "project-",
     "nav-project-",
     "row-",
     "approve-",
@@ -134,8 +137,25 @@ fn key_of(k: &str) -> String {
         .map_or_else(|| k.into(), |p| format!("{p}*"))
 }
 
+/// `«title»` and every other placeholder as `«…»`.
+fn blank(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('«') {
+        let Some((_, after)) = after.split_once('»') else {
+            break;
+        };
+        out += before;
+        out += "«…»";
+        rest = after;
+    }
+    out + rest
+}
+
 struct Page<'a> {
     all: Vec<ElementInfo>,
+    /// Where each element's path sits in `all`.
+    paths: HashMap<String, usize>,
     w: Window<'a>,
 }
 
@@ -195,6 +215,8 @@ impl Page<'_> {
                 alone.push(c);
             }
         }
+        // What kind of word stood there depends on the data set, so it is no part of the cause.
+        let alone = blank(&alone);
         let mut short = String::new();
         for c in alone.chars() {
             if !c.is_ascii_digit() {
@@ -476,8 +498,12 @@ impl Page<'_> {
         for (n, &(a, ra, over)) in inks.iter().enumerate() {
             for &(b, rb, _) in &inks[n + 1..] {
                 let (x, y) = overlap(ra, rb);
-                let link = self.inline(a, b) || self.inline(b, a);
-                if real(x, y) && self.layer(a) == self.layer(b) && !family(a, b) && !link {
+                if real(x, y)
+                    && self.layer(a) == self.layer(b)
+                    && !family(a, b)
+                    && !self.inline(a, b)
+                    && !self.inline(b, a)
+                {
                     add(a, b, x, y);
                 }
             }
@@ -485,7 +511,12 @@ impl Page<'_> {
                 let (x, y) = overlap(ra, rb);
                 // Centered and right-set words sit elsewhere in their box, so only words that are
                 // too wide for theirs are held against what stands beside them.
-                if over && real(x, y) && self.layer(a) == self.layer(b) && !family(a, b) {
+                if over
+                    && real(x, y)
+                    && self.layer(a) == self.layer(b)
+                    && !family(a, b)
+                    && !self.labels(a, b)
+                {
                     add(a, b, x, y);
                 }
             }
@@ -575,12 +606,28 @@ impl Page<'_> {
             }
         }
     }
-    /// The issue panel is a drawer that closes again, a list row scrolls out from under a bar that
-    /// floats over the list, and a link sits inside its own sentence.
+    /// A label of a drawing lies on the drawing.
+    fn labels(&self, text: usize, drawing: usize) -> bool {
+        let (t, d) = (&self.all[text], &self.all[drawing]);
+        let (t, d) = (edges(t.rect), edges(d.rect));
+        self.all[drawing].role == "image"
+            && t[0] >= d[0] - SLACK
+            && t[1] >= d[1] - SLACK
+            && t[2] <= d[2] + SLACK
+            && t[3] <= d[3] + SLACK
+    }
+    /// The issue panel is a drawer that closes again, what belongs to a list scrolls out from under
+    /// a bar that floats over it, and a link sits inside its own sentence.
     fn meant_to_cover(&self, i: usize, over: usize) -> bool {
         let (mine, theirs) = (self.layer(i), self.layer(over));
+        let listed = || {
+            std::iter::once(i).chain(self.up(i)).any(|j| {
+                let e = &self.all[j];
+                e.role == "option" || e.key.as_deref().is_some_and(|k| k.starts_with("group-"))
+            })
+        };
         mine != theirs && theirs == Some("inspector")
-            || self.all[i].role == "option" && matches!(theirs, Some("toast" | "capsule"))
+            || matches!(theirs, Some("toast" | "capsule")) && listed()
             || self.inline(i, over)
     }
     /// `part` is a stretch of words inside the paragraph `of`.
@@ -607,7 +654,7 @@ impl Page<'_> {
             if kin(p, mine) || kin(mine, p) {
                 return None;
             }
-            self.all.iter().position(|e| e.path == p)
+            self.paths.get(p).copied()
         };
         // Where the click goes.
         other(Pick::new().interactive(true)).or_else(|| {
@@ -684,10 +731,12 @@ impl Page<'_> {
 }
 
 pub fn check<S: 'static>(rt: &Runtime<S>, w: Window) -> Vec<Finding> {
-    let page = Page {
-        all: rt.elements(),
-        w,
-    };
+    let all = rt.elements();
+    let mut paths = HashMap::new();
+    for (i, e) in all.iter().enumerate() {
+        paths.entry(e.path.clone()).or_insert(i);
+    }
+    let page = Page { all, paths, w };
     let mut out = vec![];
     page.texts(&mut out);
     page.overlaps(&mut out);

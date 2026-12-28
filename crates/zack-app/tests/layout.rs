@@ -18,8 +18,10 @@ use check::{Finding, Kind, Window, check};
 use data::Data;
 use rune::{ChromeInsets, Env, Runtime};
 use std::collections::{BTreeMap, BTreeSet};
+use std::panic::AssertUnwindSafe;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::time::Instant;
 use zack_app::state::{Act, Screen, State, ToastAct};
 use zack_app::{keys, scenes, views};
 
@@ -94,7 +96,7 @@ struct Case {
 }
 impl Case {
     /// Lower is what more people see. It picks the example a finding is told with.
-    fn rarity(&self) -> (usize, bool, usize, usize) {
+    fn rarity(&self) -> (usize, bool, usize, usize, usize) {
         let data = [Data::Normal, Data::Empty, Data::Long, Data::Short];
         let zoom = [1.0, 0.8, 1.6];
         let size = [
@@ -108,6 +110,10 @@ impl Case {
             self.stretched,
             zoom.iter().position(|z| *z == self.zoom).unwrap_or(9),
             size.iter().position(|z| *z == self.size).unwrap_or(9),
+            all_scenes()
+                .iter()
+                .position(|s| s.0 == self.scene.0)
+                .unwrap_or(usize::MAX),
         )
     }
     fn sentence(&self, what: &str) -> String {
@@ -148,24 +154,32 @@ fn chrome(platform: &str, width: f32) -> (ChromeInsets, [f32; 4]) {
     (i, buttons)
 }
 
+/// Zoom is what a browser does: a smaller window in points, drawn larger.
+fn view_of(case: &Case) -> (f32, f32) {
+    (case.size.0 / case.zoom, case.size.1 / case.zoom)
+}
+
 fn open(case: &Case) -> Runtime<State> {
     let mut s = State::mock();
     data::apply(&mut s.db, case.data);
     (case.scene.1)(&mut s);
     s.pointer = false;
     s.freeze();
-    // Zoom is what a browser does: a smaller window in points, drawn larger.
-    let k = case.zoom;
-    let view = (case.size.0 / k, case.size.1 / k);
     let mut rt = Runtime::with_text(
         s,
         views::view,
-        view,
-        Env::new(true, k),
+        view_of(case),
+        Env::new(true, case.zoom),
         fonts::system(case.stretched),
     );
     rt.hooks.on_key_capture = Some(keys::capture);
+    settle(&mut rt, case);
+    rt
+}
+
+fn settle(rt: &mut Runtime<State>, case: &Case) {
     if let Some(p) = case.platform {
+        let k = case.zoom;
         let (mut i, _) = chrome(p, case.size.0);
         (i.leading, i.trailing, i.height) = (i.leading / k, i.trailing / k, i.height / k);
         rt.set_chrome_insets(i);
@@ -176,12 +190,30 @@ fn open(case: &Case) -> Runtime<State> {
     for _ in 0..3 {
         rt.frame(0.0);
     }
-    rt
 }
 
-fn findings(case: &Case) -> Vec<Finding> {
-    let drawn = std::panic::catch_unwind(|| {
-        let rt = open(case);
+/// Time spent, added up over the threads, in microseconds.
+#[derive(Default)]
+struct Spent {
+    drawing: AtomicU64,
+    checking: AtomicU64,
+}
+
+/// `window` is the one the last case of this screen and these words was drawn in.
+fn findings(window: &mut Option<Runtime<State>>, case: &Case, spent: &Spent) -> Vec<Finding> {
+    let drawn = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        let started = Instant::now();
+        let rt = match window.take() {
+            Some(mut rt) => {
+                rt.set_viewport(view_of(case), case.zoom);
+                settle(&mut rt, case);
+                window.insert(rt)
+            }
+            None => window.insert(open(case)),
+        };
+        let us = |t: Instant| t.elapsed().as_micros() as u64;
+        spent.drawing.fetch_add(us(started), Ordering::Relaxed);
+        let started = Instant::now();
         let s = &rt.state;
         let word = |x: String| {
             x.chars()
@@ -198,22 +230,24 @@ fn findings(case: &Case) -> Vec<Finding> {
             s.ov.as_ref()
                 .map_or_else(String::new, |o| word(format!("{o:?}")));
         let names = data::names(&s.db);
-        let k = case.zoom;
-        check(
-            &rt,
+        let found = check(
+            rt,
             Window {
-                zoom: k,
-                viewport: (case.size.0 / k, case.size.1 / k),
+                zoom: case.zoom,
+                viewport: view_of(case),
                 screen: &screen,
                 overlay: &overlay,
                 names: &names,
                 buttons: case
                     .platform
-                    .map(|p| chrome(p, case.size.0).1.map(|v| v / k)),
+                    .map(|p| chrome(p, case.size.0).1.map(|v| v / case.zoom)),
             },
-        )
-    });
+        );
+        spent.checking.fetch_add(us(started), Ordering::Relaxed);
+        found
+    }));
     drawn.unwrap_or_else(|e| {
+        *window = None;
         let why = e
             .downcast_ref::<String>()
             .cloned()
@@ -345,7 +379,7 @@ fn cases() -> Vec<Case> {
 /// One cause, told with the case most people would meet.
 struct Cause {
     cases: usize,
-    rank: (usize, bool, usize, usize),
+    rank: (usize, bool, usize, usize, usize),
     px: f32,
     sentence: String,
 }
@@ -355,7 +389,7 @@ fn add(causes: &mut Causes, case: &Case, f: Finding) {
     let rank = case.rarity();
     let c = causes.entry((f.kind, f.cause)).or_insert(Cause {
         cases: 0,
-        rank: (usize::MAX, true, 0, 0),
+        rank: (usize::MAX, true, 0, 0, 0),
         px: 0.0,
         sentence: String::new(),
     });
@@ -367,28 +401,39 @@ fn add(causes: &mut Causes, case: &Case, f: Finding) {
     }
 }
 
-/// Draws all cases, side by side. Also says how long the threads worked, added up.
-fn run(cases: &[Case]) -> (Causes, u64) {
-    let worked = AtomicU64::new(0);
+/// Draws all cases, side by side: each thread takes one screen with one kind of words and resizes
+/// its window through the sizes and zooms.
+fn run(cases: &[Case], reuse: bool) -> (Causes, Spent) {
+    let mut windows: BTreeMap<_, Vec<&Case>> = BTreeMap::new();
+    for c in cases {
+        let words = (c.scene.0, c.stretched, c.data.name(), c.platform);
+        windows.entry(words).or_default().push(c);
+    }
+    let windows: Vec<_> = windows.into_values().collect();
+    let spent = Spent::default();
     let next = AtomicUsize::new(0);
     let causes = Mutex::new(Causes::new());
     let hands = std::thread::available_parallelism().map_or(4, |n| n.get().min(16));
     std::thread::scope(|scope| {
         for _ in 0..hands {
             scope.spawn(|| {
-                while let Some(case) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let started = std::time::Instant::now();
-                    let found = findings(case);
-                    worked.fetch_add(started.elapsed().as_millis() as u64, Ordering::Relaxed);
-                    let mut all = causes.lock().unwrap();
-                    for f in found {
-                        add(&mut all, case, f);
+                while let Some(of) = windows.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let mut window = None;
+                    for &case in of {
+                        if !reuse {
+                            window = None;
+                        }
+                        let found = findings(&mut window, case, &spent);
+                        let mut all = causes.lock().unwrap();
+                        for f in found {
+                            add(&mut all, case, f);
+                        }
                     }
                 }
             });
         }
     });
-    (causes.into_inner().unwrap(), worked.into_inner() / 1000)
+    (causes.into_inner().unwrap(), spent)
 }
 
 fn line(kind: Kind, cause: &str) -> String {
@@ -424,15 +469,46 @@ fn report(causes: &BTreeMap<&(Kind, String), &Cause>, cases: usize) -> String {
 
 #[test]
 fn no_new_layout_findings() {
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let cases = cases();
-    let (causes, worked) = run(&cases);
+    let (causes, spent) = run(&cases, true);
+    let seconds = |t: &AtomicU64| t.load(Ordering::Relaxed) / 1_000_000;
     println!(
-        "{} windows, {} causes, {:.1} s ({worked} s of work)",
+        "{} windows, {} causes, {:.1} s ({} s drawing, {} s checking)",
         cases.len(),
         causes.len(),
-        started.elapsed().as_secs_f32()
+        started.elapsed().as_secs_f32(),
+        seconds(&spent.drawing),
+        seconds(&spent.checking)
     );
+    // TEMPORARY: does a resized window show the same as a fresh one?
+    {
+        let again = Instant::now();
+        let (fresh, spent) = run(&cases, false);
+        println!(
+            "fresh windows: {} causes, {:.1} s ({} s drawing, {} s checking)",
+            fresh.len(),
+            again.elapsed().as_secs_f32(),
+            seconds(&spent.drawing),
+            seconds(&spent.checking)
+        );
+        for k in fresh.keys().filter(|k| !causes.contains_key(k)) {
+            println!(
+                "only fresh: {} | {} | {}",
+                k.0.tag(),
+                k.1,
+                fresh[k].sentence
+            );
+        }
+        for k in causes.keys().filter(|k| !fresh.contains_key(k)) {
+            println!(
+                "only resized: {} | {} | {}",
+                k.0.tag(),
+                k.1,
+                causes[k].sentence
+            );
+        }
+    }
     let all: BTreeMap<_, _> = causes.iter().collect();
     if let Ok(path) = std::env::var("ZACK_LAYOUT_REPORT") {
         std::fs::write(path, report(&all, cases.len())).unwrap();
