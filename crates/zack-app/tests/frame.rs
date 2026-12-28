@@ -3,8 +3,8 @@ use chrono::NaiveDate;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use zack_app::actions::{self, On, Row as Action};
-use zack_app::model::{Db, Side};
-use zack_app::state::State;
+use zack_app::model::{Db, Side, St};
+use zack_app::state::{Act, State};
 use zack_app::store::{Pending, Row};
 use zack_app::sync;
 
@@ -273,4 +273,67 @@ fn every_row_has_a_name_and_nothing_of_another_row() {
             }
         }
     }
+}
+
+#[test]
+fn a_move_leaves_nothing_of_the_old_project_behind() {
+    let mut s = State::mock();
+    let id =
+        s.db.issues
+            .iter()
+            .find(|i| !i.draft && i.project == "checkout" && i.subs.is_empty() && i.st == St::Todo)
+            .map(|i| i.id.clone())
+            .expect("a plain issue in the sample data");
+    let i = s.db.issue_mut(&id).unwrap();
+    (i.milestone, i.parent) = ("m-launch".into(), "Z-42".into());
+    let cycle = i.cycle.clone();
+    s.apply(Act::Move(vec![id.clone()], "importer".into()));
+    let i = s.db.issue(&id).unwrap();
+    assert_eq!(
+        (&*i.project, &*i.milestone, &*i.parent),
+        ("importer", "", "")
+    );
+    // A cycle of the whole workspace goes along.
+    assert_eq!(i.cycle, cycle);
+    s.apply(Act::Undo { sure: true });
+    assert_eq!(s.db.issue(&id).unwrap().milestone, "m-launch");
+}
+
+#[test]
+fn a_move_that_the_server_would_refuse_says_what_to_do() {
+    let mut s = State::mock();
+    let above = |s: &State| s.db.issues.iter().find(|i| !i.subs.is_empty()).cloned();
+    let i = above(&s).expect("an issue with sub-issues in the sample data");
+    let to = s.db.projects.iter().find(|p| p.id != i.project).unwrap();
+    let to = to.id.clone();
+    s.apply(Act::Move(vec![i.id.clone()], to.clone()));
+    let text = s.toast.as_ref().unwrap().text.clone();
+    assert_eq!(text, format!("Move the sub-issues of {} first", i.id));
+    assert_eq!(s.db.issue(&i.id).unwrap().project, i.project);
+
+    // Once they are gone, it goes too.
+    s.apply(Act::Move(i.subs.clone(), to.clone()));
+    assert!(s.db.issue(&i.id).unwrap().subs.is_empty());
+    s.apply(Act::Move(vec![i.id.clone()], to.clone()));
+    assert_eq!(s.db.issue(&i.id).unwrap().project, to);
+}
+
+#[test]
+fn only_the_cycle_of_the_old_project_is_left_behind() {
+    let mut s = State::mock();
+    let ids: Vec<String> =
+        s.db.issues
+            .iter()
+            .filter(|i| !i.draft && i.project == "checkout" && i.subs.is_empty())
+            .take(2)
+            .map(|i| i.id.clone())
+            .collect();
+    let mut own = s.db.cycles[0].clone();
+    (own.id, own.project) = ("own".into(), "checkout".into());
+    s.db.cycles.push(own);
+    s.db.issue_mut(&ids[0]).unwrap().cycle = "own".into();
+    s.db.issue_mut(&ids[1]).unwrap().cycle = "cycle-27".into();
+    s.apply(Act::Move(ids.clone(), "importer".into()));
+    let cycle = |id: &str| s.db.issue(id).unwrap().cycle.clone();
+    assert_eq!((&*cycle(&ids[0]), &*cycle(&ids[1])), ("", "cycle-27"));
 }

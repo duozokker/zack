@@ -825,9 +825,25 @@ impl State {
         patch: Value,
         f: impl Fn(&mut Issue),
     ) {
-        for id in self.set(ids, verb.into(), |_, _| verb.into(), f) {
+        let note = format!("changed this: {verb}");
+        self.patch_each(ids, verb, &note, |_| patch.clone(), f);
+    }
+    /// The same when the server needs something else for each issue. `note` goes into the activity.
+    pub(crate) fn patch_each(
+        &mut self,
+        ids: &[String],
+        verb: &str,
+        note: &str,
+        patch: impl Fn(&Issue) -> Value,
+        f: impl Fn(&mut Issue),
+    ) {
+        let writes: HashMap<String, Value> = ids
+            .iter()
+            .filter_map(|id| Some((id.clone(), patch(self.db.issue(id)?))))
+            .collect();
+        for id in self.set(ids, verb.into(), |_, _| note.into(), f) {
             let remote = self.remote(&id);
-            self.send("issue.update", remote, json!({ "patch": patch }));
+            self.send("issue.update", remote, json!({"patch": writes[&id]}));
         }
     }
 
@@ -1839,26 +1855,7 @@ impl State {
                     self.send("issue.update", r, json!({"patch": {"assignee": to}}));
                 }
             }
-            Act::Move(ids, p) => {
-                let name = self
-                    .db
-                    .project(&p)
-                    .map(|p| p.name.clone())
-                    .unwrap_or_default();
-                let done = self.set(
-                    &ids,
-                    format!("moved to {name}"),
-                    |_, _| format!("changed project to {name}"),
-                    |i| {
-                        i.project = p.clone();
-                    },
-                );
-                let to = self.project_id(&p);
-                for id in done {
-                    let r = self.remote(&id);
-                    self.send("issue.update", r, json!({"patch": {"project": to}}));
-                }
-            }
+            Act::Move(ids, p) => self.move_issues(ids, &p),
             Act::Block(id, by) => {
                 let me = self.db.me.clone();
                 let ends = (self.remote(&by), self.remote(&id).map(|r| r.id));
@@ -2472,6 +2469,78 @@ impl State {
         for id in done {
             let r = self.remote(&id);
             self.send("issue.transition", r, json!({"status": stored.wire()}));
+        }
+    }
+
+    /// A milestone, a parent, a side and the cycle of a project belong to the project that is left,
+    /// and the server refuses an issue that still points there.
+    fn move_issues(&mut self, ids: Vec<String>, to: &str) {
+        let Some(p) = self.db.project(to).cloned() else {
+            return;
+        };
+        let ids: Vec<String> = ids
+            .into_iter()
+            .filter(|i| self.db.issue(i).is_some_and(|i| i.project != p.id))
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        if let Some(id) = ids
+            .iter()
+            .find(|i| self.db.issue(i).is_some_and(|i| !i.subs.is_empty()))
+        {
+            return self.say(format!("Move the sub-issues of {id} first"), ToastAct::None);
+        }
+        if self.live.is_some() && p.remote.is_none() {
+            let text = format!("{} is not saved yet. Try again in a moment", p.name);
+            return self.say(text, ToastAct::None);
+        }
+        let bound: HashSet<String> = self
+            .db
+            .cycles
+            .iter()
+            .filter(|c| !c.project.is_empty() && c.project != p.id)
+            .map(|c| c.id.clone())
+            .collect();
+        let above: Vec<(String, String)> = ids
+            .iter()
+            .filter_map(|i| Some((self.db.issue(i)?.parent.clone(), i.clone())))
+            .collect();
+        let project = self.project_id(&p.id);
+        self.patch_each(
+            &ids,
+            &format!("moved to {}", p.name),
+            &format!("changed project to {}", p.name),
+            |i| {
+                let mut patch = json!({"project": project, "milestone": null, "parent": null});
+                if !p.product {
+                    patch["side"] = Value::Null;
+                }
+                // A cycle of the whole workspace goes along.
+                if bound.contains(&i.cycle) {
+                    patch["cycle"] = Value::Null;
+                }
+                patch
+            },
+            |i| {
+                i.project.clone_from(&p.id);
+                i.milestone.clear();
+                i.parent.clear();
+                if !p.product {
+                    i.side = Side::Product;
+                }
+                if bound.contains(&i.cycle) {
+                    i.cycle.clear();
+                }
+            },
+        );
+        // Drafts stay where they are, so ask each issue whether it left.
+        for (parent, child) in above {
+            if self.db.issue(&child).is_some_and(|i| i.parent.is_empty())
+                && let Some(i) = self.db.issue_mut(&parent)
+            {
+                i.subs.retain(|x| *x != child);
+            }
         }
     }
 
