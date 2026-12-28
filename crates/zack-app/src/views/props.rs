@@ -221,7 +221,9 @@ fn children(s: &State, i: &Issue) -> Option<El> {
     if i.subs.is_empty() && !adding {
         return None;
     }
-    let subs: Vec<&Issue> = i.subs.iter().filter_map(|x| s.db.issue(x)).collect();
+    let mut subs: Vec<&Issue> = i.subs.iter().filter_map(|x| s.db.issue(x)).collect();
+    // As they were written down. One without a number is the newest.
+    subs.sort_by_key(|x| x.id.trim_start_matches("Z-").parse().unwrap_or(u32::MAX));
     let done = subs.iter().filter(|x| x.st == St::Done).count();
     let note = if subs.is_empty() {
         String::new()

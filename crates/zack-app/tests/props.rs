@@ -254,7 +254,7 @@ fn a_window_at_the_edge_stays_inside_and_keeps_its_field_in_place() {
         let [_, y, _, h] = ui.el(k).rect;
         y + h <= 890.0 && !k.contains("draft")
     };
-    let last = rows.iter().filter(low).next_back().unwrap();
+    let last = rows.iter().rfind(low).unwrap();
     assert!(ui.el(last).rect[1] > 600.0);
     let id = last.trim_start_matches("row-").to_string();
     ui.act(Act::Props(Do::Open(Kind::Labels, vec![id])));
@@ -459,6 +459,12 @@ fn sub_issues_are_typed_one_after_the_other() {
         subs.iter()
             .all(|x| ui.issue(x).project == project && ui.issue(x).parent == ONE)
     );
+    // In the order they were typed, however the replica lists them.
+    ui.0.update(|s, _| s.db.issue_mut(ONE).unwrap().subs.reverse());
+    ui.draw();
+    let all = ui.0.elements();
+    let at = |x: &str| all.iter().rposition(|e| e.text.as_deref() == Some(x));
+    assert!(at("Ask first").unwrap() < at("Then do it").unwrap());
     ui.act(Act::Status(vec![subs[0].clone()], St::Done));
     let texts: Vec<_> = ui.0.elements().into_iter().filter_map(|e| e.text).collect();
     assert!(texts.contains(&"1 of 2".to_string()), "{texts:?}");
