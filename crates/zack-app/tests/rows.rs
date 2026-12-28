@@ -333,11 +333,23 @@ fn a_card_dropped_into_a_column_is_in_sight() {
 
 #[test]
 fn a_screen_reader_hears_the_place_in_the_whole_list() {
-    fn find(v: &Value, key: &str) -> Option<Value> {
+    /// The option, and how long the list says it is.
+    fn find(v: &Value, key: &str) -> Option<(Value, Value)> {
         if v["key"] == key {
-            return Some(v.clone());
+            return Some((v.clone(), Value::Null));
         }
-        v["children"].as_array()?.iter().find_map(|c| find(c, key))
+        let (row, size) = v["children"]
+            .as_array()?
+            .iter()
+            .find_map(|c| find(c, key))?;
+        Some((
+            row,
+            if size.is_null() {
+                v["setSize"].clone()
+            } else {
+                size
+            },
+        ))
     }
     let mut ui = Ui::new(1000);
     let order = ui.s().order();
@@ -345,11 +357,16 @@ fn a_screen_reader_hears_the_place_in_the_whole_list() {
         let tree = ui.0.accessibility_json().to_string();
         let tree = serde_json::from_str(&tree).unwrap();
         let id = &order[at];
-        let row = find(&tree, &format!("row-{id}")).unwrap_or_else(|| panic!("no {id} in {tree}"));
-        let place = (&row["role"], &row["position"], &row["setSize"]);
+        let (row, size) =
+            find(&tree, &format!("row-{id}")).unwrap_or_else(|| panic!("no {id} in {tree}"));
+        let place = (&row["role"], &row["position"], &size);
         assert_eq!(
             place,
-            (&json!("option"), &json!(at + 1), &json!(order.len()))
+            (
+                &json!("list-box-option"),
+                &json!(at + 1),
+                &json!(order.len())
+            )
         );
         let title = &ui.s().db.issue(id).unwrap().title;
         assert!(row["name"].as_str().unwrap().contains(title), "{row}");

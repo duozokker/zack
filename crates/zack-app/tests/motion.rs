@@ -112,8 +112,11 @@ impl Ui {
             self.0.frame(DT);
             let now = self.look();
             for (path, (name, look)) in &now {
-                if landed.get(path).map(|l| &l.1) != Some(look) {
-                    late.push(format!("{name} [{path}] in frame {n}"));
+                let was = landed.get(path).map(|l| &l.1);
+                if was != Some(look) {
+                    let fades = was.is_none_or(|w| w.1 != look.1);
+                    let how = if fades { "fades" } else { "moves" };
+                    late.push(format!("{name} [{path}] {how} in frame {n}"));
                 }
             }
             for (path, (name, _)) in &landed {
@@ -276,7 +279,8 @@ fn only_what_the_pointer_opened_comes_in() {
         for l in late.iter().filter(|l| !own(l)).take(6) {
             bad += &format!("{name} moves {l}\n");
         }
-        // The page never shows through a surface on its way in.
+        // The page never shows through a surface on its way in. A menu may still go with the button
+        // it hangs on, which swings back.
         let shells = [
             "inspector [",
             "contact [",
@@ -284,11 +288,10 @@ fn only_what_the_pointer_opened_comes_in() {
             "theme-popover [",
             "toast-",
         ];
-        for l in late
-            .iter()
-            .filter(|l| shells.iter().any(|s| l.starts_with(s)))
-        {
-            bad += &format!("{name}: the surface itself moves, {l}\n");
+        let through =
+            |l: &&String| l.contains("] fades") && shells.iter().any(|s| l.starts_with(s));
+        for l in late.iter().filter(through) {
+            bad += &format!("{name}: the page shows through, {l}\n");
         }
     }
     assert!(bad.is_empty(), "\n{bad}");
@@ -348,10 +351,11 @@ fn a_dragged_card_leaves_a_hollow_and_keeps_the_cursor() {
             (first(St::Working).id.clone(), first(St::Todo).id.clone())
         };
         let card = |id: &str| format!("{}-{id}", if contacts { "contact" } else { "row" });
+        // A contact sits in a row that has the same key, so the faintest of them counts.
         let see = |ui: &Ui| {
             let all = ui.0.elements();
-            let own = all.iter().find(|e| e.key.as_ref() == Some(&card(&own)));
-            own.map(|e| e.opacity)
+            let own = all.iter().filter(|e| e.key.as_ref() == Some(&card(&own)));
+            own.map(|e| e.opacity).reduce(f32::min)
         };
         ui.hover(&card(&own));
         ui.settle();

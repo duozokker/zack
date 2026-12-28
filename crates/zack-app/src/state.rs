@@ -1598,7 +1598,11 @@ impl State {
         }
         let news = self.live.as_mut().map(sync::Handle::drain);
         let news = news.unwrap_or_default();
-        changed |= !news.is_empty();
+        if !news.is_empty() {
+            // Nobody asked for it, so it is simply there. A workspace that closes is gone with it.
+            tx.instant();
+            changed = true;
+        }
         self.receive(news, now);
         if self.newcomer != newcomer {
             crate::views::motion::unasked(tx);
@@ -1942,6 +1946,7 @@ impl State {
         };
         let mut s = Self::live(handle);
         (s.t, s.mini, s.ids) = (self.t, self.mini, self.ids);
+        (s.sounds, s.play) = (self.sounds, self.play);
         s.prefs = self.prefs.take();
         *self = s;
         let names = |ok: bool| -> Vec<&str> {
@@ -2673,8 +2678,10 @@ impl State {
             }
             Act::Sample => {
                 let (t, prefs) = (self.t, self.prefs.take());
+                let heard = (self.sounds, self.play);
                 *self = Self::demo();
                 (self.t, self.prefs) = (t, prefs);
+                (self.sounds, self.play) = heard;
             }
             Act::Retry(key) => {
                 if matches!(&self.ov, Some(Overlay::Conflict(p)) if p.key == key) {
