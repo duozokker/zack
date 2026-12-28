@@ -874,7 +874,9 @@ impl Worker {
                 .unwrap_or("The server refused it")
                 .to_string()),
             Err(Fail::Lost(why)) => Err(why.into()),
-            Err(Fail::Later(_) | Fail::Uncertain | Fail::Reset) => Err("Offline".into()),
+            // Something came back, or half of it.
+            Err(Fail::Uncertain) => Err("The server gave no usable answer".into()),
+            Err(Fail::Later(_) | Fail::Reset) => Err("Offline".into()),
         };
         self.tell(News::Reply(token, answer));
     }
