@@ -733,3 +733,15 @@ fn a_draft_waits_for_its_yes() {
         assert_eq!(ui.toast(), "Approve the draft first");
     }
 }
+
+/// The bar of a selection is at the bottom, so every window opens above it.
+#[test]
+fn no_window_hides_behind_the_bar_of_the_selection() {
+    for key in ["s", "a", "p", "l", "d"] {
+        let mut ui = Ui::picked();
+        ui.keys(key);
+        let [_, y, _, h] = ui.el("props-sheet").rect;
+        let bar = ui.el("capsule").rect;
+        assert!(y >= 0.0 && y + h <= bar[1], "{key}: {y} {h} {bar:?}");
+    }
+}

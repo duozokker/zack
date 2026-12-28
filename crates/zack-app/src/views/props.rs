@@ -355,9 +355,19 @@ fn relations(s: &State, i: &Issue) -> Option<El> {
 
 // ── The window ─────────────────────────────────────────────────────────────
 
-/// The rows without scrolling, and with the field above them.
+/// The rows without scrolling.
 const ROWS: f32 = 332.0;
-const FULL: f32 = ROWS + 42.0;
+
+/// The most room a window with a field takes, however many rows are left after a letter.
+fn room(s: &State, x: &Sheet) -> f32 {
+    let rows = match x.kind {
+        Kind::Labels => s.db.labels.len() + 1,
+        Kind::Rename(_) => 1,
+        Kind::Due => 5,
+        _ => 10,
+    };
+    (rows as f32 * 32.0 + 8.0).min(ROWS) + 42.0
+}
 
 /// A list to choose from under the thing it changes, with a field when typing helps.
 pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
@@ -433,7 +443,13 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
             .children(rows),
     );
     let anchor = x.anchor.clone();
+    // The buttons of a selection sit inside its bar, and the bar is raised too.
+    let gap = match anchor.starts_with("bulk-") {
+        true => 12.0,
+        false => 4.0,
+    };
     let e = overlay(t, e)
+        .raise()
         .role("menu")
         .label(x.title())
         .modal(true, close)
@@ -446,15 +462,21 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
             }
         });
     let e = match s.props.at {
-        // The rows change with every letter, so the top is settled once, with room for all of them.
-        Some([x, y, w, h]) if typing.is_some() => {
-            let top = (y + h).min(size.1 - FULL - 12.0).max(4.0);
-            e.anchored_rect([x, top, w, 0.0], Edge::Bottom, Align::Start, 4.0)
+        // The rows change with every letter, so the top is settled once, with room for all of them:
+        // below what it belongs to, or else above it.
+        Some([x0, y, w, h]) if typing.is_some() => {
+            let full = room(s, x);
+            let top = if y + h + gap + full <= size.1 - 8.0 {
+                y + h
+            } else {
+                (y - full - 2.0 * gap).max(4.0)
+            };
+            e.anchored_rect([x0, top, w, 0.0], Edge::Bottom, Align::Start, gap)
                 .anchored_flip(false)
         }
-        Some(at) => e.anchored_rect(at, Edge::Bottom, Align::Start, 4.0),
+        Some(at) => e.anchored_rect(at, Edge::Bottom, Align::Start, gap),
         None => {
-            let e = e.anchored(x.anchor.clone(), Edge::Bottom, Align::Start, 4.0);
+            let e = e.anchored(x.anchor.clone(), Edge::Bottom, Align::Start, gap);
             // Its place is known one frame later.
             if typing.is_some() { e.opacity(0.0) } else { e }
         }
@@ -493,10 +515,11 @@ fn choice(s: &State, x: &Sheet, c: &Choice, sel: bool, digit: Option<usize>) -> 
                 .child(issue_ring(t, i))
                 .child(number(t, i, BODY, t.ink3))
         }),
-        Mark::Tick => Some(match c.has {
+        // As wide as an icon, so the names stand in one line.
+        Mark::Tick => Some(row().w(16.0).justify_center().child(match c.has {
             Has::Some => half(t),
             has => checkbox(t, has == Has::All),
-        }),
+        })),
     };
     let mark = mark.map(|m| if c.off { m.opacity(0.5) } else { m });
     // A reason is a sentence. It stands below, or it would leave no room for the name.
