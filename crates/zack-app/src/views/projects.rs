@@ -173,6 +173,8 @@ fn next_milestone(s: &State, p: &Project, next: Option<&Milestone>) -> El {
 /// Room for the widest month name in English or German, with its gap on both sides.
 pub const MONTH_W: f32 = 44.0;
 const AXIS_H: f32 = 32.0;
+/// What the narrowest window leaves beside the names.
+const CHART_MIN: f32 = 320.0;
 const CYCLE_H: f32 = 32.0;
 /// The label of today stands left of its line and is this wide.
 const TODAY_W: f32 = 62.0;
@@ -181,7 +183,7 @@ const TODAY_W: f32 = 62.0;
 fn chart_width(s: &State, window: f32) -> f32 {
     let side = if s.mini { 52.0 } else { 220.0 };
     let names = PROJECT_W + HEALTH_W + NEXT_W;
-    (window - side - 8.0 - 2.0 - 32.0 - names).max(380.0)
+    (window - side - 8.0 - 2.0 - 32.0 - names).max(CHART_MIN)
 }
 
 fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
@@ -255,11 +257,12 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
     let mut chart = el()
         .key("chart")
         .grow(1.0)
-        .min_w(380.0)
+        .min_w(CHART_MIN)
         .h(first + ROW_H * s.db.active().count() as f32)
         .clip_x();
     // Every month has its line. Names are left out before they would touch, or lie under today's.
-    let step = (MONTH_W * months.len() as f32 / width).ceil().max(1.0) as usize;
+    // February is the narrowest one.
+    let step = (MONTH_W / (x(28) * width)).ceil().max(1.0) as usize;
     let now = x(tl.today) * width;
     for (n, (at, d)) in months.iter().enumerate() {
         let left = x(*d) * width + 8.0;

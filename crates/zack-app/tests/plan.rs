@@ -304,6 +304,9 @@ fn earlier_cycles_fold_and_count_what_is_done() {
         i.cycle = "cycle-26".into();
         i.stored = if n < 3 { Stored::Done } else { Stored::Todo };
     }
+    // No cycle runs, so the others stand at the top.
+    s.db.cycle = None;
+    s.db.in_cycle.clear();
     s.db.derive();
     let mut ui = Ui::of(s, 1440.0);
     ui.run(Act::Go(Screen::Projects));
