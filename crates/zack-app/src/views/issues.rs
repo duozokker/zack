@@ -485,7 +485,7 @@ pub fn issue_row(s: &State, i: &Issue, width: f32) -> El {
             row()
                 .w(34.0)
                 .justify_end()
-                .child(low(txt(&i.up, num(META), t.ink3))),
+                .child(low(txt(ago(&i.up), num(META), t.ink3))),
         );
     }
     if i.draft {

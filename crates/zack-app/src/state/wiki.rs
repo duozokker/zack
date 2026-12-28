@@ -428,10 +428,10 @@ impl State {
         self.wiki_kept(k);
     }
     /// Undoing something else leaves the text of pages alone. They have their own undo.
-    pub(super) fn keep_pages(&mut self, mut pages: Vec<Page>) {
+    pub(super) fn keep_pages(&mut self, mut pages: Vec<Arc<Page>>) {
         for p in &mut pages {
-            if let Some(old) = self.db.page(&p.id) {
-                p.facts.clone_from(&old.facts);
+            if let Some(old) = self.db.page(&p.id).filter(|old| old.facts != p.facts) {
+                Arc::make_mut(p).facts.clone_from(&old.facts);
             }
         }
         self.db.pages = pages;
@@ -635,7 +635,7 @@ impl State {
     }
     /// The page has another address now. Everything on screen that names it follows.
     fn readdress(&mut self, from: &str, to: &str) {
-        for p in &mut self.db.pages {
+        for p in self.db.pages.iter_mut().map(Arc::make_mut) {
             for x in p.back.iter_mut().chain(&mut p.parent) {
                 if x == from {
                     *x = to.into();
@@ -899,11 +899,11 @@ impl State {
         (input["slug"], input["base"]) = (json!(address(&id)), base);
         input["archived"] = json!(false);
         let remote = p.remote.clone();
-        self.db.pages.push(p);
+        self.db.pages.push(p.into());
         self.sort_pages();
         for q in &mut self.db.pages {
             if below.iter().any(|k| k == q.key()) && q.parent.is_none() {
-                q.parent = Some(id.clone());
+                Arc::make_mut(q).parent = Some(id.clone());
             }
         }
         if let Some(live) = &mut self.live
@@ -923,7 +923,7 @@ impl State {
             return;
         };
         self.db.pages.retain(|q| q.id != page);
-        for q in &mut self.db.pages {
+        for q in self.db.pages.iter_mut().map(Arc::make_mut) {
             q.back.retain(|b| b != page);
             q.parent.take_if(|x| x == page);
         }
@@ -973,7 +973,7 @@ impl State {
     /// Give a page another address, and everything below it one to match.
     fn relocate(&mut self, page: &str, to: &str) {
         let below = format!("{page}/");
-        let list: Vec<Page> = self
+        let list: Vec<Arc<Page>> = self
             .db
             .pages
             .iter()
@@ -983,8 +983,8 @@ impl State {
         for p in list {
             let new = format!("{to}{}", &p.id[page.len()..]);
             let text = Text {
-                title: p.name,
-                md: p.md,
+                title: p.name.clone(),
+                md: p.md.clone(),
             };
             self.write_page(&p.id, None, &text, Some(&new));
         }
@@ -997,7 +997,7 @@ impl State {
             id: uuid::Uuid::new_v4().to_string(),
             rev: "0".into(),
         });
-        self.db.pages.push(Page {
+        self.db.pages.push(Arc::new(Page {
             id: slug.clone(),
             name: title.into(),
             parent: parent.map(Into::into),
@@ -1006,7 +1006,7 @@ impl State {
             facts: vec![],
             back: vec![],
             remote,
-        });
+        }));
         self.sort_pages();
         let text = Text {
             title: title.into(),
@@ -1804,6 +1804,7 @@ impl State {
             .db
             .pages
             .iter()
+            .map(|p| &**p)
             .filter(|p| p.key() != self.wiki.page)
             .filter_map(|p| {
                 Some((
@@ -1826,6 +1827,7 @@ impl State {
                 .db
                 .issues
                 .iter()
+                .map(|i| &**i)
                 // A link is a number, and a new issue gets its own from the server.
                 .filter(|i| !i.draft && i.number() == i.id)
                 .filter_map(|i| {

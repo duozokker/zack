@@ -67,7 +67,7 @@ fn retry_after_restart(op: &str, field: &str, old: &str, mine: &str, theirs: &st
         drop(s);
         let mut s = open();
         assert!(s.conflicts().unwrap().is_empty() && s.pending().unwrap().is_empty());
-        assert_eq!(s.rows().unwrap(), [row.clone()]);
+        assert_eq!(s.rows().unwrap(), [Arc::new(row.clone())]);
         assert!(s.keep("mine", false).unwrap());
         row.rev = "3".into();
         s.replace(MAIN, &[row], "3", "1").unwrap();

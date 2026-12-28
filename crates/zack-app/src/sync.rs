@@ -12,6 +12,7 @@ use reqwest::Url;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, mpsc};
 use tokio::sync::{Notify, mpsc as chan, watch};
 mod pages;
@@ -104,8 +105,13 @@ const SETTLE: std::time::Duration = std::time::Duration::from_secs(4);
 #[derive(Default)]
 struct Frame {
     confirmed: bool,
-    rows: HashMap<String, Arc<Row>>,
+    rows: Vec<Arc<Row>>,
     restores: Option<String>,
+}
+impl Frame {
+    fn row(&self, id: &str) -> Option<&Arc<Row>> {
+        self.rows.iter().find(|r| r.id == id)
+    }
 }
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Seen {
@@ -189,7 +195,7 @@ impl Handle {
         }
     }
     pub(crate) fn current(&self, p: &Pending) -> Option<&Value> {
-        let row = self.frame.rows.get(p.subject())?;
+        let row = self.frame.row(p.subject())?;
         (p.decision_kind().or_else(|| store::replacement(&p.op)) == Some(row.kind.as_str()))
             .then_some(&row.data)
     }
@@ -202,7 +208,7 @@ impl Handle {
             && input["expected"].is_string()
             && input["id"]
                 .as_str()
-                .and_then(|id| self.frame.rows.get(id))
+                .and_then(|id| self.frame.row(id))
                 .is_some_and(|target| input["expected"] != target.rev)
     }
 
@@ -260,7 +266,7 @@ impl Handle {
     }
     pub(crate) fn seen(&self, id: &str) -> Seen {
         Seen {
-            row: self.frame.rows.get(id).cloned(),
+            row: self.frame.row(id).cloned(),
             restores: self.frame.restores.clone(),
             waited: false,
         }
@@ -293,7 +299,8 @@ impl Handle {
         };
         // Another editor may open before the worker publishes the queued overlay.
         if let Some(fields) = write.patch()
-            && let Some(row) = self.frame.rows.get_mut(write.subject())
+            && let mut rows = self.frame.rows.iter_mut()
+            && let Some(row) = rows.find(|r| r.id == write.subject())
         {
             let row = Arc::make_mut(row);
             for (name, value) in fields {
@@ -731,6 +738,8 @@ struct Worker {
     proven: bool,
     resumed: bool,
     actor: Option<Id>,
+    /// What the window was last given, so the next time only what changed is built.
+    built: Built,
     /// The rows may be on screen.
     shown: bool,
     /// The credentials were refused or are somebody else's. Until a pull works again, no row is
@@ -823,6 +832,7 @@ impl Worker {
             proven: false,
             resumed: false,
             actor,
+            built: Built::default(),
             shown: false,
             locked: false,
             unanswered: false,
@@ -1069,27 +1079,24 @@ impl Worker {
         pending.extend(self.unstored.iter().map(|w| w.0.clone()));
         for r in rows.iter_mut().filter(|r| r.kind == "key_collection") {
             if let Some(leases) = self.leases.get(&r.id) {
-                r.data["leases"] = leases.clone();
+                Arc::make_mut(r).data["leases"] = leases.clone();
             }
         }
-        let rows = overlay(rows, &pending);
-        let db = project_rows(&rows, Local::now().date_naive(), self.actor);
+        let mut rows = overlay(rows, &pending);
+        let today = Local::now().date_naive();
+        let db = project_rows(&rows, today, self.actor, &mut self.built);
         // Never report a queued, optimistic answer as the server's decision.
         let waiting: HashSet<_> = pending.iter().map(Pending::subject).collect();
-        let mut editable: HashMap<_, _> = rows
-            .into_iter()
-            .filter(|r| {
-                store::REPLACEMENTS.iter().any(|&(_, kind)| r.kind == kind)
-                    || matches!(r.kind.as_str(), "request" | "proposal")
-                        && !waiting.contains(r.id.as_str())
-            })
-            .map(|r| (r.id.clone(), Arc::new(r)))
-            .collect();
+        rows.retain(|r| {
+            store::REPLACEMENTS.iter().any(|&(_, kind)| r.kind == kind)
+                || matches!(r.kind.as_str(), "request" | "proposal")
+                    && !waiting.contains(r.id.as_str())
+        });
         // An optimistic value never grants consent to a newer revision underneath it.
         for p in &pending {
             if store::replacement(&p.op).is_some()
                 && p.input.get("evidence").is_none()
-                && let Some(row) = editable.get_mut(p.subject())
+                && let Some(row) = rows.iter_mut().find(|r| r.id == p.subject())
                 && p.base_rev.parse::<u64>().ok() < row.rev.parse::<u64>().ok()
             {
                 Arc::make_mut(row).rev.clone_from(&p.base_rev);
@@ -1099,7 +1106,7 @@ impl Worker {
             News::Db(Box::new(db)),
             Frame {
                 confirmed: pending.is_empty(),
-                rows: editable,
+                rows,
                 restores,
             },
         );
@@ -1349,21 +1356,17 @@ impl Worker {
     fn enqueue(&mut self, (p, replaces, seen): &mut Unstored) -> bool {
         let given = p.input.clone();
         let whole = matches!(p.op.as_str(), "page.save" | "project.save");
-        let stored;
-        let rows = match seen.row.as_deref() {
-            Some(row) => std::slice::from_ref(row),
-            None if whole => match self.store.rows() {
-                Ok(rows) => {
-                    stored = rows;
-                    &stored
-                }
-                Err(_) => return false,
-            },
-            None => &[],
-        };
-        complete(p, rows);
+        let mut old = seen.row.clone();
+        if old.is_none() && whole {
+            let Ok(rows) = self.store.rows() else {
+                return false;
+            };
+            old = rows.into_iter().find(|r| p.input["id"] == *r.id);
+        }
+        let old = old.as_deref().filter(|r| p.input["id"] == *r.id);
+        complete(p, old);
         if pages::is_save(p) {
-            pages::complete_base(p, &given, rows);
+            pages::complete_base(p, &given, old);
             let queued = self.queue_page(p, replaces.as_deref(), seen);
             if let Err(e) = &queued {
                 tracing::warn!("local queue: {e}");
@@ -2309,16 +2312,12 @@ fn slug(s: &str) -> String {
 }
 
 /// `project.save` and `page.save` replace the whole object. Fill what the UI did not touch from the replica.
-fn complete(p: &mut Pending, rows: &[Row]) {
+fn complete(p: &mut Pending, old: Option<&Row>) {
     let fields = store::full_fields(&p.op);
     if fields.is_empty() {
         return;
     }
-    let old = rows
-        .iter()
-        .find(|r| p.input["id"] == r.id.as_str())
-        .map(|r| r.data.clone())
-        .unwrap_or_default();
+    let old = old.map(|r| r.data.clone()).unwrap_or_default();
     let name = p.input["title"]
         .as_str()
         .or(p.input["name"].as_str())
@@ -2399,7 +2398,7 @@ pub fn view_input(name: &str, f: &Filter, board: bool, db: &Db) -> Value {
 }
 
 /// Replica rows with the writes that are still on their way, so a restart or a pull never loses an edit.
-pub fn overlay(mut rows: Vec<Row>, pending: &[Pending]) -> Vec<Row> {
+pub fn overlay(mut rows: Vec<Arc<Row>>, pending: &[Pending]) -> Vec<Arc<Row>> {
     for p in pending {
         // Until acknowledged, this could be a suggestion awaiting review.
         if p.input.get("evidence").is_some() {
@@ -2407,10 +2406,18 @@ pub fn overlay(mut rows: Vec<Row>, pending: &[Pending]) -> Vec<Row> {
         }
         let id = p.input["id"].as_str().unwrap_or_default();
         let at = rows.iter().position(|r| r.id == id);
-        let set = |rows: &mut Vec<Row>, k: &str, v: Value| {
+        let set = |rows: &mut Vec<Arc<Row>>, k: &str, v: Value| {
             if let Some(n) = at {
-                rows[n].data[k] = v;
+                Arc::make_mut(&mut rows[n]).data[k] = v;
             }
+        };
+        let add = |rows: &mut Vec<Arc<Row>>, kind: &str, data| {
+            rows.push(Arc::new(Row {
+                kind: kind.into(),
+                id: id.into(),
+                rev: "0".into(),
+                data,
+            }));
         };
         match p.op.as_str() {
             "issue.update" => {
@@ -2425,12 +2432,8 @@ pub fn overlay(mut rows: Vec<Row>, pending: &[Pending]) -> Vec<Row> {
                 if p.op == "note.save" && data["at"].is_null() {
                     data["at"] = json!(Utc::now().to_rfc3339());
                 }
-                rows.push(Row {
-                    kind: store::replacement(&p.op).unwrap_or_default().into(),
-                    id: id.into(),
-                    rev: "0".into(),
-                    data,
-                });
+                let kind = store::replacement(&p.op).unwrap_or_default();
+                add(&mut rows, kind, data);
             }
             "project.save" | "page.save" | "contact.save" | "note.save" if at.is_some() => {
                 for (k, v) in p.input.as_object().into_iter().flatten().filter(|x| {
@@ -2439,33 +2442,23 @@ pub fn overlay(mut rows: Vec<Row>, pending: &[Pending]) -> Vec<Row> {
                     set(&mut rows, k, v.clone());
                 }
             }
-            "page.save" => rows.push(pages::row(p, id)),
+            "page.save" => add(&mut rows, "page", pages::row(p)),
             // A pull can already contain the new row while the receipt is missing.
             "issue.create" if at.is_none() => {
                 let mut data = p.input["fields"].clone();
                 data["id"] = json!(id);
                 data["status"] = json!("triage");
-                rows.push(Row {
-                    kind: "issue".into(),
-                    id: id.into(),
-                    rev: "0".into(),
-                    data,
-                });
+                add(&mut rows, "issue", data);
             }
             "issue.comment" if at.is_none() => {
                 let data = json!({"id": id, "issue": p.input["issue"], "body": p.input["body"], "at": Utc::now().to_rfc3339()});
-                rows.push(Row {
-                    kind: "comment".into(),
-                    id: id.into(),
-                    rev: "0".into(),
-                    data,
-                });
+                add(&mut rows, "comment", data);
             }
             "request.answer" | "key.grant" => set(&mut rows, "state", json!("answered")),
             "proposal.resolve" => set(&mut rows, "state", json!("accepted")),
             "key.revoke" => {
                 for r in rows.iter_mut().filter(|r| r.kind == "key_collection") {
-                    if let Some(l) = r.data["leases"].as_array_mut() {
+                    if let Some(l) = Arc::make_mut(r).data["leases"].as_array_mut() {
                         l.retain(|l| l["id"] != id);
                     }
                 }
@@ -2482,10 +2475,10 @@ fn date(s: &str) -> Option<NaiveDate> {
 fn short(d: NaiveDate) -> String {
     d.format("%b %-d").to_string()
 }
-/// "4m", "3h", "2d".
+/// "4m", "3h", "2d". The sample has only these words and no times.
 pub fn ago(at: &str) -> String {
     let Ok(t) = DateTime::parse_from_rfc3339(at) else {
-        return String::new();
+        return at.into();
     };
     match (Utc::now() - t.to_utc()).num_minutes() {
         ..1 => "now".into(),
@@ -2685,10 +2678,19 @@ fn went(receipt: &Value, machine: &str, issue: &str) -> String {
 }
 
 /// Build the workspace the views read from replica rows.
-pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
-    project_rows(&rows, today, actor)
+pub fn project(rows: Vec<impl Into<Arc<Row>>>, today: NaiveDate, actor: Option<Id>) -> Db {
+    let rows: Vec<_> = rows.into_iter().map(Into::into).collect();
+    project_rows(&rows, today, actor, &mut Built::default())
 }
-fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
+/// The finished issues, each under a hash of everything it is made of. A row counts by its address,
+/// and the rows stay here, so that no address is given out twice.
+#[derive(Default)]
+struct Built {
+    rows: Vec<Arc<Row>>,
+    issues: HashMap<u64, Arc<Issue>>,
+}
+/// Takes from `built` what is still made of the same, and leaves there what came out this time.
+fn project_rows(rows: &[Arc<Row>], today: NaiveDate, actor: Option<Id>, built: &mut Built) -> Db {
     let mut db = Db::empty();
     let mut by: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
     for r in rows {
@@ -2830,7 +2832,33 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
         .iter()
         .map(|(id, name)| (name.clone(), (*id).to_owned()))
         .collect();
-    let mut ids: HashMap<String, String> = HashMap::new();
+    let numbered = |r: &Row| match r.data["number"].as_u64() {
+        Some(n) => format!("Z-{n}"),
+        None => r.id.clone(),
+    };
+    let ids: HashMap<&str, &Row> = all("issue").map(|r| (r.id.as_str(), r)).collect();
+    let number = |v: &Value| {
+        let row = v.as_str().and_then(|id| ids.get(id));
+        row.map_or_else(String::new, |r| numbered(r))
+    };
+    let mut parts: HashMap<&str, Vec<&Row>> = HashMap::new();
+    for (kind, of) in [
+        ("issue", "parent"),
+        ("issue_relation", "from"),
+        ("comment", "issue"),
+    ] {
+        for r in all(kind) {
+            let of = r.data[of].as_str().unwrap_or_default();
+            parts.entry(of).or_default().push(r);
+        }
+    }
+    // What every issue takes its names from.
+    let mut names = DefaultHasher::new();
+    today.hash(&mut names);
+    for r in ["actor", "project", "label"].into_iter().flat_map(all) {
+        std::ptr::hash(r, &mut names);
+    }
+    let mut made: HashMap<&str, u64> = HashMap::new();
     let fill = |d: &Value, i: &mut Issue| {
         i.desc = s(&d["body"]);
         i.project = d["project"]
@@ -2880,32 +2908,53 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
     }
     for r in all("issue") {
         let d = &r.data;
-        let id = d["number"]
-            .as_u64()
-            .map_or_else(|| r.id.clone(), |n| format!("Z-{n}"));
-        ids.insert(r.id.clone(), id.clone());
+        if cycle.is_some_and(|c| d["cycle"] == c.id.as_str()) {
+            db.in_cycle.insert(numbered(r));
+        }
+        let (mut subs, mut blocks, mut said) = (vec![], vec![], vec![]);
+        for p in parts.remove(r.id.as_str()).unwrap_or_default() {
+            match p.kind.as_str() {
+                "issue" => subs.push(numbered(p)),
+                "comment" => said.push(p),
+                _ if p.data["relation"] == "blocks" && p.data["removed"] != true => {
+                    blocks.push(number(&p.data["to"]));
+                }
+                _ => {}
+            }
+        }
+        let mut of = names.clone();
+        (std::ptr::from_ref(r), &subs, &blocks).hash(&mut of);
+        said.iter().for_each(|c| std::ptr::hash(*c, &mut of));
+        let of = of.finish();
+        made.insert(&r.id, of);
+        if let Some(same) = built.issues.get(&of) {
+            db.issues.push(same.clone());
+            continue;
+        }
         let mut i = Issue::new(
-            &id,
+            &numbered(r),
             &s(&d["title"]),
             d["status"]
                 .as_str()
                 .and_then(Stored::parse)
                 .unwrap_or(Stored::Triage),
         );
-        i.up = ago(d["updated_at"].as_str().unwrap_or_default());
+        i.up = s(&d["updated_at"]);
         fill(d, &mut i);
         i.remote = remote(r);
-        if cycle.is_some_and(|c| d["cycle"] == c.id.as_str()) {
-            db.in_cycle.insert(id);
-        }
-        db.issues.push(i);
+        (i.subs, i.blocks) = (subs, blocks);
+        // Newest first.
+        said.sort_by_key(|c| c.data["at"].as_str());
+        let said = said.into_iter().rev().map(|c| Activity {
+            who: person(&c.data["author"]),
+            text: s(&c.data["body"]),
+            at: s(&c.data["at"]),
+            say: true,
+            ..Activity::default()
+        });
+        i.act = said.collect();
+        db.issues.push(i.into());
     }
-    let number = |v: &Value| {
-        v.as_str()
-            .and_then(|i| ids.get(i))
-            .cloned()
-            .unwrap_or_default()
-    };
     for r in
         all("proposal").filter(|r| r.data["state"] == "pending" && r.data["op"] == "issue.create")
     {
@@ -2928,39 +2977,9 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
             .into();
         i.who = person(&r.data["author"]);
         i.remote = remote(r);
-        db.issues.push(i);
+        db.issues.push(i.into());
     }
-    for r in all("issue") {
-        if let Some(parent) = db.issue_mut(&number(&r.data["parent"])) {
-            let child = number(&json!(r.id));
-            parent.subs.push(child);
-        }
-    }
-    for r in all("issue_relation")
-        .filter(|r| r.data["relation"] == "blocks" && r.data["removed"] != true)
-    {
-        let to = number(&r.data["to"]);
-        if let Some(i) = db.issue_mut(&number(&r.data["from"])) {
-            i.blocks.push(to);
-        }
-    }
-    let mut comments: Vec<&Row> = all("comment").collect();
-    comments.sort_by_key(|r| s(&r.data["at"]));
-    for r in comments {
-        if let Some(i) = db.issue_mut(&number(&r.data["issue"])) {
-            i.act.insert(
-                0,
-                Activity {
-                    who: person(&r.data["author"]),
-                    text: s(&r.data["body"]),
-                    at: ago(r.data["at"].as_str().unwrap_or_default()),
-                    say: true,
-                    ..Activity::default()
-                },
-            );
-        }
-    }
-    db.issues.sort_by_key(|i| {
+    db.issues.sort_by_cached_key(|i| {
         (
             std::cmp::Reverse(i.prio),
             i.id.trim_start_matches("Z-").parse::<u32>().unwrap_or(0),
@@ -2981,7 +3000,7 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
         let mut notes = said.remove(r.id.as_str()).unwrap_or_default();
         let at = |r: &Row| DateTime::parse_from_rfc3339(r.data["at"].as_str().unwrap_or("")).ok();
         notes.sort_by_key(|n| std::cmp::Reverse(at(n)));
-        db.contacts.push(Contact {
+        db.contacts.push(Arc::new(Contact {
             id: r.id.clone(),
             project: project.clone(),
             name: s(&d["name"]),
@@ -3025,7 +3044,7 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
                 })
                 .collect(),
             remote: remote(r),
-        });
+        }));
     }
 
     for r in present(all("agent_session")) {
@@ -3108,7 +3127,7 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
         .and_then(|id| who.get(&id.to_string()).cloned())
         .unwrap_or_default();
     // What still waits here has no author yet.
-    for c in &mut db.contacts {
+    for c in db.contacts.iter_mut().map(Arc::make_mut) {
         let notes = c.notes.iter_mut().map(|n| &mut n.who);
         for who in notes.chain([&mut c.creator]).filter(|w| w.is_empty()) {
             who.clone_from(&db.me);
@@ -3409,7 +3428,7 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
             })
             .filter(|b| slugs.values().any(|x| x == b))
             .collect();
-        db.pages.push(Page {
+        db.pages.push(Arc::new(Page {
             parent: slug
                 .rsplit_once('/')
                 .map(|p| p.0.to_string())
@@ -3425,7 +3444,7 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
             facts: facts.into_iter().map(|f| f.1).collect(),
             back,
             remote: remote(r),
-        });
+        }));
     }
     for r in all("saved_view") {
         let f = &r.data["filter"];
@@ -3452,6 +3471,9 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
         });
     }
     db.derive();
+    let done = db.issues.iter().filter(|i| !i.draft);
+    let done = done.filter_map(|i| Some((made[&*i.remote.as_ref()?.id], i.clone())));
+    (built.issues, built.rows) = (done.collect(), rows.to_vec());
     db
 }
 

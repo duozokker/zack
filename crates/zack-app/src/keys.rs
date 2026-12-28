@@ -443,12 +443,12 @@ fn contacts(s: &mut State, k: &K, tx: &mut Tx) -> bool {
     }
     let cur = s.meant();
     let to = if step(k) != 0 {
-        let order = s.contact_order();
+        let order = s.contact_rows();
         let at = order.iter().position(|x| *x == cur);
         let next = at.map_or(0, |n| n as i32 + step(k));
         usize::try_from(next)
             .ok()
-            .and_then(|n| order.get(n).cloned())
+            .and_then(|n| order.get(n).map(|id| id.to_string()))
     } else if s.contacts.board && matches!(k, K::Left | K::Right) {
         let lists = s.stage_lists();
         let at = lists.iter().position(|l| l.iter().any(|c| c.id == cur));
@@ -525,20 +525,19 @@ fn list(s: &mut State, k: &K, shift: bool, tx: &mut Tx) -> bool {
         return true;
     }
     if s.is_board() && matches!(k, K::Left | K::Right) {
-        let pool = s.pool();
+        let lists = s.by_state();
         let at =
             s.db.issue(&s.meant())
                 .and_then(|i| St::ORDER.iter().position(|x| *x == i.st))
                 .unwrap_or(0);
-        let first = |st: &St| {
-            let open = !(*st == St::Done && s.fold.contains(st));
-            pool.iter()
-                .find(|i| i.st == *st && open)
-                .map(|i| i.id.clone())
+        let first = |n: usize| {
+            let folded = St::ORDER[n] == St::Done && s.fold.contains(&St::Done);
+            let top = lists[n].first().filter(|_| !folded)?;
+            Some(s.db.issues[*top].id.clone())
         };
         let next = match k {
-            K::Right => St::ORDER[at + 1..].iter().find_map(first),
-            _ => St::ORDER[..at].iter().rev().find_map(first),
+            K::Right => (at + 1..lists.len()).find_map(first),
+            _ => (0..at).rev().find_map(first),
         };
         if let Some(id) = next {
             let row = format!("row-{id}");

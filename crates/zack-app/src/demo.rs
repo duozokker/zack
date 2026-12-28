@@ -124,7 +124,7 @@ pub fn db() -> Db {
         who: people(),
         projects: projects(),
         agents: agents(),
-        issues: issues(),
+        issues: issues().into_iter().map(Arc::new).collect(),
         inbox: inbox(),
         snoozed: vec![],
         quiet: vec![
@@ -241,8 +241,8 @@ pub fn db() -> Db {
                 caption: s("Priority high or urgent"),
             },
         ],
-        pages: pages(),
-        contacts: contacts(),
+        pages: pages().into_iter().map(Arc::new).collect(),
+        contacts: contacts().into_iter().map(Arc::new).collect(),
         timeline: Timeline {
             months: [
                 ("Nov", 0),

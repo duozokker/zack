@@ -146,7 +146,7 @@ fn rows(
                 let Some((c, next)) = l.get(n) else {
                     return el();
                 };
-                let next = next.and_then(|i| s.db.issues.get(i));
+                let next = next.and_then(|i| s.db.issues.get(i)).map(|i| &**i);
                 s.db.contacts.get(*c).map_or_else(el, |c| build(s, c, next))
             },
         )

@@ -1311,7 +1311,7 @@ fn a_next_step_is_an_ordinary_issue() {
 
     // Done, and the line is free for what follows.
     let id = step.id.clone();
-    ui.0.update(|s, _| s.db.issues.iter_mut().find(|i| i.id == id).unwrap().st = St::Done);
+    ui.0.update(|s, _| s.db.issue_mut(&id).unwrap().st = St::Done);
     ui.0.frame(0.0);
     assert!(ui.has("contact-step"));
 }
@@ -1338,7 +1338,9 @@ fn a_name_in_the_palette_finds_the_person_first() {
         ..Mods::default()
     };
     ui.key(Key::Escape);
-    ui.0.update(|s, _| s.db.issues[0].title = "Sofia Marin: Send the offer".into());
+    ui.0.update(|s, _| {
+        Arc::make_mut(&mut s.db.issues[0]).title = "Sofia Marin: Send the offer".into()
+    });
     for (typed, first) in [("sofia", "Sofia Marin, Marin Books"), ("offer", "Z-")] {
         ui.press(Key::Command('k'), cmd);
         ui.0.frame(1.0 / 60.0);
@@ -1629,7 +1631,7 @@ fn long_and_missing_contact_fields_stay_inside_the_window() {
     for (w, h) in [(960.0, 600.0), (1440.0, 900.0)] {
         for (board, open) in [(false, false), (true, false), (false, true)] {
             let mut s = State::mock();
-            for c in &mut s.db.contacts {
+            for c in s.db.contacts.iter_mut().map(Arc::make_mut) {
                 if c.id == "lena" {
                     (c.name, c.company) = (long.trim().into(), long.trim().into());
                 } else {
@@ -1679,11 +1681,15 @@ fn how_long_a_frame_takes_with_two_thousand_contacts() {
             stage: Stage::ALL[n % 5],
             ..one.clone()
         })
+        .map(Arc::new)
         .collect();
     let issue = s.db.issues[0].clone();
-    s.db.issues.extend((0..5000).map(|n| Issue {
-        id: format!("Z-{}", 1000 + n),
-        ..issue.clone()
+    s.db.issues.extend((0..5000).map(|n| {
+        let id = format!("Z-{}", 1000 + n);
+        Arc::new(Issue {
+            id,
+            ..(*issue).clone()
+        })
     }));
     s.apply(Act::OpenProject("checkout".into()));
     use zack_app::state::contacts::ContactAct::*;

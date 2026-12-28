@@ -154,7 +154,7 @@ pub(super) fn named(by: &Rows, id: &str) -> Option<String> {
 }
 
 /// What stands behind a finished or canceled issue. The source is named as a person knows it.
-pub(super) fn proof(rows: &[Row], v: &Value) -> Option<Proof> {
+pub(super) fn proof(rows: &[Arc<Row>], v: &Value) -> Option<Proof> {
     let mut by: Rows = BTreeMap::new();
     for r in rows {
         by.entry(r.kind.as_str()).or_default().push(r);

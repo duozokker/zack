@@ -43,3 +43,8 @@ toml = "1"
 yaml-rust2 = { version = "0.13", default-features = false }
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 tear-pbt = { git = "https://github.com/anomalyco/tear", tag = "v0.4.0" }
+
+# A panic still names its file and line. To put names on a crash in the system's own report, build the
+# same tag with CARGO_PROFILE_RELEASE_STRIP=none.
+[profile.release]
+strip = true

@@ -3,6 +3,7 @@ pub use super::motion::{self, Held};
 use crate::icons;
 use crate::model::*;
 use crate::state::{Act, Glyph, State};
+pub use crate::sync::ago;
 use crate::theme::{Bead, Status, Tokens};
 use rune::{Color, El, Icon, ScrollSpec, Shape, TextStyle, col, el, icon, row, text};
 

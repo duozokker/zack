@@ -275,7 +275,7 @@ fn props(s: &State, i: &Issue) -> El {
 /// What is done, what comes next, what is missing. `full` adds goal and place.
 pub fn stand(s: &State, x: &Stand, full: bool) -> El {
     let t = &s.t;
-    let by = match x.at.as_str() {
+    let by = match ago(&x.at).as_str() {
         "" => s.db.name(&x.by).to_string(),
         "now" => format!("{}, just now", s.db.name(&x.by)),
         at => format!("{}, {at} ago", s.db.name(&x.by)),
@@ -394,6 +394,6 @@ fn activity(s: &State, i: &Issue) -> El {
                 t,
             ));
         }
-        e.child(low20(txt(&a.at, num(META).lh(20.0), t.ink3)))
+        e.child(low20(txt(ago(&a.at), num(META).lh(20.0), t.ink3)))
     }))
 }

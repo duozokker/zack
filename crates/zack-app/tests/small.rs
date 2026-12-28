@@ -120,10 +120,10 @@ fn a_list_ends_where_the_panel_over_it_begins() {
     for size in SIZES {
         for (what, acts, panel, list) in &screens {
             let rt = ui(size, |s| {
-                for i in &mut s.db.issues {
+                for i in s.db.issues.iter_mut().map(Arc::make_mut) {
                     i.title = LONG.into();
                 }
-                for c in &mut s.db.contacts {
+                for c in s.db.contacts.iter_mut().map(Arc::make_mut) {
                     (c.name, c.company) = (LONG.into(), LONG.into());
                 }
                 for p in &mut s.db.projects {
@@ -299,7 +299,7 @@ fn every_month_of_the_roadmap_can_be_read() {
 fn long_words_stay_in_their_column() {
     for size in SIZES {
         let rt = ui(size, |s| {
-            for p in &mut s.db.pages {
+            for p in s.db.pages.iter_mut().map(Arc::make_mut) {
                 for f in &mut p.facts {
                     (f.text, f.source) =
                         (LONG.into(), "Customer onboarding and billing 2027".into());
@@ -322,7 +322,7 @@ fn long_words_stay_in_their_column() {
         }
 
         let rt = ui(size, |s| {
-            for i in &mut s.db.issues {
+            for i in s.db.issues.iter_mut().map(Arc::make_mut) {
                 i.title = LONG.into();
             }
             go(contacts([]))(s);
@@ -563,7 +563,7 @@ fn frames(rt: &mut Runtime<State>, key: &str, from: f64) -> Vec<[f32; 4]> {
 fn growing() -> Vec<(&'static str, Box<Runtime<State>>)> {
     let filtered = ui(SIZES[0], |s| {
         let one = s.db.issue("Z-42").unwrap().clone();
-        for i in &mut s.db.issues {
+        for i in s.db.issues.iter_mut().map(Arc::make_mut) {
             (i.st, i.project, i.prio) = (one.st, one.project.clone(), one.prio);
         }
         s.apply(Act::Go(Screen::Issues));
@@ -670,11 +670,11 @@ fn a_row_opened_from_elsewhere_is_in_sight() {
 fn the_row_of_an_opened_contact_is_in_sight() {
     for by_hand in [false, true] {
         let mut rt = ui((960.0, 600.0), |s| {
-            let one = s.db.contacts[0].clone();
+            let one = (*s.db.contacts[0]).clone();
             s.db.contacts.extend((0..40).map(|n| {
                 let mut c = one.clone();
                 (c.id, c.name) = (format!("more-{n}"), format!("Person {n}"));
-                c
+                c.into()
             }));
             go(contacts([]))(s);
         });

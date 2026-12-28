@@ -552,14 +552,11 @@ impl State {
         })
     }
     pub fn stage_lists(&self) -> [Vec<&Contact>; 5] {
-        let of = |l: Vec<(usize, _)>| l.into_iter().map(|(n, _)| &self.db.contacts[n]).collect();
+        let of = |l: Vec<(usize, _)>| l.into_iter().map(|(n, _)| &*self.db.contacts[n]).collect();
         self.stage_rows().map(of)
     }
     /// Contact IDs in the order they are drawn, folded groups left out.
-    pub fn contact_order(&self) -> Vec<String> {
-        self.contact_rows().into_iter().map(str::to_owned).collect()
-    }
-    pub(super) fn contact_rows(&self) -> Vec<&str> {
+    pub(crate) fn contact_rows(&self) -> Vec<&str> {
         let c = &self.contacts;
         let lists = self.stage_lists();
         Stage::ALL
@@ -575,6 +572,7 @@ impl State {
             .db
             .contacts
             .iter()
+            .map(|c| &**c)
             .filter(|c| hit(&format!("{} {} {}", c.name, c.company, c.email)))
             .collect();
         found.sort_by_key(|c| !c.name.to_lowercase().starts_with(q));
@@ -733,7 +731,8 @@ impl State {
             _ => self.contacts.shut(),
         }
         if self.on_contacts() && self.db.contact(&self.contacts.cur).is_none() {
-            self.contacts.cur = self.contact_order().into_iter().next().unwrap_or_default();
+            let first = self.contact_rows().into_iter().next();
+            self.contacts.cur = first.unwrap_or_default().into();
         }
     }
 
@@ -885,7 +884,7 @@ impl State {
             msg = format!("{msg}, {skipped}");
         }
         let all = new.clone();
-        self.change(msg, |db| db.contacts.extend(all));
+        self.change(msg, |db| db.contacts.extend(all.into_iter().map(Arc::new)));
         for c in &new {
             let mut input = json!({"project": self.project_id(&project), "stage": "lead",
                 "scope": "workspace", "archived": false, "owner": self.person_id(&c.owner)});
@@ -955,7 +954,7 @@ impl State {
         }
         let on = c.id.clone();
         self.change(format!("{name} created"), |db| {
-            db.issues.insert(0, issue);
+            db.issues.insert(0, issue.into());
             if let Some(c) = db.contact_mut(&on) {
                 c.next = id;
             }

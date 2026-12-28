@@ -1,6 +1,7 @@
 //! The wiki driven like a person drives it: real key events through a headless Rune runtime.
 use rune::{Env, Ime, Key, KeyEvent, Mods, Runtime};
 use zack_app::document::edit::{Editor, Pick};
+use zack_app::model::Arc;
 use zack_app::state::wiki::Do;
 use zack_app::state::{Act, State};
 use zack_app::theme::{Accent, Theme};
@@ -487,7 +488,7 @@ impl Ui {
     fn live(md: &str) -> Self {
         let mut ui = Self::of(md);
         let mut db = ui.0.state.db.clone();
-        for (n, p) in db.pages.iter_mut().enumerate() {
+        for (n, p) in db.pages.iter_mut().map(Arc::make_mut).enumerate() {
             p.remote = Some(zack_app::model::Remote {
                 id: format!("id-{n}"),
                 rev: "1".into(),

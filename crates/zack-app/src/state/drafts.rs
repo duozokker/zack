@@ -144,7 +144,7 @@ impl State {
         if let Some(i) = self.db.issue(id) {
             return (i.number().into(), i.title.clone());
         }
-        let here = |p: &&Page| p.remote.as_ref().is_some_and(|r| r.id == id);
+        let here = |p: &&Arc<Page>| p.remote.as_ref().is_some_and(|r| r.id == id);
         let page = self.db.pages.iter().find(here);
         (
             String::new(),

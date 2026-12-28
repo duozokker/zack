@@ -315,7 +315,7 @@ fn the_queue_lets_go_of_nothing_that_was_not_sent() {
     assert_ne!(left[0].key, "a", "the server knows that request");
     assert_eq!(left[0].input["markdown"], "base one two");
     assert_eq!(left[0].input["base"], was);
-    assert_eq!(first.rows().unwrap(), std::slice::from_ref(&row));
+    assert_eq!(first.rows().unwrap(), [Arc::new(row)]);
 }
 
 /// The program ends, or the disk is full, in the middle of a step: either all of it happened or

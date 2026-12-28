@@ -60,11 +60,10 @@ pub(super) fn is_save(p: &Pending) -> bool {
 }
 
 /// Give the base of an edit every field the edit has, so an untouched one never looks changed.
-pub(super) fn complete_base(p: &mut Pending, before: &Value, rows: &[Row]) {
+pub(super) fn complete_base(p: &mut Pending, before: &Value, old: Option<&Row>) {
     if !p.input["base"].is_object() {
         return;
     }
-    let old = rows.iter().find(|r| p.input["id"] == r.id.as_str());
     for f in FIELDS {
         if p.input["base"].get(f).is_none() {
             let v = match (before.get(f), old) {
@@ -924,8 +923,8 @@ impl Worker {
     }
 }
 
-/// A page nobody but this machine knows yet, as a row of the replica.
-pub(super) fn row(p: &Pending, id: &str) -> Row {
+/// A page nobody but this machine knows yet, as the replica would have it.
+pub(super) fn row(p: &Pending) -> Value {
     let mut data = p.input.clone();
     if let Some(o) = data.as_object_mut() {
         for k in ["base", "own", "from", "expected", "archived"] {
@@ -933,10 +932,5 @@ pub(super) fn row(p: &Pending, id: &str) -> Row {
         }
     }
     data["updated_at"] = json!(chrono::Utc::now().to_rfc3339());
-    Row {
-        kind: "page".into(),
-        id: id.into(),
-        rev: "0".into(),
-        data,
-    }
+    data
 }

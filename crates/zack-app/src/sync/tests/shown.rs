@@ -257,7 +257,7 @@ fn news_that_change_nothing_on_the_card_cost_no_wait() {
         d.inbox[0].at = "42m".into();
         d.inbox[0].remote.as_mut().unwrap().rev = "2".into();
         d.inbox.pop();
-        d.issues[0].title = "Something else".into();
+        Arc::make_mut(&mut d.issues[0]).title = "Something else".into();
     });
     d.deny();
     let write = d.answered("i3");
@@ -1644,7 +1644,7 @@ fn a_suggestion_in_full_is_a_new_version_and_stays_open() {
     d.ignored(CHANGED);
     d.wait(0.5);
     // News about something else leave it as it is, and cost no wait.
-    d.sync(|d| d.issues[0].title = "Something else".into());
+    d.sync(|d| Arc::make_mut(&mut d.issues[0]).title = "Something else".into());
     assert!(full(&d));
     d.enter();
     assert_eq!(d.answered("i2")["decision"], "approve");
@@ -1835,13 +1835,7 @@ fn decision_review_names_the_action_and_stops_at_a_recorded_result() {
         let mut current = row(kind, Q1, "2", data);
         current.data["state"] = json!("pending");
         current.data["rev"] = json!("2");
-        d.ui.state
-            .live
-            .as_mut()
-            .unwrap()
-            .frame
-            .rows
-            .insert(Q1.into(), Arc::new(current.clone()));
+        d.ui.state.live.as_mut().unwrap().frame.put(&current);
         d.tell(News::Rejected {
             write,
             before: None,
@@ -1871,11 +1865,7 @@ fn decision_review_names_the_action_and_stops_at_a_recorded_result() {
             let mut away = current.clone();
             away.data["snoozed_until"] = json!(until.to_rfc3339());
             let put = |d: &mut Desk, row: &Row| {
-                let row = Arc::new(row.clone());
-                d.ui.update(|s, _| {
-                    let frame = &mut s.live.as_mut().unwrap().frame;
-                    frame.rows.insert(Q1.into(), row);
-                });
+                d.ui.update(|s, _| s.live.as_mut().unwrap().frame.put(row));
                 d.wait(0.5);
             };
             put(&mut d, &away);
@@ -1895,10 +1885,8 @@ fn decision_review_names_the_action_and_stops_at_a_recorded_result() {
             d.ui.update(|s, _| {
                 let frame = &mut s.live.as_mut().unwrap().frame;
                 frame.confirmed = true;
-                frame
-                    .rows
-                    .insert(I1.into(), Arc::new(row("issue", I1, "2", json!({}))));
-                frame.rows.insert(Q1.into(), Arc::new(current.clone()));
+                frame.put(&row("issue", I1, "2", json!({})));
+                frame.put(&current);
             });
             d.wait(0.5);
             let labels = words(&mut d.ui);
@@ -1911,12 +1899,7 @@ fn decision_review_names_the_action_and_stops_at_a_recorded_result() {
         current.data["rev"] = json!("3");
         current.data["state"] = json!("rejected");
         d.ui.update(|s, _| {
-            s.live
-                .as_mut()
-                .unwrap()
-                .frame
-                .rows
-                .insert(Q1.into(), Arc::new(current));
+            s.live.as_mut().unwrap().frame.put(&current);
         });
         d.wait(0.5);
         let labels = words(&mut d.ui);
@@ -2054,7 +2037,7 @@ fn what_is_final_offers_no_undo() {
             all.collect::<Vec<_>>()
         };
         let issue = d.ui.state.db.issues[0].id.clone();
-        d.ui.state.db.issues[0].remote = Some(Remote {
+        Arc::make_mut(&mut d.ui.state.db.issues[0]).remote = Some(Remote {
             id: I1.into(),
             rev: "1".into(),
         });
@@ -2126,7 +2109,7 @@ fn nobody_agrees_here_to_what_cannot_be_seen() {
         ("a box", "i4", |d, x| d.inbox[0].opts[1].label = x),
         ("done", "i1", |d, x| {
             let id = d.inbox[0].issue.clone();
-            let issue = d.issues.iter_mut().find(|i| i.id == id).unwrap();
+            let issue = d.issue_mut(&id).unwrap();
             issue.stand.get_or_insert_default().done = x;
         }),
     ];

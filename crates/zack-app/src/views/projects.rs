@@ -356,7 +356,7 @@ fn cycles(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     let Some(c) = &s.db.cycle else {
         return empty(t, "No cycle is running", "", None);
     };
-    let pool = s.pool();
+    let pool: Vec<_> = s.db.issues.iter().filter(|i| s.shows(i)).collect();
     let n = |st: St| pool.iter().filter(|i| i.st == st).count() as f32;
     let (done, work) = (n(St::Done), n(St::Working));
     let rest = (pool.len() as f32 - done - work).max(0.0);

@@ -889,28 +889,31 @@ async fn the_desktop_replica_hydrates_and_follows() {
     let mut handle = sync::start(login, Some(file.clone()), || {}).unwrap();
     let mut latest = None;
     // Reads the file itself, as the next start of the app would.
-    let mut until =
-        async |what: &str, ready: &dyn Fn(&[store::Row], &zack_app::model::Db) -> bool| {
-            let end = Instant::now() + Duration::from_secs(20);
-            loop {
-                for news in handle.drain() {
-                    match news {
-                        sync::News::Db(db) => latest = Some(db),
-                        sync::News::Say(text) | sync::News::Refused(text) => {
-                            panic!("{what}: {text}")
-                        }
-                        _ => {}
+    let mut until = async |what: &str,
+                           ready: &dyn Fn(
+        &[std::sync::Arc<store::Row>],
+        &zack_app::model::Db,
+    ) -> bool| {
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            for news in handle.drain() {
+                match news {
+                    sync::News::Db(db) => latest = Some(db),
+                    sync::News::Say(text) | sync::News::Refused(text) => {
+                        panic!("{what}: {text}")
                     }
+                    _ => {}
                 }
-                let rows = store::Store::open(Some(&file)).unwrap().rows().unwrap();
-                if latest.as_deref().is_some_and(|db| ready(&rows, db)) {
-                    return rows;
-                }
-                let kinds: Vec<_> = rows.iter().map(|r| (&r.kind, &r.id)).collect();
-                assert!(Instant::now() < end, "{what}: {kinds:?}");
-                tokio::time::sleep(Duration::from_millis(50)).await;
             }
-        };
+            let rows = store::Store::open(Some(&file)).unwrap().rows().unwrap();
+            if latest.as_deref().is_some_and(|db| ready(&rows, db)) {
+                return rows;
+            }
+            let kinds: Vec<_> = rows.iter().map(|r| (&r.kind, &r.id)).collect();
+            assert!(Instant::now() < end, "{what}: {kinds:?}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
     let rows = until("the first hydration", &|rows, db| {
         let has = |kind: &str, id: &str| rows.iter().any(|r| r.kind == kind && r.id == id);
         has("issue", text(&issue["id"]))

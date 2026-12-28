@@ -9,6 +9,7 @@ mod pages;
 
 mod kept;
 mod shown;
+mod steps;
 mod target;
 
 /// Objects as the server names them.
@@ -25,6 +26,13 @@ const G1: &str = "00000000-0000-4000-8000-00000000000a";
 
 fn today() -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, 12, 27).unwrap()
+}
+impl Frame {
+    /// What the server has of this row from now on.
+    fn put(&mut self, row: &Row) {
+        self.rows.retain(|r| r.id != row.id);
+        self.rows.push(Arc::new(row.clone()));
+    }
 }
 fn row(kind: &str, id: &str, rev: &str, data: Value) -> Row {
     Row {
@@ -428,7 +436,11 @@ fn queued_writes_lie_over_the_replica() {
             json!({"id": I9, "mode": zack_proto::Mode::Commit, "fields": {"title": "Fresh"}}),
         ),
     ];
-    let db = project(overlay(rows(), &queue), today(), Some(U1.parse().unwrap()));
+    let db = project(
+        overlay(rows().into_iter().map(Arc::new).collect(), &queue),
+        today(),
+        Some(U1.parse().unwrap()),
+    );
     assert_eq!(db.issue("Z-42").unwrap().title, "New title");
     assert_eq!(db.issue("Z-42").unwrap().st, St::Working);
     assert!(db.inbox.is_empty());
@@ -3963,7 +3975,7 @@ fn an_edit_uses_the_counter_shown_to_its_window() {
         hurry: Arc::new(Notify::new()),
         reported_stop: false,
     };
-    let frame = || News::Db(Box::new(project(vec![], today(), None)));
+    let frame = || News::Db(Box::new(project(Vec::<Row>::new(), today(), None)));
     out.send((
         0,
         frame(),

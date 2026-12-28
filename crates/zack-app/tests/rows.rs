@@ -35,7 +35,7 @@ fn workspace(n: usize) -> State {
         i.prio = (k % 5) as u8;
         i.up = "2d".into();
         i.labels = vec!["import".into()];
-        s.db.issues.push(i);
+        s.db.issues.push(i.into());
     }
     s.db.derive();
     s
@@ -128,7 +128,7 @@ impl Ui {
 #[test]
 fn five_thousand_issues_cost_what_fifty_do() {
     type Step = fn(&mut Ui);
-    let steps: [(&str, Step, Step); 9] = [
+    let steps: [(&str, Step, Step); 13] = [
         ("arrow key", |_| {}, |ui| ui.send(Key::Down, false)),
         (
             "arrow key, issue open",
@@ -170,6 +170,30 @@ fn five_thousand_issues_cost_what_fifty_do() {
             |ui| ui.keys("gig"),
             |ui| ui.send(Key::Text("a".into()), false),
         ),
+        (
+            "change a status",
+            |ui| ui.keys("s"),
+            |ui| ui.send(Key::Text("2".into()), false),
+        ),
+        (
+            "undo it",
+            |ui| ui.keys("s2"),
+            |ui| ui.send(Key::Text("z".into()), false),
+        ),
+        (
+            "answer a question",
+            |ui| ui.keys("gi"),
+            |ui| ui.send(Key::Text("1".into()), false),
+        ),
+        (
+            "a change from another client",
+            |_| {},
+            |ui| {
+                let mut db = ui.s().db.clone();
+                db.issue_mut("Z-1049").unwrap().title = "Another title".into();
+                ui.0.update(|s, _| s.replace_db(db));
+            },
+        ),
     ];
     let mut table = String::new();
     let mut slow = vec![];
@@ -183,7 +207,8 @@ fn five_thousand_issues_cost_what_fifty_do() {
         if many.elements > few.elements * 2
             || many.allocations > few.allocations * 2
             // The first frame shows everything. A new list may take two more for what is out of sight.
-            || many.frames > 3
+            // Some move, as a toast does, and then they do so among fifty too.
+            || many.frames > few.frames.max(3)
         {
             slow.push(name);
         }
@@ -200,6 +225,24 @@ fn an_arrow_key_among_five_thousand_issues_stays_cheap() {
     println!("{} rows, {cost:?}", ui.rows());
     assert!(ui.rows() <= 80, "{} rows built", ui.rows());
     assert!(cost.allocations <= 12_000, "{cost:?}");
+}
+
+/// An undo step holds what it changed, not a copy of the workspace, which has about 5 MiB here.
+#[test]
+fn a_hundred_undo_steps_among_five_thousand_issues_stay_light() {
+    let mut ui = Ui::new(5000);
+    let heap = || procwatch::alloc::thread_traffic().unwrap().net_bytes();
+    let from = heap();
+    for _ in 0..50 {
+        ui.keys("s2s3");
+    }
+    let grown = (heap() - from) >> 10;
+    println!("{grown} KiB more");
+    assert!(grown < 12 << 10, "{grown} KiB");
+    let stored = |ui: &Ui| ui.s().db.issue(&ui.s().cur).unwrap().stored;
+    assert_eq!(stored(&ui), Stored::Backlog);
+    ui.keys("z");
+    assert_eq!(stored(&ui), Stored::Todo, "they are steps");
 }
 
 #[test]
@@ -416,11 +459,11 @@ fn nothing_done_to_a_board_ends_the_app() {
         if seed % 4 == 0 {
             ui.0.update(|s, tx| {
                 tx.instant();
-                let one = s.db.contacts[0].clone();
+                let one = s.db.contacts[0].as_ref().clone();
                 for k in 0..200usize {
                     let mut c = one.clone();
                     (c.id, c.stage) = (format!("more-{k}"), Stage::ALL[k % Stage::ALL.len()]);
-                    s.db.contacts.push(c);
+                    s.db.contacts.push(c.into());
                 }
                 (s.screen, s.proj, s.contacts.on) = (Screen::Projects, Some(one.project), true);
             });

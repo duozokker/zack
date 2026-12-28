@@ -3,7 +3,11 @@
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Result, TransactionBehavior, params};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use zack_proto::{REPLICA_KINDS, ReplicaRow, Rev};
 
 mod recovery;
@@ -193,7 +197,7 @@ pub struct Pending {
 }
 
 pub(crate) struct View {
-    pub rows: Vec<Row>,
+    pub rows: Vec<Arc<Row>>,
     pub pending: Vec<Pending>,
     pub restores: Option<String>,
 }
@@ -598,6 +602,8 @@ fn private_dir(dir: &Path) {
 static HANDOFF: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub struct Store {
     db: Connection,
+    /// The rows as they were read the last time, by a hash of what the file says about them.
+    parsed: RefCell<HashMap<u64, Arc<Row>>>,
     pub(crate) unreadable: Vec<Legacy>,
 }
 impl Store {
@@ -627,6 +633,7 @@ impl Store {
         init(&mut db)?;
         Ok(Self {
             db,
+            parsed: RefCell::default(),
             unreadable: Vec::new(),
         })
     }
@@ -716,17 +723,30 @@ impl Store {
         Ok(view)
     }
 
-    pub fn rows(&self) -> Result<Vec<Row>> {
+    /// Every row. Only one that says something new is parsed.
+    pub fn rows(&self) -> Result<Vec<Arc<Row>>> {
         let mut q = self
             .db
             .prepare_cached("SELECT kind,id,rev,json FROM replica ORDER BY kind,id")?;
+        let mut known = self.parsed.borrow_mut();
+        let old = std::mem::take(&mut *known);
         let rows = q.query_map([], |r| {
-            Ok(Row {
-                kind: r.get(0)?,
-                id: r.get(1)?,
-                rev: r.get(2)?,
-                data: json(r.get(3)?),
-            })
+            let mut text = DefaultHasher::new();
+            for n in 0..4 {
+                r.get_ref(n)?.as_bytes()?.hash(&mut text);
+            }
+            let text = text.finish();
+            let row = match old.get(&text) {
+                Some(row) => row.clone(),
+                None => Arc::new(Row {
+                    kind: r.get(0)?,
+                    id: r.get(1)?,
+                    rev: r.get(2)?,
+                    data: json(r.get(3)?),
+                }),
+            };
+            known.insert(text, row.clone());
+            Ok(row)
         })?;
         rows.collect()
     }
@@ -1072,13 +1092,7 @@ impl Store {
 
     pub(crate) fn retire(&mut self, p: &Pending, successor: Option<String>) -> Result<()> {
         let tx = self.db.transaction()?;
-        let old = tx
-            .query_row(
-                "DELETE FROM pending WHERE key=?1 AND base_rev=?2 RETURNING before_json",
-                params![p.key, p.base_rev],
-                |r| r.get::<_, Option<String>>(0),
-            )
-            .optional()?;
+        let old = unqueue(&tx, p)?;
         // Two offline saves can become one comparison. The later edit saw
         // the earlier one optimistically, not as a confirmed server value.
         if let (Some(key), Some(old)) = (successor, old) {
@@ -1314,14 +1328,7 @@ impl Store {
     /// A rejected write leaves the queue and is kept for Retry.
     pub fn conflict(&mut self, p: &Pending, remote: &Value) -> Result<Option<Value>> {
         let tx = self.db.transaction()?;
-        let Some(before) = tx
-            .query_row(
-                "DELETE FROM pending WHERE key=?1 AND base_rev=?2 RETURNING before_json",
-                params![p.key, p.base_rev],
-                |r| r.get::<_, Option<String>>(0),
-            )
-            .optional()?
-        else {
+        let Some(before) = unqueue(&tx, p)? else {
             return Ok(None);
         };
         let before = before.filter(|_| p.is_save() && !p.is_merged()).map(json);
@@ -1491,6 +1498,13 @@ pub(crate) fn holds_text(drafts: &Value) -> bool {
         _ => true,
     };
     drafts.as_object().is_some_and(|o| !o.values().all(empty))
+}
+
+/// Takes a write out of the queue. What comes back is the value it was based on, if it had one.
+fn unqueue(tx: &Connection, p: &Pending) -> Result<Option<Option<String>>> {
+    let sql = "DELETE FROM pending WHERE key=?1 AND base_rev=?2 RETURNING before_json";
+    tx.query_row(sql, params![p.key, p.base_rev], |r| r.get(0))
+        .optional()
 }
 
 fn work<T>(tx: &Connection, page: &str, f: impl FnOnce(&mut Work) -> T) -> Result<T> {
@@ -1833,7 +1847,7 @@ mod tests {
         s.replace("ws", &[kept, other.clone()], "7", "1").unwrap();
         let gone = Delta::parse(&gone(json!(A.to_uppercase()))).unwrap();
         s.apply("ws", &[gone], "8", "1").unwrap();
-        assert_eq!(s.rows().unwrap(), vec![other]);
+        assert_eq!(s.rows().unwrap(), [Arc::new(other)]);
     }
 
     #[test]
@@ -1986,7 +2000,7 @@ mod tests {
         s.replace(MAIN, &[future.clone(), row(B, "1")], "1", "1")
             .unwrap();
         s.apply(MAIN, &[Delta::Upsert(future)], "2", "1").unwrap();
-        assert_eq!(s.rows().unwrap(), [row(B, "1")]);
+        assert_eq!(s.rows().unwrap(), [Arc::new(row(B, "1"))]);
         assert_eq!(s.checkpoint(MAIN).unwrap(), Some(("2".into(), "1".into())));
         s.db.execute("UPDATE checkpoint SET kinds='older app'", [])
             .unwrap();
@@ -2043,7 +2057,7 @@ mod tests {
                 .unwrap();
         }
         let mut s = Store::open(Some(&path)).unwrap();
-        assert_eq!(s.rows().unwrap(), vec![row(A, "2")]);
+        assert_eq!(s.rows().unwrap(), [Arc::new(row(A, "2"))]);
         assert_eq!(s.checkpoint("ws").unwrap(), Some(("9".into(), "1".into())));
         assert_eq!(s.pending().unwrap(), vec![write("3")]);
         let c = s.conflicts().unwrap();
@@ -2141,7 +2155,7 @@ mod tests {
         )
         .unwrap();
         assert!(s.replace("ws", &[row(C, "1")], "8", "1").is_err());
-        assert_eq!(s.rows().unwrap(), vec![row(A, "1")]);
+        assert_eq!(s.rows().unwrap(), [Arc::new(row(A, "1"))]);
     }
 }
 
