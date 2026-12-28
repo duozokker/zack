@@ -824,6 +824,7 @@ fn a_question_that_sync_brings_into_sight_waits_before_it_takes_an_answer() {
         bound: false,
         legacy: vec![],
         tx,
+        hurry: Arc::new(Notify::new()),
         rx,
         sent: 0,
         reported_stop: false,
