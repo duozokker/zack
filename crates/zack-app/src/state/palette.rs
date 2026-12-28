@@ -50,8 +50,8 @@ pub enum Do {
 /// What this part remembers while the window is open.
 #[derive(Clone, Debug, Default)]
 pub struct Local {
-    /// The rows of what Cmd K was opened on, under its name.
-    own: (String, Vec<Row>),
+    /// The rows of what Cmd K was opened on, under its name. On a project page the project follows.
+    own: Vec<(String, Vec<Row>)>,
     /// Places, settings and commands.
     all: Vec<Row>,
     /// Open submenus, outermost first.
@@ -83,6 +83,15 @@ struct Crumb {
 /// The server is asked this long after the last letter.
 const PAUSE: f64 = 0.15;
 const REMEMBER: usize = 20;
+/// Every row needs an id of its own. More agents than this never hold one key at a time.
+const HOLDERS: [&str; 6] = [
+    "key.revoke.1",
+    "key.revoke.2",
+    "key.revoke.3",
+    "key.revoke.4",
+    "key.revoke.5",
+    "key.revoke.6",
+];
 /// Rows per group while typing.
 const MOST: usize = 6;
 
@@ -100,24 +109,17 @@ pub fn rows(s: &State, on: &On) -> Vec<Row> {
     };
     match on {
         On::Nothing => everywhere(s, &row),
-        On::Project(id) if s.proj.as_ref() != Some(id) => {
-            vec![row("project.open", 0, "Open", Act::OpenProject(id.clone()))]
-        }
         On::Page(id) => {
             let shown = s.screen == Screen::Wiki && s.page == *id;
-            let mut v = vec![];
-            if !shown {
-                v.push(row("page.open", 0, "Open", Act::OpenPage(id.clone())));
-            }
-            if s.db.page(id).is_some_and(|p| !p.facts.is_empty()) {
-                let act = if shown {
-                    Act::Jump("facts")
-                } else {
-                    Act::Palette(Do::Facts(id.clone()))
-                };
-                v.push(row("page.facts", 0, "Timeline and facts", act));
-            }
-            v
+            let some = s.db.page(id).is_some_and(|p| !p.facts.is_empty());
+            let act = if shown {
+                Act::Jump("facts")
+            } else {
+                Act::Palette(Do::Facts(id.clone()))
+            };
+            some.then(|| row("page.facts", 0, "Timeline and facts", act))
+                .into_iter()
+                .collect()
         }
         On::View(id) => {
             let view = s.db.views.iter().find(|v| v.id == *id);
@@ -162,11 +164,12 @@ pub fn rows(s: &State, on: &On) -> Vec<Row> {
                     )
                 }),
                 many => v.push(Row {
-                    more: many
-                        .iter()
-                        .map(|l| Row {
+                    more: HOLDERS
+                        .into_iter()
+                        .zip(many)
+                        .map(|(id, l)| Row {
                             danger: true,
-                            ..row("key.revoke", 9, s.db.name(&l.who), sure(l))
+                            ..row(id, 9, s.db.name(&l.who), sure(l))
                         })
                         .collect(),
                     ..row("key.revoke", 9, "Revoke for", sure(many[0]))
@@ -251,14 +254,24 @@ fn everywhere(s: &State, row: &dyn Fn(&'static str, u8, &str, Act) -> Row) -> Ve
         &["settings", "dark", "light", "farbe", "einstellungen"],
         row("look", 1, "Theme and accent", Act::ThemePicker),
     ));
-    let themes = Theme::ALL.map(|t| row("look.theme", 1, t.name(), Act::Theme(t)));
+    let ids = ["look.light", "look.dark", "look.black", "look.glass"];
+    let themes = ids.into_iter().zip(Theme::ALL);
+    let themes = themes.map(|(id, t)| row(id, 1, t.name(), Act::Theme(t)));
     v.push(Row {
-        more: themes.to_vec(),
+        more: themes.collect(),
         ..row("look.theme", 1, "Theme", Act::ThemePicker)
     });
-    let accents = Accent::ALL.map(|a| row("look.accent", 1, a.name(), Act::Accent(a)));
+    let ids = [
+        "look.steel",
+        "look.ember",
+        "look.cobalt",
+        "look.emerald",
+        "look.indigo",
+    ];
+    let accents = ids.into_iter().zip(Accent::ALL);
+    let accents = accents.map(|(id, a)| row(id, 1, a.name(), Act::Accent(a)));
     v.push(Row {
-        more: accents.to_vec(),
+        more: accents.collect(),
         ..row("look.accent", 1, "Accent", Act::ThemePicker)
     });
     let side = if s.mini {
@@ -575,15 +588,21 @@ impl State {
 
     pub(super) fn open_palette(&mut self) {
         self.palette_remembered();
-        let on = actions::current(self);
-        let name = self.heading(&on);
-        let own = match on {
-            On::Nothing => vec![],
-            on => actions::rows(self, &on),
-        };
+        let here = actions::current(self);
+        let project = self
+            .proj
+            .clone()
+            .filter(|_| self.screen == Screen::Projects);
+        let project = project.map(On::Project).filter(|p| *p != here);
+        let own = [Some(here), project]
+            .into_iter()
+            .flatten()
+            .filter(|on| *on != On::Nothing)
+            .map(|on| (self.heading(&on), actions::rows(self, &on)))
+            .collect();
         let used = std::mem::take(&mut self.palette.used);
         self.palette = Local {
-            own: (name, own),
+            own,
             all: actions::rows(self, &On::Nothing),
             used,
             used_in: self.palette.used_in.take(),
@@ -813,7 +832,9 @@ impl State {
                 group(&c.name, c.rows.iter().map(action).collect());
                 return (out, false);
             }
-            group(&l.own.0, l.own.1.iter().map(action).collect());
+            for (name, rows) in &l.own {
+                group(name, rows.iter().map(action).collect());
+            }
             group("Used last", self.palette_used());
             let (go, run): (Vec<&Row>, Vec<&Row>) = l.all.iter().partition(|r| r.group == 0);
             group("Go to", go.into_iter().map(action).collect());
@@ -852,7 +873,9 @@ impl State {
         let (d, l) = (&self.db, &self.palette);
         let mut groups: Vec<(String, (u8, Vec<PalItem>))> = vec![];
         let mut add = |name: &str, found| groups.push((name.into(), found));
-        add(&l.own.0, self.find_rows(q, &l.own.1, MOST));
+        for (name, rows) in &l.own {
+            add(name, self.find_rows(q, rows, MOST));
+        }
         add("Commands", self.find_rows(q, &l.all, MOST));
 
         let mut buf = String::new();
