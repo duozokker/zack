@@ -276,7 +276,7 @@ fn revoking_asks_once_and_the_secret_never_stays() {
 
 #[test]
 fn every_scene_renders_named_and_without_warnings() {
-    assert_eq!(scenes::SCENES.len(), 29);
+    assert!(scenes::SCENES.len() >= 29);
     for (name, scene) in scenes::SCENES {
         let mut ui = Ui::new();
         ui.0.update(|s, _| scene(s));

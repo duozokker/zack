@@ -1,8 +1,9 @@
 //! Named still states for `--scene`. Each one is reached through the same actions a person would use.
+use crate::model::Project;
 use crate::state::contacts::ContactAct;
 use crate::state::plan::{Do, End, Part, Tier, Zoom};
 use crate::state::*;
-use crate::theme::{Accent, Theme};
+use crate::theme::{Accent, Bead, Theme};
 use rune::TextEdit;
 
 fn at(s: &mut State, acts: impl IntoIterator<Item = Act>) {
@@ -41,6 +42,19 @@ fn plan(s: &mut State, act: Do, text: &str) {
     if !text.is_empty() {
         s.plan.text = TextEdit::new(text);
     }
+}
+
+/// Names as long as people write them.
+fn long(s: &mut State) {
+    let p = &mut s.db.projects[0];
+    p.name = "Checkout with cards, wallets and invoices for Germany and Austria".into();
+    p.goal = "Take card payments in both countries without a third-party page, with refunds that need nobody from the team and a receipt every tax office accepts.".into();
+    p.ms[1].name =
+        "Pilot with three shops that sell furniture and one that sells long names".into();
+}
+fn light(s: &mut State) {
+    at(s, [Act::Theme(Theme::Light)]);
+    s.toast = None;
 }
 
 fn contacts(s: &mut State, acts: impl IntoIterator<Item = ContactAct>) {
@@ -144,6 +158,63 @@ pub static SCENES: &[Scene] = &[
     }),
     ("project-kind", |s| {
         plan(s, Do::Kind("checkout".into(), Tier::Company), "")
+    }),
+    ("project-page-light", |s| {
+        light(s);
+        at(s, [Act::OpenProject("checkout".into())]);
+    }),
+    ("project-page-long", |s| {
+        long(s);
+        light(s);
+        at(s, [Act::OpenProject("checkout".into())]);
+    }),
+    ("project-page-bare", |s| {
+        let p = &mut s.db.projects[0];
+        (p.goal, p.lead, p.target) = Default::default();
+        p.ms.clear();
+        s.db.issues.retain(|i| i.project != "checkout");
+        at(s, [Act::OpenProject("checkout".into())]);
+    }),
+    ("project-milestone-light", |s| {
+        light(s);
+        plan(s, Do::NewMilestone("checkout".into()), "Beta friday");
+    }),
+    ("project-cycle-long", |s| {
+        long(s);
+        light(s);
+        plan(s, Do::NewCycle("checkout".into()), "");
+    }),
+    ("projects-overview-long", |s| {
+        long(s);
+        light(s);
+        projects(s, PTab::Overview);
+    }),
+    ("projects-roadmap-light", |s| {
+        light(s);
+        projects(s, PTab::Roadmap);
+    }),
+    ("projects-cycles-light", |s| {
+        light(s);
+        projects(s, PTab::Cycles);
+    }),
+    ("projects-many", |s| {
+        for n in 5..41 {
+            let p = Project::new(&format!("p{n}"), &format!("Project {n}"), Bead::Slate);
+            s.db.projects.push(p);
+        }
+        let p = &mut s.db.projects[1];
+        (p.target, p.to) = ("Dec 20 2028".into(), 780);
+        projects(s, PTab::Roadmap);
+        at(s, [Act::Plan(Do::Zoom(Zoom::Year))]);
+    }),
+    ("projects-empty", |s| {
+        s.db.projects.clear();
+        projects(s, PTab::Overview);
+    }),
+    ("projects-cycles-empty", |s| {
+        s.db.cycles.clear();
+        s.db.cycle = None;
+        projects(s, PTab::Cycles);
     }),
     ("vault-dark", |s| at(s, [Act::OpenVault])),
     ("contacts-list", |s| contacts(s, [])),

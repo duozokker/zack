@@ -1042,11 +1042,11 @@ impl State {
         self.plan.text.set_selection(0, end);
         self.ov = Some(Overlay::Plan(sheet));
     }
-    /// The same rows as a right-click, as a menu.
+    /// The same rows as a right-click, as a menu. What stands on the page to press is left out.
     fn row_menu(&mut self, title: &str, anchor: &str, on: &On) {
         let items = actions::rows(self, on)
             .into_iter()
-            .filter(|r| r.group > 0)
+            .filter(|r| r.group > 0 && !matches!(r.id, "project.milestones" | "project.cycles"))
             .map(|r| MenuItem {
                 glyph: Glyph::None,
                 text: r.name,

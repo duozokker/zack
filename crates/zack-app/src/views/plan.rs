@@ -488,16 +488,6 @@ pub fn sheet(s: &State, x: &Sheet) -> El {
     let (line, ok) = match (&said, x) {
         (_, Sheet::Sides { project, .. }) => (sides(s, project), true),
         (Said::No(why), _) => (why.clone(), false),
-        (Said::Nothing, Sheet::NewMilestone { .. }) => {
-            ("A name, and a day if there is one".into(), true)
-        }
-        (
-            Said::Nothing,
-            Sheet::Day { .. }
-            | Sheet::Milestone {
-                part: Part::Day, ..
-            },
-        ) => ("A day in words, like “friday” or “Jan 30”".into(), true),
         (Said::Nothing, _) => (String::new(), true),
         (Said::Day(d), _) => (long(*d), true),
         (Said::Named(name, Some(d)), _) => (
@@ -550,6 +540,18 @@ pub fn sheet(s: &State, x: &Sheet) -> El {
             _ => (META, t.needs.ink),
         };
         e = e.child(para(line, num(style), ink).key("plan-said"));
+    } else if !matches!(
+        x,
+        Sheet::Milestone {
+            part: Part::Name,
+            ..
+        } | Sheet::Cycle {
+            part: Part::Name,
+            ..
+        }
+    ) {
+        // The answer comes here with the first letter, and nothing jumps.
+        e = e.child(el().h(META.line_height));
     }
     let set = match x {
         Sheet::Day { project, end } => s.db.project(project).is_some_and(|p| {
