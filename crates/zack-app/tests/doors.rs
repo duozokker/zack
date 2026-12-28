@@ -617,6 +617,44 @@ fn focus_returns_to_where_it_was() {
 }
 
 #[test]
+fn no_focus_is_left_on_the_field_that_is_gone() {
+    for row in [None, Some("hide sidebar")] {
+        let mut ui = Ui::at(Screen::Issues);
+        assert_eq!(ui.0.focused_key(), None);
+        ui.open();
+        assert_eq!(ui.0.focused_key().as_deref(), Some("palette-input"));
+        if let Some(row) = row {
+            ui.keys(row);
+            ui.key(Key::Enter);
+        } else {
+            ui.key(Key::Escape);
+        }
+        ui.0.frame(1.0 / 60.0);
+        assert!(ui.s().ov.is_none());
+        ui.keys("c");
+        assert!(matches!(ui.s().ov, Some(Overlay::NewIssue)), "{row:?}");
+    }
+}
+
+#[test]
+fn a_row_that_opens_the_sheet_leaves_the_field_behind_it_alone() {
+    let mut ui = Ui::new();
+    ui.keys("r");
+    ui.0.frame(1.0 / 60.0);
+    ui.keys("Half");
+    ui.open();
+    ui.keys("keyboard shortcuts");
+    ui.key(Key::Enter);
+    ui.0.frame(1.0 / 60.0);
+    assert!(matches!(ui.s().ov, Some(Overlay::Keys)));
+    ui.keys("xy");
+    let item = ui.s().item.clone().unwrap();
+    assert_eq!(ui.s().reply[&item].text, "Half");
+    ui.key(Key::Escape);
+    assert!(ui.s().ov.is_none());
+}
+
+#[test]
 fn copying_from_cmd_k_really_copies() {
     let mut ui = Ui::at(Screen::Issues);
     let copied = |ui: &mut Ui| ui.0.take_copy_request().map(|w| w.to_string());

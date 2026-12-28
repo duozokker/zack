@@ -1342,7 +1342,9 @@ impl State {
         } else if field.is_some() && field != before.3 {
             tx.focus_when_shown(field.unwrap_or_default(), false);
         } else if (before.0, &before.1, &before.2) != (self.screen, &self.open, &self.page)
-            || (before.3.is_some() && field.is_none())
+            || (before.3.is_some()
+                && field.is_none()
+                && !(before.3 == Some("palette-input") && self.ov.is_none()))
         {
             tx.blur();
         }
