@@ -435,6 +435,174 @@ def update(work, packages):
     by_link()
 
 
+# ---- What earlier versions left ----
+
+RELEASES = "https://github.com/duozokker/zack/releases/download"
+V1 = "desktop-v0.6.1/Zack-0.6.1-49010681583-1-" + ("macos-universal.zip" if MAC else "linux-x64.tar.gz")
+CHIP = "aarch64" if platform.machine() in ("arm64", "aarch64") else "x86_64"
+V010 = f"v2-desktop-0.1.0/zack-v2-0.1.0-{CHIP}-{'apple-darwin' if MAC else 'unknown-linux-gnu'}.tar.gz"
+DRAFT = (HOME / "Library/Application Support" if MAC else HOME / ".config") / "zack/desktop-wiki-drafts.json"
+MENU = HOME / f".local/share/applications/{ID}.desktop"
+TRASH = HOME / (".Trash" if MAC else ".local/share/Trash/files")
+DOWNLOADS = HOME / "Downloads"
+OLDER = re.compile(r"(\d+) older cop(?:y|ies) of Zack")
+
+
+def fetch(name, into):
+    into.mkdir(parents=True, exist_ok=True)
+    file = into.parent / pathlib.Path(name).name
+    if not file.exists():
+        sh("curl", "-fsSL", "--retry", "3", "-o", file, f"{RELEASES}/{name}")
+    sh(*(["ditto", "-x", "-k", file, into] if name.endswith(".zip") else ["tar", "-xzf", file, "-C", into]))
+
+
+def earlier(work):
+    """The real files of version 1 and 0.1.0 where people had them. Returns what has to go, and what is
+    somebody else's and has to stay."""
+    for place in ([BUNDLE.parent, HOME / "Applications"] if MAC else []) + [DOWNLOADS]:
+        fetch(V1, work / "v1" / place.name)
+        place.mkdir(exist_ok=True)
+        shutil.move(work / "v1" / place.name / ("Zack.app" if MAC else "Zack"), place)
+    fetch(V010, work / "v010" / "new")
+    [folder] = (work / "v010" / "new").iterdir()
+    command = HOME / ".local/bin/zack"
+    command.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(folder / "zack", command)
+    checkout = HOME / "code/zack"
+    (checkout / ".git").mkdir(parents=True)
+    (checkout / ".git/HEAD").write_text("ref: refs/heads/main\n")
+    (checkout / "target/release").mkdir(parents=True)
+    shutil.copy(folder / "zack-app", checkout / "target/release")
+    gone = [DOWNLOADS / folder.name]
+    shutil.move(folder, DOWNLOADS)
+    DRAFT.parent.mkdir(parents=True, exist_ok=True)
+    text = {"base": "Before", "mine": "Not sent yet", "sent": None}
+    draft = {"doc": "d1", "slug": "notes", "base": "1", "title": text, "body": None, "at": "2026-12-01T10:00:00Z"}
+    DRAFT.write_text(json.dumps([draft], indent=2))
+    stay = [checkout, DRAFT]
+    if MAC:
+        other = HOME / "Desktop/Zack.app/Contents"
+        other.mkdir(parents=True)
+        (other / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.example.zack", "CFBundleName": "Zack"}))
+        stay.append(other.parent)
+        gone += [HOME / "Applications/Zack.app", DOWNLOADS / "Zack.app"]
+    else:
+        MENU.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(DOWNLOADS / f"Zack/{ID}.desktop", MENU)
+        gone.append(DOWNLOADS / "Zack")
+    return gone, stay
+
+
+def old_app(start):
+    """An open window of version 1."""
+    if MAC:
+        sh("open", start)
+    else:
+        subprocess.Popen([start], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=person(), start_new_session=True)
+    soon("version 1 runs", lambda: programs("zack-desktop"))
+    time.sleep(5)
+    check(bool(programs("zack-desktop")), "version 1 is open")
+
+
+def known_apps():
+    """What Spotlight shows for the identifier, and what the system would start for it."""
+    tool = 'ObjC.import("AppKit"); JSON.stringify(ObjC.deepUnwrap($.NSWorkspace.sharedWorkspace' \
+           f'.URLsForApplicationsWithBundleIdentifier("{ID}").valueForKey("path")))'
+    found = run("mdfind", f"kMDItemCFBundleIdentifier == '{ID}'").stdout.split("\n")
+    return sorted({p for p in found if p}), json.loads(sh("osascript", "-l", "JavaScript", "-e", tool))
+
+
+def may_look():
+    """Whether macOS lets this terminal look into Downloads without a question. Zack asks the same way."""
+    script = (REPO / "crates/zack-cli/src/tidy/mac.js").read_text()
+    rights = ["kTCCServiceSystemPolicyDownloadsFolder", "kTCCServiceSystemPolicyAllFiles"]
+    answer = json.loads(sh("osascript", "-l", "JavaScript", "-e", script, "allowed", *rights))
+    print("macOS lets this terminal look into Downloads, everywhere:", answer, flush=True)
+    return any(answer)
+
+
+def one_zack_is_left(gone, stay, what):
+    check(not [p for p in gone if os.path.lexists(p)], "every older copy is away from its place")
+    check(what == {p: digest_of(p) for p in stay}, "the draft, the checkout and the app of somebody else are as they were")
+    names = run(*SHELL, "which -a zack", env=person()).stdout.split()
+    check(names == [str(HOME / ".local/bin/zack")], f"a new terminal knows one zack: {names}")
+    if MAC:
+        closed = {str(p) for p in stay}
+
+        def one():
+            spotlight, system = ([p for p in known if p not in closed] for known in known_apps())
+            return spotlight in ([], [str(BUNDLE)]) and system == [str(BUNDLE)]
+        soon("the system knows one Zack", one, 60)
+        check(True, f"the system knows one Zack. Spotlight, LaunchServices: {known_apps()}")
+        links_lead_here("with the older copies in the Trash")
+    else:
+        text = MENU.read_text()
+        check(str(app_home()) in text and "zack-desktop" not in text, "the menu starts the new app")
+
+
+def digest_of(path):
+    files = [path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file())
+    return hashlib.sha256(b"".join(str(p).encode() + p.read_bytes() for p in files)).hexdigest()
+
+
+def one_zack(site, work, packages):
+    print("\n---- A computer with version 1 and 0.1.0 on it ----", flush=True)
+    before = set(os.listdir(TRASH)) if TRASH.exists() else set()
+    trash = lambda: sorted(set(os.listdir(TRASH)) - before) if TRASH.exists() else []
+    gone, stay = earlier(work)
+    look = not MAC or may_look()
+    if not look:
+        stay += [p for p in gone if p.parent == DOWNLOADS]
+        gone = [p for p in gone if p not in stay]
+    what = {p: digest_of(p) for p in stay}
+    old_app(BUNDLE if MAC else DOWNLOADS / "Zack/zack-desktop")
+    said, _ = line(site, work)
+    if MAC:
+        check(not programs("zack-desktop"), "version 1 was asked to quit and did")
+    else:
+        # Nobody can ask a window on Linux to close like a person does, so it stays until it is closed.
+        check("still open: " + str(DOWNLOADS / "Zack") in said, "the open version 1 stays and is named")
+        for pid in programs("zack-desktop"):
+            os.kill(pid, signal.SIGTERM)
+        soon("version 1 is closed", lambda: not programs("zack-desktop"))
+        doctor()
+    count = (5 if look else 3) if MAC else 2
+    check(OLDER.search(said) and int(OLDER.search(said)[1]) == count, f"it says that {count} copies are in the Trash")
+    print("In the Trash:", trash(), flush=True)
+    check(len(trash()) == (count if MAC else 4), "the Trash has them all")
+    one_zack_is_left(gone, stay, what)
+    for command in (lambda: line(site, work)[0], lambda: run(*SHELL, "zack doctor", env=person()).stdout):
+        said = command()
+        if not look:
+            check("in the Trash." not in said, "once more, and there is nothing to move")
+            continue
+        check("older" not in said.lower() and "another app" not in said.split("Zack is in")[0], "once more, and it has nothing to say")
+
+    if not look:
+        check("macOS would ask you first" in said, "zack doctor names the place where it did not look")
+
+    print("\n---- The same from the app, as after a disk image ----", flush=True)
+    quit_app()
+    (DATA / "tidied").unlink(missing_ok=True)
+    place = HOME / "Applications/Zack.app" if MAC else DOWNLOADS / "Zack"
+    fetch(V1, work / "again")
+    shutil.move(work / "again" / place.name, place)
+    n = len(trash())
+    if MAC:
+        sh("open", BUNDLE)
+    else:
+        subprocess.Popen([app_home() / "app/bin/zack-app"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=person(),
+                         start_new_session=True)
+    soon("the app moved the older copy", lambda: not place.exists(), 60)
+    check(len(trash()) == n + 1, "the app moved the older copy to the Trash by itself")
+    soon("the app remembers that", (DATA / "tidied").exists)
+    one_zack_is_left(gone, stay, what)
+    quit_app()
+    line(site, work, "--uninstall")
+    for path in stay:
+        shutil.rmtree(path) if path.is_dir() else path.unlink()
+
+
 def prove(work, packages, server, cli):
     for name, text in MINE.items():
         path = HOME / name
@@ -497,6 +665,7 @@ def prove(work, packages, server, cli):
         soon("the listener is gone", gone)
         check(not programs("zack"), "no listener runs any more")
         check(run(*SHELL, "command -v zack", env=person()).returncode != 0, "a new terminal knows no zack")
+        one_zack(site, work, packages)
     except BaseException:
         print(f"\nThe server said last:\n{quiet(site.log.read_text())[-3000:]}")
         raise

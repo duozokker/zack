@@ -306,12 +306,13 @@ mod os {
             let _ = run.stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
     }
-    /// After an update, the files outside the folder follow.
-    pub(in crate::platform) fn refresh() {
+    /// After an update, the files outside the folder follow. `now`: also without one.
+    pub(in crate::platform) fn refresh(now: bool) {
         let Some(root) = std::env::current_exe().ok().and_then(|e| super::root(&e)) else {
             return;
         };
-        let old = owned::Record::of(&root).is_some_and(|r| !r.outside.is_empty() && r.stale());
+        let old =
+            owned::Record::of(&root).is_some_and(|r| !r.outside.is_empty() && (now || r.stale()));
         if !old {
             return;
         }

@@ -127,6 +127,8 @@ def attempt(at, old, new, signer, wait, foreign=None):
         mine = around(program, home)
         if foreign:
             mine |= foreign(program)
+        copies = lambda: sorted(home.rglob("Zack.app" if MAC else "bin/zack-app"))
+        installed = copies()
         served = home / "served"
         served.mkdir()
         file = served / new.name
@@ -186,6 +188,8 @@ def attempt(at, old, new, signer, wait, foreign=None):
         # The updater takes a version back that shows nothing in time. Then the old one runs again.
         done = done and now == after and first_gone and len(alive) == 1 and alive != [first.pid]
         same = now == before and alive == [first.pid]
+        if done and copies() != installed:
+            raise SystemExit(f"the update left another copy: {copies()}, before: {installed}")
         gone = lost(mine)
         if not MAC:
             mine |= inside(program)

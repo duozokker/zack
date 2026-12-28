@@ -8,6 +8,8 @@
 //!    touched, and neither is a link: the file behind it changes in its own folder.
 //! 2. `own`: the state in Zack's private folder, which it rewrites all the time.
 //! 3. `export`: the files of `zack skill export`, in the folder that the person names.
+//!
+//! Old copies of Zack itself leave through `trash`, whole and only to where the person finds them.
 #![allow(clippy::disallowed_methods)]
 use crate::{
     adapters::Outcome,
@@ -27,6 +29,7 @@ use std::{
 };
 
 pub mod dir;
+pub mod trash;
 
 /// Files that only Zack has, below its private folder.
 pub mod own {

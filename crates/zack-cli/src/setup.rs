@@ -9,6 +9,7 @@ use crate::{
     error::{Context, Error, Result},
     profile::Store,
     receipt::{Line, Receipt, State, What, digest},
+    tidy::{self, Here, Tidy, is_app},
 };
 use clap::{Args, Subcommand};
 use serde::Deserialize;
@@ -34,6 +35,12 @@ pub enum Setup {
     },
     /// Names what starts Zack here. Reads only the files of agents, and changes nothing.
     Look,
+    /// Moves older copies of Zack to the trash. The app calls this from its proper place.
+    Tidy {
+        /// One JSON object for the app.
+        #[arg(long)]
+        json: bool,
+    },
 }
 #[derive(Args)]
 pub struct Install {
@@ -55,34 +62,17 @@ pub async fn run(homes: &Homes, action: Setup) -> Result<()> {
         let lines = adapters::look_for_entries(homes);
         return lines.iter().try_for_each(|line| commands::print_line(line));
     }
+    if let Setup::Tidy { json } = action {
+        return tidy::run(homes, json).await;
+    }
     let store = &Store::from_env_for_setup(&homes.home)?;
     match action {
-        Setup::Look => Ok(()),
+        Setup::Look | Setup::Tidy { .. } => Ok(()),
         Setup::Install(new) => install(store, &homes.home, &new).await,
         Setup::Uninstall { data } => uninstall(store, homes, &data).await,
     }
 }
 
-/// The identifier in the property list of an app. Nothing else in the file says whose app it is.
-fn bundle_id(app: &Path) -> Option<String> {
-    let text = fs::read_to_string(app.join("Contents/Info.plist")).ok()?;
-    let mut plain = String::new();
-    let mut rest = &*text;
-    while let Some((head, comment)) = rest.split_once("<!--") {
-        plain += head;
-        rest = comment.split_once("-->")?.1;
-    }
-    plain += rest;
-    let (_, value) = plain.split_once("<key>CFBundleIdentifier</key>")?;
-    if value.contains("<key>CFBundleIdentifier</key>") || plain.contains("<![CDATA[") {
-        return None;
-    }
-    let value = value.trim_start().strip_prefix("<string>")?;
-    Some(value.split_once("</string>")?.0.to_owned())
-}
-fn is_zack(app: &Path) -> bool {
-    bundle_id(app).as_deref() == Some(ID)
-}
 /// Whether the app is as its maker signed it. One more file in it breaks the seal.
 fn is_sealed(app: &Path) -> Result<bool> {
     let mut check = Command::new("codesign");
@@ -139,12 +129,27 @@ fn place(receipt: &Receipt, store: &Store, home: &Path, new: &Install) -> Result
     let bundle = new.from.extension().is_some_and(|x| x == "app");
     let command = new.bin.join("zack");
     let viewer = (!bundle && new.from.is_dir()).then(|| Viewer::at(home));
+    let mut apps = new.apps.clone();
+    if bundle && !writable(&apps) {
+        apps = home.join("Applications");
+    }
+    let (stays, inner) = match &viewer {
+        _ if bundle => (apps.join("Zack.app"), "Contents/Resources/bin/zack"),
+        Some(_) => (home.join(LINUX_APP), "bin/zack"),
+        None => (command.clone(), ""),
+    };
+    let here = Here {
+        home: home.into(),
+        command: stays.join(inner),
+        stays,
+    };
+    let mut tidy = Tidy::new(here, Some(receipt.home()));
 
     // Before anything is in its place, so that an install is whole or not there.
     let taken = viewer.as_ref().filter(|v| !v.made_the_link());
     let taken = taken.map(|v| &v.link);
     for path in [&command].into_iter().chain(taken) {
-        if receipt.state(path) == State::Theirs {
+        if receipt.state(path) == State::Theirs && !tidy.is_old(path) {
             return Err(Error::invalid(format!(
                 "{} is not from this installer, so nothing was installed. Move it away, then run this again",
                 path.display()
@@ -159,14 +164,15 @@ fn place(receipt: &Receipt, store: &Store, home: &Path, new: &Install) -> Result
         ))),
     };
     room(&new.bin)?;
+    let free = |path: &Path, tidy: &mut Tidy| match receipt.state(path) {
+        State::Theirs => tidy.clear(path),
+        _ => Ok(()),
+    };
 
     if bundle {
-        let mut apps = new.apps.clone();
-        if !writable(&apps) {
-            apps = home.join("Applications");
-            room(&apps)?;
-        }
-        place_bundle(receipt, &new.from, &apps)?;
+        room(&apps)?;
+        place_bundle(receipt, &new.from, &apps, &mut tidy)?;
+        free(&command, &mut tidy)?;
         let app = apps.join("Zack.app");
         receipt.link(&command, &app.join("Contents/Resources/bin/zack"))?;
         commands::print_line(&format!("Zack is in {}", apps.display()))?;
@@ -176,17 +182,27 @@ fn place(receipt: &Receipt, store: &Store, home: &Path, new: &Install) -> Result
             ))?;
         }
     } else if let Some(viewer) = viewer {
+        if !viewer.made_the_link() {
+            free(&viewer.link, &mut tidy)?;
+        }
+        free(&command, &mut tidy)?;
+        tidy.menu(Some(receipt));
         place_viewer(receipt, home, &viewer, &new.from.join("bin/zack-app"))?;
         // The app brings the command and updates both together.
         receipt.link(&command, &viewer.program.with_file_name("zack"))?;
         commands::print_line("Zack is in your applications")?;
     } else {
         let bytes = fs::read(&new.from).at(new.from.display())?;
+        free(&command, &mut tidy)?;
         receipt.place(What::Command, &command, &bytes, 0o755)?;
         commands::print_line(&format!("Installed {}", command.display()))?;
     }
     on_path(receipt, &new.shell, &new.bin)?;
-    remember(receipt, store, &new.origin)
+    remember(receipt, store, &new.origin)?;
+    tidy.rest(Some(receipt));
+    tidy.forget(receipt)?;
+    let mut said = tidy.said().into_iter();
+    said.try_for_each(|line| commands::print_line(&line))
 }
 fn place_viewer(receipt: &Receipt, home: &Path, viewer: &Viewer, from: &Path) -> Result<()> {
     // `LINUX_AROUND` itself is the app's own.
@@ -247,23 +263,23 @@ fn is_same(one: &Path, other: &Path) -> std::io::Result<bool> {
     Ok(tree_digest(one)? == tree_digest(other)? && modes(one)? == modes(other)?)
 }
 
-/// Swaps the app in one rename, from a folder on the same disk. The same app stays where it is.
-fn place_bundle(receipt: &Receipt, from: &Path, apps: &Path) -> Result<()> {
+/// Swaps the app in one rename, from a folder on the same disk. The same app stays where it is. One of
+/// version 1, or one that somebody changed, goes to the trash.
+fn place_bundle(receipt: &Receipt, from: &Path, apps: &Path, tidy: &mut Tidy) -> Result<()> {
     clear_staging(receipt)?;
     let app = apps.join("Zack.app");
     let state = receipt.state(&app);
+    let mut old = false;
     if state == State::Theirs {
-        let why = match is_zack(&app) {
-            false => "is another app",
-            true if !is_sealed(&app)? => "was changed or is not whole",
-            true => "",
-        };
-        if !why.is_empty() {
+        if !is_app(&app) {
             return Err(Error::invalid(format!(
-                "{} {why}, so nothing was installed. Move it away, then run this again",
+                "{} is another app, so nothing was installed. Move it away, then run this again",
                 app.display()
             )));
         }
+        old = tidy::is_version_1(&app) || !is_sealed(&app)?;
+    }
+    if state == State::Theirs && !old {
         // Somebody dragged it out of the disk image. It is as Zack made it.
         let now = tree_digest(&app).at(app.display())?;
         receipt.expect(What::App, &app, &now)?;
@@ -279,7 +295,7 @@ fn place_bundle(receipt: &Receipt, from: &Path, apps: &Path) -> Result<()> {
         // Keeps the signature and everything else that a plain copy would lose.
         let copied = Command::new("ditto").arg(from).arg(&new).output();
         let copied = copied.at("ditto")?;
-        if !copied.status.success() || !is_zack(&new) {
+        if !copied.status.success() || !is_app(&new) {
             let why = format!("the app could not be unpacked. {}", said(&copied.stderr));
             return Err(Error::invalid(why.trim_end()));
         }
@@ -288,6 +304,10 @@ fn place_bundle(receipt: &Receipt, from: &Path, apps: &Path) -> Result<()> {
         let ours = |now: &str| receipt.wrote(&app, now);
         let away = match state {
             State::Gone => Ok(true),
+            _ if old => {
+                tidy.clear(&app)?;
+                Ok(true)
+            }
             _ => shift(&app, &staging.join("old.app"), &ours),
         };
         let why = match away.and_then(|away| Ok(away && shift(&new, &app, &ours)?)) {
@@ -668,7 +688,7 @@ fn updated(program: &Path) -> Option<String> {
     (own.files.get(name.to_str()?) == Some(&now)).then_some(now)
 }
 fn take_bundle(receipt: &Receipt, app: &Path, say: &mut dyn FnMut(bool, String)) -> Result<()> {
-    if is_zack(app) && is_sealed(app)? {
+    if is_app(app) && is_sealed(app)? {
         // A later one from the disk image is as Zack made it, too.
         let now = tree_digest(app).at(app.display())?;
         receipt.expect(What::App, app, &now)?;
@@ -732,24 +752,5 @@ mod tests {
     fn a_check_that_does_not_start_is_no_answer() {
         let why = is_sealed(Path::new("/Zack.app")).unwrap_err().to_string();
         assert!(why.starts_with("codesign: "), "{why}");
-    }
-    #[test]
-    fn an_app_is_zack_by_its_identifier_only() {
-        let dir = std::env::temp_dir().join(unique());
-        fs::create_dir_all(dir.join("Contents")).unwrap();
-        let key = |id: &str| format!("<key>CFBundleIdentifier</key>\n  <string>{id}</string>");
-        for (text, ours) in [
-            (key(ID), true),
-            (format!("<!-- a -->{}", key(ID)), true),
-            (key("io.github.duozokker.zack.notes"), false),
-            (format!("{}<!--{}-->", key("org.example"), key(ID)), false),
-            (format!("{}{}", key("org.example"), key(ID)), false),
-            (format!("<key>Other</key><string>{ID}</string>"), false),
-            (ID.into(), false),
-        ] {
-            fs::write(dir.join("Contents/Info.plist"), &text).unwrap();
-            assert_eq!(is_zack(&dir), ours, "{text}");
-        }
-        fs::remove_dir_all(dir).unwrap();
     }
 }

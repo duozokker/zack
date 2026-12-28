@@ -12,6 +12,7 @@ pub mod links;
 pub mod menu;
 pub mod notify;
 mod owned;
+mod tidy;
 pub mod update;
 pub mod window;
 
@@ -107,8 +108,9 @@ pub fn attach(app: App<State>, dir: Option<PathBuf>) -> App<State> {
         app = app.keep_running().on_close_request(leave::hide);
     }
     #[cfg(target_os = "linux")]
-    std::thread::spawn(install::refresh);
+    std::thread::spawn(|| install::refresh(false));
     let handle = app.handle();
+    tidy::start(handle.clone(), dir.clone());
     notify::on_click(handle.clone());
     alone::listen(&handle);
     leave::on_signal(handle.clone());

@@ -150,6 +150,20 @@ esac"#;
         program(&bin.join("uname"), system);
         let ditto = "[ \"$1\" != -x ] || { mkdir -p \"$4\"; exec tar -xf \"$3\" -C \"$4\"; }\n[ ! -e \"$HOME/full\" ] || { echo 'ditto: No space left' >&2; exit 1; }\nexec cp -R \"$1\" \"$2\"";
         program(&bin.join("ditto"), ditto);
+        // The parts of macOS that `tidy/mac.js` asks. The script itself needs a Mac.
+        let script = r#"shift 4; verb=$1; shift
+case $verb in
+known) echo '[]';;
+allowed) if [ -e "$HOME/ask" ]; then echo '[false,false,false,false]'; else echo '[true,true,true,false]'; fi;;
+trash)
+  if [ -e "$HOME/locked" ]; then echo '{"code":513,"why":"You have no permission."}'; exit; fi
+  mkdir -p "$HOME/.Trash"; to=$HOME/.Trash/${1##*/}; while [ -e "$to" ]; do to=$to.2; done
+  mv "$1" "$to" && echo "{\"to\":\"$to\"}";;
+*) echo 0;;
+esac"#;
+        program(&bin.join("osascript"), script);
+        let found = r#"[ ! -d "$HOME/Downloads" ] || find "$HOME/Downloads" -name Zack.app"#;
+        program(&bin.join("mdfind"), found);
         for (name, text) in [("open", ""), ("nohup", ""), ("sysctl", "exit 1"), ("pgrep", "exit 1")] {
             program(&bin.join(name), text);
         }
@@ -340,7 +354,7 @@ impl Life {
             .env("ZACK_APPS_DIR", self.home.join("apps"))
             .env("ZACK_NO_CONNECT", "1")
             .env("SYSTEM", self.system)
-            .env("DISPLAY", ":0")
+            .envs((!self.home.join("no-screen").exists()).then_some(("DISPLAY", ":0")))
             .env("PATH", path)
             .output()
             .unwrap();

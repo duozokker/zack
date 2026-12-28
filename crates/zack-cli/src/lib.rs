@@ -28,6 +28,7 @@ pub mod receipt;
 pub mod seat;
 pub mod setup;
 pub mod terms;
+pub mod tidy;
 pub mod toml_section;
 pub mod wake;
 pub mod yaml_entry;
@@ -450,6 +451,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
             let homes = adapters::Homes::from_env()?;
             let store = Store::from_env_for_setup(&homes.home)?;
             let id = store.select(profile.as_deref())?;
+            let home = homes.home.clone();
             let options = connect::Options {
                 url: Some(store.load(&id)?.origin.clone()),
                 mode: connect::Mode::Repair,
@@ -461,7 +463,9 @@ pub async fn run(cli: Cli) -> Result<u8> {
                 json: false,
                 second: Duration::from_secs(1),
             };
-            connect::run(&store, options).await?;
+            let done = connect::run(&store, options).await;
+            tidy::doctor(&home, &store).await?;
+            done?;
         }
         Command::Disconnect => {
             connect::disconnect(&Store::from_env()?, &adapters::Homes::from_env()?).await?;

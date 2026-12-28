@@ -20,6 +20,8 @@ on:
       - "crates/zack-cli/src/door.rs"
       - "crates/zack-cli/src/receipt.rs"
       - "crates/zack-cli/src/setup.rs"
+      - "crates/zack-cli/src/tidy.rs"
+      - "crates/zack-cli/src/tidy/**"
       - "crates/zack-cli/src/door/**"
       - "crates/zack-app/src/platform/**"
       - "crates/zack-app/Cargo.toml"
@@ -90,7 +92,7 @@ jobs:
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UID/bus" >> "$GITHUB_ENV"
           XDG_RUNTIME_DIR=/run/user/$UID timeout 30 systemctl --user is-system-running --wait || true
       - name: Install, start, update, remove
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           run=$([ "$RUNNER_OS" = Linux ] && echo "xvfb-run -a" || true)
           $run scripts/desktop/prove-install.py dist target/debug/zack-server target/debug/zack
