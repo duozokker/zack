@@ -743,18 +743,26 @@ impl Store {
             };
             // The UI can send two edits before it has seen a new frame.
             let mut earlier = db.prepare_cached(
-                "SELECT key,op,input,base_rev FROM pending WHERE json_extract(input,'$.id')=?1
-                 AND undo_after=0 ORDER BY order_no",
+                "SELECT key,op,input,base_rev,before_json FROM pending
+                 WHERE json_extract(input,'$.id')=?1 AND undo_after=0 ORDER BY order_no",
             )?;
             for (k, v) in &mut fields {
                 *v = original.as_ref().map_or(Value::Null, |row| row[k].clone());
             }
-            for edit in earlier.query_map([id], pending_row)? {
-                let edit = edit?;
+            let shown = seen.is_some().then(|| fields.clone());
+            let earlier = earlier.query_map([id], |r| {
+                Ok((pending_row(r)?, r.get::<_, Option<String>>(4)?.map(json)))
+            })?;
+            for edit in earlier {
+                let (edit, touched) = edit?;
                 let Some(patch) = edit.stored() else { continue };
+                // The rest of a whole save may be news from somebody else by now.
+                let touched = touched.filter(|_| by_field(&edit.op));
                 for (k, v) in &mut fields {
                     if let Some(previous) = patch.get(k) {
-                        *v = previous.clone();
+                        if touched.as_ref().is_none_or(|t| t.get(k).is_some()) {
+                            *v = previous.clone();
+                        }
                         if edit.base_rev.parse::<u64>().ok() < base.parse::<u64>().ok() {
                             base.clone_from(&edit.base_rev);
                             input["expected"] = Value::String(base.clone());
@@ -764,7 +772,7 @@ impl Store {
             }
             // The rest of a whole save is what the window showed, not what the person wanted.
             if by_field(&p.op) {
-                fields.retain(|k, v| wanted[k] != *v);
+                fields.retain(|k, v| wanted[k] != *shown.as_ref().map_or(&*v, |s| &s[k]));
             }
             if original.is_some() {
                 before = Some(Value::Object(fields).to_string());
@@ -868,7 +876,7 @@ impl Store {
             // A newer whole save carries every field, but it only stands for those it changed.
             let newer = match before {
                 Some(Value::Object(touched)) if by_field(&next.op) => Some(touched),
-                _ => next.patch(),
+                _ => next.stored(),
             };
             if let Some(newer) = newer
                 && fields.keys().all(|k| newer.contains_key(k))
@@ -1819,6 +1827,79 @@ mod tests {
                 assert_eq!(next(&s).input, save("third", &now, field, value).input);
             }
         }
+    }
+
+    /// The first edit already moved on over somebody else's change when the second one arrives from a
+    /// window that shows neither. What the window shows of theirs is no edit.
+    #[test]
+    fn an_edit_during_a_request_does_not_take_back_what_the_first_one_picked_up() {
+        for (theirs, clash) in [(("Shop", "at_risk"), false), (("Market", "at_risk"), true)] {
+            let mut s = Store::open(None).unwrap();
+            let old = shop("1", "Shop", "unknown");
+            s.replace(MAIN, std::slice::from_ref(&old), "1", "1")
+                .unwrap();
+            s.push(&save("slug", &old, "slug", "store")).unwrap();
+            s.replace(MAIN, &[shop("2", theirs.0, theirs.1)], "2", "1")
+                .unwrap();
+            let p = next(&s);
+            assert!(matches!(
+                s.resolve(&p, Some("2")).unwrap(),
+                Resolution::Rebase
+            ));
+            s.rebase(&p, "2").unwrap();
+
+            let mut seen = old;
+            seen.data["slug"] = json!("store");
+            let name = save("name", &seen, "name", "Store");
+            s.push_seen(&name, None, None, Some(&seen)).unwrap();
+            s.settle("slug", None, Some((A, "2", "3"))).unwrap();
+            let p = next(&s);
+            let clashes = matches!(s.resolve(&p, Some("3")).unwrap(), Resolution::Compare);
+            assert_eq!(clashes, clash);
+            if !clash {
+                s.rebase(&p, "3").unwrap();
+                let input = next(&s).input;
+                assert_eq!(
+                    (&input["name"], &input["slug"], &input["health"]),
+                    (&json!("Store"), &json!("store"), &json!("at_risk"))
+                );
+            }
+        }
+    }
+
+    /// A page is saved as a whole, also when a field like its project is left out. So the newest save
+    /// is the one to compare.
+    #[test]
+    fn a_later_page_stands_for_the_earlier_one() {
+        let mut s = Store::open(None).unwrap();
+        let page = |rev: &str, text: &str| Row {
+            kind: "page".into(),
+            id: A.into(),
+            rev: rev.into(),
+            data: json!({"id": A, "slug": "notes", "title": "Notes", "markdown": text,
+                "purpose": "knowledge", "scope": "workspace"}),
+        };
+        let old = page("1", "One");
+        s.replace(MAIN, std::slice::from_ref(&old), "1", "1")
+            .unwrap();
+        for text in ["First", "Last"] {
+            let mut p = save(text, &old, "markdown", text);
+            p.op = "page.save".into();
+            s.push(&p).unwrap();
+        }
+        s.replace(MAIN, &[page("2", "Theirs")], "2", "1").unwrap();
+        let first = next(&s);
+        assert!(matches!(
+            s.resolve(&first, Some("2")).unwrap(),
+            Resolution::Done
+        ));
+        s.retire(&first).unwrap();
+        let last = next(&s);
+        assert_eq!(last.input["markdown"], "Last");
+        assert!(matches!(
+            s.resolve(&last, Some("2")).unwrap(),
+            Resolution::Compare
+        ));
     }
 
     /// The receipt of a new or an archived object is in the local copy before the next pull.
