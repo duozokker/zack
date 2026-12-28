@@ -46,7 +46,8 @@ fn german_sentences() {
         ("Slides für Freitag", (1, 1), "Slides"),
         ("Angebot Morgen schicken", (12, 29), "Angebot schicken"),
         ("Bericht bis zum 9. Januar", (1, 9), "Bericht"),
-        ("9.1. Angebot", (1, 9), "Angebot"),
+        ("am 9.1. Angebot", (1, 9), "Angebot"),
+        ("Termin am 9.1 um zehn", (1, 9), "Termin um zehn"),
         ("Angebot bis 15.1", (1, 15), "Angebot"),
         ("Treffen Freitag den 15.1.", (1, 15), "Treffen"),
         ("Abgabe bis einschließlich Freitag", (1, 1), "Abgabe"),
@@ -60,7 +61,8 @@ fn german_sentences() {
             "Release 1.2 fertig",
         ),
         ("Treffen Freitag, den 15.1.", (1, 15), "Treffen"),
-        ("Call Freitag. Week planen", (1, 1), "Call. Week planen"),
+        ("Call bis Freitag. Week planen", (1, 1), "Call. Week planen"),
+        ("vor dem Freitag", (1, 1), ""),
         (
             "Rechnung vom 3.1. morgen prüfen",
             (12, 29),
@@ -96,8 +98,9 @@ fn english_sentences() {
         ("2027-01-09 release", (1, 9), "release"),
         ("Kickoff Friday 15 Jan", (1, 15), "Kickoff"),
         ("Party on 3 may", (5, 3), "Party"),
+        ("Send it before friday", (1, 1), "Send it"),
         (
-            "Call, friday, about the printer",
+            "Call, on friday, about the printer",
             (1, 1),
             "Call, about the printer",
         ),
@@ -156,8 +159,14 @@ fn sentences_without_a_date() {
         // Not that day, but one near it.
         "not friday",
         "nicht bis Freitag",
-        "vor dem Freitag",
-        "before friday",
+        "not before friday",
+        "two days before friday",
+        "zwei Tage vor Freitag",
+        "vor nächster Woche",
+        "before tomorrow",
+        "Call Freitag. Week planen",
+        "Call, friday, about the printer",
+        "9.1. Angebot",
         "after friday",
         "the week after next week",
         "Freitag in einer Woche",
@@ -200,7 +209,6 @@ fn sentences_without_a_date() {
         "as discussed on monday",
         // Numbers that count something else.
         "Rabatt bis 1.5 Mio",
-        "Termin am 9.1 um zehn",
         "Ask Jan 3 questions",
         "Upgrade to 15.1.",
         "Siehe Abschnitt 3.4.",
@@ -219,6 +227,187 @@ fn sentences_without_a_date() {
     }
 }
 
+/// A street, a version, a surname, a question, a span: words that only look like a day to come.
+#[test]
+fn a_wrong_day_is_worse_than_no_day() {
+    for text in [
+        "Paket an Straße des 17. Juni 42 senden",
+        "Weg zum Platz des 18. März",
+        "Cap the price at 4.5.",
+        "Ship build 1.2.",
+        "Call Dr Friday about the quote",
+        "Find out if Monday works",
+        "check if friday",
+        "Rotate backup every Friday",
+        "Urlaub vom 2. bis 6. Januar eintragen",
+        "Urlaub vom 2. bis 6. Januar",
+        "zwischen 2. und 6. Januar",
+        "am 3. Januar 2500 Euro zahlen",
+        "Treffen am Freitag 14 Uhr",
+        "Deliver by 20 May Street",
+        "last week on Friday",
+        "letzte Woche Freitag",
+        "Freitag vor 2 Wochen",
+        "heute vor einem Jahr",
+        "Montag nach Ostern",
+        "Text Mom about Sunday",
+        "Frag Frau Dr. Freitag",
+        "never on friday",
+        "Passt Freitag?",
+    ] {
+        leaves(today(), text);
+    }
+}
+
+#[test]
+fn it_understands_the_whole_phrase() {
+    for (text, day, rest) in [
+        (
+            "Wiedervorlage übernächsten Mittwoch",
+            date(2027, 1, 6),
+            "Wiedervorlage",
+        ),
+        (
+            "Schedule migration for Tuesday of next week",
+            date(2027, 1, 5),
+            "Schedule migration",
+        ),
+        (
+            "Besprechung am Freitag nächster Woche",
+            date(2027, 1, 8),
+            "Besprechung",
+        ),
+        ("Check in on Friday next week", date(2027, 1, 8), "Check in"),
+        ("Ship the day after tomorrow", date(2026, 12, 30), "Ship"),
+        (
+            "Rechnung bis 1.2. 2028 zahlen",
+            date(2028, 2, 1),
+            "Rechnung zahlen",
+        ),
+        ("Paket am 5.1.27 abholen", date(2027, 1, 5), "Paket abholen"),
+        ("Stand am 10.01 melden", date(2027, 1, 10), "Stand melden"),
+    ] {
+        reads(today(), text, day, rest);
+    }
+}
+
+/// The words of the day leave with their preposition and comma, and nothing else does.
+#[test]
+fn nothing_else_changes() {
+    let friday = date(2027, 1, 1);
+    for (text, day, rest) in [
+        (
+            "Morgen: -12,50 € übernehmen",
+            date(2026, 12, 29),
+            "-12,50 € übernehmen",
+        ),
+        ("Freitag - Angebot", friday, "Angebot"),
+        ("Call the printer, friday.", friday, "Call the printer."),
+        ("Titel\nbis Freitag liefern", friday, "Titel\nliefern"),
+        ("Plan  \"A\"  bis Freitag", friday, "Plan  \"A\""),
+    ] {
+        reads(today(), text, day, rest);
+    }
+}
+
+/// The 80 sentences of the review. Month and day; December is 2026, the rest 2027.
+const REVIEW: [(&str, Option<(u32, u32)>); 80] = [
+    ("Preis auf 1.2 Euro korrigieren", None),
+    ("Bitte die Rechnung drucken", None),
+    ("Vertrag mit März AG prüfen", None),
+    ("Rufe Jan 3 Mal an", None),
+    ("Notizen von Frau Freitag lesen", None),
+    ("Teste die Version 1.2.", None),
+    ("Release 1.2 ausrollen", None),
+    ("So geht das nicht", None),
+    ("mi und do im Kalender abkürzen", None),
+    ("Musterstraße 12 ins Navi eingeben", None),
+    ("Weg zum Platz des 18. März prüfen", None),
+    ("Warten bis 10.30 Uhr", None),
+    ("Beginn um 9.30 Uhr bestätigen", None),
+    ("Kosten begrenzen auf 4.5 Mio", None),
+    ("Die Zeit auf 8.05. korrigieren", None),
+    ("Angebot von gestern prüfen", None),
+    ("Paket an Straße des 17. Juni 42 senden", None),
+    ("Jeden Dienstag Kunden anrufen", None),
+    ("Daten vom letzten Mittwoch prüfen", None),
+    ("Prüfen ob Freitag oder Montag passt", None),
+    ("Morgen: Vertrag unterschreiben", Some((12, 29))),
+    ("Lieferanten übermorgen erinnern", Some((12, 30))),
+    ("Rechnungen in 3 Tagen versenden", Some((12, 31))),
+    ("Auswertung bis Ende des Monats", Some((12, 31))),
+    ("Karte am Freitag versenden", Some((1, 1))),
+    ("Neue Runde nächste Woche", Some((1, 4))),
+    ("Plan bis Ende nächster Woche", Some((1, 8))),
+    ("Gehalt am 15.1. überweisen", Some((1, 15))),
+    ("Ausflug bis zum 17. Januar vorbereiten", Some((1, 17))),
+    ("Zahlen bis 1.2 abgeben", Some((2, 1))),
+    ("Protokoll am 02.02.2027 schicken", Some((2, 2))),
+    ("Abnahme in zwei Wochen", Some((1, 11))),
+    ("Bericht heute fertig machen", Some((12, 28))),
+    ("Samstag Blumen holen", Some((1, 2))),
+    ("Foto am Sonntag machen", Some((1, 3))),
+    ("Bitte zum Jahreswechsel am 1. Januar posten", Some((1, 1))),
+    ("Paket am 5.1.27 abholen", Some((1, 5))),
+    ("Neuen Stand am 10.01 melden", Some((1, 10))),
+    ("Wiedervorlage übernächsten Mittwoch", Some((1, 6))),
+    ("Besprechung am Freitag nächster Woche", Some((1, 8))),
+    ("Tell May about the release", None),
+    ("Mon ami needs a reply", None),
+    ("Mail May 3 copies", None),
+    ("Offer to help Jan 2 hours a week", None),
+    ("Reproduce in version 1.2.", None),
+    ("Upgrade Node to 1.2", None),
+    ("Ship build 1.2.", None),
+    ("Review order 1.2", None),
+    ("Book a table at 8.30.", None),
+    ("Send $1.20 to May", None),
+    ("Cap the price at 4.5.", None),
+    ("Deliver to 20 May Street", None),
+    ("Call Dr Friday about the quote", None),
+    ("Buy a copy of Friday Night Lights", None),
+    ("Compare Black Friday deals", None),
+    ("Check 12:30 train", None),
+    ("Get last Thursday's notes", None),
+    ("Rotate backup every Friday", None),
+    ("Find out if Monday works", None),
+    ("Flag invoices from last Tuesday", None),
+    ("Today, fix the printer", Some((12, 28))),
+    ("Get milk tomorrow", Some((12, 29))),
+    ("Ship the day after tomorrow", Some((12, 30))),
+    ("Pay rent by the end of the month", Some((12, 31))),
+    ("Final review on Friday", Some((1, 1))),
+    ("Return rental Saturday", Some((1, 2))),
+    ("Meet Jo next Sunday", Some((1, 3))),
+    ("Add tests next week", Some((1, 4))),
+    ("Follow up by end of next week", Some((1, 8))),
+    ("Remind team on January 12", Some((1, 12))),
+    ("Tax report due 2027-02-28", Some((2, 28))),
+    ("Call by March 1", Some((3, 1))),
+    ("Sign lease on May 4th", Some((5, 4))),
+    ("Order cake by 14th of February", Some((2, 14))),
+    ("Check logs in 10 days", Some((1, 7))),
+    ("Update dashboard in two weeks", Some((1, 11))),
+    ("Submit by Tue", Some((12, 29))),
+    // A miss on purpose: September in Europe, January in America.
+    ("Report due 01/09/2027", None),
+    ("Check in on Friday next week", Some((1, 8))),
+    ("Schedule migration for Tuesday of next week", Some((1, 5))),
+];
+
+#[test]
+fn the_sentences_of_the_review() {
+    let wrong: Vec<String> = REVIEW
+        .iter()
+        .filter_map(|&(text, want)| {
+            let want = want.map(|(m, d)| date(if m == 12 { 2026 } else { 2027 }, m, d));
+            let got = find(text, today()).map(|f| f.day);
+            (got != want).then(|| format!("{text:?}: {got:?}, not {want:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn a_weekday_means_the_next_one() {
     let friday = date(2027, 1, 1);
@@ -235,20 +424,20 @@ fn a_weekday_means_the_next_one() {
 fn across_the_year() {
     let eve = date(2026, 12, 31);
     reads(eve, "tomorrow", date(2027, 1, 1), "");
-    reads(eve, "1.1.", date(2027, 1, 1), "");
-    reads(eve, "31.12.", eve, "");
+    reads(eve, "am 1.1.", date(2027, 1, 1), "");
+    reads(eve, "am 31.12.", eve, "");
     reads(eve, "end of month", eve, "");
     // A day that passed within three months was meant as the past.
-    reads(date(2027, 6, 1), "1.3.", date(2028, 3, 1), "");
-    leaves(date(2027, 6, 1), "15.5.");
+    reads(date(2027, 6, 1), "am 1.3.", date(2028, 3, 1), "");
+    leaves(date(2027, 6, 1), "am 15.5.");
 }
 
 #[test]
 fn the_29th_of_february() {
-    reads(date(2027, 6, 1), "29.2.", date(2028, 2, 29), "");
+    reads(date(2027, 6, 1), "am 29.2.", date(2028, 2, 29), "");
     reads(date(2028, 2, 1), "29 Feb", date(2028, 2, 29), "");
-    leaves(today(), "29.2.");
-    leaves(date(2028, 3, 5), "29.2.");
+    leaves(today(), "am 29.2.");
+    leaves(date(2028, 3, 5), "am 29.2.");
     leaves(today(), "2027-02-29");
 }
 
@@ -292,7 +481,7 @@ fn the_ends_of_the_calendar_do_not_panic() {
     }
 }
 
-const PIECES: [&str; 48] = [
+const PIECES: [&str; 52] = [
     "call",
     "Call",
     "today",
@@ -341,6 +530,10 @@ const PIECES: [&str; 48] = [
     "–",
     "(",
     "\"",
+    "vor",
+    "übernächsten",
+    "2028",
+    "12,50",
 ];
 const JOINTS: [&str; 10] = [" ", " ", " ", "", ", ", ". ", ": ", "\n", "\u{a0}", "!? "];
 
