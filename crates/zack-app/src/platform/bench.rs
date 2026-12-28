@@ -39,6 +39,9 @@ fn numbered(name: &str) -> bool {
 }
 /// `base` is where [`note`] writes.
 fn look(base: &Path, root: &Path) -> Found {
+    look_as(base, root, cfg!(windows))
+}
+fn look_as(base: &Path, root: &Path, windows: bool) -> Found {
     let Ok(all) = fs::read_dir(root) else {
         return if owned::there(root) {
             Found::Foreign(root.into())
@@ -51,11 +54,17 @@ fn look(base: &Path, root: &Path) -> Found {
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
-        let ours = if name.starts_with("ready-") {
+        let ours = if let Some(rest) = name.strip_prefix("ready-") {
             if noted(base, &path, name) {
                 continue;
             }
-            numbered(name)
+            // On Windows this is where a new version says that it runs.
+            numbered(name) || windows && rest.parse::<u32>().is_ok()
+        } else if let Some(known) = helper(base, &path, name).filter(|_| windows) {
+            if known {
+                continue;
+            }
+            true
         } else if name.starts_with("stage-") || name.starts_with(".apply-helper-") {
             numbered(name)
         } else if NOTES.iter().any(|n| name.starts_with(n)) {
@@ -63,6 +72,10 @@ fn look(base: &Path, root: &Path) -> Found {
             if name == "apply.log" || (name.ends_with(".json") && is_note(&path)) {
                 continue;
             }
+            let name = match windows {
+                true => name.replace(".tmp.", ".tmp-"),
+                false => name.into(),
+            };
             name.contains(".tmp-") && numbered(&name.replace(".tmp-", "-0-"))
         } else {
             continue;
@@ -99,15 +112,28 @@ fn list(base: &Path, ready: &str) -> PathBuf {
 fn noted(base: &Path, ready: &Path, name: &str) -> bool {
     let known = fs::read(list(base, name)).ok();
     let known = known.and_then(|text| serde_json::from_slice::<Files>(&text).ok());
-    known.is_some_and(|known| files(ready).is_some_and(|now| now == known))
+    known.is_some_and(|known| {
+        files(ready).is_some_and(|mut now| {
+            if cfg!(windows) {
+                // The updater and Zack add their notes right before the swap, which may not happen.
+                for note in [owned::NOTE, owned::RECORD] {
+                    if !known.contains_key(note) {
+                        now.remove(note);
+                    }
+                }
+            }
+            now == known
+        })
+    })
 }
 /// Writes down what the updater of this process has just unpacked. A list that is there stays.
-pub fn note(base: &Path, root: &Path) {
+/// `start`: what comes before `ready-` in its names there.
+pub fn note(base: &Path, root: &Path, start: &str) {
     let mine = format!("-{}-", std::process::id());
     for e in fs::read_dir(root).into_iter().flatten().flatten() {
         let name = e.file_name().into_string().unwrap_or_default();
         let list = list(base, &name);
-        if name.starts_with("ready-")
+        if name.starts_with(&format!("{start}ready-"))
             && name.contains(&mine)
             && !owned::there(&list)
             && let Some(files) = files(&e.path())
@@ -144,8 +170,103 @@ fn take(base: &Path) -> Result<(PathBuf, Held), PathBuf> {
     Err(base.into())
 }
 
+/// The updater's own marks in a folder that it moves file by file.
+const MARKS: [&str; 2] = [".rune-evacuation-complete", ".rune-stage-draining"];
+/// What it calls the copy of a new version that swaps the folders, in the folder it works in.
+const HELPERS: [&str; 2] = ["rune-update-helper-", "opencode-update-helper-"];
+
+/// The processes that worked here, one number in a line. On Windows the updater unpacks beside the
+/// installed copy, where Zack cannot have another folder for the next try. So whether something half
+/// done there is from an updater of Zack has to be known.
+fn workers(base: &Path) -> PathBuf {
+    base.join("workers")
+}
+fn worked(base: &Path) -> Vec<u32> {
+    let text = fs::read_to_string(workers(base)).unwrap_or_default();
+    text.lines().filter_map(|l| l.parse().ok()).collect()
+}
+/// Adds this process, and forgets those that left nothing.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn work(base: &Path, app: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(base)?;
+    let lock = Held::new(owned::lock_file(&base.join("workers.lock"))?);
+    lock.lock()?;
+    let left: Vec<String> = beside_names(app).map(|(_, name)| name).collect();
+    let mut all = worked(base);
+    all.retain(|pid| left.iter().any(|name| name.contains(&format!("-{pid}-"))));
+    all.push(std::process::id());
+    let text: String = all.iter().map(|pid| format!("{pid}\n")).collect();
+    owned::put(&workers(base), text.as_bytes())
+}
+/// What is beside the installed copy under a name of the updater: `.app.ready-…` as `ready-…`.
+fn beside_names(app: &Path) -> impl Iterator<Item = (PathBuf, String)> {
+    let start = app.file_name().unwrap_or_default().to_string_lossy();
+    let start = format!(".{}.", start.to_lowercase());
+    let all = app.parent().and_then(|dir| fs::read_dir(dir).ok());
+    all.into_iter().flatten().flatten().filter_map(move |e| {
+        let name = e.file_name().to_string_lossy().to_lowercase();
+        Some((e.path(), name.strip_prefix(&start)?.to_string()))
+    })
+}
+/// Whether something beside the installed copy is certainly from an earlier updater of Zack. None if
+/// the updater for Windows leaves it alone.
+fn left_by_us(base: &Path, app: &Path, path: &Path, name: &str) -> Option<bool> {
+    let by_us = || {
+        let pid = name.rsplit('-').nth(1).and_then(|pid| pid.parse().ok());
+        numbered(name) && pid.is_some_and(|pid: u32| worked(base).contains(&pid))
+    };
+    Some(match name.split_once('-').map_or(name, |(kind, _)| kind) {
+        "old" | "failed" => owned::was_ours(path, app, &MARKS),
+        "ready" => {
+            let whole = path.file_name()?.to_str()?;
+            match owned::there(&list(base, whole)) {
+                true => noted(base, path, whole),
+                // The process ended between unpacking it and writing that down.
+                false => by_us(),
+            }
+        }
+        "staging" => by_us(),
+        "staged" if name == "staged" => false,
+        "stage" if name == "stage-receipt.json" => is_note(path),
+        _ => return None,
+    })
+}
+/// The first thing beside the installed copy that the updater for Windows would remove or replace,
+/// and that is not certainly from an earlier one.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn beside_on_windows(base: &Path, app: &Path) -> Option<PathBuf> {
+    let mut all = beside_names(app);
+    all.find(|(path, name)| left_by_us(base, app, path, name) == Some(false))
+        .map(|(path, _)| path)
+}
+/// And everything that is. It goes when Zack goes.
+#[cfg(windows)]
+pub fn leftovers(base: &Path, app: &Path) -> Vec<PathBuf> {
+    beside_names(app)
+        .filter(|(path, name)| left_by_us(base, app, path, name) == Some(true))
+        .map(|(path, _)| path)
+        .collect()
+}
+/// A copy of a program that swapped folders for Zack, or something with its name.
+fn helper(base: &Path, path: &Path, name: &str) -> Option<bool> {
+    let rest = HELPERS.iter().find_map(|h| name.strip_prefix(h))?;
+    let number = rest.strip_suffix(".exe").or(rest.strip_suffix(".dll"))?;
+    number.parse::<u32>().ok()?;
+    // It is a copy of a new version, and those are noted.
+    let sum = owned::digest(path).ok()?;
+    let lists = fs::read_dir(base).into_iter().flatten().flatten();
+    let mut lists = lists.filter(|e| e.path().extension().is_some_and(|x| x == "files"));
+    Some(lists.any(|e| {
+        let list = fs::read(e.path()).ok();
+        let list = list.and_then(|t| serde_json::from_slice::<Files>(&t).ok());
+        list.is_some_and(|l| l.values().any(|known| *known == sum))
+    }))
+}
+
 struct Bench {
     base: PathBuf,
+    /// The installed copy.
+    app: PathBuf,
     /// The folder, and the one beside the installed copy. The updater uses that one where it cannot
     /// move files out of the first.
     at: Vec<PathBuf>,
@@ -173,8 +294,12 @@ impl Bench {
     fn new(base: &Path, app: &Path) -> Result<Self, PathBuf> {
         let (dir, mine) = take(base)?;
         let at = std::iter::once(dir).chain(beside(app, base)).collect();
+        if cfg!(windows) && work(base, app).is_err() {
+            return Err(workers(base));
+        }
         let bench = Self {
             base: base.into(),
+            app: app.into(),
             at,
             engine: OnceLock::new(),
             _mine: mine,
@@ -182,6 +307,11 @@ impl Bench {
         bench.blocked().map_or(Ok(bench), Err)
     }
     fn blocked(&self) -> Option<PathBuf> {
+        if cfg!(windows)
+            && let Some(what) = beside_on_windows(&self.base, &self.app)
+        {
+            return Some(what);
+        }
         self.at.iter().find_map(|at| match look(&self.base, at) {
             Found::Nothing => None,
             Found::Left(what) | Found::Foreign(what) => Some(what),
@@ -190,6 +320,11 @@ impl Bench {
     fn loading(&self) -> bool {
         let mut all = self.at.iter().filter_map(|at| fs::read_dir(at).ok());
         let mine = format!("-{}-", std::process::id());
+        if cfg!(windows)
+            && beside_names(&self.app).any(|(_, n)| n.starts_with("staging-") && n.contains(&mine))
+        {
+            return true;
+        }
         all.any(|all| {
             all.flatten().any(|e| {
                 let name = e.file_name().into_string().unwrap_or_default();
@@ -237,7 +372,10 @@ pub fn why() -> Option<String> {
 /// After a download.
 pub fn unpacked() {
     if let Some(b) = bench() {
-        b.at.iter().for_each(|at| note(&b.base, at));
+        b.at.iter().for_each(|at| note(&b.base, at, ""));
+        if let (true, Some(dir), Some(name)) = (cfg!(windows), b.app.parent(), b.app.file_name()) {
+            note(&b.base, dir, &format!(".{}.", name.display()));
+        }
     }
 }
 /// A download that is cut off by the end of the process would stay for good. It gets a moment to
@@ -370,11 +508,11 @@ mod tests {
         let ready = format!("ready-{}-{}-0", "a".repeat(64), std::process::id());
         lab.put(&format!("work-1/{ready}/app/bin/zack-app"), "new version");
         assert_eq!(lab.taken(), "work-2");
-        note(&lab.0, &work);
+        note(&lab.0, &work, "");
         assert_eq!(lab.taken(), "work-1");
         let mine = lab.put(&format!("work-1/{ready}/app/note.txt"), "mine");
         // Looking once more does not make it ours.
-        note(&lab.0, &work);
+        note(&lab.0, &work, "");
         assert_eq!(lab.taken(), "work-2");
         fs::remove_file(mine).unwrap();
         assert_eq!(lab.taken(), "work-1");
@@ -382,8 +520,60 @@ mod tests {
         assert_eq!(lab.taken(), "work-2");
         // Nor does it note what another process left there.
         lab.put("work-3/ready-photos/mine.txt", "mine");
-        note(&lab.0, &lab.0.join("work-3"));
+        note(&lab.0, &lab.0.join("work-3"), "");
         assert_ne!(look(&lab.0, &lab.0.join("work-3")), Found::Nothing);
+    }
+    /// On Windows the updater works beside the installed copy. Every name it clears away there.
+    #[test]
+    fn beside_a_copy_on_windows_only_what_zack_left_goes() {
+        let lab = Lab::new();
+        let (base, app) = (lab.0.join("updates"), lab.0.join("Zack/app"));
+        fs::create_dir_all(&app).unwrap();
+        fs::create_dir_all(&base).unwrap();
+        let sha = "a".repeat(64);
+        let me = std::process::id();
+        for name in [
+            ".app.old-1",
+            ".app.OLD-1",
+            ".app.failed-1",
+            ".app.staging-1-1",
+            ".app.staged",
+            &format!(".app.ready-{sha}-1-1"),
+            &format!(".app.ready-{sha}"),
+        ] {
+            let mine = lab.put(&format!("Zack/{name}/mine.txt"), "mine");
+            let what = beside_on_windows(&base, &app);
+            assert_eq!(what.as_deref(), mine.parent(), "{name}");
+            fs::remove_dir_all(mine.parent().unwrap()).unwrap();
+        }
+        for name in [
+            ".app.stage-receipt.json",
+            ".app.install.lock",
+            "notes",
+            ".app.notes",
+        ] {
+            lab.put(&format!("Zack/{name}"), "{}");
+        }
+        assert_eq!(beside_on_windows(&base, &app), None);
+        // A download that was cut off, and a version that waits.
+        let half = lab.put(&format!("Zack/.app.staging-{me}-1/half"), "half");
+        assert!(beside_on_windows(&base, &app).is_some());
+        work(&base, &app).unwrap();
+        assert_eq!(beside_on_windows(&base, &app), None);
+        fs::remove_dir_all(half.parent().unwrap()).unwrap();
+        let ready = format!(".app.ready-{sha}-{me}-2");
+        lab.put(&format!("Zack/{ready}/zack-app.exe"), "new");
+        note(&base, &lab.0.join("Zack"), ".app.");
+        assert_eq!(beside_on_windows(&base, &app), None);
+        let mine = lab.put(&format!("Zack/{ready}/mine.txt"), "mine");
+        assert_eq!(beside_on_windows(&base, &app).as_deref(), mine.parent());
+        // The copy that swaps the folders is a program of that version, or it is not ours.
+        lab.put("updates/work-1/rune-update-helper-7.exe", "new");
+        let work = base.join("work-1");
+        assert_eq!(look_as(&base, &work, true), Found::Nothing);
+        let other = lab.put("updates/work-1/rune-update-helper-8.exe", "mine");
+        assert_eq!(look_as(&base, &work, true), Found::Left(other));
+        assert_eq!(look_as(&base, &work, false), Found::Nothing);
     }
     /// The updater itself. This is what would happen to a folder Zack does not let it have.
     #[cfg(any(target_os = "linux", target_os = "macos"))]

@@ -28,8 +28,11 @@ pub fn root(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     };
     dir("ZACK_HOME", "")
         .or_else(|| dir("XDG_CONFIG_HOME", "zack"))
-        .or_else(|| dir("HOME", ".config/zack"))
-        .or_else(|| dir("APPDATA", "zack"))
+        .or_else(|| match cfg!(windows) {
+            // Some shells there set a HOME of their own, and other programs do not see it.
+            true => dir("APPDATA", "zack"),
+            false => dir("HOME", ".config/zack"),
+        })
 }
 pub fn file(root: &Path) -> PathBuf {
     root.join("app").join("profile.json")
@@ -120,11 +123,11 @@ pub fn server(root: &Path) -> Option<String> {
 }
 /// The command that came with this app, else the one the installer linked.
 pub fn cli() -> Option<PathBuf> {
-    if !cfg!(unix) {
-        return None;
-    }
     let exe = std::env::current_exe().ok()?;
     let here = exe.parent()?;
+    if cfg!(windows) {
+        return Some(here.join("zack.exe")).filter(|p| p.is_file());
+    }
     let home = std::env::var_os("HOME").map(PathBuf::from);
     [
         Some(here.join("zack")),
@@ -134,6 +137,19 @@ pub fn cli() -> Option<PathBuf> {
     .into_iter()
     .flatten()
     .find(|p| p.is_file())
+}
+
+/// A command that runs behind the window. Windows would open a black one for it.
+pub(crate) fn behind(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
 }
 
 pub fn start(options: Options, wake: impl Fn() + Send + 'static) -> Result<Handle, String> {
@@ -184,7 +200,7 @@ impl Agents {
     /// The command may be new here, put there by an installer or an update a moment ago. The error is
     /// for the person.
     fn start(cli: &Path, options: &Options) -> Result<Self, String> {
-        let mut command = Command::new(cli);
+        let mut command = behind(cli);
         command
             .args(["connect", "--json", "--url", &options.origin])
             .env("ZACK_HOME", &options.root)
@@ -453,7 +469,7 @@ fn own_link(link: &str, origin: &str) -> Option<String> {
 /// The name of this computer, for the page where a person approves it. The command has the same.
 fn host() -> String {
     let asked = || {
-        let output = Command::new("hostname").output().ok()?;
+        let output = behind("hostname").output().ok()?;
         String::from_utf8(output.stdout).ok()
     };
     let name = std::fs::read_to_string("/proc/sys/kernel/hostname")

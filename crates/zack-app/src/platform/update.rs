@@ -341,8 +341,6 @@ fn platform(exe: &Path, config: &UpdaterConfig) -> Option<Arc<dyn Platform>> {
     let seen = Arc::new(Seen::new(dir));
     // Before there is an updater, because it clears its folder as soon as there is one.
     let work = match super::install::app(exe).filter(|_| may_replace(exe)) {
-        // Zack for Windows comes later.
-        Some(_) if cfg!(windows) => Some(dir.clone()),
         Some(app) => bench::set_up(dir, &app),
         None => None,
     };

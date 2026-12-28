@@ -19,13 +19,16 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  windows:
+  build:
     runs-on: windows-2025
     timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
+    env:
+      ZACK_UPDATE_FEED: http://127.0.0.1:47811/latest.json
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,16 +38,67 @@ jobs:
         with:
           cache-on-failure: true
       - run: cargo install $RUNE rune-cli
-      - run: cargo build --locked -p zack-app
-      - run: cargo test --locked -p zack-app --lib platform::desk
-      - run: ZACK_VERSION=stand-in rustc --edition 2024 -o target/debug/zack.exe scripts/desktop/stand-in.rs
-      - run: scripts/desktop/package.sh windows target/debug/zack-app.exe target/debug/zack.exe
+      - run: cargo install $RUNE rune-update --bin rune-update-sign --features manifest-sign
+      - name: Two versions, signed with a throwaway key
+        run: |
+          keys=proof/keys
+          export ZACK_UPDATE_PUBLIC_KEY=$(python scripts/desktop/prove-update.py keys $keys)
+          old=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          new=${old%.*}.$((${old##*.} + 1))
+          echo "$new" > $keys/new-version
+          pack() {
+            cargo build -p zack-app
+            ZACK_VERSION=$2 rustc --edition 2024 -o target/debug/zack.exe scripts/desktop/stand-in.rs
+            DIST=proof/$1 scripts/desktop/package.sh windows target/debug/zack-app.exe target/debug/zack.exe
+          }
+          pack old "$old"
+          sed -i "s/^version = \"$old\"/version = \"$new\"/" Cargo.toml
+          pack new "$new"
+          git checkout Cargo.toml Cargo.lock
+          cp "$(command -v rune-update-sign)" proof/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-app-proof
+          path: proof/
+          retention-days: 1
+          compression-level: 1
+      - name: The receipt of the registry, the updater's folders
+        run: cargo test --locked -p zack-app --lib -- platform::desk platform::bench
+
+  look:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-app-proof
+          path: proof
       - name: Install, open, uninstall
         shell: pwsh
-        run: scripts/desktop/capture-windows.ps1 dist/Zack-windows-x64-setup.exe shots
-        timeout-minutes: 12
+        run: scripts/desktop/capture-windows.ps1 proof/old/Zack-windows-x64-setup.exe shots
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-app
           path: shots/
+
+  update:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-app-proof
+          path: proof
+      - name: Update
+        run: |
+          export PATH="$PWD/proof:$PATH"
+          python scripts/desktop/prove-update-windows.py proof/keys proof/old proof/new

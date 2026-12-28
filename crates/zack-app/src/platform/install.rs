@@ -88,7 +88,12 @@ pub(super) fn whole(exe: &Path) -> Result<(), String> {
 }
 /// The first thing beside this copy that the updater would take for its own.
 pub(super) fn alone(exe: &Path) -> Option<String> {
-    let other = owned::beside(&app(exe)?)?;
+    let app = app(exe)?;
+    let other = if cfg!(windows) {
+        super::bench::beside_on_windows(&update::dir()?, &app)?
+    } else {
+        owned::beside(&app)?
+    };
     let name = other.file_name().unwrap_or_default().to_string_lossy();
     Some(format!(
         "{name} is in the way beside Zack, so Zack does not replace itself"
@@ -411,10 +416,11 @@ pub(super) use os::refresh;
 #[cfg(windows)]
 mod os {
     use super::*;
-    use crate::platform::desk;
+    use crate::platform::{bench, desk};
+    use crate::signin;
     use rune_update::win_install::{self as win, ProductSpec};
     use std::fs;
-    use std::process::Command;
+    use std::process::{Command, Stdio};
     use std::time::Duration;
 
     const EXE: &str = "zack-app.exe";
@@ -427,6 +433,7 @@ mod os {
         desktop: bool,
         stay: bool,
         quiet: bool,
+        anyway: bool,
     }
     fn flags(args: &[OsString]) -> Result<Flags, String> {
         let mut f = Flags::default();
@@ -440,6 +447,8 @@ mod os {
                 "--desktop-shortcut" => f.desktop = true,
                 "--no-launch" => f.stay = true,
                 "--quiet" => f.quiet = true,
+                // The person read what stays and wants the app gone all the same.
+                "--anyway" => f.anyway = true,
                 // Zack never removes what a person wrote.
                 "--purge" => {}
                 _ => return Err(format!("unknown flag {}", a.display())),
@@ -472,8 +481,29 @@ mod os {
             use rune_update::dialog::{Kind, alert};
             alert(Kind::Error, "Zack", e);
         }
+        if first == "--uninstall-cleanup" {
+            forget();
+        }
         Some(done)
     }
+    /// This copy of the program was only there to remove the installed one. It cannot remove itself.
+    fn forget() {
+        use std::os::windows::process::CommandExt as _;
+        let exe = std::env::current_exe().unwrap_or_default();
+        let name = exe.file_name().unwrap_or_default().to_string_lossy();
+        if name.starts_with(COPY) {
+            let mut run = signin::behind("cmd.exe");
+            run.raw_arg(r#"/d /c ping -n 4 127.0.0.1 >nul & del "%ZACK_COPY%""#);
+            let _ = run
+                .env("ZACK_COPY", &exe)
+                .current_dir(std::env::temp_dir())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+        }
+    }
+    const COPY: &str = "zack-uninstall-";
 
     /// The setup is this program with the package behind it.
     fn install(f: Flags) -> Result<Option<String>, String> {
@@ -609,14 +639,16 @@ mod os {
         }
         // A running program cannot be deleted, so a copy does it.
         let pid = std::process::id();
-        let copy = std::env::temp_dir().join(format!("zack-uninstall-{pid}.exe"));
+        let copy = std::env::temp_dir().join(format!("{COPY}{pid}.exe"));
         fs::copy(&exe, &copy).map_err(|e| e.to_string())?;
         let mut run = Command::new(copy);
         run.args(["--uninstall-cleanup", "--wait", &pid.to_string(), "--root"])
             .arg(&root)
             .current_dir(std::env::temp_dir());
-        if f.quiet {
-            run.arg("--quiet");
+        for (yes, flag) in [(f.quiet, "--quiet"), (f.anyway, "--anyway")] {
+            if yes {
+                run.arg(flag);
+            }
         }
         run.spawn().map_err(|e| e.to_string())?;
         Ok("Zack is being removed".into())
@@ -638,13 +670,35 @@ mod os {
             ));
         };
         let alone = owned::lock(&root).map_err(|e| e.to_string())?;
+        // The agents first. Only the command knows what it wrote for them, and it is in this folder.
+        let mut said = match disconnect(&root, &record) {
+            Ok(text) => text,
+            Err(why) if f.anyway => why,
+            Err(why) if f.quiet => return Err(why),
+            Err(why) => {
+                let ask =
+                    format!("{why}\n\nRemove the app all the same? What is named above stays.");
+                if !rune_update::dialog::confirm("Zack", &ask, "Remove the app", "Keep Zack") {
+                    return Ok("Zack is still installed".into());
+                }
+                why
+            }
+        };
+        if !said.is_empty() {
+            said.push('\n');
+        }
         if !win::close_running(&root, Duration::from_secs(10)) {
             return Err("Zack is still running. Quit it and try again.".into());
         }
-        // Rune's own note names what it left beside the folder: a downloaded update.
-        if let Some(ready) = win::read_stage_receipt(&root) {
-            win::remove_dir(&root.with_file_name(ready.dir));
-            win::clear_stage_receipt(&root, None);
+        // What the updater left beside the folder, such as a version that waits.
+        for left in update::dir()
+            .iter()
+            .flat_map(|d| bench::leftovers(d, &root))
+        {
+            let _ = match left.is_dir() {
+                true => win::remove_dir(&left),
+                false => fs::remove_file(left).is_ok(),
+            };
         }
         // The files first. If one cannot go, Zack is still in Apps & features for another try.
         let left = owned::remove(&root)?;
@@ -658,6 +712,43 @@ mod os {
             use rune_update::dialog::{Kind, alert};
             alert(Kind::Info, "Zack", &gone(&root, &left));
         }
-        Ok(gone(&root, &left))
+        Ok(said + &gone(&root, &left))
+    }
+    /// Lets the command take back what it set up on this computer: the entries of agents, the helper
+    /// in the background and its start. Err is what stays and why.
+    fn disconnect(root: &Path, record: &owned::Record) -> Result<String, String> {
+        const CLI: &str = "zack.exe";
+        const LIMIT: Duration = Duration::from_secs(180);
+        match record.has(root, CLI) {
+            None => return Ok(String::new()),
+            Some(true) => {}
+            Some(false) => {
+                return Err(format!(
+                    "{} is missing or was changed, so what Zack set up for agents stays.",
+                    root.join(CLI).display()
+                ));
+            }
+        }
+        let data = crate::app::data_dir().ok_or("there is no data folder")?;
+        let mut run = signin::behind(root.join(CLI));
+        run.args(["setup", "uninstall", "--data"]).arg(data);
+        run.current_dir(std::env::temp_dir()).stdin(Stdio::null());
+        run.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let failed = |e: std::io::Error| format!("The agents are still connected: {e}");
+        let child = run.spawn().map_err(failed)?;
+        let (tell, done) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tell.send(child.wait_with_output()));
+        let done = done.recv_timeout(LIMIT);
+        let done =
+            done.map_err(|_| "The agents are still connected: the command does not answer")?;
+        let done = done.map_err(failed)?;
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
+        let said = format!("{}\n{}", text(&done.stdout), text(&done.stderr));
+        let said = said.trim().to_owned();
+        match (done.status.success(), said.is_empty()) {
+            (true, _) => Ok(said),
+            (false, false) => Err(said),
+            (false, true) => Err(format!("The agents are still connected: {}", done.status)),
+        }
     }
 }

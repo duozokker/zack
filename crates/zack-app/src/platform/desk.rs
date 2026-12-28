@@ -389,11 +389,8 @@ mod os {
             let key = CURRENT_USER.create(&edit).unwrap();
             key.set_string("", "theirs").unwrap();
             lab.0.drop_links(OURS);
-            let left = lab.all();
-            assert!(
-                left.len() == 1 && left[0].contains(r"shell\edit\command|="),
-                "{left:?}"
-            );
+            assert!(lab.all().iter().all(|at| at.starts_with(&edit)));
+            assert_eq!(key.get_string("").unwrap(), "theirs");
         }
         #[test]
         fn half_a_key_is_somebody_elses() {

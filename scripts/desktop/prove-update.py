@@ -198,8 +198,9 @@ def run(at, old, new):
     print("ok")
 
 
-at = pathlib.Path(sys.argv[2])
-if sys.argv[1] == "keys":
-    keys(at)
-else:
-    run(at, pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[4]))
+if __name__ == "__main__":
+    at = pathlib.Path(sys.argv[2])
+    if sys.argv[1] == "keys":
+        keys(at)
+    else:
+        run(at, pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[4]))

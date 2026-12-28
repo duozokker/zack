@@ -56,6 +56,10 @@ pub struct Record {
     /// Empty files in it for the updater's locks.
     #[serde(default)]
     locks: Vec<PathBuf>,
+    /// The files of the version before this one. On Windows its folder stays beside this one for as
+    /// long as one of its programs runs.
+    #[serde(default, skip_serializing_if = "Files::is_empty")]
+    before: Files,
     /// What is not in files: links, the search path, shortcuts on Windows.
     #[serde(default, skip_serializing_if = "Desk::is_empty")]
     pub desk: Desk,
@@ -184,6 +188,11 @@ impl Record {
         let r: Self = serde_json::from_slice(&fs::read(root.join(RECORD)).ok()?).ok()?;
         (r.product == super::APP_ID && Some(&r.root) == real(root).as_ref()).then_some(r)
     }
+    /// Whether this file of ours is as we wrote it. None if Zack did not bring one.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn has(&self, root: &Path, name: &str) -> Option<bool> {
+        self.files.get(name).map(|sum| ours(root, name, sum))
+    }
     /// The files elsewhere are from another version.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn stale(&self) -> bool {
@@ -282,6 +291,41 @@ pub fn beside(app: &Path) -> Option<PathBuf> {
     })
 }
 
+/// Whether everything in this folder is a file of an installation at `root`, of the one there now, the
+/// one before, or the one whose receipt lies in it. Some may be missing: the updater was removing it.
+/// `more`: names of its own.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn was_ours(dir: &Path, root: &Path, more: &[&str]) -> bool {
+    let list = |at: &Path| -> Option<Record> {
+        let r: Record = serde_json::from_slice(&fs::read(at.join(RECORD)).ok()?).ok()?;
+        (r.product == super::APP_ID && Some(&r.root) == real(root).as_ref()).then_some(r)
+    };
+    let lists = [list(root), list(dir)];
+    let lists: Vec<&Files> = lists
+        .iter()
+        .flatten()
+        .flat_map(|r| [&r.files, &r.before])
+        .collect();
+    is_dir(dir)
+        && leaves(dir).iter().all(|rel| {
+            let (Some(name), path) = (name(rel), dir.join(rel)) else {
+                return false;
+            };
+            if name == RECORD || more.contains(&&*name) {
+                return true;
+            }
+            if is_dir(&path) {
+                // An empty folder that files of ours were in.
+                let inner = format!("{name}/");
+                return lists
+                    .iter()
+                    .any(|l| l.keys().any(|k| k.starts_with(&inner)));
+            }
+            lists
+                .iter()
+                .any(|l| l.get(&name).is_some_and(|sum| is(&path, sum)))
+        })
+}
 /// Opens a file that is only there to be locked. Whatever it holds stays.
 pub fn lock_file(at: &Path) -> io::Result<fs::File> {
     let mut how = fs::File::options();
@@ -426,7 +470,10 @@ pub fn install(root: &Path, package: &[File], version: &str, made: bool) -> Resu
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn hand_over(root: &Path, staged: &Path, version: &str) -> Result<(), String> {
     let mut r = exact(root)?;
-    r.files.clear();
+    let before = std::mem::take(&mut r.files);
+    if cfg!(windows) {
+        r.before = before;
+    }
     for rel in leaves(staged) {
         let path = staged.join(&rel);
         let name = name(&rel).filter(|_| fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()));
@@ -666,6 +713,39 @@ pub fn show(root: &Path, want: Vec<(PathBuf, Vec<u8>)>) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// On Windows the folder of the version before stays for as long as one of its programs runs.
+    #[test]
+    fn the_folder_before_is_ours_until_something_else_is_in_it() {
+        let lab = Lab::new();
+        lab.install("1").unwrap();
+        let old = lab.0.join("zack/.app.old-7");
+        let part = "zack/.app.old-7/bin/zack-app";
+        fs::rename(lab.root(), &old).unwrap();
+        assert!(was_ours(&old, &lab.root(), &[]));
+        // Half removed, also its own receipt.
+        lab.install("2").unwrap();
+        fs::remove_file(old.join(RECORD)).unwrap();
+        assert!(!was_ours(&old, &lab.root(), &[]));
+        let mut r = Record::of(&lab.root()).unwrap();
+        r.before = [("bin/zack-app".into(), hex(lab.get(part).unwrap()))].into();
+        r.write(&lab.root()).unwrap();
+        for (name, _, _) in package("1")
+            .iter()
+            .filter(|(name, ..)| name != "bin/zack-app")
+        {
+            fs::remove_file(old.join(name)).unwrap();
+        }
+        assert!(
+            leaves(&old)
+                .iter()
+                .all(|rel| rel.starts_with("bin") || old.join(rel).is_dir())
+        );
+        lab.put("zack/.app.old-7/.mark", "");
+        assert!(was_ours(&old, &lab.root(), &[".mark"]) && !was_ours(&old, &lab.root(), &[]));
+        lab.put(part, "changed");
+        assert!(!was_ours(&old, &lab.root(), &[".mark"]));
+    }
 
     struct Lab(PathBuf);
     impl Lab {
