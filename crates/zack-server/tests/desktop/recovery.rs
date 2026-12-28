@@ -388,3 +388,45 @@ async fn disjoint_edits_follow_the_acknowledged_revision() {
     write(&stack, &mut ui, &file, Act::Undo { sure: false }).await;
     assert_eq!(ui.state.db.issue("Z-1").unwrap().title, "Elsewhere");
 }
+
+#[tokio::test]
+async fn undo_of_announced_work_says_to_reopen_it() {
+    let stack = Stack::new().await;
+    let (login, _) = intercept(&stack).await;
+    let home = Temp::new();
+    let file = home.0.join("db");
+    let mut ui = window(&login, &file);
+    until(&mut ui, "snapshot", |s| !s.db.me.is_empty()).await;
+    ui.state.apply(Act::New("Announced".into()));
+    write(&stack, &mut ui, &file, Act::Create).await;
+    let id = "Z-1".to_owned();
+    let status = |to| Act::Status(vec![id.clone()], to);
+    write(&stack, &mut ui, &file, status(St::Done)).await;
+    // As if Slack had told somebody.
+    let row = "WITH c AS (INSERT INTO connectors(workspace_id,provider,external_account_id,config,credential_handle)
+           VALUES($1,'slack','T1','{\"type\":\"slack\"}','') RETURNING id)
+         INSERT INTO notification_outbox(workspace_id,event_id,connector_id,destination,template_args,status)
+         SELECT $1,e.id,c.id,'x','{\"event\":\"issue.done\"}','sent' FROM audit_events e,c
+         WHERE e.workspace_id=$1 AND e.op='issue.transition'";
+    let told = sqlx::query(row).bind(stack.ws).execute(&stack.pool).await;
+    assert_eq!(told.unwrap().rows_affected(), 1);
+    ui.state.apply(Act::Undo { sure: false });
+    until(&mut ui, "the refusal", |s| {
+        s.toast
+            .as_ref()
+            .is_some_and(|t| t.text == "The message is out. Reopen the issue instead.")
+    })
+    .await;
+    until(&mut ui, "the finished issue again", |s| {
+        s.db.issue("Z-1").is_some_and(|i| i.status == St::Done)
+    })
+    .await;
+    write(&stack, &mut ui, &file, status(St::Todo)).await;
+    let now: String = sqlx::query_scalar("SELECT status FROM issues WHERE workspace_id=$1")
+        .bind(stack.ws)
+        .fetch_one(&stack.pool)
+        .await
+        .unwrap();
+    assert_eq!(now, "todo");
+    ui.state.toast = None;
+}

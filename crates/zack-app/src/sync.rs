@@ -1020,6 +1020,11 @@ impl Worker {
                         }
                     }
                     let why = match e["code"].as_str() {
+                        // The server knows what still works instead.
+                        Some("invalid_transition") if p.op == "event.undo" => e["message"]
+                            .as_str()
+                            .unwrap_or("Could not undo.")
+                            .to_string(),
                         _ if p.op == "event.undo" => {
                             "Could not undo. Check the latest changes.".to_string()
                         }

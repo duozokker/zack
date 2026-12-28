@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 use zack_core::{
-    Deadline, Envelope, Output,
+    Deadline, Envelope, Output, audit,
     rights::{self, Outline},
 };
 use zack_proto::{
@@ -319,6 +319,9 @@ pub(crate) async fn failure(
         error.message = "Another open issue blocks this one.".into();
         error.next_step = "Take other work. This can start once its blocker is done.".into();
     }
+    if code == ErrorCode::InvalidTransition && op.name == "event.undo" {
+        error.message = stuck(app, caller, id).await.into();
+    }
     if code != ErrorCode::StaleRevision {
         return error;
     }
@@ -350,6 +353,26 @@ pub(crate) async fn failure(
         error.current_rev = rev.ok().flatten().and_then(|rev| Rev::new(rev).ok());
     }
     error
+}
+/// Why an undo is refused, and what still works. The app shows this sentence as it is.
+async fn stuck(app: &App, caller: &Caller, event: Option<Id>) -> &'static str {
+    let p = caller.principal;
+    let told = async {
+        let mut tx = app.scoped(p.workspace, p.actor).await?;
+        match event {
+            Some(event) => audit::told(&mut tx, p.workspace, event).await,
+            None => Ok(None),
+        }
+    };
+    let Ok(Some((about, op))) = told.await else {
+        return "Could not undo. The current state does not allow it.";
+    };
+    match (about.as_deref(), op.as_str()) {
+        (Some("issue.done"), _) => "The message is out. Reopen the issue instead.",
+        (Some("issue.assigned"), "issue.create") => "The message is out. Cancel the issue instead.",
+        (Some("issue.assigned"), _) => "The message is out. Change the assignee instead.",
+        _ => "The message is out, so this cannot be undone.",
+    }
 }
 /// What an agent has to do instead, where the bare code would leave it guessing.
 async fn refused(
@@ -394,6 +417,7 @@ async fn refused(
 pub(crate) fn object_id(body: &[u8]) -> Option<Id> {
     #[derive(Deserialize)]
     struct Object {
+        #[serde(alias = "event_id")]
         id: Id,
     }
     serde_json::from_slice::<Object>(body).ok().map(|o| o.id)

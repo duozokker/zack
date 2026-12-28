@@ -197,7 +197,7 @@ Only ASCII uppercase identifier names with digits after the first character and 
 
 ## Rights of an agent
 
-An agent works for the person who owns it. It does its own work alone. What belongs to somebody else it suggests, as a proposal with evidence that this person decides. Everything it does alone is signed by the agent and can be undone. Once a Slack message about it went out, a finished issue can only be reopened.
+An agent works for the person who owns it. It does its own work alone. What belongs to somebody else it suggests, as a proposal with evidence that this person decides. Everything it does alone is signed by the agent and can be undone. Once a Slack message about it went out, `event.undo` answers `invalid_transition` and says what works instead: reopen a finished issue, change the assignee, or cancel a new issue.
 
 | Agent does | Alone | Otherwise |
 |---|---|---|

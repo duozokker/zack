@@ -635,6 +635,34 @@ async fn the_same_suggestion_is_made_once() {
         .await;
 }
 
+#[tokio::test]
+async fn the_same_suggestion_at_the_same_moment_is_made_once() {
+    let desk = Desk::new().await;
+    let agent = &desk.agent;
+    let source = desk.issue(&desk.person, "Payout schedule").await;
+    let open = "SELECT count(*) FROM proposals WHERE workspace_id=$1 AND state='pending'";
+    for round in 1..=5 {
+        let draft = || {
+            json!({ "id": Id::new_v4(), "mode": "draft", "fields": { "title": format!("Round {round}") },
+                "evidence": cites(&source) })
+        };
+        let (one, two, three) = tokio::join!(
+            desk.op(agent, "issue.create", draft()),
+            desk.op(agent, "issue.create", draft()),
+            desk.op(agent, "issue.create", draft()),
+        );
+        let (made, refused): (Vec<_>, Vec<_>) =
+            [one, two, three].into_iter().partition(|r| r.status == 202);
+        assert_eq!((made.len(), refused.len()), (1, 2), "round {round}");
+        let first = made[0].json()["data"]["id"].as_str().unwrap().to_owned();
+        for reply in refused {
+            let error = reply.is(409).json()["error"]["message"].to_string();
+            assert!(error.contains(&first), "{error}");
+        }
+        assert_eq!(desk.lab.count(open).await, round);
+    }
+}
+
 /// Who gave the work and who put it on the list decides later whether a machine may start it.
 #[tokio::test]
 async fn the_history_tells_a_person_from_an_agent() {
