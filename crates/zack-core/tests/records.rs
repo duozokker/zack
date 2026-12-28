@@ -140,6 +140,7 @@ impl World {
         let mut input = json!({"id":id(),"expected":"0","name":"Website","slug":slug,"tier":"firma",
             "health":"unknown","archived":false,"lead_id":self.bob.actor});
         merge(&mut input, extra);
+        input.as_object_mut().unwrap().retain(|_, v| !v.is_null());
         self.ok(self.ada, "project.save", input).await
     }
     async fn projects(&self, archived: bool) -> Vec<Value> {
@@ -966,7 +967,7 @@ async fn pages_of_a_list_miss_nothing_and_repeat_nothing() {
     }
     for n in 0..4 {
         let draft = json!({"id":id(),"fields":{"title":format!("draft {n}")},"mode":"draft"});
-        w.ok(w.agent, "issue.create", draft).await;
+        w.ok(w.ada, "issue.create", draft).await;
     }
     for (input, expected) in [
         (json!({}), 18),
@@ -1203,7 +1204,7 @@ async fn whatever_happens_inside_brings_a_project_back() {
         (w.ada, "milestone.save", milestone),
         (w.ada, "page.save", page),
         (w.agent, "fact.record", fact),
-        (w.agent, "issue.create", draft),
+        (w.ada, "issue.create", draft),
         (w.agent, "request.ask", ask),
     ] {
         w.age(TWO_WEEKS + 1).await;
