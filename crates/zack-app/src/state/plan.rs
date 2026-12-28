@@ -434,10 +434,11 @@ fn project(s: &State, p: &Project) -> Vec<Row> {
     all
 }
 
-/// Keys of the open form. Its fields take the rest.
+/// Keys of the open form. Its fields take the rest. Enter says yes to the question, unless somebody
+/// went to Cancel.
 pub fn key(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     let sides = matches!(s.ov, Some(Overlay::Plan(Sheet::Sides { .. })));
-    if sides && e.key == rune::Key::Enter && tx.focused().is_none() {
+    if sides && e.key == rune::Key::Enter && tx.focused() != Some("plan-cancel") {
         s.pointer = false;
         tx.instant();
         s.run(Act::Plan(Do::Save), tx);

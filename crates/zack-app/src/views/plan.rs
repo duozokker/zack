@@ -571,14 +571,8 @@ pub fn sheet(s: &State, x: &Sheet) -> El {
     }
     foot = foot.child(gap());
     if sides {
-        foot = foot.child(button(
-            t,
-            Kind::Quiet,
-            None,
-            "Cancel",
-            "",
-            Act::CloseOverlay,
-        ));
+        let no = button(t, Kind::Quiet, None, "Cancel", "", Act::CloseOverlay);
+        foot = foot.child(no.key("plan-cancel"));
     }
     let word = match x {
         Sheet::NewMilestone { .. } | Sheet::NewCycle { .. } => "Add",

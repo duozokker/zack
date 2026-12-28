@@ -428,11 +428,11 @@ fn every_row_does_something() {
         // The first group opens the thing, and here it is open already.
         for r in actions::rows(ui.s(), &on).iter().filter(|r| r.group > 0) {
             let mut ui = Ui::page("infra");
-            let was = (ui.s().db.clone(), format!("{:?}", ui.s().ov));
+            let seen = |s: &State| (s.db.clone(), format!("{:?}", s.ov), s.screen);
+            let was = seen(ui.s());
             ui.run(r.act.clone());
             let typing = ui.s().plan.typing.is_some() || ui.s().contacts.on;
-            let now = (ui.s().db.clone(), format!("{:?}", ui.s().ov));
-            assert!(typing || now != was, "{} does nothing", r.id);
+            assert!(typing || seen(ui.s()) != was, "{} does nothing", r.id);
         }
     }
 }
@@ -459,9 +459,13 @@ fn the_roadmap_fits_at_every_zoom() {
         for z in Zoom::ALL {
             ui.plan(Do::Zoom(z));
             assert_eq!(ui.s().months().0.len(), z.months() as usize);
+            // Until everything has found its new place.
+            for _ in 0..60 {
+                ui.0.frame(1.0 / 30.0);
+            }
             let all = ui.0.elements();
             let of = |start: &str| {
-                let found = all.iter().filter(|e| {
+                let found = all.iter().filter(|e| !e.exiting).filter(|e| {
                     let key = e.key.as_deref().unwrap_or_default();
                     key.starts_with(start)
                 });

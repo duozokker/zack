@@ -523,8 +523,8 @@ fn a_project_shows_contacts_once_it_has_one() {
     let Some(Overlay::Menu(menu)) = &ui.s().ov else {
         panic!("no menu")
     };
-    let add = menu.items.iter().find(|i| i.text == "Add contact");
-    let add = add.unwrap().act.clone();
+    let add = menu.items.iter().position(|i| i.text == "Add contact");
+    let add = Act::MenuRun(add.unwrap());
     ui.0.update(|s, tx| s.run(add, tx));
     ui.0.frame(1.0 / 60.0);
     ui.0.frame(1.0 / 60.0);
