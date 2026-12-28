@@ -4,6 +4,7 @@ use crate::icons;
 use crate::model::*;
 use crate::state::{ACCESS, Act, State, access_label};
 use rune::{El, TextEdit, col, el, row, text_input};
+use zack_i18n::{t, tn};
 
 /// Below this a line of the card no longer holds a label and its note side by side.
 const TIGHT: f32 = 490.0;
@@ -20,15 +21,20 @@ pub fn view(s: &State, width: f32) -> El {
         .pb(8.0)
         .border_sides([0.0, 1.0, 0.0, 0.0], t.line)
         .role("listbox")
-        .label("Inbox")
-        .child(group(s, "Needs you", d.inbox.len(), None));
+        .label(t!("inbox.inbox"))
+        .child(group(s, t!("inbox.needs_you"), d.inbox.len(), None));
     for a in &d.inbox {
         list = list.child(entry(s, &a.id, &a.from, &a.q, &a.issue, &a.at, false));
     }
     if d.inbox.is_empty() {
-        list = list.child(txt("All answered.", BODY, t.ink3).px(16.0).pt(6.0).pb(14.0));
+        list = list.child(
+            txt(t!("inbox.all_answered"), BODY, t.ink3)
+                .px(16.0)
+                .pt(6.0)
+                .pb(14.0),
+        );
     }
-    list = list.child(group(s, "Handled", d.quiet.len(), Some(s.fold_quiet)).mt(8.0));
+    list = list.child(group(s, t!("inbox.handled"), d.quiet.len(), Some(s.fold_quiet)).mt(8.0));
     if !s.fold_quiet {
         for q in &d.quiet {
             list = list.child(entry(s, &q.id, &q.from, &q.q, &q.issue, &q.at, true));
@@ -45,13 +51,10 @@ pub fn view(s: &State, width: f32) -> El {
         _ => {
             let n = d.working().count();
             let body = match n {
-                0 => "A question shows up here the moment an agent needs you.".into(),
-                1 => "1 agent is working. A question shows up here the moment it stops.".into(),
-                n => format!(
-                    "{n} agents are working. A question shows up here the moment one of them stops."
-                ),
+                0 => t!("inbox.a_question_shows_up_here").to_string(),
+                n => tn!("inbox.agents_working", n),
             };
-            empty(t, "Nobody is waiting for you", &body, None)
+            empty(t, t!("inbox.nobody_is_waiting_for_you"), &body, None)
         }
     };
     let key = s.item.clone().unwrap_or_default();
@@ -84,7 +87,7 @@ fn group(s: &State, name: &str, n: usize, folded: Option<bool>) -> El {
         ));
         e = focusable(
             e2.role("button")
-                .label(format!("Handled, {n}"))
+                .label(t!("inbox.handled_count", n = n))
                 .expanded(!f)
                 .on_press(on(Act::FoldQuiet)),
             t,
@@ -164,7 +167,7 @@ fn receipt(s: &State, q: &Quiet) -> El {
     let t = &s.t;
     let at = match q.at.as_str() {
         "" | "now" => q.at.clone(),
-        at => format!("{at} ago"),
+        at => t!("inbox.ago", at = at),
     };
     let body = col()
         .px(24.0)
@@ -185,23 +188,33 @@ fn receipt(s: &State, q: &Quiet) -> El {
     surface(s)
         .child(body)
         .child(footer(s).child(match q.receipt {
-            Receipt::Key => b(&icons::KEY, "Open Vault", "", Act::OpenVault),
-            Receipt::Undo if s.can_undo() => b(&icons::UNDO, "Undo", "Z", Act::Undo { sure: true }),
-            _ => b(&icons::X, "Dismiss", "E", Act::Dismiss(q.id.clone())),
+            Receipt::Key => b(&icons::KEY, t!("inbox.open_vault"), "", Act::OpenVault),
+            Receipt::Undo if s.can_undo() => b(
+                &icons::UNDO,
+                t!("inbox.undo"),
+                "Z",
+                Act::Undo { sure: true },
+            ),
+            _ => b(
+                &icons::X,
+                t!("inbox.dismiss"),
+                "E",
+                Act::Dismiss(q.id.clone()),
+            ),
         }))
 }
 
 fn decision(s: &State, a: &Ask, tight: bool) -> El {
     let t = &s.t;
     let verb = match a.kind {
-        AskKind::Handoff => "hands over",
-        AskKind::Keys => "asks for keys",
-        _ => "asks",
+        AskKind::Handoff => t!("inbox.hands_over"),
+        AskKind::Keys => t!("inbox.asks_for_keys"),
+        _ => t!("inbox.asks"),
     };
     let ago = match a.at.as_str() {
         "" => verb.to_string(),
-        "now" => format!("{verb}, just now"),
-        at => format!("{verb}, {at} ago"),
+        "now" => t!("inbox.verb_just_now", verb = verb),
+        at => t!("inbox.verb_ago", verb = verb, at = at),
     };
     let mut body = col()
         .px(24.0)
@@ -241,8 +254,8 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
     let (id, sent) = (a.id.clone(), a.id.clone());
     let input = text_input(edit, BODY)
         .key("reply")
-        .label("Answer in your own words")
-        .placeholder("Or answer in your own words", t.ink3)
+        .label(t!("inbox.answer_in_your_own_words"))
+        .placeholder(t!("inbox.or_answer_in_your_own"), t.ink3)
         .color(t.ink)
         .on_edit(move |s: &mut State| s.reply.entry(id.clone()).or_default())
         .on_submit(move |s: &mut State, tx| {
@@ -254,7 +267,11 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
     let focused = edit.focused;
     body = body.child(
         field(t, input, focused)
-            .child(cap(t, Cap::T(if focused { "Enter" } else { "R" }), false))
+            .child(cap(
+                t,
+                Cap::T(if focused { t!("inbox.enter") } else { "R" }),
+                false,
+            ))
             .mt(12.0),
     );
     let mut foot = footer(s)
@@ -263,7 +280,7 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
                 t,
                 Kind::Quiet,
                 Some(&icons::CLOCK),
-                "Snooze",
+                t!("inbox.snooze"),
                 "H",
                 Act::SnoozeMenu(a.id.clone()),
             )
@@ -273,13 +290,20 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
             t,
             Kind::Quiet,
             Some(&icons::X),
-            "Dismiss",
+            t!("inbox.dismiss"),
             "E",
             Act::Dismiss(a.id.clone()),
         ))
         .child(gap());
     if let Some(i) = s.db.issue(&a.issue).filter(|i| !i.blocks.is_empty()) {
-        foot = foot.child(txt(format!("Unblocks {}", i.blocks.join(", ")), META, t.ink3).pr(10.0));
+        foot = foot.child(
+            txt(
+                t!("inbox.unblocks", issues = i.blocks.join(", ")),
+                META,
+                t.ink3,
+            )
+            .pr(10.0),
+        );
     }
     sheen(
         t,
@@ -287,7 +311,7 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
             .child(body)
             .child(foot)
             .role("article")
-            .label("Decision"),
+            .label(t!("inbox.decision")),
     )
 }
 
@@ -298,7 +322,7 @@ fn route(s: &State, a: &Ask) -> El {
         let machine =
             s.db.agent(who)
                 .map(|a| a.machine.as_str())
-                .unwrap_or("Unknown machine");
+                .unwrap_or(t!("inbox.unknown_machine"));
         row()
             .gap(10.0)
             .items_center()
@@ -316,7 +340,7 @@ fn route(s: &State, a: &Ask) -> El {
         .items_center()
         .child(side(&a.from, ""))
         .child(ic(&icons::RIGHT, 16.0, t.ink3))
-        .child(side(&a.to, ", waiting"))
+        .child(side(&a.to, t!("inbox.waiting")))
 }
 
 fn access(s: &State, a: &Ask, standalone: bool, tight: bool) -> El {
@@ -337,9 +361,9 @@ fn access(s: &State, a: &Ask, standalone: bool, tight: bool) -> El {
             .map(|a| a.machine.clone())
             .unwrap_or_default();
     let note = if standalone {
-        format!("on {machine} only, then access ends")
+        t!("inbox.on_only_then_access_ends", machine = machine)
     } else {
-        "then it ends by itself".into()
+        t!("inbox.then_it_ends_by_itself").into()
     };
     let e = if tight {
         col().gap(6.0).items_start()
@@ -347,7 +371,7 @@ fn access(s: &State, a: &Ask, standalone: bool, tight: bool) -> El {
         row().gap(8.0).items_center()
     };
     let e = e
-        .child(segment(t, "Access time", parts))
+        .child(segment(t, t!("inbox.access_time"), parts))
         .child(txt(note, META, t.ink3));
     if standalone { e.mt(12.0) } else { e }
 }
@@ -379,16 +403,16 @@ fn facts(s: &State, a: &Ask, tight: bool) -> El {
                 META_M.lh(20.0),
                 t.ink2,
             )))
-            .child(txt("Value stays in the vault", META, t.ink3));
-        rows.push(("Key", key));
-        rows.push(("Access", access(s, a, false, tight)));
+            .child(txt(t!("inbox.value_stays_in_the_vault"), META, t.ink3));
+        rows.push((t!("inbox.key"), key));
+        rows.push((t!("inbox.access"), access(s, a, false, tight)));
     }
     let line = |x: &str| para(x, BODY, t.ink);
     if !stand.done.is_empty() {
-        rows.push(("Done", line(&stand.done)));
+        rows.push((t!("inbox.done"), line(&stand.done)));
     }
     if !stand.next.is_empty() {
-        rows.push(("Next", line(&stand.next)));
+        rows.push((t!("inbox.next"), line(&stand.next)));
     }
     col()
         .mt(16.0)
@@ -398,7 +422,7 @@ fn facts(s: &State, a: &Ask, tight: bool) -> El {
             let e = row().px(12.0).py(9.5).child(
                 row()
                     .w(76.0)
-                    .h(if k == "Access" { 28.0 } else { 20.0 })
+                    .h(if k == t!("inbox.access") { 28.0 } else { 20.0 })
                     .items_center()
                     .child(txt(k, BODY, t.ink3)),
             );
@@ -483,26 +507,17 @@ fn options(s: &State, a: &Ask, tight: bool) -> El {
         .children(a.opts.iter().enumerate().map(|(n, o)| {
             let act = Act::Choose(a.id.clone(), n);
             if a.kind == AskKind::Keys {
-                let blocked = format!("{} stays blocked", a.issue);
+                let blocked = t!("inbox.stays_blocked", issue = a.issue);
                 return match (n, picked) {
-                    (0, 0) => option(s, 0, ["Select a key", ""], true, tight, act).opacity(0.45),
-                    (0, 1) => option(
-                        s,
-                        0,
-                        [
-                            &format!("Approve 1 key for {time}"),
-                            &format!("{} starts now", a.from),
-                        ],
-                        true,
-                        tight,
-                        act,
-                    ),
+                    (0, 0) => {
+                        option(s, 0, [t!("inbox.select_a_key"), ""], true, tight, act).opacity(0.45)
+                    }
                     (0, k) => option(
                         s,
                         0,
                         [
-                            &format!("Approve {k} keys for {time}"),
-                            &format!("{} starts now", a.from),
+                            &tn!("inbox.approve_keys", k, time = time),
+                            &t!("inbox.starts_now", who = a.from),
                         ],
                         true,
                         tight,
@@ -513,7 +528,7 @@ fn options(s: &State, a: &Ask, tight: bool) -> El {
             }
             // The recommended answer repeats the time picked above, so Enter holds no surprise.
             if a.kind == AskKind::Handoff && n == 0 && !a.key.is_empty() {
-                let label = format!("{} for {time}", o.label);
+                let label = t!("inbox.for_time", what = o.label, time = time);
                 return option(s, n, [&label, &o.note], true, tight, act);
             }
             option(s, n, [&o.label, &o.note], n == 0, tight, act)
@@ -595,9 +610,9 @@ fn confirm(s: &State, a: &Ask) -> El {
         .map(|o| o.label.as_str())
         .collect();
     let label = if on_.is_empty() {
-        "Pick at least one".into()
+        t!("inbox.pick_at_least_one").into()
     } else {
-        format!("Confirm {}", on_.join(", "))
+        t!("inbox.confirm", what = on_.join(", "))
     };
     let b = button(
         t,

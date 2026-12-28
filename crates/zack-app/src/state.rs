@@ -168,6 +168,7 @@ pub enum Act {
     ThemePicker,
     Theme(Theme),
     Accent(Accent),
+    Language(zack_i18n::Choice),
     Team,
     Mini,
     Undo {
@@ -346,6 +347,7 @@ pub struct State {
     timers: Vec<(f64, Timer)>,
     chord: Option<f64>,
     prefs: Option<std::path::PathBuf>,
+    pub language: zack_i18n::Choice,
 }
 
 type PalRow = Result<PalItem, &'static str>;
@@ -447,6 +449,7 @@ impl State {
             timers: vec![],
             chord: None,
             prefs: None,
+            language: Default::default(),
         };
         s.cur = s.first();
         s
@@ -486,7 +489,12 @@ impl State {
                 .and_then(Accent::parse)
                 .unwrap_or(self.t.accent_name);
             self.t = Tokens::new(theme, accent);
+            self.language = w
+                .next()
+                .and_then(zack_i18n::Choice::parse)
+                .unwrap_or_default();
         }
+        zack_i18n::follow(self.language);
         self.prefs = Some(path);
         self
     }
@@ -1177,6 +1185,7 @@ impl State {
         (s.offline, s.queued, s.ids) = (self.offline, self.queued, self.ids);
         s.legacy = std::mem::take(&mut self.legacy);
         s.prefs = self.prefs.take();
+        s.language = self.language;
         s.live = self.live.take();
         s.locked = Some(text);
         *self = s;
@@ -1184,13 +1193,22 @@ impl State {
 
     fn set_theme(&mut self, theme: Theme, accent: Accent) {
         self.t = Tokens::new(theme, accent);
+        self.save_prefs();
+    }
+
+    fn save_prefs(&self) {
         if let Some(p) = &self.prefs {
             if let Some(dir) = p.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
             if let Err(e) = std::fs::write(
                 p,
-                format!("{} {}\n", theme.id(), accent.name().to_lowercase()),
+                format!(
+                    "{} {} {}\n",
+                    self.t.theme.id(),
+                    self.t.accent_name.name().to_lowercase(),
+                    self.language.id()
+                ),
             ) {
                 tracing::warn!("theme not saved: {e}");
             }
@@ -2310,6 +2328,11 @@ impl State {
             }
             Act::Theme(t) => self.set_theme(t, self.t.accent_name),
             Act::Accent(a) => self.set_theme(self.t.theme, a),
+            Act::Language(choice) => {
+                self.language = choice;
+                zack_i18n::follow(choice);
+                self.save_prefs();
+            }
             Act::Team => self.team = !self.team,
             Act::Mini => self.mini = !self.mini,
             Act::Undo { sure } => self.undo(sure),
@@ -2412,9 +2435,10 @@ impl State {
             }
             Act::ToggleBound => self.bound = !self.bound,
             Act::ResetDemo => {
-                let (t, prefs, demo) = (self.t, self.prefs.take(), self.demo);
+                let (t, prefs, demo, language) =
+                    (self.t, self.prefs.take(), self.demo, self.language);
                 *self = Self::mock();
-                (self.t, self.prefs, self.demo) = (t, prefs, demo);
+                (self.t, self.prefs, self.demo, self.language) = (t, prefs, demo, language);
             }
             Act::Connect => {
                 self.server.clear();
@@ -2771,6 +2795,18 @@ impl State {
                 "",
             )
         }));
+        // Each language is named in itself, so it is found from either side.
+        v.extend(
+            [
+                (
+                    "Language: System · Sprache: System",
+                    zack_i18n::Choice::System,
+                ),
+                ("Language: English", zack_i18n::Choice::English),
+                ("Sprache: Deutsch", zack_i18n::Choice::German),
+            ]
+            .map(|(name, choice)| c(name, &icons::PALETTE, Act::Language(choice), "")),
+        );
         if self.demo {
             v.push(c("Connect a workspace", &icons::PLUG, Act::Connect, ""));
         }

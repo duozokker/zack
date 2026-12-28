@@ -17,6 +17,7 @@ path = "src/main.rs"
 tooling = ["rune/tooling"]
 
 [dependencies]
+zack-i18n.workspace = true
 zack-proto.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

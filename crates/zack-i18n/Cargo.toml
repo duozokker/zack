@@ -1,0 +1,11 @@
+[package]
+name = "zack-i18n"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+
+[build-dependencies]
+rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = ["codegen"] }
