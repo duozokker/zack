@@ -21,6 +21,8 @@ A build from source knows no server, so it asks for the address once. `cargo run
 
 The first person to sign in becomes the owner. This setup uses a public vault key, so do not store real secrets in it. For a real server see [Deploy](docs/DEPLOY.md).
 
+Everybody else gets the app and the command from the page `/download` of your server, for Mac, Windows and Linux.
+
 The desktop app, with sample data:
 
 ```sh

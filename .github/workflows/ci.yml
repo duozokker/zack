@@ -281,7 +281,7 @@ jobs:
     steps:
       - name: Every part passed
         env:
-          RESULTS: lint=${{ needs.lint.result }} test=${{ needs.test.result }} image=${{ needs.image.result }} day=${{ needs.day.result }}
+          RESULTS: lint=${{ needs.lint.result }} arm=${{ needs.arm.result }} test=${{ needs.test.result }} image=${{ needs.image.result }} day=${{ needs.day.result }}
         run: |
           echo "$RESULTS"
-          [ "$RESULTS" = "lint=success test=success image=success day=success" ]
+          [ "$RESULTS" = "lint=success arm=success test=success image=success day=success" ]
