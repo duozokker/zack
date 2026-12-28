@@ -215,7 +215,7 @@ impl State {
             group("Commands", cmds);
         }
         group("Contacts", contacts);
-        let projects = self.db.projects.iter().filter(|p| hit(&p.name));
+        let projects = self.db.active().filter(|p| hit(&p.name));
         group(
             "Projects",
             projects

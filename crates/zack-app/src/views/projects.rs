@@ -60,7 +60,7 @@ fn overview(s: &State) -> El {
         ("Lead", 130.0),
         ("Target", 70.0),
     ];
-    let rows = s.db.projects.iter().map(|p| {
+    let rows = s.db.active().map(|p| {
         let (d, n) = s.db.progress(&p.id);
         let next = p.ms.iter().find(|m| m.day >= today).or(p.ms.last());
         let next = match next {
@@ -172,7 +172,7 @@ fn roadmap(s: &State) -> El {
                 .child(title(HEALTH_W, "Health"))
                 .child(title(NEXT_W, "Next milestone")),
         )
-        .children(s.db.projects.iter().map(|p| {
+        .children(s.db.active().map(|p| {
             let e = row()
                 .h(ROW_H)
                 .items_center()
@@ -210,7 +210,7 @@ fn roadmap(s: &State) -> El {
         .key("chart")
         .grow(1.0)
         .min_w(380.0)
-        .h(32.0 + ROW_H * s.db.projects.len() as f32)
+        .h(32.0 + ROW_H * s.db.active().count() as f32)
         .clip_x();
     for (name, d) in &tl.months {
         chart = chart
@@ -227,7 +227,7 @@ fn roadmap(s: &State) -> El {
                     .fill(t.line),
             );
     }
-    for (n, p) in s.db.projects.iter().enumerate() {
+    for (n, p) in s.db.active().enumerate() {
         let top = 32.0 + ROW_H * n as f32;
         chart = chart.child(
             el().pin(Some(0.0), Some(top + ROW_H - 1.0), Some(0.0), None)
@@ -380,6 +380,8 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
                         .map(|(v, c)| part(v, c)),
                 ),
         );
+    let id = c.id.clone();
+    let head = actions::menu(head, move |_| On::Cycle(id.clone()));
     let mut e = scroll("cycles").pb(48.0).child(head).child(groups(s, cx));
     if !s.db.earlier.is_empty() {
         e = e.child(
@@ -392,7 +394,8 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
         );
     }
     e.children(s.db.earlier.iter().map(|c| {
-        row()
+        let id = c.id.clone();
+        let e = row()
             .h(36.0)
             .px(16.0)
             .gap(10.0)
@@ -400,7 +403,8 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
             .child(txt(&c.name, MEDIUM, t.ink))
             .child(txt(&c.dates, num(BODY), t.ink3))
             .child(gap())
-            .child(txt(&c.note, num(BODY), t.ink3))
+            .child(txt(&c.note, num(BODY), t.ink3));
+        actions::menu(e, move |_| On::Cycle(id.clone()))
     }))
 }
 
@@ -495,7 +499,8 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
                     } else {
                         m.date.clone()
                     };
-                    row()
+                    let id = m.id.clone();
+                    let e = row()
                         .h(32.0)
                         .gap(8.0)
                         .items_center()
@@ -510,7 +515,8 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
                             date,
                             num(BODY),
                             if late { t.needs.ink } else { t.ink3 },
-                        ))
+                        ));
+                    actions::menu(e, move |_| On::Milestone(id.clone()))
                 })),
         );
     }

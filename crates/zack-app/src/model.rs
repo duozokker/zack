@@ -179,6 +179,18 @@ pub struct Issue {
     pub subs: Vec<String>,
     pub blocks: Vec<String>,
     pub due: Option<Due>,
+    /// The day somebody means to work on it.
+    pub planned: Option<Due>,
+    /// `id` of the milestone and of the cycle, `id` of the issue above. Empty means none.
+    pub milestone: String,
+    pub cycle: String,
+    pub parent: String,
+    /// Only you and your agents see it.
+    pub private: bool,
+    /// An unconfirmed draft of an agent goes away on this day.
+    pub expires: Option<Due>,
+    /// Order set by hand inside one priority.
+    pub position: f64,
     pub desc: String,
     pub stand: Option<Stand>,
     pub draft: bool,
@@ -204,6 +216,13 @@ impl Issue {
             subs: vec![],
             blocks: vec![],
             due: None,
+            planned: None,
+            milestone: String::new(),
+            cycle: String::new(),
+            parent: String::new(),
+            private: false,
+            expires: None,
+            position: 0.0,
             desc: String::new(),
             stand: None,
             draft: false,
@@ -250,9 +269,11 @@ impl Health {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Milestone {
+    pub id: String,
     pub name: String,
     pub date: String,
     pub day: i32,
+    pub remote: Option<Remote>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -268,8 +289,43 @@ pub struct Project {
     pub from: i32,
     /// Zero means no target date.
     pub to: i32,
+    /// Milestones with a day, in order.
     pub ms: Vec<Milestone>,
+    /// Milestones without a day yet.
+    pub undated: Vec<Milestone>,
+    /// Wire word: `firma`, `produkt` or `beratung`.
+    pub tier: String,
+    pub side: Option<Side>,
+    /// First day, empty when nobody set one.
+    pub start: String,
+    pub archived: bool,
+    /// Stepped aside by itself, because nothing happened in it.
+    pub quiet: bool,
     pub remote: Option<Remote>,
+}
+impl Project {
+    pub fn new(id: &str, name: &str, bead: Bead) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            bead,
+            health: Health::Unknown,
+            lead: String::new(),
+            target: String::new(),
+            goal: String::new(),
+            product: false,
+            from: 0,
+            to: 0,
+            ms: vec![],
+            undated: vec![],
+            tier: "firma".into(),
+            side: None,
+            start: String::new(),
+            archived: false,
+            quiet: false,
+            remote: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -401,6 +457,9 @@ impl Filter {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavedView {
+    pub id: String,
+    pub private: bool,
+    pub remote: Option<Remote>,
     pub board: bool,
     pub name: String,
     pub filter: Filter,
@@ -541,6 +600,13 @@ pub struct Timeline {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cycle {
+    pub id: String,
+    /// Empty means the whole workspace.
+    pub project: String,
+    /// First and last day on the timeline.
+    pub from: i32,
+    pub to: i32,
+    pub remote: Option<Remote>,
     pub name: String,
     pub dates: String,
     pub note: String,
@@ -564,6 +630,9 @@ pub struct Db {
     pub pages: Vec<Page>,
     pub contacts: Vec<Contact>,
     pub timeline: Timeline,
+    /// Every cycle, oldest first.
+    pub cycles: Vec<Cycle>,
+    /// The running one.
     pub cycle: Option<Cycle>,
     pub earlier: Vec<Cycle>,
     /// Issues of the running cycle.
@@ -606,6 +675,7 @@ impl Db {
                 today: 0,
                 today_label: String::new(),
             },
+            cycles: vec![],
             cycle: None,
             earlier: vec![],
             in_cycle: HashSet::new(),
@@ -619,6 +689,10 @@ impl Db {
     }
     pub fn project(&self, id: &str) -> Option<&Project> {
         self.projects.iter().find(|p| p.id == id)
+    }
+    /// The projects people work in. An archived one stays in `projects`, so its issues keep a name.
+    pub fn active(&self) -> impl DoubleEndedIterator<Item = &Project> {
+        self.projects.iter().filter(|p| !p.archived)
     }
     /// Whether it is you or an agent of yours.
     pub fn is_mine(&self, id: &str) -> bool {

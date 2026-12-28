@@ -1789,19 +1789,30 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
     };
 
     let mut projects: HashMap<String, String> = HashMap::new();
-    for (n, r) in all("project")
-        .filter(|r| r.data["archived"] != true)
-        .enumerate()
-    {
+    let (mut live, archived): (Vec<&Row>, Vec<&Row>) =
+        all("project").partition(|r| r.data["archived"] != true);
+    // Colours follow the order of the living, so putting one away moves none of the older ones.
+    live.extend(archived);
+    for (n, r) in live.into_iter().enumerate() {
         let d = &r.data;
         let id = s(&d["slug"]);
         projects.insert(r.id.clone(), id.clone());
         let target = d["target_date"].as_str().and_then(date);
-        let mut ms: Vec<(NaiveDate, String)> = all("milestone")
+        let mut ms: Vec<(Option<NaiveDate>, &Row)> = all("milestone")
             .filter(|m| m.data["project"] == r.id.as_str())
-            .filter_map(|m| Some((date(m.data["due_on"].as_str()?)?, s(&m.data["name"]))))
+            .map(|m| (m.data["due_on"].as_str().and_then(date), m))
             .collect();
-        ms.sort();
+        ms.sort_by_key(|(at, m)| (*at, s(&m.data["name"])));
+        let (ms, undated): (Vec<Milestone>, Vec<Milestone>) = ms
+            .into_iter()
+            .map(|(at, m)| Milestone {
+                id: m.id.clone(),
+                name: s(&m.data["name"]),
+                date: at.map(short).unwrap_or_default(),
+                day: at.map_or(0, day),
+                remote: remote(m),
+            })
+            .partition(|m| !m.date.is_empty());
         db.projects.push(Project {
             id,
             name: s(&d["name"]),
@@ -1822,14 +1833,21 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
                 .map_or(day(today), day)
                 .max(0),
             to: target.map_or(0, day).clamp(0, db.timeline.span),
-            ms: ms
-                .into_iter()
-                .map(|(at, name)| Milestone {
-                    name,
-                    date: short(at),
-                    day: day(at),
-                })
-                .collect(),
+            ms,
+            undated,
+            tier: s(&d["tier"]),
+            side: match d["side"].as_str() {
+                Some("sales") => Some(Side::Sales),
+                Some("produkt") => Some(Side::Product),
+                _ => None,
+            },
+            start: d["start_date"]
+                .as_str()
+                .and_then(date)
+                .map(|d| d.format("%b %-d %Y").to_string())
+                .unwrap_or_default(),
+            archived: d["archived"] == true,
+            quiet: d["quiet"] == true,
             remote: remote(r),
         });
     }
@@ -1861,6 +1879,16 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
             .unwrap_or(0) as u8;
         i.who = person(&d["assignee"]);
         i.due = due(&d["due_on"]);
+        i.planned = due(&d["planned_on"]);
+        i.milestone = s(&d["milestone"]);
+        i.cycle = s(&d["cycle"]);
+        i.private = d["scope"] == "private";
+        i.expires = due(&d["expires_at"]);
+        // A decimal can travel as a number or as text.
+        i.position = d["position"]
+            .as_f64()
+            .or_else(|| d["position"].as_str()?.parse().ok())
+            .unwrap_or_default();
         i.side = if d["side"] == "sales" {
             Side::Sales
         } else {
@@ -1882,18 +1910,39 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
             goal: s(&t["goal"]),
         });
     };
-    let cycle = all("cycle").find(|c| {
-        let at = |k: &str| c.data[k].as_str().and_then(date);
-        at("start").is_some_and(|d| d <= today) && at("end").is_some_and(|d| d >= today)
-    });
-    if let Some(c) = cycle {
-        let at = |k: &str| c.data[k].as_str().and_then(date).unwrap_or(today);
-        let left = (at("end") - today).num_days();
-        db.cycle = Some(Cycle {
+    let mut cycles: Vec<(NaiveDate, NaiveDate, &Row)> = all("cycle")
+        .filter_map(|c| {
+            let at = |k: &str| c.data[k].as_str().and_then(date);
+            Some((at("start")?, at("end")?, c))
+        })
+        .collect();
+    let running = |c: &&(NaiveDate, NaiveDate, &Row)| c.0 <= today && c.1 >= today;
+    let cycle = cycles.iter().find(running).map(|c| c.2);
+    cycles.sort_by_key(|c| (c.0, c.1));
+    for (from, to, c) in cycles {
+        let left = (to - today).num_days();
+        let one = Cycle {
+            id: c.id.clone(),
+            project: c.data["project"]
+                .as_str()
+                .and_then(|p| projects.get(p))
+                .cloned()
+                .unwrap_or_default(),
             name: s(&c.data["name"]),
-            dates: format!("{} to {}", short(at("start")), short(at("end"))),
-            note: format!("{left} days left"),
-        });
+            dates: format!("{} to {}", short(from), short(to)),
+            note: if from <= today && to >= today {
+                format!("{left} days left")
+            } else {
+                String::new()
+            },
+            from: day(from),
+            to: day(to),
+            remote: remote(c),
+        };
+        if cycle.is_some_and(|x| x.id == c.id) {
+            db.cycle = Some(one.clone());
+        }
+        db.cycles.push(one);
     }
     for r in all("issue") {
         let d = &r.data;
@@ -1943,9 +1992,12 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
         db.issues.push(i);
     }
     for r in all("issue") {
-        if let Some(parent) = db.issue_mut(&number(&r.data["parent"])) {
-            let child = number(&json!(r.id));
-            parent.subs.push(child);
+        let (above, child) = (number(&r.data["parent"]), number(&json!(r.id)));
+        if let Some(parent) = db.issue_mut(&above) {
+            parent.subs.push(child.clone());
+            if let Some(i) = db.issue_mut(&child) {
+                i.parent = above;
+            }
         }
     }
     for r in all("issue_relation")
@@ -1990,6 +2042,10 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
         let Some(project) = d["project"].as_str().and_then(|p| projects.get(p)) else {
             continue;
         };
+        // They went away with their project, and come back with it.
+        if db.project(project).is_some_and(|p| p.archived) {
+            continue;
+        }
         let mut notes = said.remove(r.id.as_str()).unwrap_or_default();
         let at = |r: &Row| DateTime::parse_from_rfc3339(r.data["at"].as_str().unwrap_or("")).ok();
         notes.sort_by_key(|n| std::cmp::Reverse(at(n)));
@@ -2365,6 +2421,9 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
             high: list("priority").iter().any(|p| p == "high"),
         };
         db.views.push(SavedView {
+            id: r.id.clone(),
+            private: r.data["visibility"] == "private",
+            remote: remote(r),
             board: r.data["layout"] == "board",
             name: s(&r.data["name"]),
             filter,

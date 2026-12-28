@@ -42,8 +42,7 @@ impl State {
             1 => (
                 "Project",
                 self.db
-                    .projects
-                    .iter()
+                    .active()
                     .map(|p| {
                         item(
                             Glyph::Bead(p.bead),
@@ -145,7 +144,11 @@ impl State {
             .map(|p| p.rsplit(": ").next().unwrap_or(p))
             .collect::<Vec<_>>()
             .join(", ");
+        let input = sync::view_input(&name, &self.filter, self.board, &self.db);
         let view = SavedView {
+            id: input["id"].as_str().unwrap_or_default().into(),
+            private: false,
+            remote: None,
             board: self.board,
             name: name.clone(),
             filter: self.filter.clone(),
@@ -154,7 +157,6 @@ impl State {
         self.change(format!("View “{name}” saved"), |db| {
             db.views.insert(0, view)
         });
-        let input = sync::view_input(&name, &self.filter, self.board, &self.db);
         self.send("view.save", None, input);
         self.view = name;
     }

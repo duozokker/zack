@@ -329,7 +329,7 @@ fn sidebar(s: &State) -> El {
         .child(el().h(12.0))
         .child(go(&icons::PROJECT, "Projects", "G P", Screen::Projects));
     if !s.mini {
-        for p in &d.projects {
+        for p in d.active() {
             let active = s.screen == Screen::Projects && s.proj.as_ref() == Some(&p.id);
             let mut k = row()
                 .h(28.0)

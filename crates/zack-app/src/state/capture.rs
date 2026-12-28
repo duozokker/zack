@@ -60,7 +60,7 @@ impl State {
         self.draft.project = self
             .proj
             .clone()
-            .or_else(|| self.db.projects.first().map(|p| p.id.clone()))
+            .or_else(|| self.db.active().next().map(|p| p.id.clone()))
             .unwrap_or_default();
         self.draft.who = self.db.me.clone();
         self.ov = Some(Overlay::NewIssue);

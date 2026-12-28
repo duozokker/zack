@@ -1,0 +1,196 @@
+//! The ground the parts stand on: every field of the replica, one table of actions.
+use chrono::NaiveDate;
+use serde_json::{Value, json};
+use std::collections::HashSet;
+use zack_app::actions::{self, On, Row as Action};
+use zack_app::model::{Db, Side};
+use zack_app::state::State;
+use zack_app::store::Row;
+use zack_app::sync;
+
+fn row(kind: &str, id: &str, data: Value) -> Row {
+    Row {
+        kind: kind.into(),
+        id: id.into(),
+        rev: "3".into(),
+        data,
+    }
+}
+fn db(rows: Vec<Row>) -> Db {
+    let today = NaiveDate::from_ymd_opt(2027, 1, 10).unwrap();
+    sync::project(rows, today, None)
+}
+fn full() -> Vec<Row> {
+    vec![
+        row(
+            "project",
+            "p1",
+            json!({"slug": "shop", "name": "Shop", "tier": "produkt", "side": "sales",
+                "health": "unknown", "start_date": "2027-01-04", "archived": false}),
+        ),
+        row(
+            "project",
+            "p0",
+            json!({"slug": "old", "name": "Old", "tier": "firma", "health": "unknown",
+                "archived": true, "quiet": true}),
+        ),
+        row(
+            "milestone",
+            "m1",
+            json!({"project": "p1", "name": "Launch", "due_on": "2027-01-30"}),
+        ),
+        row(
+            "milestone",
+            "m2",
+            json!({"project": "p1", "name": "Someday"}),
+        ),
+        row(
+            "cycle",
+            "c2",
+            json!({"name": "Two", "project": "p1", "start": "2027-01-04", "end": "2027-01-17"}),
+        ),
+        row(
+            "cycle",
+            "c1",
+            json!({"name": "One", "start": "2026-12-21", "end": "2027-01-03"}),
+        ),
+        row(
+            "saved_view",
+            "v1",
+            json!({"name": "Mine", "filter": {}, "layout": "board", "visibility": "private"}),
+        ),
+        row(
+            "issue",
+            "i1",
+            json!({"number": 1, "title": "Above", "status": "todo", "project": "p1"}),
+        ),
+        row(
+            "issue",
+            "i2",
+            json!({"number": 2, "title": "Below", "status": "todo", "project": "p1",
+                "parent": "i1", "milestone": "m1", "cycle": "c2", "scope": "private",
+                "due_on": "2027-01-20", "planned_on": "2027-01-12",
+                "expires_at": "2027-01-24T08:00:00Z", "position": 2.5}),
+        ),
+    ]
+}
+
+#[test]
+fn a_replica_with_every_field_gives_every_field() {
+    let db = db(full());
+    let i = db.issue("Z-2").unwrap();
+    let day = |d: &Option<zack_app::model::Due>| d.as_ref().unwrap().label.clone();
+    assert_eq!((&*i.milestone, &*i.cycle, &*i.parent), ("m1", "c2", "Z-1"));
+    assert_eq!(
+        (day(&i.due), day(&i.planned)),
+        ("Jan 20".into(), "Jan 12".into())
+    );
+    assert_eq!(
+        (day(&i.expires), i.private, i.position),
+        ("Jan 24".into(), true, 2.5)
+    );
+    assert_eq!(db.issue("Z-1").unwrap().subs, ["Z-2"]);
+
+    let p = db.project("shop").unwrap();
+    assert_eq!(
+        (&*p.tier, p.side, &*p.start),
+        ("produkt", Some(Side::Sales), "Jan 4 2027")
+    );
+    assert_eq!((&*p.ms[0].id, &*p.undated[0].id), ("m1", "m2"));
+    assert_eq!(p.ms[0].remote.as_ref().unwrap().rev, "3");
+
+    // Oldest first, and the running one is one of them.
+    let ids: Vec<_> = db.cycles.iter().map(|c| (&*c.id, &*c.project)).collect();
+    assert_eq!(ids, [("c1", ""), ("c2", "shop")]);
+    assert_eq!(db.cycle.as_ref().unwrap().id, "c2");
+    assert!(db.in_cycle.contains("Z-2"));
+
+    let v = &db.views[0];
+    assert_eq!((&*v.id, v.private, v.remote.is_some()), ("v1", true, true));
+}
+
+#[test]
+fn an_archived_project_keeps_its_name_and_leaves_the_lists() {
+    let db = db(full());
+    let old = db.project("old").unwrap();
+    assert!(old.archived && old.quiet);
+    let shown: Vec<_> = db.active().map(|p| &*p.id).collect();
+    assert_eq!(shown, ["shop"]);
+}
+
+#[test]
+fn what_belongs_to_an_archived_project_goes_with_it() {
+    let contact = |id, project| {
+        let data = json!({"project": project, "name": id, "stage": "lead", "scope": "workspace"});
+        row("contact", id, data)
+    };
+    let mut rows = full();
+    rows.extend([contact("Ada", "p1"), contact("Bob", "p0")]);
+    let db = db(rows);
+    let names: Vec<_> = db.contacts.iter().map(|c| &*c.name).collect();
+    assert_eq!(names, ["Ada"]);
+}
+
+#[test]
+fn a_cache_without_the_new_fields_still_loads() {
+    let db = db(vec![
+        row("project", "p1", json!({"slug": "shop", "name": "Shop"})),
+        row("cycle", "c1", json!({"name": "No days"})),
+        row("saved_view", "v1", json!({"name": "Mine"})),
+        row(
+            "issue",
+            "i1",
+            json!({"number": 1, "title": "Old", "status": "todo"}),
+        ),
+    ]);
+    let i = db.issue("Z-1").unwrap();
+    assert!(i.milestone.is_empty() && i.cycle.is_empty() && i.parent.is_empty());
+    assert!(!i.private && i.planned.is_none() && i.expires.is_none());
+    assert!(!db.project("shop").unwrap().archived);
+    assert!(db.cycles.is_empty() && db.cycle.is_none());
+}
+
+fn flat(rows: Vec<Action>) -> Vec<Action> {
+    rows.into_iter()
+        .flat_map(|r| {
+            let more = flat(r.more.clone());
+            std::iter::once(r).chain(more)
+        })
+        .collect()
+}
+
+#[test]
+fn every_row_has_a_name_and_nothing_of_another_row() {
+    let s = State::mock();
+    let d = &s.db;
+    let mut on = vec![
+        On::Nothing,
+        On::Issues(d.issues.iter().map(|i| i.id.clone()).collect()),
+        On::Key("payments/NAME".into()),
+    ];
+    on.extend(d.issues.iter().map(|i| On::Issues(vec![i.id.clone()])));
+    on.extend(d.projects.iter().map(|p| On::Project(p.id.clone())));
+    on.extend(
+        d.projects
+            .iter()
+            .flat_map(|p| &p.ms)
+            .map(|m| On::Milestone(m.id.clone())),
+    );
+    on.extend(d.cycles.iter().map(|c| On::Cycle(c.id.clone())));
+    on.extend(d.views.iter().map(|v| On::View(v.id.clone())));
+    on.extend(d.pages.iter().map(|p| On::Page(p.id.clone())));
+    on.extend(d.agents.iter().map(|a| On::Agent(a.id.clone())));
+    for on in on {
+        let rows = actions::rows(&s, &on);
+        assert!(rows.is_sorted_by_key(|r| r.group), "{on:?}");
+        let (mut ids, mut keys) = (HashSet::new(), HashSet::new());
+        for r in flat(rows) {
+            assert!(!r.name.trim().is_empty(), "{on:?}: {}", r.id);
+            assert!(ids.insert(r.id), "{on:?}: {} twice", r.id);
+            if let Some(k) = r.keys {
+                assert!(keys.insert(k), "{on:?}: {k} twice");
+                assert!(actions::by_key(&s, &on, k).is_some());
+            }
+        }
+    }
+}
