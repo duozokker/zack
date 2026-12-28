@@ -38,6 +38,7 @@ impl Group {
             Group::None => "None",
         }
     }
+    /// Its row, and its name in the file on this device.
     fn row(self) -> &'static str {
         match self {
             Group::Status => "list.group.status",
@@ -456,12 +457,8 @@ impl State {
     }
     /// The days of this week, Monday to Sunday.
     fn week(&self) -> RangeInclusive<i32> {
-        let t = &self.db.timeline;
-        let (month, day) = date_key(&t.today_label);
-        let year = chrono::Local::now().year();
-        let gone = chrono::NaiveDate::from_ymd_opt(year, month as u32 + 1, day)
-            .map_or(0, |d| d.weekday().num_days_from_monday() as i32);
-        let monday = t.today - gone;
+        let gone = chrono::Local::now().weekday().num_days_from_monday() as i32;
+        let monday = self.db.timeline.today - gone;
         monday..=monday + 6
     }
     /// Where the issues of this screen stand in [`Db::issues`].
@@ -537,7 +534,7 @@ impl State {
         let name = self.list_name();
         let how = self.lists.how.entry(name.clone()).or_default();
         f(how);
-        let to = [how.0.name(), how.1.name()];
+        let to = [how.0.row(), how.1.row()];
         if !self.order().contains(&self.cur) {
             self.cur = self.first();
         }
@@ -566,8 +563,8 @@ impl State {
         self.lists.how = all
             .into_iter()
             .map(|(name, v)| {
-                let group = Group::ALL.into_iter().find(|g| v[0] == g.name());
-                let sort = Sort::ALL.into_iter().find(|s| v[1] == s.name());
+                let group = Group::ALL.into_iter().find(|g| v[0] == g.row());
+                let sort = Sort::ALL.into_iter().find(|s| v[1] == s.row());
                 (name, (group.unwrap_or_default(), sort.unwrap_or_default()))
             })
             .collect();
