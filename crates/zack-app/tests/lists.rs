@@ -115,6 +115,10 @@ impl Ui {
         self.0.key(KeyEvent { key, mods });
         self.settle();
     }
+    fn run(&mut self, act: Act) {
+        self.0.update(|s, tx| s.run(act, tx));
+        self.settle();
+    }
     fn at(&self, key: &str) -> (f32, f32) {
         self.0.find(key).unwrap_or_else(|| panic!("no {key}"))
     }
@@ -207,11 +211,10 @@ fn every_group_holds_every_issue_once_in_every_order() {
 fn an_empty_group_is_a_column_but_no_heading() {
     let mut ui = Ui::new(plain(3));
     assert!(ui.has("group-Todo") && !ui.has("group-Backlog"));
-    ui.0.state.apply(Act::Board(true));
-    ui.settle();
+    ui.run(Act::Board(true));
     assert!(ui.has("col-Todo") && ui.has("col-Backlog"));
     // No column could show a board without groups.
-    ui.0.state.apply(Act::Lists(Do::Group(Group::None)));
+    ui.run(Act::Lists(Do::Group(Group::None)));
     assert_eq!(ui.s().how().0, Group::Status);
 }
 
@@ -237,11 +240,11 @@ fn a_list_is_sorted_once_per_change_and_not_per_frame() {
     }
     assert!(Arc::ptr_eq(&before, &ui.s().arrange()));
     let id = ui.s().cur.clone();
-    ui.0.state.apply(Act::Priority(vec![id], 4));
+    ui.run(Act::Priority(vec![id], 4));
     let after = ui.s().arrange();
     assert!(!Arc::ptr_eq(&before, &after));
     // The old data is back, and so is its order.
-    ui.0.state.apply(Act::Undo { sure: false });
+    ui.run(Act::Undo { sure: false });
     assert_eq!(ui.s().arrange().parts, before.parts);
 }
 
@@ -278,7 +281,7 @@ fn the_hand_and_the_keys_ask_for_the_same() {
     let mut hand = Ui::new(plain(6));
     hand.drop("row-Z-3", "row-Z-4", true);
     let mut keys = Ui::new(plain(6));
-    keys.0.state.cur = "Z-3".into();
+    keys.0.update(|s, _| s.cur = "Z-3".into());
     keys.press(Key::Down, true);
     let want = ["Z-1", "Z-2", "Z-4", "Z-3", "Z-5", "Z-6"];
     assert_eq!(ids(hand.s()), want);
@@ -286,7 +289,7 @@ fn the_hand_and_the_keys_ask_for_the_same() {
     let at = |ui: &Ui| ui.s().db.issue("Z-3").unwrap().position;
     assert_eq!(at(&hand), at(&keys));
     // One undo step each.
-    hand.0.state.apply(Act::Undo { sure: false });
+    hand.run(Act::Undo { sure: false });
     assert_eq!(ids(hand.s()), ids(&plain(6)));
 }
 
@@ -455,6 +458,19 @@ fn escape_puts_it_back() {
     assert!(ui.s().db == before && ui.s().toast.is_none());
     assert!(ui.s().lists.held.is_empty() && ui.s().lists.aim.is_none());
     assert!(ui.s().screen == Screen::Issues && ui.s().open.is_none());
+
+    // With a selection Esc means something else, but not before the hand is empty.
+    let mut s = plain(6);
+    s.sel.extend(["Z-2".to_string(), "Z-3".to_string()]);
+    let (before, sel) = (s.db.clone(), s.sel.clone());
+    let mut ui = Ui::new(s);
+    let (x, y) = ui.drag("row-Z-2", "row-Z-5", true);
+    assert_eq!(ui.s().lists.held, ["Z-2", "Z-3"]);
+    ui.press(Key::Escape, false);
+    assert!(ui.s().lists.held.is_empty());
+    ui.0.pointer_up(x, y);
+    ui.settle();
+    assert!(ui.s().db == before && ui.s().sel == sel);
 }
 
 #[test]
@@ -470,8 +486,7 @@ fn a_row_falls_on_a_project_in_the_sidebar_and_a_card_on_a_column() {
     let mut ui = Ui::new(s);
     ui.drop("row-Z-2", &format!("nav-project-{to}"), false);
     assert_eq!(ui.s().db.issue("Z-2").unwrap().project, to);
-    ui.0.state.apply(Act::Board(true));
-    ui.settle();
+    ui.run(Act::Board(true));
     ui.drop("row-Z-3", "col-Working", false);
     assert_eq!(ui.s().db.issue("Z-3").unwrap().st, St::Working);
     // Two cards in one column change places.
@@ -582,19 +597,19 @@ fn a_view_keeps_what_it_can_and_the_button_says_so() {
     let mut ui = Ui::new(s);
     let tree = ui.0.accessibility_json().to_string();
     assert!(tree.contains("Save view without “Due this week”"));
-    ui.0.state.apply(Act::Lists(Do::Name(None)));
+    ui.run(Act::Lists(Do::Name(None)));
     assert_eq!(ui.s().lists.name.text, "Private, High and urgent");
     ui.settle();
     assert!(ui.has("view-name"));
-    ui.0.state.lists.name = rune::TextEdit::new("Mine");
-    ui.0.state.apply(Act::Lists(Do::Named));
+    ui.0.update(|s, _| s.lists.name = rune::TextEdit::new("Mine"));
+    ui.run(Act::Lists(Do::Named));
     let v = &ui.s().db.views[0];
     assert_eq!((v.name.as_str(), &v.filter), ("Mine", &f));
     assert_eq!(ui.s().view, v.id);
     assert!(ui.s().lists.naming.is_none());
     // Only days: nothing a view could hold.
     let days = Do::Filter(Filter::default(), Some(Soon::Week));
-    ui.0.state.apply(Act::Lists(days));
+    ui.run(Act::Lists(days));
     assert!(!ui.s().can_save_view());
 }
 
