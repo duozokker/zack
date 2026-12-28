@@ -84,6 +84,41 @@ pub(super) fn takes(e: El, at: impl Fn(bool) -> Over + Clone + 'static) -> El {
 pub fn place(e: El, to: Place) -> El {
     takes(e, move |_| Over::Place(to.clone()))
 }
+/// Sales or Product: which side the project page shows, and where a dragged issue changes sides.
+pub fn sides(s: &State) -> El {
+    let t = &s.t;
+    let side = |side: Side, name: &str| {
+        let active = s.side == side;
+        let over = Over::Place(Place::Side(side));
+        let aimed = s.lists.aim.as_ref().is_some_and(|a| a.over == over);
+        let e = row().h(22.0).px(9.0).items_center().radius(3.0);
+        let e = if active || aimed {
+            e.fill(t.selected)
+        } else {
+            e.hover_fill(t.hover).press_fill(t.pressed)
+        };
+        let ink = if active { t.ink } else { t.ink3 };
+        let e = e
+            .key(format!("side-{name}"))
+            .child(txt(name, num(MEDIUM), ink))
+            .role("radio")
+            .checked(active)
+            .label(name)
+            .on_press(on(Act::Side(side)));
+        place(focusable(e, t), Place::Side(side))
+    };
+    row()
+        .h(28.0)
+        .px(2.0)
+        .gap(2.0)
+        .items_center()
+        .radius(6.0)
+        .border(1.0, t.line2)
+        .role("radiogroup")
+        .label("Side")
+        .child(side(Side::Sales, "Sales"))
+        .child(side(Side::Product, "Product"))
+}
 /// Whether letting go now would put them into this group.
 pub(super) fn is_aimed(s: &State, part: &Part) -> bool {
     let aim = s.lists.aim.as_ref();

@@ -216,7 +216,7 @@ Never on hover, navigation, opening, closing or typing, and never while a worksp
 | Board | 5 columns `minmax(216, 1fr)`, 8 apart, 12 padding, then the Done rail, 44 wide. Fits 1440 without scrolling |
 | Main panel | 8 from top, right and bottom, 0 from the sidebar, radius 10 |
 | Panel header | 44 high, padding 16 left, 10 right. One row for title, tabs and tools |
-| Filter bar | 40 high, only while an unsaved filter is active |
+| Filter bar | 40 high or more when the chips wrap, only while a filter is active that the open view does not hold |
 | Issue row | 36 high, 8 outside margin, 8 inside |
 | Group header | 32 high, sticky, ring aligned with the row rings at 40 |
 | Table row | 44 high, table head 26 |
@@ -310,8 +310,10 @@ Also: `unknown` health is a hollow `idle` dot with "No update". A label's stored
 - *Approval is bound to what was on screen.* If keys, agent, machine or time change before the click arrives, the server rejects it and the card returns with the change marked.
 - *Done without an answer* sets the issue to Blocked and tells the agent. It never disappears silently.
 
-**Issues.** Row order: checkbox (on hover, cursor or selection), ring, ID, title, draft mark, labels, PR, project, priority, badge, updated. Groups in the order of the ring table with Backlog before Done; Done is folded. Hover moves the cursor, so `Space` always peeks what you look at. 
+**Issues.** Row order: checkbox (on hover, cursor or selection), ring, ID, title, draft mark, labels, PR, project, priority, badge, updated. Groups in the order of the ring table with Backlog before Done; Done is folded. Hover moves the cursor, so `Space` always peeks what you look at. The Filter button also holds Group by (status, person, project, priority, milestone, none) and Sort by (priority, due date, newest, recently changed); right-click on a group header offers both, too. Each list keeps its own on this device. Issues without a value are the last group before Done, and Done stays one group whatever the list is grouped by. 
 *Agent drafts* have a dashed edge, the Draft badge instead of a number, "by hermes-fra" and the Approve micro button, in the list and on the board. Approval assigns the next number and the toast names it. A number is never reused, also not after Undo. Until then status, priority, assignee and project are fixed ("Approve the draft first"), the card cannot be dragged, and Copy link gives a proposal link.
+*Moving:* a row or card goes up and down inside its priority, onto another group, or onto a project in the sidebar. A 2 pt line in `accent.mark` shows where it lands: at the pointer inside the priority, at its sorted place in another group. Where a drop is impossible there is no line and no fill, and letting go changes nothing. The place it left is hollow at 40 %, a selection moves as one with one undo. The order is set by hand only while the list is sorted by priority.
+*Views:* a changed filter inside a view offers Update view beside the chips. Days (due this week, overdue) are not saved, and the button says so: Save view without “Overdue”.
 *Board:* five open states side by side, own scroll, drag or `S`. Done is a 44 rail with ring and count, a click unfolds it, a card can be dropped on it. When the columns do not fit, a 48 pt fade on the cut side and a slim scrollbar show that there is more.
 
 Inspector: ID and PR, title, properties, **Handoff Stand** (Done, Next, Needs, From), description, sub-issues, relations, activity, comment. Undo stands beside every agent write that changed a value.
@@ -351,6 +353,7 @@ Inspector: ID and PR, title, properties, **Handoff Stand** (Done, Next, Needs, F
 | | `Enter` | Open |
 | | `X`, `Shift+↓` `↑`, `Shift+click` | Select |
 | | `S` `P` `A` | Status, priority, assign, for the selection or the row |
+| | `⌥↑` `⌥↓` | Move up or down inside the priority |
 | | `F` | Filter |
 | | `V` | List or board. `←` `→` changes the column |
 | Menus | `1` to `9`, `↓` `↑`, `Enter` | Choose |
