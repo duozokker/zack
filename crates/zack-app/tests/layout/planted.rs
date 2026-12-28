@@ -78,6 +78,7 @@ fn found(broken: bool) -> Vec<(Kind, String)> {
         zoom: 1.0,
         viewport: (400.0, 300.0),
         screen: "planted",
+        overlay: "",
         names: &[],
         buttons: None,
     };

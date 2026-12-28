@@ -48,7 +48,7 @@ const PROJECTS: [&str; 4] = [
 fn long<const N: usize>(from: [&str; N], n: usize) -> String {
     from[n % N].into()
 }
-/// One letter, the same for the same kind of thing.
+/// One letter, the same for the same kind of thing. None of them is a word or a key in the app.
 fn letter(c: char) -> String {
     c.into()
 }
@@ -69,23 +69,27 @@ pub fn apply(db: &mut Db, data: Data) {
 }
 
 fn rename(db: &mut Db, wide: bool) {
-    let title = |n| if wide { long(TITLES, n) } else { letter('a') };
-    let name = |n| if wide { long(NAMES, n) } else { letter('c') };
+    let title = |n| if wide { long(TITLES, n) } else { letter('ø') };
+    let name = |n| if wide { long(NAMES, n) } else { letter('þ') };
     let project = |n| {
-        if wide { long(PROJECTS, n) } else { letter('b') }
+        if wide {
+            long(PROJECTS, n)
+        } else {
+            letter('ð')
+        }
     };
     let words = |n| {
         if wide {
             long(TITLES, n + 1)
         } else {
-            letter('e')
+            letter('æ')
         }
     };
     let label = |n| {
         if wide {
             long(PROJECTS, n + 1)
         } else {
-            letter('l')
+            letter('ł')
         }
     };
 
@@ -127,7 +131,7 @@ fn rename(db: &mut Db, wide: bool) {
             a.wake = words(0);
             a.access = words(1);
         } else {
-            (a.machine, a.wake, a.access) = (letter('m'), letter('w'), letter('x'));
+            (a.machine, a.wake, a.access) = (letter('đ'), letter('ħ'), letter('ŋ'));
         }
     }
     for (n, a) in db.inbox.iter_mut().chain(&mut db.snoozed).enumerate() {
@@ -154,7 +158,7 @@ fn rename(db: &mut Db, wide: bool) {
                 *key = format!("{key}_FOR_THE_PRODUCTION_BILLING_WEBHOOK_EU_CENTRAL");
                 *use_ = words(n);
             } else {
-                (*key, *use_) = (letter('K'), letter('u'));
+                (*key, *use_) = (letter('œ'), letter('ß'));
             }
         }
     }

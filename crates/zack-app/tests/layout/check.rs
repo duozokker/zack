@@ -75,8 +75,10 @@ pub struct Finding {
 pub struct Window<'a> {
     pub zoom: f32,
     pub viewport: (f32, f32),
-    /// The part of the app that is up: screen and overlay.
+    /// The screen, and the dialog or menu over it. A cause is named after the one it lives in, so
+    /// a fault of the screen behind a dialog is not counted again under the dialog.
     pub screen: &'a str,
+    pub overlay: &'a str,
     /// Workspace words and what kind of thing each is, longest first.
     pub names: &'a [(String, &'static str)],
     /// The system's own window buttons, `[left, top, right, bottom]`.
@@ -139,8 +141,6 @@ struct Page<'a> {
 
 /// Where an element ends up after its ancestors.
 struct Seen {
-    /// The part that reaches the window, by scrolling if need be.
-    shown: Edges,
     /// Lost on the left or right, and on the top or bottom, and to whom.
     lost: [(f32, Option<usize>); 2],
     /// Somewhere along a list, not on screen right now.
@@ -173,8 +173,30 @@ impl Page<'_> {
                 out = out.replace(name.as_str(), kind);
             }
         }
+        // One-letter names only count where they stand alone.
+        let letter = |run: &str| {
+            let found = self
+                .w
+                .names
+                .iter()
+                .find(|n| n.0 == run && run.chars().count() == 1);
+            found.map_or_else(|| run.to_string(), |n| n.1.to_string())
+        };
+        let mut alone = String::new();
+        let mut run = String::new();
+        for c in out.chars().chain(['\0']) {
+            if c.is_alphanumeric() {
+                run.push(c);
+                continue;
+            }
+            alone.push_str(&letter(&run));
+            run.clear();
+            if c != '\0' {
+                alone.push(c);
+            }
+        }
         let mut short = String::new();
-        for c in out.chars() {
+        for c in alone.chars() {
             if !c.is_ascii_digit() {
                 short.push(c);
             } else if !short.ends_with('#') {
@@ -192,9 +214,12 @@ impl Page<'_> {
     fn describe(&self, i: usize, show: impl Fn(&str) -> String) -> String {
         let e = &self.all[i];
         let named = e.label.as_deref().or(e.accessible_name.as_deref());
-        if let Some(t) = self.words(i) {
+        let named = named.filter(|n| !n.is_empty());
+        if let Some(n) = named.filter(|_| self.control(i)) {
+            format!("{} “{}”", e.role, show(n))
+        } else if let Some(t) = self.words(i) {
             format!("text “{}”", show(t))
-        } else if let Some(n) = named.filter(|n| !n.is_empty()) {
+        } else if let Some(n) = named {
             format!("{} “{}”", e.role, show(n))
         } else if let Some(t) = self.inside(i).find_map(|j| self.words(j)) {
             format!("{} around “{}”", e.role, show(t))
@@ -225,7 +250,7 @@ impl Page<'_> {
             .filter_map(|j| self.all[j].key.as_deref())
             .collect();
         let region = match self.layer(i) {
-            Some("layer") => self.w.screen,
+            Some("layer" | "menu") => self.w.overlay,
             Some(k) => k,
             None if keys.contains(&"sidebar") => "sidebar",
             None => self.w.screen,
@@ -279,7 +304,6 @@ impl Page<'_> {
             r[hi] = r[hi].clamp(0.0, end);
         }
         Seen {
-            shown: r,
             lost,
             scrolled_away,
         }
@@ -452,7 +476,8 @@ impl Page<'_> {
         for (n, &(a, ra, over)) in inks.iter().enumerate() {
             for &(b, rb, _) in &inks[n + 1..] {
                 let (x, y) = overlap(ra, rb);
-                if real(x, y) && self.layer(a) == self.layer(b) && !family(a, b) {
+                let link = self.inline(a, b) || self.inline(b, a);
+                if real(x, y) && self.layer(a) == self.layer(b) && !family(a, b) && !link {
                     add(a, b, x, y);
                 }
             }
@@ -526,6 +551,9 @@ impl Page<'_> {
                 let Some(j) = self.in_the_way(rt, i, mx + sx, my + sy) else {
                     continue;
                 };
+                if self.meant_to_cover(i, j) {
+                    continue;
+                }
                 match over.iter_mut().find(|o| o.1 == j) {
                     Some(o) => o.0 += 1,
                     None => over.push((1, j)),
@@ -546,6 +574,26 @@ impl Page<'_> {
                 );
             }
         }
+    }
+    /// The issue panel is a drawer that closes again, a list row scrolls out from under a bar that
+    /// floats over the list, and a link sits inside its own sentence.
+    fn meant_to_cover(&self, i: usize, over: usize) -> bool {
+        let (mine, theirs) = (self.layer(i), self.layer(over));
+        mine != theirs && theirs == Some("inspector")
+            || self.all[i].role == "option" && matches!(theirs, Some("toast" | "capsule"))
+            || self.inline(i, over)
+    }
+    /// `part` is a stretch of words inside the paragraph `of`.
+    fn inline(&self, part: usize, of: usize) -> bool {
+        let part = &self.all[part];
+        let words = part.text.as_deref().or(part.label.as_deref());
+        words.is_some_and(|w| {
+            w.chars().count() >= 8
+                && self.all[of].wrap
+                && self
+                    .words(of)
+                    .is_some_and(|all| all.len() > w.len() && all.contains(w))
+        })
     }
     /// What a click or an eye finds at a spot of control `i` instead of the control.
     fn in_the_way<S: 'static>(&self, rt: &Runtime<S>, i: usize, x: f32, y: f32) -> Option<usize> {

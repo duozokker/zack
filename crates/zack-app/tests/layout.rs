@@ -19,7 +19,7 @@ use data::Data;
 use rune::{ChromeInsets, Env, Runtime};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use zack_app::state::{Act, Screen, State, ToastAct};
 use zack_app::{keys, scenes, views};
 
@@ -183,15 +183,20 @@ fn findings(case: &Case) -> Vec<Finding> {
     let drawn = std::panic::catch_unwind(|| {
         let rt = open(case);
         let s = &rt.state;
-        let screen = match &s.ov {
-            Some(o) => format!("{o:?}"),
-            None => format!("{:?}", s.screen),
+        let word = |x: String| {
+            x.chars()
+                .take_while(char::is_ascii_alphanumeric)
+                .collect::<String>()
+                .to_lowercase()
         };
-        let screen: String = screen
-            .chars()
-            .take_while(char::is_ascii_alphanumeric)
-            .collect::<String>()
-            .to_lowercase();
+        // My Issues is the issue list with a filter.
+        let screen = match s.screen {
+            Screen::My => "issues".into(),
+            x => word(format!("{x:?}")),
+        };
+        let overlay =
+            s.ov.as_ref()
+                .map_or_else(String::new, |o| word(format!("{o:?}")));
         let names = data::names(&s.db);
         let k = case.zoom;
         check(
@@ -200,6 +205,7 @@ fn findings(case: &Case) -> Vec<Finding> {
                 zoom: k,
                 viewport: (case.size.0 / k, case.size.1 / k),
                 screen: &screen,
+                overlay: &overlay,
                 names: &names,
                 buttons: case
                     .platform
@@ -243,14 +249,64 @@ fn draws_its_own_frame() -> bool {
     rects(None) != rects(Some("macOS"))
 }
 
+/// Everything the checks look at. Themes and accents change none of it.
+fn shape(scene: Scene) -> String {
+    let mut out = String::new();
+    for (data, stretched) in [(Data::Normal, false), (Data::Long, true)] {
+        let case = Case {
+            scene,
+            size: SIZES[2],
+            zoom: 1.0,
+            stretched,
+            data,
+            platform: None,
+        };
+        for e in open(&case).elements() {
+            out += &format!(
+                "{:?}{}{:?}{:?}{:?}{:?}{}{}{}{};",
+                e.key,
+                e.role,
+                e.text,
+                e.label,
+                e.rect,
+                e.target,
+                e.radius,
+                e.effective_fill.is_some(),
+                e.border_color.is_some(),
+                e.clips,
+            );
+        }
+    }
+    out
+}
+
+/// The screens to draw, and those that look exactly like one of them.
+fn distinct_scenes() -> (Vec<Scene>, Vec<String>) {
+    let mut kept: Vec<(Scene, String)> = vec![];
+    let mut same = vec![];
+    for scene in all_scenes() {
+        let drawn = shape(scene);
+        match kept.iter().find(|k| k.1 == drawn) {
+            Some(k) => same.push(format!("{} = {}", scene.0, k.0.0)),
+            None => kept.push((scene, drawn)),
+        }
+    }
+    (kept.into_iter().map(|k| k.0).collect(), same)
+}
+
 fn cases() -> Vec<Case> {
     let only = std::env::var("ZACK_LAYOUT_SCENE").ok();
     let own_frame = draws_its_own_frame();
-    let mut out = vec![];
-    for scene in all_scenes() {
-        if only.as_ref().is_some_and(|o| o != scene.0) {
-            continue;
+    let scenes = match &only {
+        Some(o) => all_scenes().into_iter().filter(|s| s.0 == o.as_str()).collect(),
+        None => {
+            let (scenes, same) = distinct_scenes();
+            println!("drawn once: {}", same.join(", "));
+            scenes
         }
+    };
+    let mut out = vec![];
+    for scene in scenes {
         for size in SIZES {
             for zoom in ZOOMS {
                 for stretched in [false, true] {
@@ -308,8 +364,9 @@ fn add(causes: &mut Causes, case: &Case, f: Finding) {
     }
 }
 
-/// Draws all cases, side by side.
-fn run(cases: &[Case]) -> Causes {
+/// Draws all cases, side by side. Also says how long the threads worked, added up.
+fn run(cases: &[Case]) -> (Causes, u64) {
+    let worked = AtomicU64::new(0);
     let next = AtomicUsize::new(0);
     let causes = Mutex::new(Causes::new());
     let hands = std::thread::available_parallelism().map_or(4, |n| n.get().min(16));
@@ -317,7 +374,9 @@ fn run(cases: &[Case]) -> Causes {
         for _ in 0..hands {
             scope.spawn(|| {
                 while let Some(case) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let started = std::time::Instant::now();
                     let found = findings(case);
+                    worked.fetch_add(started.elapsed().as_millis() as u64, Ordering::Relaxed);
                     let mut all = causes.lock().unwrap();
                     for f in found {
                         add(&mut all, case, f);
@@ -326,14 +385,14 @@ fn run(cases: &[Case]) -> Causes {
             });
         }
     });
-    causes.into_inner().unwrap()
+    (causes.into_inner().unwrap(), worked.into_inner() / 1000)
 }
 
 fn line(kind: Kind, cause: &str) -> String {
     format!("{} | {cause}", kind.tag())
 }
 
-fn report(causes: &Causes, cases: usize) -> String {
+fn report(causes: &BTreeMap<&(Kind, String), &Cause>, cases: usize) -> String {
     let mut out = format!(
         "# Layout findings\n\n{} causes in {cases} drawn windows. Worst first: first by what it does to a person, then by how\nmany people would meet it.\n",
         causes.len()
@@ -364,18 +423,19 @@ fn report(causes: &Causes, cases: usize) -> String {
 fn no_new_layout_findings() {
     let started = std::time::Instant::now();
     let cases = cases();
-    let causes = run(&cases);
+    let (causes, worked) = run(&cases);
     println!(
-        "{} windows, {} causes, {:.1} s",
+        "{} windows, {} causes, {:.1} s ({worked} s of work)",
         cases.len(),
         causes.len(),
         started.elapsed().as_secs_f32()
     );
+    let all: BTreeMap<_, _> = causes.iter().collect();
     if let Ok(path) = std::env::var("ZACK_LAYOUT_REPORT") {
-        std::fs::write(path, report(&causes, cases.len())).unwrap();
+        std::fs::write(path, report(&all, cases.len())).unwrap();
     }
     if std::env::var_os("ZACK_LAYOUT_SCENE").is_some() {
-        println!("{}", report(&causes, cases.len()));
+        println!("{}", report(&all, cases.len()));
         return;
     }
     let found: BTreeSet<String> = causes.keys().map(|(k, c)| line(*k, c)).collect();
@@ -392,17 +452,16 @@ fn no_new_layout_findings() {
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .map(str::to_string)
         .collect();
-    let new: Vec<String> = causes
+    let new: BTreeMap<_, _> = causes
         .iter()
         .filter(|((k, c), _)| !known.contains(&line(*k, c)))
-        .map(|((k, c), x)| format!("{}\n    {}", x.sentence, line(*k, c)))
         .collect();
     let fixed: Vec<&String> = known.difference(&found).collect();
     assert!(
         new.is_empty() && fixed.is_empty(),
-        "\n{} new layout findings:\n  {}\n\n{} listed in tests/layout-known.txt but gone, delete these lines:\n{}\n",
+        "\n{} new layout findings:\n{}\n{} listed in tests/layout-known.txt but gone, delete these lines:\n{}\n",
         new.len(),
-        new.join("\n  "),
+        report(&new, cases.len()),
         fixed.len(),
         fixed.iter().map(|l| format!("{l}\n")).collect::<String>(),
     );
