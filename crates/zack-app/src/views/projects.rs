@@ -6,6 +6,7 @@ use super::widgets::*;
 use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
+use crate::state::plan::Do;
 use crate::state::{Act, PTab, Screen, State};
 use rune::{Cx, El, col, el, row};
 
@@ -14,29 +15,39 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return page(s, p, cx);
     }
     let t = &s.t;
-    let mut tabs = vec![("Overview", PTab::Overview), ("Roadmap", PTab::Roadmap)];
-    if s.db.cycle.is_some() {
-        tabs.push(("Cycles", PTab::Cycles));
-    }
+    let tabs = [
+        ("Overview", PTab::Overview),
+        ("Roadmap", PTab::Roadmap),
+        ("Cycles", PTab::Cycles),
+    ];
     let tabs = tabs
         .into_iter()
         .map(|(l, v)| (l.to_string(), s.ptab == v, Act::ProjectTab(v)))
         .collect();
-    let new = button(
-        t,
-        Kind::Secondary,
-        Some(&icons::PLUS),
-        "New project",
-        "",
-        Act::NewProject,
-    );
+    let new = |label, key: &str, act| {
+        button(t, Kind::Secondary, Some(&icons::PLUS), label, "", act).key(key.to_string())
+    };
+    let tools = match s.ptab {
+        PTab::Overview => vec![],
+        PTab::Roadmap => vec![plan::zoom(s)],
+        PTab::Cycles => {
+            let act = Act::Plan(Do::NewCycle(String::new()));
+            vec![new("New cycle", "new-cycle", act)]
+        }
+    };
+    let tools = if s.ptab == PTab::Cycles {
+        tools
+    } else {
+        let project = new("New project", "new-project", Act::NewProject);
+        tools.into_iter().chain([project]).collect()
+    };
     col()
         .grow(1.0)
         .min_h(0.0)
-        .child(header(t, "Projects", tabs, vec![new]))
+        .child(header(t, "Projects", tabs, tools))
         .child(match s.ptab {
             PTab::Overview => overview(s),
-            PTab::Roadmap => roadmap(s),
+            PTab::Roadmap => roadmap(s, cx),
             PTab::Cycles => cycles(s, cx),
         })
 }
@@ -58,7 +69,7 @@ fn overview(s: &State) -> El {
         ("Progress", 0.16),
         ("Next milestone", 0.37),
         ("Lead", 130.0),
-        ("Target", 70.0),
+        ("Target", 84.0),
     ];
     let rows = s.db.active().map(|p| {
         let (d, n) = s.db.progress(&p.id);
@@ -71,10 +82,10 @@ fn overview(s: &State) -> El {
             }
             None => row().child(txt("None yet", BODY, t.ink3)),
         };
-        let target = match (p.target.as_str(), p.health) {
-            ("", _) => txt("No date", BODY, t.ink3),
-            (d, Health::Off) => txt(d, num(BODY), t.needs.ink),
-            (d, _) => txt(d, num(BODY), t.ink2),
+        let target = match (s.ends(p).1, p.health) {
+            (None, _) => txt("No date", BODY, t.ink3),
+            (Some(d), Health::Off) => txt(s.say_day(d), num(BODY), t.needs.ink),
+            (Some(d), _) => txt(s.say_day(d), num(BODY), t.ink2),
         };
         let e = table_row(t)
             .hover_fill(t.hover)
@@ -105,7 +116,7 @@ fn overview(s: &State) -> El {
                     .child(badge(s, &p.lead))
                     .child(cut(s.db.name(&p.lead), BODY, t.ink)),
             ))
-            .child(cell(70.0, row().justify_end().child(target)).pr(0.0));
+            .child(cell(84.0, row().justify_end().child(target)).pr(0.0));
         let id = p.id.clone();
         let e = focusable(
             e.key(format!("project-{}", p.id))
@@ -117,12 +128,17 @@ fn overview(s: &State) -> El {
         actions::menu(e, move |_| On::Project(id.clone()))
     });
     let (outer, inner) = tables("projects");
-    outer.child(
-        inner
-            .child(table_head(t, &heads))
-            .children(rows)
-            .children(plan::archived(s)),
-    )
+    let inner = if s.db.active().next().is_some() {
+        inner.child(table_head(t, &heads)).children(rows)
+    } else {
+        inner.child(empty(
+            t,
+            "No projects yet",
+            "A project holds the issues of one goal, with a lead and a day.",
+            None,
+        ))
+    };
+    outer.child(inner.children(plan::archived(s)))
 }
 
 // ── Roadmap ────────────────────────────────────────────────────────────────
@@ -139,9 +155,9 @@ fn next_milestone(s: &State, p: &Project, next: Option<&Milestone>) -> El {
     let t = &s.t;
     let e = col().w(NEXT_W).pr(12.0);
     let Some(m) = next else {
-        let words = match p.target.as_str() {
-            "" => "No target date".to_string(),
-            d => format!("Target {d}"),
+        let words = match s.ends(p).1 {
+            None => "No target date".to_string(),
+            Some(d) => format!("Target {}", s.say_day(d)),
         };
         return e.child(cut(words, BODY, t.ink3));
     };
@@ -154,12 +170,35 @@ fn next_milestone(s: &State, p: &Project, next: Option<&Milestone>) -> El {
     e.child(cut(&m.name, BODY, t.ink)).child(date)
 }
 
-fn roadmap(s: &State) -> El {
+/// Room for the widest month name in English or German, with its gap on both sides.
+pub const MONTH_W: f32 = 44.0;
+const AXIS_H: f32 = 32.0;
+const CYCLE_H: f32 = 32.0;
+/// The label of today stands left of its line and is this wide.
+const TODAY_W: f32 = 62.0;
+
+/// How wide the chart is drawn: what the names leave, and never too narrow to read.
+fn chart_width(s: &State, window: f32) -> f32 {
+    let side = if s.mini { 52.0 } else { 220.0 };
+    let names = PROJECT_W + HEALTH_W + NEXT_W;
+    (window - side - 8.0 - 2.0 - 32.0 - names).max(380.0)
+}
+
+fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
     let t = &s.t;
     let tl = &s.db.timeline;
-    let span = tl.span.max(1) as f32;
+    let (months, end) = s.months();
+    let span = end.max(1) as f32;
+    let width = chart_width(s, cx.window_size().0);
     let x = move |d: i32| d as f32 / span;
     let hit = |p: &Project, m: &Milestone| m.day < tl.today && p.health != Health::Off;
+    // Those of the whole workspace stand here once. A project has its own on its page.
+    let band: Vec<&Cycle> =
+        s.db.cycles
+            .iter()
+            .filter(|c| c.project.is_empty() && c.to >= 0 && c.from < end)
+            .collect();
+    let first = AXIS_H + if band.is_empty() { 0.0 } else { CYCLE_H };
 
     let title = |w: f32, l: &str| txt(l, META, t.ink3).w(w);
     let names = col()
@@ -172,6 +211,13 @@ fn roadmap(s: &State) -> El {
                 .child(title(HEALTH_W, "Health"))
                 .child(title(NEXT_W, "Next milestone")),
         )
+        .children((!band.is_empty()).then(|| {
+            row()
+                .h(CYCLE_H)
+                .items_center()
+                .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
+                .child(txt("Cycles", BODY, t.ink3))
+        }))
         .children(s.db.active().map(|p| {
             let e = row()
                 .h(ROW_H)
@@ -210,32 +256,76 @@ fn roadmap(s: &State) -> El {
         .key("chart")
         .grow(1.0)
         .min_w(380.0)
-        .h(32.0 + ROW_H * s.db.active().count() as f32)
+        .h(first + ROW_H * s.db.active().count() as f32)
         .clip_x();
-    for (name, d) in &tl.months {
-        chart = chart
-            .child(
-                txt(name, META, t.ink3)
+    // Every month has its line. Names are left out before they would touch, or lie under today's.
+    let step = (MONTH_W * months.len() as f32 / width).ceil().max(1.0) as usize;
+    let now = x(tl.today) * width;
+    for (n, (at, d)) in months.iter().enumerate() {
+        let left = x(*d) * width + 8.0;
+        let covered = left < now && left + MONTH_W - 12.0 > now - TODAY_W - 4.0;
+        if n % step == 0 && !covered {
+            chart = chart.child(
+                txt(at.format("%b").to_string(), META, t.ink3)
+                    .key(format!("month-{n}"))
                     .pin(None, Some(6.0), None, None)
                     .left_frac(x(*d))
                     .ml(8.0),
-            )
-            .child(
-                el().pin(None, Some(32.0), None, Some(0.0))
-                    .left_frac(x(*d))
-                    .w(1.0)
-                    .fill(t.line),
             );
+        }
+        chart = chart.child(
+            el().pin(None, Some(32.0), None, Some(0.0))
+                .left_frac(x(*d))
+                .w(1.0)
+                .fill(t.line),
+        );
+    }
+    if !band.is_empty() {
+        chart = chart.child(
+            el().pin(Some(0.0), Some(first - 1.0), Some(0.0), None)
+                .h(1.0)
+                .fill(t.line),
+        );
+    }
+    for c in band {
+        // The last day belongs to it.
+        let (from, to) = (c.from.max(0), (c.to + 1).min(end));
+        let name = format!("{}, {}", c.name, c.dates);
+        let mut e = row()
+            .key(format!("band-{}", c.id))
+            .pin(None, Some(AXIS_H + 6.0), None, None)
+            .left_frac(x(from))
+            .w_frac(x(to - from))
+            .h(20.0)
+            .px(6.0)
+            .items_center()
+            .radius(5.0)
+            .border(1.0, t.line2)
+            .hover_fill(t.hover);
+        if c.from <= tl.today && tl.today <= c.to {
+            e = e.fill(t.plate);
+        }
+        if x(to - from) * width > 40.0 {
+            e = e.child(cut(&c.name, META, t.ink2));
+        }
+        let e = e.role("button").label(&*name).help(name);
+        chart = chart.child(focusable(
+            e.on_press(on(Act::ProjectTab(PTab::Cycles))),
+            t,
+        ));
     }
     for (n, p) in s.db.active().enumerate() {
-        let top = 32.0 + ROW_H * n as f32;
+        let top = first + ROW_H * n as f32;
+        let (start, target) = s.ends(p);
+        let from = start.map_or(p.from, |d| s.day_at(d));
+        let to = target.map(|d| s.day_at(d));
         chart = chart.child(
             el().pin(Some(0.0), Some(top + ROW_H - 1.0), Some(0.0), None)
                 .h(1.0)
                 .fill(t.line),
         );
         let (d, total) = s.db.progress(&p.id);
-        if p.to > p.from {
+        if let Some(to) = to.filter(|to| *to > from) {
             let share = if total == 0 {
                 0.0
             } else {
@@ -243,8 +333,8 @@ fn roadmap(s: &State) -> El {
             };
             let bar = el()
                 .pin(None, Some(top + 14.0), None, None)
-                .left_frac(x(p.from))
-                .w_frac(x(p.to - p.from))
+                .left_frac(x(from))
+                .w_frac(x(to - from))
                 .h(BAR_H)
                 .radius(6.0)
                 .fill(t.plate)
@@ -265,12 +355,14 @@ fn roadmap(s: &State) -> El {
             ));
         }
         // Overdue is one calm line from the missed date to today. The words stand in the column.
-        if p.health == Health::Off && p.to > 0 && p.to < tl.today {
+        if p.health == Health::Off
+            && let Some(to) = to.filter(|to| *to < tl.today)
+        {
             chart = chart.child(
                 row()
                     .pin(None, Some(top + ROW_H / 2.0 - 1.0), None, None)
-                    .left_frac(x(p.to))
-                    .w_frac(x(tl.today - p.to))
+                    .left_frac(x(to))
+                    .w_frac(x(tl.today - to))
                     .pl(MARK / 2.0 + 3.0)
                     .pr(4.0)
                     .child(el().h(2.0).grow(1.0).radius(1.0).fill(t.needs.glyph))
@@ -301,8 +393,8 @@ fn roadmap(s: &State) -> El {
                 .pin(None, Some(5.0), None, None)
                 .left_frac(x(tl.today))
                 // Wide enough to cover a month name it would otherwise cut.
-                .ml(-66.0)
-                .w(62.0)
+                .ml(-TODAY_W - 4.0)
+                .w(TODAY_W)
                 .h(20.0)
                 .items_center()
                 .justify_end()
@@ -342,7 +434,15 @@ fn roadmap(s: &State) -> El {
 fn cycles(s: &State, cx: &mut Cx<State>) -> El {
     let t = &s.t;
     let Some(c) = &s.db.cycle else {
-        return empty(t, "No cycle is running", "", None);
+        if s.db.cycles.is_empty() {
+            let hint = "Two weeks with a start and an end, for one project or for everybody.";
+            return empty(t, "No cycles yet", hint, None);
+        }
+        let none = txt("No cycle is running", LEAD, t.ink2);
+        return scroll("cycles")
+            .pb(48.0)
+            .child(row().px(16.0).pt(24.0).pb(8.0).child(none))
+            .child(plan::other_cycles(s));
     };
     let pool = s.pool();
     let n = |st: St| pool.iter().filter(|i| i.st == st).count() as f32;
@@ -357,8 +457,20 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
             row()
                 .gap(8.0)
                 .items_center()
-                .child(txt(&c.name, LEAD.lh(20.0), t.ink))
-                .child(txt(format!("{}, {}", c.dates, c.note), num(BODY), t.ink3))
+                .child(plan::cycle_press(
+                    s,
+                    c,
+                    row()
+                        .min_w(0.0)
+                        .shrink()
+                        .px(6.0)
+                        .mx(-6.0)
+                        .radius(6.0)
+                        .gap(8.0)
+                        .items_center()
+                        .child(cut(&c.name, LEAD.lh(20.0), t.ink))
+                        .child(txt(format!("{}, {}", c.dates, c.note), num(BODY), t.ink3)),
+                ))
                 .child(gap())
                 .child(txt(
                     format!("{} of {} done", done as usize, pool.len()),
@@ -382,30 +494,11 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
         );
     let id = c.id.clone();
     let head = actions::menu(head, move |_| On::Cycle(id.clone()));
-    let mut e = scroll("cycles").pb(48.0).child(head).child(groups(s, cx));
-    if !s.db.earlier.is_empty() {
-        e = e.child(
-            row()
-                .h(32.0)
-                .mt(12.0)
-                .px(16.0)
-                .items_center()
-                .child(txt("Earlier", MEDIUM, t.ink2)),
-        );
-    }
-    e.children(s.db.earlier.iter().map(|c| {
-        let id = c.id.clone();
-        let e = row()
-            .h(36.0)
-            .px(16.0)
-            .gap(10.0)
-            .items_center()
-            .child(txt(&c.name, MEDIUM, t.ink))
-            .child(txt(&c.dates, num(BODY), t.ink3))
-            .child(gap())
-            .child(txt(&c.note, num(BODY), t.ink3));
-        actions::menu(e, move |_| On::Cycle(id.clone()))
-    }))
+    scroll("cycles")
+        .pb(48.0)
+        .child(head)
+        .child(groups(s, cx))
+        .child(plan::other_cycles(s))
 }
 
 // ── Project page ───────────────────────────────────────────────────────────
@@ -453,73 +546,18 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
                 .child(progress_ring(t, d, n))
                 .child(txt(format!("{d} of {n} done"), num(BODY), t.ink)),
         )
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(badge(s, &p.lead))
-                .child(txt(s.db.name(&p.lead), BODY, t.ink)),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(ic(&icons::CALENDAR, 14.0, t.ink2))
-                .child(txt(
-                    if p.target.is_empty() {
-                        "No date"
-                    } else {
-                        &p.target
-                    },
-                    num(BODY),
-                    t.ink2,
-                )),
-        );
+        .children(plan::facts(s, p));
     let mut inner = col()
         .w_full()
         .max_w(824.0)
         .px(32.0)
         .pt(28.0)
         .pb(20.0)
-        .child(txt(&p.name, TITLE, t.ink).role("heading"))
-        .child(para(&p.goal, CONTEXT, t.ink2).mt(4.0))
+        .child(plan::title(s, p))
         .child(facts)
-        .children(plan::settings(s, p));
-    if !p.ms.is_empty() {
-        let today = s.db.timeline.today;
-        inner = inner.child(
-            col()
-                .mt(24.0)
-                .child(txt("Milestones", BOLD, t.ink).mb(8.0))
-                .children(p.ms.iter().map(|m| {
-                    let past = m.day < today;
-                    let late = past && p.health == Health::Off;
-                    let date = if late {
-                        format!("{}, {} days late", m.date, today - m.day)
-                    } else {
-                        m.date.clone()
-                    };
-                    let id = m.id.clone();
-                    let e = row()
-                        .h(32.0)
-                        .gap(8.0)
-                        .items_center()
-                        .child(diamond(t, past && !late, 12.0))
-                        .child(txt(
-                            &m.name,
-                            BODY,
-                            if past && !late { t.ink3 } else { t.ink },
-                        ))
-                        .child(gap())
-                        .child(txt(
-                            date,
-                            num(BODY),
-                            if late { t.needs.ink } else { t.ink3 },
-                        ));
-                    actions::menu(e, move |_| On::Milestone(id.clone()))
-                })),
-        );
-    }
+        .children(plan::settings(s, p))
+        .children(plan::milestones(s, p))
+        .children(plan::own_cycles(s, p));
     if p.product {
         let part = |x: Side, l: &str| (None, l.to_string(), s.side == x, Act::Side(x));
         inner = inner.child(row().mt(28.0).child(segment(

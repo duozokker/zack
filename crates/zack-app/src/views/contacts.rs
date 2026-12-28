@@ -5,7 +5,7 @@ use super::widgets::*;
 use crate::icons;
 use crate::model::*;
 use crate::state::contacts::{ContactAct, read_step, step_title};
-use crate::state::{Act, State, wiki_links};
+use crate::state::{Act, State, plan, wiki_links};
 use rune::{Cx, El, GrowthSpec, TextEdit, TextStyle, col, el, row, text_input};
 use std::rc::Rc;
 
@@ -16,18 +16,19 @@ fn act(a: ContactAct) -> Act {
     Act::Contact(a)
 }
 
-/// The end of the project's header. Without a contact there is only the menu that leads to the first.
+/// The end of the project's header: the tabs once there is a contact, and the project's own menu.
 pub fn header_end(s: &State, p: &Project, head: El) -> El {
     let t = &s.t;
     let on = s.contacts.on;
+    let menu = icon_button(
+        t,
+        &icons::MORE,
+        "Project menu",
+        Act::Plan(plan::Do::Menu(p.id.clone())),
+    )
+    .key("project-menu");
     if !on && !s.db.contacts.iter().any(|c| c.project == p.id) {
-        let menu = icon_button(
-            t,
-            &icons::MORE,
-            "Project menu",
-            act(ContactAct::ProjectMenu),
-        );
-        return head.child(gap()).child(menu.key("project-menu"));
+        return head.child(gap()).child(menu);
     }
     let tab = |name: &str, x: bool| (name.to_string(), on == x, act(ContactAct::Tab(x)));
     let head = head
@@ -37,7 +38,7 @@ pub fn header_end(s: &State, p: &Project, head: El) -> El {
         ))
         .child(gap());
     if !on {
-        return head;
+        return head.child(menu);
     }
     let part = |i, name: &str, board| {
         let now = s.contacts.board == board;
@@ -53,6 +54,7 @@ pub fn header_end(s: &State, p: &Project, head: El) -> El {
             part(&icons::BOARD, "Board", true),
         ],
     ))
+    .child(menu)
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
