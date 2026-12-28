@@ -1381,6 +1381,19 @@ impl State {
 
     /// Run an action and arm its timers.
     pub fn run(&mut self, act: Act, tx: &mut Tx) {
+        let before = (
+            self.screen,
+            self.open.clone(),
+            self.page.clone(),
+            self.field(),
+        );
+        let act = match act {
+            Act::PaletteRun(n) => match self.palette_pick(n) {
+                Some(a) => a,
+                None => return self.arm(tx),
+            },
+            a => a,
+        };
         if self.stops(&act, tx) {
             return;
         }
@@ -1428,12 +1441,9 @@ impl State {
         {
             tracing::warn!("link not opened: {e:?}");
         }
-        let before = (
-            self.screen,
-            self.open.clone(),
-            self.page.clone(),
-            self.field(),
-        );
+        if let Act::Palette(palette::Do::Copy(text, _)) = &act {
+            tx.copy(text.clone());
+        }
         let edit = matches!(act, Act::Edit(_));
         let comment = matches!(act, Act::EditComment(_));
         let confirm = matches!(act, Act::Sure(Some(_))) && !self.pointer;
@@ -1455,7 +1465,9 @@ impl State {
         } else if field.is_some() && field != before.3 {
             tx.focus_when_shown(field.unwrap_or_default(), false);
         } else if (before.0, &before.1, &before.2) != (self.screen, &self.open, &self.page)
-            || (before.3.is_some() && field.is_none())
+            || (before.3.is_some()
+                && field.is_none()
+                && !(before.3 == Some("palette-input") && self.ov.is_none()))
         {
             tx.blur();
         }
@@ -1659,6 +1671,7 @@ impl State {
                 }
             }
         }
+        changed |= self.palette_poll(now, tx);
         self.after_news(before, closed);
         self.offer_conflict();
         self.close_stale_menu(tx);
@@ -2412,9 +2425,7 @@ impl State {
             }
             Act::OpenPalette => self.open_palette(),
             Act::PaletteRun(n) => {
-                let act = self.results().into_iter().flatten().nth(n).map(|i| i.act);
-                self.ov = None;
-                if let Some(a) = act {
+                if let Some(a) = self.palette_pick(n) {
                     self.apply(a);
                 }
             }
