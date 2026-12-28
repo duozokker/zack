@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use zack_app::actions::{self, On, Row as Action};
 use zack_app::model::{Db, Side};
 use zack_app::state::State;
-use zack_app::store::Row;
+use zack_app::store::{Pending, Row};
 use zack_app::sync;
 
 fn row(kind: &str, id: &str, data: Value) -> Row {
@@ -148,6 +148,86 @@ fn a_cache_without_the_new_fields_still_loads() {
     assert!(!i.private && i.planned.is_none() && i.expires.is_none());
     assert!(!db.project("shop").unwrap().archived);
     assert!(db.cycles.is_empty() && db.cycle.is_none());
+}
+
+fn queued(op: &str, input: Value) -> Pending {
+    Pending {
+        key: format!("k-{op}"),
+        op: op.into(),
+        input,
+        base_rev: "0".into(),
+    }
+}
+
+/// One of each kind, made without a connection, and one of each put away.
+#[test]
+fn what_is_made_offline_shows_at_once() {
+    let new = [
+        queued(
+            "project.save",
+            json!({"id": "p9", "expected": "0", "name": "New", "slug": "new", "archived": false}),
+        ),
+        queued(
+            "milestone.save",
+            json!({"id": "m9", "expected": "0", "project": "p1", "name": "Beta", "due_on": "2027-02-01"}),
+        ),
+        queued(
+            "cycle.save",
+            json!({"id": "c9", "expected": "0", "name": "Three", "start": "2027-01-18", "end": "2027-01-31"}),
+        ),
+        queued(
+            "label.save",
+            json!({"id": "l9", "expected": "0", "name": "bug", "color": "gray"}),
+        ),
+        queued(
+            "view.save",
+            json!({"id": "v9", "expected": "0", "name": "Urgent", "filter": {}, "layout": "list"}),
+        ),
+    ];
+    let made = db(sync::overlay(full(), &new));
+    assert!(made.project("new").is_some());
+    assert!(
+        made.project("shop")
+            .unwrap()
+            .ms
+            .iter()
+            .any(|m| m.id == "m9")
+    );
+    assert!(made.cycles.iter().any(|c| c.id == "c9"));
+    assert!(made.label_ids.contains_key("bug"));
+    assert!(made.views.iter().any(|v| v.id == "v9"));
+
+    let away = [
+        ("milestone.save", "m1"),
+        ("cycle.save", "c1"),
+        ("view.save", "v1"),
+    ]
+    .map(|(op, id)| queued(op, json!({"id": id, "expected": "3", "archived": true})));
+    let mut away = Vec::from(away);
+    away.push(queued(
+        "issue.update",
+        json!({"id": "i2", "expected": "3", "patch": {"archived": true}}),
+    ));
+    let gone = db(sync::overlay(full(), &away));
+    assert!(gone.project("shop").unwrap().ms.is_empty());
+    assert!(gone.cycles.iter().all(|c| c.id != "c1") && gone.views.is_empty());
+    assert!(gone.issue("Z-2").is_none() && gone.issue("Z-1").unwrap().subs.is_empty());
+}
+
+#[test]
+fn two_issues_made_offline_are_two() {
+    let new = |id: &str, title: &str| {
+        let fields = json!({"title": title, "priority": "low"});
+        queued(
+            "issue.create",
+            json!({"id": id, "mode": "commit", "fields": fields}),
+        )
+    };
+    let db = db(sync::overlay(full(), &[new("i8", "One"), new("i9", "Two")]));
+    for title in ["One", "Two"] {
+        let i = db.issues.iter().find(|i| i.title == title).unwrap();
+        assert_eq!(db.issue(&i.id).unwrap().title, title);
+    }
 }
 
 fn flat(rows: Vec<Action>) -> Vec<Action> {

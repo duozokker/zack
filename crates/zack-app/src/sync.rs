@@ -1487,7 +1487,8 @@ fn find_rev(v: &Value, id: &str) -> Option<String> {
     }
 }
 
-fn slug(s: &str) -> String {
+/// The address the server gives a name.
+pub(crate) fn slug(s: &str) -> String {
     let s: String = s
         .to_lowercase()
         .chars()
@@ -1616,12 +1617,35 @@ pub fn overlay(mut rows: Vec<Row>, pending: &[Pending]) -> Vec<Row> {
             }
         };
         match p.op.as_str() {
+            // The server stops sending what is archived, so it leaves here at once as well.
+            "issue.update" if p.input["patch"]["archived"] == true => {
+                rows.retain(|r| r.id != id);
+            }
+            "milestone.save" | "cycle.save" | "label.save" | "view.save"
+                if p.input["archived"] == true =>
+            {
+                rows.retain(|r| r.id != id);
+            }
             "issue.update" => {
                 for (k, v) in p.input["patch"].as_object().into_iter().flatten() {
                     set(&mut rows, k, v.clone());
                 }
             }
             "issue.transition" => set(&mut rows, "status", p.input["status"].clone()),
+            "milestone.save" | "cycle.save" | "label.save" | "view.save" | "project.save"
+                if at.is_none() && !id.is_empty() =>
+            {
+                let kind = match p.op.as_str() {
+                    "view.save" => "saved_view",
+                    op => op.trim_end_matches(".save"),
+                };
+                rows.push(Row {
+                    kind: kind.into(),
+                    id: id.into(),
+                    rev: "0".into(),
+                    data: p.input.clone(),
+                });
+            }
             "contact.save" | "note.save" if at.is_none() => {
                 let mut data = p.input.clone();
                 if p.op == "note.save" && data["at"].is_null() {
@@ -1639,7 +1663,10 @@ pub fn overlay(mut rows: Vec<Row>, pending: &[Pending]) -> Vec<Row> {
                     data,
                 });
             }
-            "project.save" | "page.save" | "contact.save" | "note.save" if at.is_some() => {
+            "project.save" | "page.save" | "contact.save" | "note.save" | "milestone.save"
+            | "cycle.save" | "label.save" | "view.save"
+                if at.is_some() =>
+            {
                 for (k, v) in p
                     .input
                     .as_object()
@@ -1944,11 +1971,20 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
         }
         db.cycles.push(one);
     }
+    let mut fresh = 0;
     for r in all("issue") {
         let d = &r.data;
-        let id = d["number"]
-            .as_u64()
-            .map_or_else(|| "New".to_string(), |n| format!("Z-{n}"));
+        let id = match d["number"].as_u64() {
+            Some(n) => format!("Z-{n}"),
+            // Two that wait for their number must not answer to the same name.
+            None => {
+                fresh += 1;
+                match fresh {
+                    1 => "New".into(),
+                    n => format!("New {n}"),
+                }
+            }
+        };
         ids.insert(r.id.clone(), id.clone());
         let mut i = Issue::new(
             &id,
