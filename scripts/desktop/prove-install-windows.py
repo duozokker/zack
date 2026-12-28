@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""prove-install.py for Windows: the line from the download page, in both PowerShells, and the way out.
+
+  scripts/desktop/prove-install-windows.py <packages> <zack-server.exe> <zack.exe> <pictures>
+
+<packages> holds Zack-windows-x64-setup.exe. Works in the real home of this user, with the real registry, and
+trusts a certificate of its own for as long as it runs. So it only runs on a computer made for it (CI=true).
+"""
+import html
+import importlib.util
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import winreg
+
+HERE = pathlib.Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("prove_install", HERE / "prove-install.py")
+base = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(base)
+check, fail, soon, run, sh = base.check, base.fail, base.soon, base.run, base.sh
+
+HOME = pathlib.Path.home()
+ROAMING, LOCAL = pathlib.Path(os.environ["APPDATA"]), pathlib.Path(os.environ["LOCALAPPDATA"])
+ROOT, APP = ROAMING / "zack", LOCAL / "Programs/Zack/app"
+base.DATA = DATA = ROAMING / "zack-app"
+base.ROOT = ROOT
+MINE = base.MINE
+# Everywhere that Zack or its app put something.
+base.PLACES = [ROOT, LOCAL / "Programs/Zack", ROAMING / "Microsoft/Windows/Start Menu/Programs", HOME / "Desktop",
+               ROAMING / "opencode"] + [HOME / p for p in (
+                   ".config", ".codex", ".cursor", ".claude", ".claude.json", ".gemini", ".hermes", ".agents", ".local")]
+KEYS = [r"Environment", r"Software\Classes\zack", r"Software\Microsoft\Windows\CurrentVersion\Run",
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall", rf"Software\Classes\AppUserModelId\{base.ID}"]
+ENTRY = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{base.ID}"
+SHELLS = ("powershell", "pwsh")
+
+
+def registry():
+    """Every value below KEYS of this user."""
+    found = {}
+
+    def look(path):
+        try:
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, path)
+        except FileNotFoundError:
+            return
+        with key:
+            found[path] = "key"
+            subkeys, values, _ = winreg.QueryInfoKey(key)
+            for n in range(values):
+                name, value, kind = winreg.EnumValue(key, n)
+                found[f"{path} : {name}"] = f"{kind} {value}"
+            names = [winreg.EnumKey(key, n) for n in range(subkeys)]
+        for name in names:
+            look(f"{path}\\{name}")
+
+    for path in KEYS:
+        look(path)
+    return found
+
+
+def tasks():
+    """Scheduled tasks that start Zack."""
+    text = sh("schtasks", "/query", "/fo", "csv", "/v")
+    return {row: "task" for row in text.splitlines() if "zack" in row.lower()}
+
+
+def everything():
+    return {**base.tree(), **registry(), **{t.split(",")[1]: "task" for t in tasks()}}
+
+
+def processes(name):
+    """Running programs of that name with their files."""
+    text = sh("powershell", "-NoProfile", "-Command",
+              f"Get-Process {name} -ErrorAction SilentlyContinue | ForEach-Object {{ \"$($_.Id) $($_.Path)\" }}")
+    return {int(row.split(" ", 1)[0]): pathlib.Path(row.split(" ", 1)[1]) for row in text.splitlines() if row.strip()}
+
+
+def app():
+    found = [pid for pid, path in processes("zack-app").items() if path.parent == APP]
+    return found[0] if len(found) == 1 else None
+
+
+def picture(to, name):
+    """The whole screen. Nothing on it is anybody's."""
+    script = ("Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds;"
+              "$p = New-Object Drawing.Bitmap $b.Width, $b.Height;"
+              "[Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $b.Size);" f"$p.Save('{to / name}.png')")
+    run("powershell", "-NoProfile", "-Command", script)
+
+
+def person(**more):
+    """Without what Git Bash and a build machine add."""
+    without = ("HOME", "CI", "ZACK_HOME", "XDG_CONFIG_HOME")
+    return {**{n: v for n, v in os.environ.items() if n.upper() not in without and not n.startswith("GITHUB_")}, **more}
+
+
+def lines(site):
+    """The lines that the download page shows to somebody on Windows, and the page itself."""
+    ask = urllib.request.Request(f"{site.origin}/download", headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+    page = urllib.request.urlopen(ask).read().decode()
+    return re.findall(r'<pre class="line">(irm [^<]*)</pre>', page), page
+
+
+def line(site, work, shell, *, good=True, says="", command=None, **env):
+    if command is None:
+        found, _ = lines(site)
+        check(len(found) == 1, f"the download page shows one line: {found}")
+        command = html.unescape(found[0])
+    print(f"\n{shell}> {command}", flush=True)
+    status, text, asked = base.attended(site, work, [shell, "-NoProfile", "-Command", command], person(**env))
+    check((status == 0) == good and says in text,
+          f"the line ends {'well' if good else 'with an error'}{f', and says: {says}' if says else ''} (status {status})")
+    left = [p.name for p in pathlib.Path(tempfile.gettempdir()).glob("zack-*") if p.is_dir()]
+    check(not left, f"nothing stays in the folder for temporary files: {left}")
+    return text, asked
+
+
+def refusals(site, work, before):
+    """A release that is not whole installs nothing."""
+    release = work / "release"
+    setup, sums, signature = (release / n for n in ("Zack-windows-x64-setup.exe", "SHA256SUMS", "SHA256SUMS.sshsig"))
+    keep = {p: p.read_bytes() for p in (setup, sums, signature)}
+
+    def broken(what, path, data, says):
+        path.unlink() if data is None else path.write_bytes(data)
+        for shell in SHELLS:
+            print(f"\n{what}")
+            line(site, work, shell, good=False, says=says)
+        path.write_bytes(keep[path])
+
+    broken("A list somebody changed", sums, keep[sums].replace(b"zack-", b"zack_"), "signature of this release could not be verified")
+    lines_ = signature.read_text().splitlines(True)
+    broken("No signature at all", signature, "".join(lines_[:1] + lines_[-1:]).encode(), "signature of this release could not be verified")
+    broken("A setup that is not the one on the list", setup, keep[setup][:-1] + b"!", "the download is damaged")
+    broken("A setup that is not there", setup, None, "Zack-windows-x64-setup.exe could not be downloaded")
+    changed = base.differ(before, everything())
+    check(not changed, f"after all of these nothing is different{changed}")
+
+
+def from_a_new_terminal(*words):
+    """With the search path that a terminal opened now would get."""
+    def path(hive, key):
+        with winreg.OpenKey(hive, key) as k:
+            return os.path.expandvars(winreg.QueryValueEx(k, "Path")[0])
+    machine = path(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")
+    try:
+        mine = path(winreg.HKEY_CURRENT_USER, "Environment")
+    except FileNotFoundError:
+        mine = ""
+    return run("cmd", "/c", *words, env=person(PATH=f"{machine};{mine}"))
+
+
+def marks(path):
+    """Whether Windows thinks that this file came from the internet."""
+    return pathlib.Path(f"{path}:Zone.Identifier").exists()
+
+
+def prove(work, packages, server, cli, shots):
+    for name, text in MINE.items():
+        path = HOME / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text)
+    before = everything()
+    if DATA.exists() or ROOT.exists() or APP.exists():
+        fail("Zack is on this computer already")
+    address, key = base.publish(work, packages, cli)
+    sh("certutil", "-addstore", "Root", work / "tls.pem")
+    site = base.Website(work, server, address, key)
+    try:
+        refusals(site, work, before)
+
+        text, asked = line(site, work, "powershell")
+        check(asked and f"Connected to {site.origin}" in text, "the first run signs in")
+        soon("the app runs", app)
+        time.sleep(5)
+        check(app(), "the app runs, opened by the install line")
+        base.app_shows_the_workspace()
+        picture(shots, "signed-in")
+        check((ROOT / "server").read_text().strip() == site.origin, "it is written down which server Zack came from")
+        check(not marks(APP / "zack-app.exe") and not marks(APP / "zack.exe"), "Windows has no reason to ask about these programs")
+        done = from_a_new_terminal("where", "zack")
+        check(done.stdout.splitlines()[:1] == [str(APP / "zack.exe")], f"a new terminal knows zack: {done.stdout.strip()}")
+        done = from_a_new_terminal("zack", "doctor")
+        print(done.stdout)
+        check(done.returncode == 0, "zack doctor finds no fault")
+        # In JSON a backslash is written twice.
+        entry = json.loads((HOME / ".cursor/mcp.json").read_text())["mcpServers"]["zack"]["command"]
+        check(pathlib.Path(entry) == APP / "zack.exe", f"agents start the command beside the app: {entry}")
+
+        once = base.installed(everything())
+        _, asked = line(site, work, "pwsh")
+        changed = base.differ(once, base.installed(everything()))
+        check(not asked and not changed, f"the second run, in PowerShell 7, changes nothing and asks nothing{changed}")
+        soon("the app runs again", app)
+
+        # What "Apps" in Settings starts.
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, ENTRY) as entry:
+            apps = winreg.QueryValueEx(entry, "QuietUninstallString")[0]
+        for way in ("the line", "Apps"):
+            if way == "Apps":
+                line(site, work, "powershell")
+                subprocess.run(apps, env=person(), check=True)
+                soon("Apps removes the app", lambda: not APP.exists(), 60)
+            else:
+                remove = f"& ([scriptblock]::Create((irm {site.origin}/install.ps1))) -Uninstall"
+                line(site, work, "powershell", command=remove, says="Zack is removed")
+            soon("no program of Zack runs", lambda: not processes("zack") and not processes("zack-app"))
+            left = soon_nothing(before)
+            check(not left, f"after {way}, everything is as it was before{left}")
+        line(site, work, "pwsh", command=remove, good=False, says="Zack is not installed for this user, so nothing was removed")
+    except BaseException:
+        picture(shots, "at-the-end")
+        print(f"\nThe server said last:\n{base.quiet(site.log.read_text())[-3000:]}")
+        raise
+    finally:
+        site.process.terminate()
+        run("certutil", "-delstore", "Root", "localhost")
+
+
+def soon_nothing(before):
+    """The copy that removes the program ends a moment after it."""
+    for _ in range(20):
+        left = base.differ(before, everything())
+        if not left:
+            break
+        time.sleep(1)
+    return left
+
+
+if __name__ == "__main__":
+    if os.environ.get("CI") != "true":
+        raise SystemExit("This changes the real home of this user, so it only runs on a computer made for it (CI=true).")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    pictures = pathlib.Path(sys.argv[4])
+    pictures.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="prove-install-", ignore_cleanup_errors=True) as made:
+        prove(pathlib.Path(made).resolve(), *(pathlib.Path(p).resolve() for p in sys.argv[1:4]), pictures.resolve())
+    print("\nok")

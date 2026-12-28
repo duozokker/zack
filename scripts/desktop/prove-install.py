@@ -36,6 +36,7 @@ import urllib.parse
 import uuid
 
 MAC = sys.platform == "darwin"
+WINDOWS = os.name == "nt"
 REPO = pathlib.Path(__file__).resolve().parents[2]
 HOME = pathlib.Path.home().resolve()
 OWNER = "mara@example.test"
@@ -108,9 +109,10 @@ def publish(work, packages, cli):
     machine = {"arm64": "aarch64", "aarch64": "aarch64"}.get(platform.machine(), "x86_64")
     release = work / "release"
     release.mkdir()
-    package = "Zack-macos.zip" if MAC else "Zack-linux-x64.tar.gz"
+    package = "Zack-macos.zip" if MAC else "Zack-windows-x64-setup.exe" if WINDOWS else "Zack-linux-x64.tar.gz"
     shutil.copy(packages / package, release)
-    shutil.copy(cli, release / f"zack-{machine}-{'apple-darwin' if MAC else 'unknown-linux-gnu'}")
+    system = "apple-darwin" if MAC else "pc-windows-msvc.exe" if WINDOWS else "unknown-linux-gnu"
+    shutil.copy(cli, release / f"zack-{machine}-{system}")
     key = work / "release.pem"
     sh("openssl", "genpkey", "-algorithm", "ed25519", "-out", key)
     sign(work)
@@ -136,7 +138,8 @@ class Website:
         role = db + ("&" if "?" in db else "?") + "options[role]=zack_runtime"
         with open(self.log, "wb") as log:
             self.process = subprocess.Popen([server], stdin=subprocess.DEVNULL, stdout=log, stderr=log, cwd=work, env={
-                "PATH": "/usr/bin:/bin", "NO_COLOR": "1", "DATABASE_URL": role, "MIGRATION_DATABASE_URL": db,
+                **({n: os.environ[n] for n in ("PATH", "SYSTEMROOT")} if WINDOWS else {"PATH": "/usr/bin:/bin"}),
+                "NO_COLOR": "1", "DATABASE_URL": role, "MIGRATION_DATABASE_URL": db,
                 "MIGRATIONS_DIR": str(REPO / "migrations"), "ZACK_WORKSPACE_ID": workspace, "ZACK_DEV_MODE": "1",
                 "ZACK_BIND_ADDR": "127.0.0.1:0", "ZACK_RELEASE_BASE_URL": base, "ZACK_RELEASE_PUBLIC_KEY": key,
                 "ZACK_REQUEST_SECRET_KEY": base64.b64encode(os.urandom(32)).decode()})
@@ -324,7 +327,7 @@ def attended(site, work, command, env, typed=False):
     """Runs a command in a terminal. The person approves the sign-in if it asks for one."""
     said = work / "said.txt"
     with open(said, "wb") as out:
-        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=out, cwd=env["HOME"], env=env)
+        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=out, cwd=env.get("HOME", HOME), env=env)
     asked, until = False, time.monotonic() + 180
     while child.poll() is None and time.monotonic() < until:
         link = re.search(r"http://127\.0\.0\.1:\d+(/connect/\S+)\nCode (\S+)\n", said.read_text())
