@@ -305,6 +305,7 @@ impl Core {
         key: String,
         restored: bool,
     ) -> Result<Done, ErrorCode> {
+        access::no_field_yet();
         let op = input.name();
         let call = Call {
             core: self,
@@ -326,13 +327,21 @@ impl Core {
             auth::Write::Fresh(digest) => digest,
         };
         // One open suggestion of a kind is enough. A second one would only be another card.
-        let twin = match rights::outline(&input) {
-            Some(wanted) => rights::twin(tx, p, &wanted).await?,
+        let wanted = rights::outline(&input);
+        let twin = match &wanted {
+            Some(wanted) => rights::twin(tx, p, wanted).await?,
             None => None,
         };
+        let creates = wanted.is_some_and(|w| w.creates());
         let start = sync::progress(tx, p.workspace).await?;
         let seen = sync::before(tx, p, &input).await?;
-        let output = self.route(tx, call, input).await?;
+        let output = match self.route(tx, call, input).await {
+            // The first one reserved the id of this new record. That it exists is the answer.
+            Err(ErrorCode::StaleRevision) if creates && twin.is_some() => {
+                return Err(ErrorCode::InvalidTransition);
+            }
+            output => output?,
+        };
         if twin.is_some() && waits(&output) {
             return Err(ErrorCode::InvalidTransition);
         }

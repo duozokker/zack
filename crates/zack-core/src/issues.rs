@@ -2,7 +2,7 @@
 
 use crate::access::{
     Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, db, json, now, object,
-    page_size, person, redact, resolve, taken, total, unjson, visible, wire,
+    page_size, person, redact, resolve, taken, total, unjson, visible, wire, wrong,
 };
 use crate::backlinks::{Around, refresh};
 use crate::rights::{self, Saved};
@@ -727,6 +727,9 @@ pub async fn issue_get(
 
 // ---- Writes ----
 
+fn titled(title: &str) -> bool {
+    !title.trim().is_empty() && title.chars().count() <= 180
+}
 /// Every reference an issue carries has to agree with the others, whichever field changed.
 async fn check(
     tx: &mut Tx<'_>,
@@ -736,8 +739,8 @@ async fn check(
     owner: Id,
 ) -> Result<(), ErrorCode> {
     let ws = viewer.workspace;
-    if i.title.trim().is_empty() || i.title.chars().count() > 180 {
-        return Err(InvalidInput);
+    if !titled(&i.title) {
+        return Err(wrong("title"));
     }
     let changed = |field: fn(&Issue) -> Option<Id>| {
         field(i).filter(|_| old.is_none_or(|o| field(o) != field(i)))
@@ -753,13 +756,15 @@ async fn check(
                 .await?
                 .pop()
                 .ok_or(NotFound)?;
-            if project.archived && moved && !crate::projects::quiet(tx, ws, id).await?
-                || i.side.is_some() && project.tier != Tier::Produkt
-            {
-                return Err(InvalidInput);
+            if project.archived && moved && !crate::projects::quiet(tx, ws, id).await? {
+                return Err(wrong("project"));
+            }
+            if i.side.is_some() && project.tier != Tier::Produkt {
+                return Err(wrong("side"));
             }
         }
-        None if i.side.is_some() || i.milestone.is_some() => return Err(InvalidInput),
+        None if i.side.is_some() => return Err(wrong("side")),
+        None if i.milestone.is_some() => return Err(wrong("milestone")),
         None => {}
     }
     if let Some(id) = i.milestone
@@ -767,8 +772,8 @@ async fn check(
     {
         let named = changed(|i| i.milestone).is_none();
         let m = crate::projects::named_milestone(tx, ws, id, named).await?;
-        if m.ok_or(NotFound)?.project != i.project.ok_or(InvalidInput)? {
-            return Err(InvalidInput);
+        if Some(m.ok_or(NotFound)?.project) != i.project {
+            return Err(wrong("milestone"));
         }
     }
     if let Some(id) = i.cycle
@@ -780,7 +785,7 @@ async fn check(
             .project
             .is_some_and(|p| Some(p) != i.project)
         {
-            return Err(InvalidInput);
+            return Err(wrong("cycle"));
         }
     }
     let worn = old.and_then(|o| o.labels.as_deref()).unwrap_or_default();
@@ -814,7 +819,7 @@ async fn check(
         }
         let parent = parent(tx, viewer, id, changed(|i| i.parent).is_none()).await?;
         if parent.project != i.project {
-            return Err(InvalidInput);
+            return Err(wrong("parent"));
         }
         if parent.scope == Some(Scope::Private)
             && (!private || accountable(tx, ws, parent.creator).await? != owner)
@@ -840,7 +845,11 @@ async fn check(
         .await
         .map_err(db)?;
         if conflict {
-            return Err(InvalidInput);
+            return Err(wrong(if old.project != i.project {
+                "project"
+            } else {
+                "scope"
+            }));
         }
     }
     Ok(())
@@ -1237,11 +1246,30 @@ async fn record(
     before: Option<&Loaded>,
     after: &Loaded,
 ) -> Result<(), ErrorCode> {
+    record_with(tx, call, op, before, after, false).await
+}
+/// `cited`: this move brought its own proof. The history says so even if the words did not change.
+async fn record_with(
+    tx: &mut Tx<'_>,
+    call: Call<'_>,
+    op: &str,
+    before: Option<&Loaded>,
+    after: &Loaded,
+    cited: bool,
+) -> Result<(), ErrorCode> {
     let subject = object("issue", after.issue.id);
     let old = before.map(Loaded::snapshot).transpose()?;
     let mut changes = diff(&subject, old.as_ref(), Some(&after.snapshot()?));
     // A new issue comes last. Nobody chose that.
     changes.retain(|c| old.is_some() || c.field != "position");
+    if cited && !changes.iter().any(|c| c.field == "evidence") {
+        changes.push(Change {
+            subject: subject.clone(),
+            field: "evidence".into(),
+            before: before.and_then(|b| b.evidence.clone()),
+            after: after.evidence.clone(),
+        });
+    }
     // The stricter of both audiences keeps text written in private out of the shared history.
     let audience = match before {
         Some(b) if b.issue.scope == Some(Scope::Private) => b.audience(),
@@ -1361,6 +1389,9 @@ pub(crate) async fn propose(
     d: Draft,
 ) -> Result<Proposal, ErrorCode> {
     let proof = check_proof(tx, viewer, d.evidence.as_ref(), d.private).await?;
+    if proof == Some(false) || !viewer.human && proof.is_none() {
+        return Err(wrong("evidence"));
+    }
     let ctx = fsm::proposal::Ctx {
         auth: viewer.context(now(tx).await?, true, Rev::ZERO, Rev::ZERO),
         target_rev: d.base,
@@ -1496,6 +1527,9 @@ pub async fn issue_create(
         return Err(Forbidden);
     }
     let proof = check_proof(tx, &viewer, input.evidence.as_ref(), private).await?;
+    if proof == Some(false) {
+        return Err(wrong("evidence"));
+    }
     let auth = viewer.context(now(tx).await?, true, Rev::ZERO, Rev::ZERO);
     fsm::issue::step(
         None,
@@ -1583,7 +1617,10 @@ pub async fn issue_update(
         return Err(StaleRevision);
     }
     if json(&input.patch)?.as_object().is_none_or(|p| p.is_empty()) {
-        return Err(InvalidInput);
+        return Err(wrong("patch"));
+    }
+    if input.patch.title.as_ref().is_some_and(|t| !titled(t)) {
+        return Err(wrong("title"));
     }
     let private = old.issue.scope == Some(Scope::Private);
     let asked = match input.patch.assignee {
@@ -1629,10 +1666,12 @@ pub async fn issue_update(
         .await?;
         return Ok(IssueOrProposal::Proposal { value: proposal });
     }
-    if check_proof(tx, &viewer, input.evidence.as_ref(), private).await? == Some(false) {
-        return Err(InvalidInput);
-    }
+    let proof = check_proof(tx, &viewer, input.evidence.as_ref(), private).await?;
     let saved = patched(tx, &viewer, &old, &input.patch).await?;
+    // After the fields: whoever sent a wrong one hears of that first. Nothing is committed yet.
+    if proof == Some(false) {
+        return Err(wrong("evidence"));
+    }
     record(tx, call, "issue.update", Some(&old), &saved).await?;
     Ok(IssueOrProposal::Issue { value: saved.issue })
 }
@@ -1664,16 +1703,21 @@ pub async fn issue_transition(
     let blocked = ready::blocked(tx, viewer.workspace, input.id).await?;
     let private = old.issue.scope == Some(Scope::Private);
     let proof = check_proof(tx, &viewer, input.evidence.as_ref(), private).await?;
+    // Only who may finish an issue can hand it in by finishing it.
+    if to_review && !old.completable(&viewer) {
+        return Err(Forbidden);
+    }
     // An agent says why. For a proof that has to be more than the issue it is about.
-    if (to_review || cancels) && proof != Some(true) {
-        return Err(InvalidInput);
+    let hands_in = !viewer.human && old.review_required && status == Status::InReview;
+    if (hands_in || cancels) && proof != Some(true) {
+        return Err(wrong("evidence"));
     }
     if !viewer.human
         && matches!(status, Status::Done | Status::InReview)
         && let Some(cited) = &input.evidence
         && rights::proves_itself(tx, &viewer, input.id, cited).await?
     {
-        return Err(InvalidInput);
+        return Err(wrong("evidence"));
     }
     let ctx = fsm::issue::Ctx {
         auth: viewer.context(
@@ -1693,7 +1737,11 @@ pub async fn issue_transition(
         status: old.issue.status,
         expires_at: old.issue.expires_at,
     };
-    let (next, _) = fsm::issue::step(Some(state), event, ctx)?;
+    // The only input it judges is the proof.
+    let (next, _) = fsm::issue::step(Some(state), event, ctx).map_err(|code| match code {
+        InvalidInput => wrong("evidence"),
+        code => code,
+    })?;
     if cancels && !old.cancelable(&viewer) {
         let draft = Draft {
             kind: ProposalKind::Suggestion,
@@ -1710,17 +1758,18 @@ pub async fn issue_transition(
     let mut issue = old.issue.clone();
     issue.status = next.status;
     issue.expires_at = next.expires_at;
-    // A reopened issue needs a new proof, and so does work that was sent back. Other moves keep what
-    // was recorded.
-    let sent_back = old.issue.status == Status::InReview && !closed(next.status);
-    let evidence = match (&input.evidence, event) {
-        (Some(proof), _) => Some(json(proof)?),
-        (None, Event::Reopen) => None,
-        (None, _) if sent_back && next.status != Status::InReview => None,
-        (None, _) => old.evidence.clone(),
+    // Handing in and closing need a proof of their own. Only what was handed in for review still
+    // counts when somebody accepts it. Moves between open states keep what was recorded.
+    let accepts = old.issue.status == Status::InReview && status == Status::Done;
+    let proves = closed(status) || status == Status::InReview;
+    let evidence = match &input.evidence {
+        Some(proof) => Some(json(proof)?),
+        None if accepts || !proves && !closed(old.issue.status) => old.evidence.clone(),
+        None => None,
     };
     let saved = store(tx, &viewer, &issue, evidence.as_ref()).await?;
-    record(tx, call, "issue.transition", Some(&old), &saved).await?;
+    let cited = proves && input.evidence.is_some();
+    record_with(tx, call, "issue.transition", Some(&old), &saved, cited).await?;
     Ok(Saved::Done(saved.issue))
 }
 
@@ -2100,8 +2149,11 @@ pub async fn issue_comment(
     let on = lock(tx, &viewer, input.issue).await?;
     let private = on.issue.scope == Some(Scope::Private);
     let proof = check_proof(tx, &viewer, input.evidence.as_ref(), private).await?;
-    if input.body.trim().is_empty() || proof == Some(false) {
-        return Err(InvalidInput);
+    if input.body.trim().is_empty() {
+        return Err(wrong("body"));
+    }
+    if proof == Some(false) {
+        return Err(wrong("evidence"));
     }
     let held: Option<Id> =
         sqlx::query_scalar("SELECT id FROM comments WHERE workspace_id=$1 AND id=$2")

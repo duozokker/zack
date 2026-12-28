@@ -404,11 +404,17 @@ async fn undo_of_announced_work_says_to_reopen_it() {
     write(&stack, &mut ui, &file, status(St::Done)).await;
     // As if Slack had told somebody.
     let row = "WITH c AS (INSERT INTO connectors(workspace_id,provider,external_account_id,config,credential_handle)
-           VALUES($1,'slack','T1','{\"type\":\"slack\"}','') RETURNING id)
+           VALUES($1,'slack','T1',$2,'') RETURNING id)
          INSERT INTO notification_outbox(workspace_id,event_id,connector_id,destination,template_args,status)
          SELECT $1,e.id,c.id,'x','{\"event\":\"issue.done\"}','sent' FROM audit_events e,c
          WHERE e.workspace_id=$1 AND e.op='issue.transition'";
-    let told = sqlx::query(row).bind(stack.ws).execute(&stack.pool).await;
+    let config = json!({ "type": "slack", "team_id": "T1", "channel_id": "direct",
+        "project": uuid::Uuid::nil(), "events": [] });
+    let told = sqlx::query(row)
+        .bind(stack.ws)
+        .bind(config)
+        .execute(&stack.pool)
+        .await;
     assert_eq!(told.unwrap().rows_affected(), 1);
     ui.state.apply(Act::Undo { sure: false });
     until(&mut ui, "the refusal", |s| {

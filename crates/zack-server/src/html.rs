@@ -29,7 +29,7 @@ use std::{
     fmt::Write,
     sync::{Arc, LazyLock},
 };
-use zack_core::{Deadline, Output, Tx, access::Viewer, issue_visible, projects};
+use zack_core::{Deadline, Output, Tx, access::Viewer, issue_visible, projects, rights};
 use zack_proto::{
     ErrorCode, Id, Input, IssueGetInput, KeyGrantInput, Minutes, PageGetInput,
     ProposalResolveInput, Ref, Reply, RequestAnswerInput, Rev, Review, Target, Time, operation,
@@ -681,6 +681,8 @@ struct Decision {
     changes: Vec<(String, String, String)>,
     /// A change to something this person cannot read, or that is gone.
     unseen: bool,
+    /// Suggested for a version that is gone.
+    outdated: bool,
     expires: Option<Time>,
 }
 /// What the card shows of each value, of the list, and of all values together.
@@ -689,6 +691,7 @@ const FIELDS: usize = 20;
 const VALUES: usize = 20_000;
 const TOO_LARGE: &str =
     "Change too large for quick approval — review full diff in Zack desktop app";
+const OUTDATED: &str = "This was suggested for an older version, so it cannot be approved any more. Reject it and ask for a fresh suggestion.";
 const UNSEEN: &str =
     "The current version is not available to you, so this cannot be approved here.";
 
@@ -717,7 +720,9 @@ impl Decision {
     }
     /// Why this card may not offer an approval.
     fn blocked(&self) -> Option<&'static str> {
-        if self.unseen {
+        if self.outdated {
+            Some(OUTDATED)
+        } else if self.unseen {
             Some(UNSEEN)
         } else {
             (!self.shown().1).then_some(TOO_LARGE)
@@ -878,6 +883,7 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         recommended: field("recommended"),
         changes: vec![],
         unseen: false,
+        outdated: false,
         expires: row.get("deadline"),
     };
     if found.withheld {
@@ -1157,6 +1163,7 @@ async fn proposal(
             _ => &[],
         },
     };
+    let outdated = rights::outdated(tx, viewer.workspace, id).await?;
     let found = Decision {
         id,
         kind: Kind::Proposal,
@@ -1177,6 +1184,7 @@ async fn proposal(
         recommended: None,
         changes: vec![],
         unseen: false,
+        outdated,
         expires: row.get("expires_at"),
     };
     Ok(Some((found, draft)))
@@ -1506,7 +1514,7 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
             return again(410, "This is already closed. Your tap changed nothing.");
         }
         if let Some(reason) = current.blocked().filter(|_| form.action == "approve") {
-            return again(413, reason);
+            return again(if current.outdated { 409 } else { 413 }, reason);
         }
         let input = match command(&current, &form) {
             Ok(Some(input)) => input,
@@ -1737,6 +1745,7 @@ mod tests {
             recommended: None,
             changes: vec![],
             unseen: false,
+            outdated: false,
             expires: None,
         };
         let press = |d: &Decision, action: &str, minutes| {

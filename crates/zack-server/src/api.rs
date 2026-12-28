@@ -17,7 +17,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 use zack_core::{
-    Deadline, Envelope, Output, audit,
+    Deadline, Envelope, Output,
+    access::wrong_field,
+    audit,
     rights::{self, Outline},
 };
 use zack_proto::{
@@ -305,6 +307,18 @@ pub(crate) async fn failure(
     wanted: Option<&Outline>,
 ) -> ApiError {
     let mut error = problem(code, None);
+    if code == ErrorCode::InvalidInput {
+        (error.message, error.next_step) = match wrong_field() {
+            Some(field) => (
+                format!("{} does not accept this value for {field}.", op.name),
+                format!("Correct {field} and send the write again."),
+            ),
+            None => (
+                error.message,
+                format!("Read ops with name {} and check every field.", op.name),
+            ),
+        };
+    }
     if !caller.human {
         refused(app, caller, op, code, wanted, &mut error).await;
     }
@@ -338,6 +352,12 @@ pub(crate) async fn failure(
     if code != ErrorCode::StaleRevision {
         return error;
     }
+    // The card is as it was. What moved on is the record it would change.
+    if op.name == "proposal.resolve" && outdated(app, caller, id).await {
+        error.message = "The record changed after this was suggested.".into();
+        error.next_step = "Reject this proposal and ask for a fresh one.".into();
+        return error;
+    }
     let table = match op.name {
         "issue.update" | "issue.transition" | "issue.relate" => "issues",
         "proposal.resolve" => "proposals",
@@ -366,6 +386,16 @@ pub(crate) async fn failure(
         error.current_rev = rev.ok().flatten().and_then(|rev| Rev::new(rev).ok());
     }
     error
+}
+async fn outdated(app: &App, caller: &Caller, proposal: Option<Id>) -> bool {
+    let p = caller.principal;
+    let Some(id) = proposal else { return false };
+    let Ok(mut tx) = app.scoped(p.workspace, p.actor).await else {
+        return false;
+    };
+    rights::outdated(&mut tx, p.workspace, id)
+        .await
+        .unwrap_or(false)
 }
 /// Why an undo is refused, and what still works. The app shows this sentence as it is.
 async fn stuck(app: &App, caller: &Caller, event: Option<Id>) -> &'static str {
@@ -410,12 +440,14 @@ async fn refused(
             error.next_step = format!("Wait for the decision on proposal {first}.");
             return;
         }
+        // A wrong field was named already. What is missing here is something a person can judge by.
+        (ErrorCode::InvalidInput, _) if wrong_field() != Some("evidence") => return,
         (ErrorCode::InvalidInput, "issue.transition") => (
             "An agent needs evidence to hand in, finish or cancel an issue. The issue itself is no proof that it is done.",
             "Send evidence with a note and a source_ref. Cite a comment on the issue with the result, or the reason to cancel.",
         ),
-        (ErrorCode::InvalidInput, "project.save" | "label.save") => (
-            "A person has to agree to this change, and it has no valid evidence.",
+        (ErrorCode::InvalidInput, _) => (
+            "A person has to agree to this, and it has no valid evidence.",
             "Send evidence with a note for that person and a source_ref you can read.",
         ),
         (ErrorCode::Forbidden, "issue.transition") => (

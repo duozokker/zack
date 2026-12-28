@@ -751,7 +751,7 @@ async fn only_the_owner_holds_the_switch() {
     assert!(home.contains("href=\"/agents\""));
     let page = desk.lab.get("/agents", &desk.cookie).await.is(200);
     check_page("agents", &page);
-    assert!(page.body.contains("Codex") && page.body.contains("Works alone"));
+    assert!(page.body.contains("Codex") && page.body.contains("Creates and finishes issues"));
     // A colleague neither sees the agent nor changes it. Naming it says nothing.
     let page = desk.lab.get("/agents", &other).await.is(200);
     assert!(!page.body.contains(&me.to_string()));
@@ -773,7 +773,7 @@ async fn only_the_owner_holds_the_switch() {
             .get("/agents", &desk.cookie)
             .await
             .body
-            .contains("Asks you first")
+            .contains("You approve new issues · It finishes")
     );
     desk.refused(
         agent,

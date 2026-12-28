@@ -39,11 +39,21 @@ async fn list(
     let mut rows = String::new();
     for agent in agents.iter().take(100) {
         let policy = agent.get("policy");
-        let alone = rights::allows(&policy, rights::ACT) && rights::allows(&policy, rights::FINISH);
-        let (now, action, label) = if alone {
-            ("Works alone", "ask", "Ask me first")
+        let (creates, finishes) = (
+            rights::allows(&policy, rights::ACT),
+            rights::allows(&policy, rights::FINISH),
+        );
+        // An operator can set one word without the other. The page says what is really the case.
+        let now = match (creates, finishes) {
+            (true, true) => "Creates and finishes issues",
+            (true, false) => "Creates issues · You finish",
+            (false, true) => "You approve new issues · It finishes",
+            (false, false) => "You approve new issues · You finish",
+        };
+        let (action, label) = if creates && finishes {
+            ("ask", "Require my approval")
         } else {
-            ("Asks you first", "alone", "Let it work alone")
+            ("alone", "Allow creating and finishing")
         };
         // One short form for each, so a hundred of them stay below the page limit.
         let _ = write!(
@@ -65,7 +75,7 @@ async fn list(
     };
     let main = format!(
         "<div class=\"bar\"><p><a href=\"/\">← Back to home</a></p></div>
-<section class=\"card\">{}<h1>Your agents</h1><p>An agent that works alone creates issues and finishes the ones assigned to it, with proof. You can undo that, or reopen the issue once Slack has told somebody about it. An agent that asks first suggests each new issue to you and leaves finishing to you. What belongs to somebody else is always a suggestion.</p>{rows}{more}</section>",
+<section class=\"card\">{}<h1>Your agents</h1><p>An allowed agent creates issues and finishes the ones assigned to it, with proof. You can undo that, or reopen the issue once Slack has told somebody about it. Otherwise it suggests each new issue to you, and you finish the work.</p>{rows}{more}</section>",
         note(message)
     );
     Ok(layout(status, "Your agents", " class=\"wide\"", &main))

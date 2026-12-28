@@ -28,7 +28,7 @@ use std::{
 use tokio::{sync::Notify, task::JoinSet};
 use zack_core::{
     Deadline, Output, Tx,
-    access::{self, Viewer},
+    access::{self, Viewer, wrong_field},
     rights::{self, Outline},
 };
 use zack_proto::{
@@ -1124,8 +1124,8 @@ async fn rejected(
             saved = "It is not known whether the batch was applied.";
             error.next_step = "Repeat the same call with the same idempotency_key.".into();
         }
-        // The fields were already checked, so what is left is a write that opens a review.
-        ErrorCode::InvalidInput if total > 1 => {
+        // No field is wrong, so what is left is a write that opens a review.
+        ErrorCode::InvalidInput if total > 1 && wrong_field().is_none() => {
             error.message = "This item was refused. It may need a review of its own.".into();
             error.next_step = "Send this item alone with its own idempotency_key.".into();
         }

@@ -192,13 +192,17 @@ pub async fn vouched(
     viewer: &Viewer,
     issue: Id,
 ) -> Result<Option<Vouched>, ErrorCode> {
-    // What an issue was created on proves nothing about its end. The history tells them apart.
+    // What an issue was created on, or a note on the way, proves nothing about its end. A proof came
+    // with the very move that handed the issue in or closed it, and the history tells them apart.
+    // An undo puts back what was there and is nobody's word.
     let row = sqlx::query(
         "SELECT i.evidence,
-            (SELECT e.op FROM audit_events e WHERE e.workspace_id=$1 AND e.subjects @> ARRAY['issue:'||$2::text]
-               AND e.safe_changes @> '[{\"field\":\"evidence\"}]' ORDER BY e.sync_seq DESC,e.id DESC LIMIT 1) AS op,
+            (SELECT EXISTS(SELECT FROM jsonb_array_elements(e.safe_changes) c
+                 WHERE c->>'field'='status' AND c->>'after' IN ('in_review','done','canceled'))
+               FROM audit_events e WHERE e.workspace_id=$1 AND e.subjects @> ARRAY['issue:'||$2::text]
+               AND e.safe_changes @> '[{\"field\":\"evidence\"}]' ORDER BY e.sync_seq DESC,e.id DESC LIMIT 1) AS brought,
             (SELECT a.kind='human' FROM audit_events e JOIN actors a ON a.workspace_id=e.workspace_id AND a.id=e.actor_id
-               WHERE e.workspace_id=$1 AND e.subjects @> ARRAY['issue:'||$2::text]
+               WHERE e.workspace_id=$1 AND e.subjects @> ARRAY['issue:'||$2::text] AND e.op<>'event.undo'
                AND e.safe_changes @> jsonb_build_array(jsonb_build_object('field','status','after',i.status))
                ORDER BY e.sync_seq DESC,e.id DESC LIMIT 1) AS moved_by_person
          FROM issues i WHERE i.workspace_id=$1 AND i.id=$2 AND i.evidence IS NOT NULL
@@ -210,7 +214,7 @@ pub async fn vouched(
     .await
     .map_err(db)?;
     let Some(row) = row else { return Ok(None) };
-    if row.get::<Option<&str>, _>("op") == Some("issue.create") {
+    if row.get::<Option<bool>, _>("brought") != Some(true) {
         return Ok(None);
     }
     let proof: Proof = unjson(row.get("evidence"))?;
@@ -302,6 +306,25 @@ async fn said_by_people(
 
 // ---- The same suggestion twice ----
 
+/// Whether an open proposal was made for a version of its record that is gone. Nobody can accept it
+/// then.
+pub async fn outdated(tx: &mut Tx<'_>, workspace: Id, proposal: Id) -> Result<bool, ErrorCode> {
+    let found: Option<bool> = sqlx::query_scalar(
+        "SELECT p.base_rev<>COALESCE(CASE p.op
+             WHEN 'page.save' THEN (SELECT rev FROM pages r WHERE r.workspace_id=$1 AND r.id=p.target_id)
+             WHEN 'project.save' THEN (SELECT rev FROM projects r WHERE r.workspace_id=$1 AND r.id=p.target_id)
+             WHEN 'label.save' THEN (SELECT rev FROM labels r WHERE r.workspace_id=$1 AND r.id=p.target_id)
+             ELSE (SELECT rev FROM issues r WHERE r.workspace_id=$1 AND r.id=p.target_id) END,0)
+         FROM proposals p WHERE p.workspace_id=$1 AND p.id=$2 AND p.state='pending'",
+    )
+    .bind(workspace)
+    .bind(proposal)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)?;
+    Ok(found == Some(true))
+}
+
 /// What makes two suggestions the same: author, operation, source and title.
 pub struct Outline {
     op: ProposalOp,
@@ -311,6 +334,12 @@ pub struct Outline {
     base: Rev,
     title: String,
     source: Ref,
+}
+impl Outline {
+    /// The record does not exist yet.
+    pub fn creates(&self) -> bool {
+        self.base == Rev::ZERO
+    }
 }
 /// None for a write that cites nothing, and for one that never waits for review.
 pub fn outline(input: &Input) -> Option<Outline> {

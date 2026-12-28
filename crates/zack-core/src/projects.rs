@@ -1,6 +1,6 @@
 //! Projects and the small records that structure issues.
 
-use crate::access::{Cursor, Get, Viewer, db, json, object, page_size, person, total, wire};
+use crate::access::{Cursor, Get, Viewer, db, json, object, page_size, person, total, wire, wrong};
 use crate::backlinks::Around;
 use crate::issues::{Draft, propose};
 use crate::rights::{self, Saved};
@@ -460,12 +460,17 @@ pub async fn project_save(
 ) -> Result<Saved<ProjectSaveOutput>, ErrorCode> {
     let viewer = Viewer::load(tx, call.auth).await?;
     let workspace = call.auth.workspace;
-    if input.side.is_some() && input.tier != Tier::Produkt
-        || input.name.trim().is_empty()
-        || input.slug.trim().is_empty()
-        || matches!((input.start_date,input.target_date),(Some(s),Some(t)) if t<s)
-    {
-        return Err(InvalidInput);
+    if input.side.is_some() && input.tier != Tier::Produkt {
+        return Err(wrong("side"));
+    }
+    if input.name.trim().is_empty() {
+        return Err(wrong("name"));
+    }
+    if input.slug.trim().is_empty() {
+        return Err(wrong("slug"));
+    }
+    if matches!((input.start_date,input.target_date),(Some(s),Some(t)) if t<s) {
+        return Err(wrong("target_date"));
     }
     let before = projects(tx, workspace, &[input.id]).await?.pop();
     guard(input.expected, before.as_ref().map(|p| p.rev))?;
@@ -474,7 +479,7 @@ pub async fn project_save(
     {
         person(tx, workspace, lead)
             .await
-            .map_err(|_| InvalidInput)?;
+            .map_err(|_| wrong("lead_id"))?;
     }
     // Issues keep a side only while their project is a product.
     if input.tier != Tier::Produkt {
@@ -487,7 +492,7 @@ pub async fn project_save(
         .await
         .map_err(db)?;
         if sided {
-            return Err(InvalidInput);
+            return Err(wrong("tier"));
         }
     }
     let subject = object("project", input.id);
@@ -618,7 +623,7 @@ pub async fn cycle_save(
 ) -> Result<CycleSaveOutput, ErrorCode> {
     let workspace = call.auth.workspace;
     if input.start >= input.end {
-        return Err(InvalidInput);
+        return Err(wrong("end"));
     }
     if let Some(id) = input.project
         && projects(tx, workspace, &[id]).await?.is_empty()
@@ -668,7 +673,7 @@ pub async fn label_save(
     let viewer = Viewer::load(tx, call.auth).await?;
     let workspace = call.auth.workspace;
     if input.color.trim().is_empty() {
-        return Err(InvalidInput);
+        return Err(wrong("color"));
     }
     let before = held(tx, call, ("labels", label), input.id, input.archived).await?;
     guard(input.expected, before.as_ref().map(|l| l.rev))?;

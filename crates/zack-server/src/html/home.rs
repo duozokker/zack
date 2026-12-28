@@ -3,7 +3,7 @@
 use super::*;
 use sqlx::postgres::PgRow;
 use zack_core::{issue_acceptor, page_visible, rights};
-use zack_proto::{Fact, FactListInput, List, Page, VouchedBy};
+use zack_proto::{Fact, FactListInput, IssueTransitionInput, List, Page, Status, VouchedBy};
 
 /// Rows per list on the front page.
 const ROWS: i64 = 20;
@@ -501,10 +501,98 @@ pub(super) async fn issue_post(
     Path(id): Path<String>,
     request: Request,
 ) -> Response {
-    match issue_path(&id) {
-        Some(path) => enter(&app, &path, request).await,
-        None => missing(),
+    let run = async {
+        let path = issue_path(&id).ok_or(ErrorCode::NotFound)?;
+        let (parts, form) = submitted(&app, request).await?;
+        match person(&app, &parts).await? {
+            Some(caller) if form.action == "reopen" => {
+                let id = id.parse().map_err(|_| ErrorCode::NotFound)?;
+                reopen(&app, &caller, id, &path, &form).await
+            }
+            Some(_) => Ok(redirect(&path)),
+            None => Ok(front(&path).post(&app, &parts, &form).await),
+        }
+    };
+    run.await.unwrap_or_else(unread)
+}
+/// The person takes a closed issue back to todo, if it is still the one they were looking at.
+async fn reopen(
+    app: &App,
+    caller: &Caller,
+    id: Id,
+    path: &str,
+    form: &Form,
+) -> Result<Response, ErrorCode> {
+    if !csrf_valid(app, &holder(caller), path, &form.csrf) {
+        let message = "This page was open too long. Try again.";
+        return issue_page(app, caller, id, 403, Some(message)).await;
     }
+    let input = Input::IssueTransition(Box::new(IssueTransitionInput {
+        id,
+        expected: form.rev.ok_or(ErrorCode::InvalidInput)?,
+        status: Status::Todo,
+        evidence: None,
+    }));
+    let op = operation(input.name()).ok_or(ErrorCode::Unavailable)?;
+    // A double tap is the same write.
+    let key = format!("page:{}", hex::encode(sha256(form.csrf.as_bytes())));
+    let deadline = Deadline::now() + DEADLINE;
+    match api::run(app, caller, op, input, Some(key), deadline, false).await {
+        Ok(_) => Ok(redirect(path)),
+        Err(
+            code @ (ErrorCode::StaleRevision
+            | ErrorCode::InvalidTransition
+            | ErrorCode::IdempotencyConflict),
+        ) => {
+            let message = "This issue changed while the page was open. Here is the current version, nothing was reopened.";
+            issue_page(app, caller, id, code.http_status(), Some(message)).await
+        }
+        Err(code) => Err(code),
+    }
+}
+/// What a proof points to, in words, and where to read it.
+async fn source(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    cited: &Ref,
+) -> Result<(String, Option<String>), ErrorCode> {
+    let (kind, id, number, slug) = match cited {
+        Ref::Issue(n) => ("issue", None, Some(i64::from(*n)), None),
+        Ref::Wiki(slug) => ("page", None, None, Some(slug.as_str())),
+        Ref::Object { kind, id } => (kind.as_str(), Some(*id), None, None),
+    };
+    let row: Option<(String, Option<String>)> = match kind {
+        "issue" => sqlx::query_as(
+            "SELECT 'Z-'||number||' '||title,'/issues/'||id FROM issues WHERE workspace_id=$1 AND (id=$2 OR number=$3)",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(number),
+        "comment" => sqlx::query_as(
+            "SELECT 'Comment by '||a.name||' on Z-'||i.number||': '||c.body,'/issues/'||i.id FROM comments c
+             JOIN issues i ON i.workspace_id=c.workspace_id AND i.id=c.issue_id
+             JOIN actors a ON a.workspace_id=c.workspace_id AND a.id=c.author_id WHERE c.workspace_id=$1 AND c.id=$2",
+        )
+        .bind(workspace)
+        .bind(id),
+        "fact" | "memory_fact" => sqlx::query_as(
+            "SELECT 'Fact: '||text,NULL FROM memory_facts WHERE workspace_id=$1 AND id=$2",
+        )
+        .bind(workspace)
+        .bind(id),
+        "page" => sqlx::query_as(
+            "SELECT 'Page: '||title,'/wiki/'||slug FROM pages WHERE workspace_id=$1 AND (id=$2 OR slug=$3)
+             ORDER BY archived_at NULLS FIRST LIMIT 1",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(slug),
+        _ => return Ok((cited.to_string(), None)),
+    }
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)?;
+    Ok(row.unwrap_or_else(|| (cited.to_string(), None)))
 }
 pub(super) async fn wiki_post(
     State(app): AppRef,
@@ -528,7 +616,7 @@ pub(super) async fn issue(
         match person(&app, &parts).await? {
             Some(caller) => {
                 let id = id.parse().map_err(|_| ErrorCode::NotFound)?;
-                issue_page(&app, &caller, id).await
+                issue_page(&app, &caller, id, 200, None).await
             }
             None => Ok(front(&path).show(&app, &parts, 200, None)),
         }
@@ -565,12 +653,18 @@ fn whose(by: VouchedBy) -> &'static str {
 }
 const CUT: &str = "<p class=\"fine\">This is not all of it. Open it in the Zack app.</p>";
 
-async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, ErrorCode> {
+async fn issue_page(
+    app: &App,
+    caller: &Caller,
+    id: Id,
+    status: u16,
+    message: Option<&str>,
+) -> Result<Response, ErrorCode> {
     let p = caller.principal;
     let mut tx = app.scoped(p.workspace, p.actor).await?;
     let viewer = Viewer::load(&mut tx, p).await?;
     let issue = sqlx::query(concat!(
-        "SELECT i.number,i.title,i.body,i.status,i.priority,i.scope,i.stand,p.name AS project,a.name AS assignee
+        "SELECT i.rev,i.number,i.title,i.body,i.status,i.priority,i.scope,i.stand,p.name AS project,a.name AS assignee
          FROM issues i
          LEFT JOIN projects p ON p.workspace_id=i.workspace_id AND p.id=i.project_id
          LEFT JOIN actors a ON a.workspace_id=i.workspace_id AND a.id=i.assignee_id
@@ -599,7 +693,12 @@ async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, Erro
     .fetch_all(&mut *tx)
     .await
     .map_err(db)?;
+    // It is none if this person may not read what it rests on.
     let proof = rights::vouched(&mut tx, &viewer, id).await?;
+    let cited = match &proof {
+        Some(proof) => Some(source(&mut tx, viewer.workspace, &proof.source_ref).await?),
+        None => None,
+    };
     drop(tx);
 
     let number: i64 = issue.get("number");
@@ -632,6 +731,17 @@ async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, Erro
         let canceled = issue.get::<&str, _>("status") == "canceled";
         fact(if canceled { "Reason" } else { "Proof" }, &proof.note);
         fact("Whose word", whose(proof.by));
+        fact("Quote", proof.quote.as_deref().unwrap_or_default());
+    }
+    if let Some((text, link)) = cited {
+        let text = cut(&text, 200);
+        facts.push(&match link {
+            Some(link) => format!(
+                "<dt>Source</dt><dd><a href=\"{}\">{text}</a></dd>",
+                esc(&link)
+            ),
+            None => format!("<dt>Source</dt><dd>{text}</dd>"),
+        });
     }
     let mut body = Bounded::new(10_000);
     markdown(&or("body", ""), &mut body);
@@ -640,9 +750,20 @@ async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, Erro
     } else {
         ""
     };
+    let again = if matches!(issue.get("status"), "done" | "canceled") {
+        let path = format!("/issues/{id}");
+        format!(
+            "<form method=\"post\" action=\"{path}\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"rev\" value=\"{}\"><button name=\"action\" value=\"reopen\">Reopen</button></form>",
+            csrf(app, &holder(caller), &path),
+            issue.get::<i64, _>("rev")
+        )
+    } else {
+        String::new()
+    };
     let mut main = format!(
         "<div class=\"bar\"><p><a href=\"/\">← Back to inbox</a></p></div>
-<article class=\"card\"><div class=\"top\"><b>Z-{number}</b><span class=\"chip\">{}</span>{private}</div><h1>{}</h1><dl>{}</dl>{}{}</article>",
+<article class=\"card\">{}<div class=\"top\"><b>Z-{number}</b><span class=\"chip\">{}</span>{private}</div><h1>{}</h1><dl>{}</dl>{}{}{again}</article>",
+        note(message),
         words(issue.get("status")),
         cut(issue.get("title"), 180),
         facts.html,
@@ -684,7 +805,7 @@ async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, Erro
         );
     }
     let title = format!("Z-{number}");
-    Ok(layout(200, &title, " class=\"wide\"", &main))
+    Ok(layout(status, &title, " class=\"wide\"", &main))
 }
 
 /// Core reads the page and its facts. A fact also needs access to all it was taken from.

@@ -26,6 +26,26 @@ pub fn db(error: sqlx::Error) -> ErrorCode {
     }
 }
 
+tokio::task_local! {
+    /// The field a refused write has to correct. A code alone cannot say it.
+    static WRONG: std::cell::Cell<Option<&'static str>>;
+}
+/// Runs one request, so that its refusal can be explained with [`wrong_field`].
+pub async fn explained<T>(request: impl Future<Output = T>) -> T {
+    WRONG.scope(Default::default(), request).await
+}
+pub fn wrong_field() -> Option<&'static str> {
+    WRONG.try_with(|w| w.get()).ok().flatten()
+}
+pub(crate) fn no_field_yet() {
+    let _ = WRONG.try_with(|w| w.set(None));
+}
+/// This field is why the input is refused.
+pub(crate) fn wrong(field: &'static str) -> ErrorCode {
+    let _ = WRONG.try_with(|w| w.set(Some(field)));
+    InvalidInput
+}
+
 pub fn wire<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(s)) => s,

@@ -15,20 +15,39 @@ fn connector(row: &PgRow) -> Result<Connector, ErrorCode> {
         enabled: row.get("enabled"),
     })
 }
-pub(crate) async fn connectors(
-    tx: &mut Tx<'_>,
-    workspace: Id,
-    ids: &[Id],
-) -> Result<Vec<Connector>, ErrorCode> {
+async fn stored(tx: &mut Tx<'_>, workspace: Id, ids: &[Id]) -> Result<Vec<PgRow>, ErrorCode> {
     sqlx::query("SELECT * FROM connectors WHERE workspace_id=$1 AND id=ANY($2) AND archived_at IS NULL ORDER BY id")
         .bind(workspace)
         .bind(ids)
         .fetch_all(&mut **tx)
         .await
-        .map_err(db)?
-        .iter()
-        .map(connector)
-        .collect()
+        .map_err(db)
+}
+pub(crate) async fn connectors(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    ids: &[Id],
+) -> Result<Vec<Connector>, ErrorCode> {
+    let rows = stored(tx, workspace, ids).await?;
+    rows.iter().map(connector).collect()
+}
+/// The same for lists and replicas. One damaged row must not take everything else down with it, so
+/// it is left out and named in the log.
+pub(crate) async fn readable(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    ids: &[Id],
+) -> Result<Vec<Connector>, ErrorCode> {
+    let rows = stored(tx, workspace, ids).await?;
+    Ok(rows.iter().filter_map(legible).collect())
+}
+fn legible(row: &PgRow) -> Option<Connector> {
+    let found = connector(row).ok();
+    if found.is_none() {
+        let id: Id = row.get("id");
+        tracing::warn!(connector = %id, "this connector cannot be read and is left out");
+    }
+    found
 }
 
 pub async fn connector_list(
@@ -51,14 +70,11 @@ pub async fn connector_list(
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
-    let items = rows
-        .iter()
-        .take(limit as usize)
-        .map(connector)
-        .collect::<Result<Vec<_>, _>>()?;
+    let page = &rows[..rows.len().min(limit as usize)];
+    let items = page.iter().filter_map(legible).collect();
     Ok(List {
-        cursor: match items.last() {
-            Some(c) if rows.len() as i64 > limit => Some(cursors.write(&c.id)?),
+        cursor: match page.last() {
+            Some(last) if rows.len() > page.len() => Some(cursors.write(&last.get::<Id, _>("id"))?),
             _ => None,
         },
         items,

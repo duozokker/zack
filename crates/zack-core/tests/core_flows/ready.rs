@@ -473,3 +473,26 @@ async fn an_answer_stays_on_the_issue_and_no_more_public_than_the_question() {
     let body = s(&said.iter().find(|c| c["id"] == asked["id"]).unwrap()["body"]);
     assert!(body.len() <= 4000 && body.ends_with(&long) && body.starts_with("> ü"));
 }
+
+#[tokio::test]
+async fn hidden_work_that_waits_stays_out_of_every_frame() {
+    let w = World::new().await;
+    let first = w.issue(w.ada, "First").await;
+    let hidden = json!({"title":"Hidden","scope":"private"});
+    let hidden = w.issue_with(w.ada, hidden).await;
+    w.blocks(w.ada, &first, &hidden, false).await;
+    let since = w.head().await;
+    w.to(w.ada, &first, "done").await;
+    // Its owner learns that it can start, and nobody else learns that it exists.
+    let told = super::said(&w, w.ada, since, s(&hidden["id"])).await;
+    assert_eq!(told, [("upsert", 1)]);
+    assert!(
+        super::said(&w, w.bob, since, s(&hidden["id"]))
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        super::said(&w, w.bob, since, s(&first["id"])).await.len(),
+        1
+    );
+}
