@@ -590,6 +590,7 @@ struct Worker {
     seen: u64,
     cmds: chan::UnboundedReceiver<Cmd>,
     hurry: Arc<Notify>,
+    deferred: Vec<Cmd>,
     rejected: Vec<News>,
     /// Server receipts keyed by the exact local write that produced them.
     done: HashMap<String, String>,
@@ -671,6 +672,7 @@ impl Worker {
             seen: 0,
             cmds,
             hurry,
+            deferred: Vec::new(),
             rejected: Vec::new(),
             done: HashMap::new(),
             uncertain: HashSet::new(),
@@ -953,6 +955,10 @@ impl Worker {
                 }
             }
             self.link();
+            for cmd in std::mem::take(&mut self.deferred) {
+                self.take(cmd).await;
+                self.stale = true;
+            }
             // An edit may have arrived after the last flush, during the pull.
             if self.seen != seen {
                 continue;
