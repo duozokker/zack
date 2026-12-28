@@ -7,6 +7,7 @@ pub mod html;
 pub mod keys;
 pub mod mcp;
 pub mod oauth;
+pub mod pool;
 pub mod private;
 mod slack;
 pub mod stream;
@@ -31,6 +32,13 @@ use std::{
 };
 use zack_core::{Core, Tx};
 use zack_proto::{ApiError, ApiReply, ErrorCode, Id};
+
+// The session, result and rate-limit maps are still usable after a failed
+// request. Keep their contents, including ownership and rate limits.
+fn lock<T>(map: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    map.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// The release this server speaks for in health and MCP `serverInfo`.
 pub const VERSION: &str = "2.0.0";
@@ -104,12 +112,15 @@ impl App {
     }
     /// The workspace for requests without an identity.
     pub(crate) async fn home(&self) -> Result<Option<Id>, ErrorCode> {
+        self.home_in(&self.core.pool).await
+    }
+    async fn home_in(&self, pool: &sqlx::PgPool) -> Result<Option<Id>, ErrorCode> {
         if let Some(id) = self.config.workspace.or_else(|| self.home.get().copied()) {
             return Ok(Some(id));
         }
         let id: Option<Id> =
             sqlx::query_scalar("SELECT id FROM workspaces ORDER BY created_at,id LIMIT 1")
-                .fetch_optional(&self.core.pool)
+                .fetch_optional(pool)
                 .await
                 .map_err(db)?;
         if let Some(id) = id {
@@ -350,11 +361,48 @@ pub fn build_router_with(core: Arc<Core>, config: ServerConfig) -> Router {
         .merge(mcp::routes())
         .merge(stream::routes())
         .merge(sync::routes())
-        .merge(webhooks::routes())
+        .merge(
+            webhooks::routes()
+                .route_layer(middleware::from_fn_with_state(app.clone(), retry_github)),
+        )
         .fallback(async || Problem::new(ErrorCode::NotFound, "No such route."))
         .layer(middleware::from_fn_with_state(app.clone(), transport))
         .layer(middleware::from_fn(access_log))
         .with_state(app)
+}
+
+/// GitHub records a failure after ten seconds and does not redeliver it.
+/// Finish even if the sender disconnects. Retry transient intake failures
+/// with the same signed bytes and delivery ID, which the handler deduplicates.
+async fn retry_github(
+    State(app): AppRef,
+    request: Request,
+    next: Next,
+) -> Result<Response, Problem> {
+    if request.uri().path() != "/api/github/webhook" || app.config.github_webhook_secret.is_none() {
+        return Ok(next.run(request).await);
+    }
+    let (parts, bytes) = read(request).await?;
+    tokio::spawn(async move {
+        let deliver = || {
+            next.clone().run(Request::from_parts(
+                parts.clone(),
+                Body::from(bytes.clone()),
+            ))
+        };
+        let mut response = deliver().await;
+        for delay in [1, 4] {
+            if response.status() != axum::http::StatusCode::SERVICE_UNAVAILABLE {
+                break;
+            }
+            tracing::warn!(delay, "GitHub intake unavailable, retrying");
+            tokio::time::sleep(Duration::from_secs(delay)).await;
+            response = deliver().await;
+        }
+        response
+    })
+    .await
+    .map_err(|_| ErrorCode::Unavailable.into())
 }
 
 /// Logs the route template, never the path, query, headers or body.

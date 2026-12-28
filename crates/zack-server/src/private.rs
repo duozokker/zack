@@ -46,7 +46,7 @@ impl<T> Store<T> {
         if bytes > self.each {
             return Err(ErrorCode::TooLarge);
         }
-        let mut items = self.items.lock().expect("private store");
+        let mut items = crate::lock(&self.items);
         let now = Instant::now();
         items.retain(|_, e| e.until > now);
         // Evict the entries closest to expiry until the new one fits.
@@ -71,7 +71,7 @@ impl<T> Store<T> {
     }
     /// Missing, expired and foreign entries are indistinguishable.
     pub fn get(&self, id: Id, owner: Owner, session: Option<Id>) -> Option<Arc<T>> {
-        let mut items = self.items.lock().expect("private store");
+        let mut items = crate::lock(&self.items);
         let now = Instant::now();
         items.retain(|_, e| e.until > now);
         items
@@ -80,19 +80,13 @@ impl<T> Store<T> {
             .map(|e| e.value.clone())
     }
     pub fn forget(&self, id: Id) {
-        self.items.lock().expect("private store").remove(&id);
+        crate::lock(&self.items).remove(&id);
     }
     pub fn forget_connection(&self, connection: Id) {
-        self.items
-            .lock()
-            .expect("private store")
-            .retain(|_, e| e.owner.connection != connection);
+        crate::lock(&self.items).retain(|_, e| e.owner.connection != connection);
     }
     pub fn forget_session(&self, session: Id) {
-        self.items
-            .lock()
-            .expect("private store")
-            .retain(|_, e| e.session != Some(session));
+        crate::lock(&self.items).retain(|_, e| e.session != Some(session));
     }
 }
 
@@ -100,7 +94,7 @@ impl<T> Store<T> {
 pub struct Limiter(Mutex<HashMap<String, (Instant, u32)>>);
 impl Limiter {
     pub fn hit(&self, key: String, max: u32, window: Duration) -> Result<(), ErrorCode> {
-        let mut map = self.0.lock().expect("limiter");
+        let mut map = crate::lock(&self.0);
         let now = Instant::now();
         if map.len() > 10_000 {
             map.retain(|_, (until, _)| *until > now);
@@ -121,6 +115,20 @@ impl Limiter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panic_does_not_disable_subsequent_requests_or_reset_limits() {
+        let limiter = Limiter::default();
+        let hit = || limiter.hit("x".into(), 1, Duration::from_secs(60));
+        hit().unwrap();
+        let panic = std::panic::catch_unwind(|| {
+            let _guard = limiter.0.lock().unwrap();
+            panic!("interrupted request")
+        });
+        assert!(panic.is_err());
+        assert_eq!(hit(), Err(ErrorCode::RateLimited));
+        limiter.hit("y".into(), 1, Duration::from_secs(60)).unwrap();
+    }
 
     #[test]
     fn entries_are_bound_bounded_and_expire() {

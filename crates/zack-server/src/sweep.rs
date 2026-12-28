@@ -30,7 +30,20 @@ pub async fn run(
     }
 }
 async fn once(core: &Core, workspace: Option<Id>) {
-    match due(core, workspace).await {
+    let mut result = due(core, workspace).await;
+    for delay in [1, 4] {
+        let retry = match &result {
+            Ok(report) => report.failed > 0,
+            Err(error) => *error == ErrorCode::Unavailable,
+        };
+        if !retry {
+            break;
+        }
+        tracing::warn!(delay, "sweep unavailable, retrying");
+        tokio::time::sleep(Duration::from_secs(delay)).await;
+        result = due(core, workspace).await;
+    }
+    match result {
         Ok(report) => tracing::info!(?report, "sweep"),
         Err(error) if workspace.is_none() => tracing::error!(
             ?error,
@@ -43,7 +56,7 @@ async fn once(core: &Core, workspace: Option<Id>) {
 /// server for one workspace names it.
 async fn due(core: &Core, workspace: Option<Id>) -> Result<sweep::SweepReport, ErrorCode> {
     let Some(id) = workspace else {
-        let report = sweep::run_sweep_once(core).await?;
+        let mut report = sweep::run_sweep_once(core).await?;
         let every: Vec<Id> = sqlx::query_scalar(
             "SELECT DISTINCT workspace_id FROM connector_deliveries WHERE state='pending'",
         )
@@ -52,6 +65,7 @@ async fn due(core: &Core, workspace: Option<Id>) -> Result<sweep::SweepReport, E
         .map_err(crate::db)?;
         for id in every {
             if let Err(error) = webhooks::resume(core, id).await {
+                report.failed += 1;
                 tracing::warn!(?error, workspace = %id, "webhook transitions postponed");
             }
         }
