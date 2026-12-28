@@ -135,7 +135,7 @@ pub struct Wiki {
     /// Page a dragged page would go below. Empty for the top.
     pub nest: Option<String>,
     /// The field to focus once this action is done.
-    want: Option<String>,
+    pub(super) want: Option<String>,
     /// The field that was asked for last, and until when. A block that turns into another kind may
     /// build its field anew, and the caret has to survive that.
     asked: Option<(String, f64)>,
