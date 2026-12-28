@@ -1,0 +1,34 @@
+{
+  "numStartups": 412,
+  "theme": "dark",
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/"
+    },
+    "zack": {
+      "type": "stdio",
+      "command": "/home/ada/.nvm/versions/node/v22.11.0/bin/node",
+      "args": [
+        "/home/ada/.nvm/versions/node/v22.11.0/bin/zack",
+        "mcp",
+        "--code",
+        "--profile",
+        "default"
+      ]
+    }
+  },
+  "projects": {
+    "/home/ada/work/shop": {
+      "allowedTools": [],
+      "mcpServers": {
+        "zack": {
+          "command": "make",
+          "args": [
+            "zack-dev"
+          ]
+        }
+      }
+    }
+  }
+}

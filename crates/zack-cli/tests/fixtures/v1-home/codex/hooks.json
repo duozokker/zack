@@ -1,0 +1,67 @@
+{
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/home/ada/.nvm/versions/node/v22.11.0/bin/node' '/home/ada/.nvm/versions/node/v22.11.0/bin/zack' '__zack-request-hook' 'codex' 'default'",
+            "timeout": 600
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/home/ada/.nvm/versions/node/v22.11.0/bin/node' '/home/ada/.nvm/versions/node/v22.11.0/bin/zack' 'hook' 'session-start' 'codex' '--profile' 'default'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/home/ada/.nvm/versions/node/v22.11.0/bin/node' '/home/ada/.nvm/versions/node/v22.11.0/bin/zack' 'hook' 'prompt' 'codex' '--profile' 'default'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "notify-send Codex done"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/home/ada/.nvm/versions/node/v22.11.0/bin/node' '/home/ada/.nvm/versions/node/v22.11.0/bin/zack' 'hook' 'stop' 'codex' '--profile' 'default'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/home/ada/.nvm/versions/node/v22.11.0/bin/node' '/home/ada/.nvm/versions/node/v22.11.0/bin/zack' 'hook' 'subagent-start' 'codex' '--profile' 'default'",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -32,8 +32,13 @@ pub fn print_reply(reply: &Reply) -> Result<()> {
     print_line(&reply.body.to_string())
 }
 
-/// The briefing cursor moves only after the text reached stdout.
-pub async fn prime(client: &Client, since: Since, project: Option<Id>) -> Result<()> {
+/// The briefing cursor moves only after the text reached stdout. `next` stands at its end.
+pub async fn prime(
+    client: &Client,
+    since: Since,
+    project: Option<Id>,
+    next: Option<&str>,
+) -> Result<()> {
     let (last, from) = match since {
         Since::Start => (false, None),
         Since::Last => (true, Some(client.profile().briefing_seq)),
@@ -51,7 +56,10 @@ pub async fn prime(client: &Client, since: Since, project: Option<Id>) -> Result
         .await?
         .parse()?;
     let (text, through) = fit_brief(brief, from.unwrap_or(Seq::ZERO));
-    print_line(&text)?;
+    print_line(&match (next, text.strip_suffix('}')) {
+        (Some(next), Some(open)) => format!("{open},\"next\":{}}}", json!(next)),
+        _ => text,
+    })?;
     if last && from.is_some_and(|from| through > from) {
         client
             .update(|p| p.briefing_seq = p.briefing_seq.max(through))

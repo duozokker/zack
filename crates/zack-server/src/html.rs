@@ -1,6 +1,7 @@
 //! The phone companion: plain forms without script, each page far below 50 kB.
 //! GET only displays. POST checks origin, CSRF, identity, revision and expiry.
 mod home;
+mod keys;
 
 use crate::{
     App, AppRef, Problem,
@@ -41,14 +42,29 @@ const CSS: &str = include_str!("style.css");
 /// The file is final: only its two gradient stops follow the theme, by CSS.
 const WORDMARK: &str = include_str!("../../../docs/brand/wordmark.svg");
 const ICON: &str = include_str!("../../../docs/brand/app-icon.svg");
+/// The way back from every page that has nothing left to do. The front page signs in first.
+pub(crate) const BACK: &str = "<p class=\"back\"><a href=\"/\">← Back to inbox</a></p>";
 const PRE_COOKIE: &str = "zack_pre";
 
 static POLICY: LazyLock<HeaderValue> = LazyLock::new(|| {
     let hash = STANDARD.encode(sha256(CSS.as_bytes()));
-    format!("default-src 'none'; style-src 'sha256-{hash}'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    format!("default-src 'none'; style-src 'sha256-{hash}'; img-src 'self'; form-action 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         .parse()
         .expect("policy characters")
 });
+
+/// A program that calls a wrong address gets the plain error, a person gets a page.
+pub(crate) async fn unknown(request: Request) -> Response {
+    let person = text(request.headers(), "accept").is_some_and(|a| a.contains("text/html"));
+    if !person || request.uri().path().starts_with("/api/") {
+        return Problem::new(ErrorCode::NotFound, "No such route.").into_response();
+    }
+    notice(
+        404,
+        "There is no page here",
+        "The address is wrong or the page has moved.",
+    )
+}
 
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
@@ -68,10 +84,11 @@ pub fn routes() -> Router<Arc<App>> {
             "/desktop-app",
             routing::get(async || (StatusCode::FOUND, [(header::LOCATION, "/download")])),
         )
-        .route("/icon.svg", routing::get(icon))
-        .route("/favicon.ico", routing::get(icon))
+        .merge(files())
+        .route("/connect", routing::get(connect_front))
         .route("/connect/{code}", routing::get(connect).post(connect_post))
         .route("/approve/{id}", routing::get(approve).post(approve_post))
+        .route("/keys", routing::get(keys::get).post(keys::post))
         // Cards from the vault carry this path.
         .route(
             "/requests/{id}",
@@ -80,6 +97,47 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/download", routing::get(download))
         .route("/setup.md", routing::get(setup))
         .route("/install.sh", routing::get(install))
+        .layer(tower_http::compression::CompressionLayer::new())
+}
+/// Icons and the manifest. Browsers may keep them for a day.
+fn files() -> Router<Arc<App>> {
+    const FILES: [(&str, &str, &[u8]); 6] = [
+        ("/icon.svg", "image/svg+xml", ICON.as_bytes()),
+        (
+            "/favicon.ico",
+            "image/x-icon",
+            include_bytes!("web/favicon.ico"),
+        ),
+        (
+            "/apple-touch-icon.png",
+            "image/png",
+            include_bytes!("web/apple-touch-icon.png"),
+        ),
+        (
+            "/icon-192.png",
+            "image/png",
+            include_bytes!("web/icon-192.png"),
+        ),
+        (
+            "/icon-512.png",
+            "image/png",
+            include_bytes!("web/icon-512.png"),
+        ),
+        (
+            "/manifest.webmanifest",
+            "application/manifest+json",
+            include_bytes!("web/manifest.webmanifest"),
+        ),
+    ];
+    FILES
+        .into_iter()
+        .fold(Router::new(), |router, (path, kind, bytes)| {
+            let headers = [
+                (header::CONTENT_TYPE, kind),
+                (header::CACHE_CONTROL, "public, max-age=86400"),
+            ];
+            router.route(path, routing::get(async move || (headers, bytes)))
+        })
 }
 
 pub(crate) fn esc(text: &str) -> String {
@@ -118,8 +176,12 @@ pub(crate) fn page(status: u16, title: &str, body: &str) -> Response {
 }
 /// `attributes` go on the body element, `main` holds the cards.
 fn layout(status: u16, title: &str, attributes: &str, main: &str) -> Response {
+    document(status, title, attributes, "", main)
+}
+/// `head` adds tags to the head, already escaped. Everything else uses `layout`.
+fn document(status: u16, title: &str, attributes: &str, head: &str, main: &str) -> Response {
     let mut html = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><link rel=\"icon\" type=\"image/svg+xml\" href=\"/icon.svg\"><title>{} · Zack</title><style>{CSS}</style></head><body{attributes}><header>{WORDMARK}</header><main>{main}</main></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content\"><meta name=\"robots\" content=\"noindex\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:light)\" content=\"#FAFAFB\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:dark)\" content=\"#0B0C0F\"><link rel=\"icon\" href=\"/favicon.ico\" sizes=\"48x48\"><link rel=\"icon\" type=\"image/svg+xml\" href=\"/icon.svg\"><link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\"><link rel=\"manifest\" href=\"/manifest.webmanifest\">{head}<title>{} · Zack</title><style>{CSS}</style></head><body{attributes}><header><a href=\"/\" title=\"Home\">{WORDMARK}</a></header><main>{main}</main></body></html>",
         esc(title)
     );
     if html.len() >= PAGE_LIMIT {
@@ -142,7 +204,7 @@ pub(crate) fn notice(status: u16, title: &str, body: &str) -> Response {
     page(
         status,
         title,
-        &format!("<h1>{}</h1><p>{}</p>", esc(title), esc(body)),
+        &format!("<h1>{}</h1><p>{}</p>{BACK}", esc(title), esc(body)),
     )
 }
 pub(crate) fn redirect(to: &str) -> Response {
@@ -218,6 +280,9 @@ struct Form {
     rev: Option<Rev>,
     minutes: Option<u16>,
     answer: String,
+    collection: String,
+    name: String,
+    value: Option<zack_proto::Secret>,
 }
 
 /// The signed-in person. Agents and API tokens have no business on these pages.
@@ -231,6 +296,9 @@ async fn person(app: &App, parts: &Parts) -> Result<Option<Caller>, ErrorCode> {
 fn holder(caller: &Caller) -> String {
     caller.family.unwrap_or_default().to_string()
 }
+
+/// The app icon above a page that introduces Zack. The style sheet draws it.
+const LOGO: &str = "<div class=\"logo\"></div>";
 
 struct SignIn<'a> {
     path: &'a str,
@@ -257,14 +325,7 @@ impl SignIn<'_> {
             Some(magic) => format!(
                 "<input type=\"hidden\" name=\"magic\" value=\"{magic}\"><button class=\"p\" name=\"action\" value=\"verify\">Sign in</button>"
             ),
-            None => format!(
-                "<label class=\"f\">Your email<input class=\"t\" type=\"email\" name=\"email\" autocomplete=\"email\" inputmode=\"email\" required maxlength=\"254\"></label><button class=\"p\" name=\"action\" value=\"email\">{}</button>",
-                if self.front {
-                    "Send sign-in code"
-                } else {
-                    "Send me a code"
-                }
-            ),
+            None => "<label class=\"f\">Your email<input class=\"t\" type=\"email\" name=\"email\" autocomplete=\"email\" inputmode=\"email\" enterkeyhint=\"send\" required maxlength=\"254\"></label><button class=\"p\" name=\"action\" value=\"email\">Send sign-in code</button>".into(),
         };
         self.wrap(app, status, message, &pre, &token, &form)
     }
@@ -278,16 +339,10 @@ impl SignIn<'_> {
         email: &str,
     ) -> Response {
         let token = csrf(app, pre, self.path);
-        let again = if self.front {
-            format!(
-                "<input type=\"hidden\" name=\"email\" value=\"{}\"><button class=\"q\" name=\"action\" value=\"email\" formnovalidate>Send a new code</button>",
-                cut(email.trim(), 254)
-            )
-        } else {
-            String::new()
-        };
         let form = format!(
-            "<p>If this address has access, a code is on its way. It works for 10 minutes.</p><input type=\"hidden\" name=\"challenge\" value=\"{challenge}\"><label class=\"f\">Six-digit code<input class=\"t code\" name=\"otp\" inputmode=\"numeric\" autocomplete=\"one-time-code\" pattern=\"[0-9]{{6}}\" maxlength=\"6\" required autofocus></label><button class=\"p\" name=\"action\" value=\"verify\">Sign in</button>{again}"
+            "<p>If <b>{0}</b> has access, a code is on its way. It works for 10 minutes.</p><input type=\"hidden\" name=\"challenge\" value=\"{challenge}\"><label class=\"f\">Six-digit code<input class=\"t code\" name=\"otp\" inputmode=\"numeric\" autocomplete=\"one-time-code\" pattern=\"[0-9]{{6}}\" maxlength=\"6\" required autofocus></label><button class=\"p\" name=\"action\" value=\"verify\">Sign in</button><input type=\"hidden\" name=\"email\" value=\"{0}\"><button class=\"q\" name=\"action\" value=\"email\" formnovalidate>Send a new code</button><p class=\"more\"><a href=\"{1}\">Use a different email</a></p>",
+            cut(email.trim(), 254),
+            esc(self.path)
         );
         self.wrap(app, status, message, pre, &token, &form)
     }
@@ -301,15 +356,17 @@ impl SignIn<'_> {
         form: &str,
     ) -> Response {
         let mut body = format!(
-            "{}{}<form method=\"post\" action=\"{}\"><input type=\"hidden\" name=\"csrf\" value=\"{token}\">{form}</form>",
+            "{LOGO}{}{}<form method=\"post\" action=\"{}\"><input type=\"hidden\" name=\"csrf\" value=\"{token}\">{form}</form>",
             note(message),
             self.intro,
             esc(self.path)
         );
         if self.front {
-            body.push_str(&home::get_zack(app));
+            body.push_str(home::GET_ZACK);
         }
-        let mut reply = page(status, "Sign in", &body);
+        let head = social(app, "Sign in to Zack");
+        let card = format!("<article class=\"card\">{body}</article>");
+        let mut reply = document(status, "Sign in", "", &head, &card);
         reply.headers_mut().insert(
             header::SET_COOKIE,
             auth::set_cookie(app, PRE_COOKIE, pre, 3600),
@@ -329,7 +386,17 @@ impl SignIn<'_> {
         };
         match form.action.as_str() {
             "email" => {
-                match auth::start_login(app, parts, &form.email, None, Some(self.path)).await {
+                // Two taps on one form ask for one code.
+                let tap = app.keys.mac(
+                    "mail",
+                    &[form.csrf.as_bytes(), form.email.trim().as_bytes()],
+                );
+                let once = Some(uuid::Builder::from_random_bytes(
+                    tap[..16].try_into().expect("a 32 byte tag"),
+                ));
+                let once = once.map(uuid::Builder::into_uuid);
+                match auth::start_login(app, parts, &form.email, None, Some(self.path), once).await
+                {
                     Ok(challenge) => self.code(app, pre, 200, None, challenge, &form.email),
                     Err(ErrorCode::InvalidInput) => {
                         self.show(app, parts, 400, Some("Enter a complete email address."))
@@ -338,15 +405,18 @@ impl SignIn<'_> {
                 }
             }
             "verify" => {
-                let secret = match form.challenge {
-                    Some(challenge) => Secret::Code {
-                        challenge,
-                        code: &form.otp,
-                    },
-                    None => Secret::Link(&form.magic),
+                let done = match form.challenge {
+                    Some(challenge) => {
+                        auth::finish_code(app, parts, pre, challenge, &form.otp).await
+                    }
+                    // A mailed link is not typed and not repeated. It works once.
+                    None => {
+                        let done = auth::finish_login(app, parts, Secret::Link(&form.magic));
+                        done.await.map(|(_, cookie)| cookie)
+                    }
                 };
-                match auth::finish_login(app, parts, secret).await {
-                    Ok((_, cookie)) => {
+                match done {
+                    Ok(cookie) => {
                         let mut reply = redirect(self.path);
                         reply.headers_mut().insert(header::SET_COOKIE, cookie);
                         reply
@@ -408,6 +478,8 @@ struct Device {
     state: String,
     due: bool,
     purpose: Purpose,
+    /// The request of the agents on the same computer. One decision answers both.
+    agents: Option<(Id, Purpose)>,
 }
 async fn device(app: &App, code: &str) -> Result<Option<Device>, ErrorCode> {
     let Some(code) = oauth::normal_code(code) else {
@@ -422,21 +494,44 @@ async fn device(app: &App, code: &str) -> Result<Option<Device>, ErrorCode> {
     .fetch_optional(&mut *tx)
     .await
     .map_err(db)?;
-    row.map(|row| {
-        Ok(Device {
-            workspace: row.get("workspace_id"),
-            id: row.get("id"),
-            state: row.get("state"),
-            due: row.get("due"),
-            purpose: serde_json::from_str(row.get("purpose"))
-                .map_err(|_| ErrorCode::Unavailable)?,
-            code,
-        })
-    })
-    .transpose()
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let purpose =
+        |text: &str| serde_json::from_str::<Purpose>(text).map_err(|_| ErrorCode::Unavailable);
+    let mut found = Device {
+        workspace: row.get("workspace_id"),
+        id: row.get("id"),
+        state: row.get("state"),
+        due: row.get("due"),
+        purpose: purpose(row.get("purpose"))?,
+        agents: None,
+        code,
+    };
+    if let Some(with) = found.purpose.with {
+        let row: Option<String> = sqlx::query_scalar(
+            "SELECT purpose FROM auth_challenges WHERE workspace_id=$1 AND id=$2
+             AND kind='device' AND state='pending' AND expires_at>now()",
+        )
+        .bind(found.workspace)
+        .bind(with)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db)?;
+        found.agents = row.map(|text| Ok((with, purpose(&text)?))).transpose()?;
+    }
+    Ok(Some(found))
 }
 fn device_intro(device: &Device) -> String {
     let p = &device.purpose;
+    if let Some((_, agents)) = &device.agents {
+        return format!(
+            "<h1>Connect {0}?</h1><p>Only continue if you started this yourself. Zack shows the same code on that computer.</p><dl><dt>Code</dt><dd><code>{1}</code></dd><dt>Zack app</dt><dd>Acts as you. What you decide there counts as your decision</dd><dt>Agents</dt><dd>Act as {2}, your agent. They read and change shared issues and pages, and use only the keys you release</dd></dl>",
+            cut(&p.label, 120),
+            device.code,
+            cut(agents.agent.as_deref().unwrap_or_default(), 120)
+        );
+    }
     let acts = match &p.agent {
         Some(agent) => format!("{}, your agent", cut(agent, 120)),
         None => "You. It can approve and decide in your name".into(),
@@ -452,7 +547,7 @@ fn device_intro(device: &Device) -> String {
         })
         .collect();
     format!(
-        "<h1>Connect {}?</h1><p>Only continue if you started this yourself and your terminal shows the same code.</p><dl><dt>Code</dt><dd><code>{}</code></dd><dt>Device</dt><dd>{}</dd><dt>Acts as</dt><dd>{acts}</dd><dt>May</dt><dd>{}</dd></dl>",
+        "<h1>Connect {}?</h1><p>Only continue if you started this yourself and Zack shows the same code on that computer.</p><dl><dt>Code</dt><dd><code>{}</code></dd><dt>Device</dt><dd>{}</dd><dt>Acts as</dt><dd>{acts}</dd><dt>May</dt><dd>{}</dd></dl>",
         cut(&p.label, 120),
         device.code,
         cut(&p.label, 120),
@@ -464,7 +559,7 @@ fn device_closed(device: &Device) -> Option<Response> {
         ("consumed", _) => notice(
             200,
             "Connected",
-            "This device is connected. You can close this page.",
+            "That computer is connected. Go back to it, Zack goes on by itself.",
         ),
         ("denied", _) => notice(
             200,
@@ -474,21 +569,51 @@ fn device_closed(device: &Device) -> Option<Response> {
         (_, true) | ("expired", _) => notice(
             410,
             "This code has expired",
-            "Run zack connect again to get a new one.",
+            "Press Sign in again in the Zack app, or run zack connect again. You get a new code.",
         ),
-        ("authorized", _) => notice(
-            200,
-            "Approved",
-            "The device connects on its own within a few seconds. You can close this page.",
-        ),
+        ("authorized", _) => {
+            let mut reply = notice(
+                200,
+                "Approved",
+                "Go back to Zack. It continues on its own within a few seconds.",
+            );
+            // Until the device has picked it up. The code expires, so this ends.
+            reply
+                .headers_mut()
+                .insert(header::REFRESH, HeaderValue::from_static("2"));
+            reply
+        }
         _ => return None,
     })
+}
+/// `wrong` is what the person typed, if anything.
+fn code_form(status: u16, wrong: Option<&str>) -> Response {
+    let body = format!(
+        "{LOGO}{}<h1>Connect a device</h1><p>Zack shows a code while it waits, for example on a server without a browser. Type it here.</p><form method=\"get\" action=\"/connect\"><label class=\"f\">Code<input class=\"t code\" name=\"code\" autocomplete=\"off\" autocapitalize=\"characters\" spellcheck=\"false\" maxlength=\"12\" placeholder=\"BCDF-1234\" value=\"{}\" required autofocus></label><button class=\"p\">Continue</button></form><p class=\"more\"><a href=\"/download\">Get the Zack app</a></p>",
+        note(wrong.map(|_| "There is no request with this code. Check it on the other device.")),
+        cut(wrong.unwrap_or_default(), 12)
+    );
+    page(status, "Connect a device", &body)
+}
+async fn connect_front(request: Request) -> Response {
+    let typed = request.uri().query().and_then(|q| {
+        q.split('&')
+            .find_map(|pair| pair.strip_prefix("code="))
+            .filter(|code| !code.is_empty())
+    });
+    match typed {
+        None => code_form(200, None),
+        Some(code) => match oauth::normal_code(&code.replace(['+', ' '], "").replace("%20", "")) {
+            Some(code) => redirect(&format!("/connect/{code}")),
+            None => code_form(404, Some(code)),
+        },
+    }
 }
 fn unknown_code() -> Response {
     notice(
         404,
         "This code does not exist",
-        "Check the code in your terminal, or run zack connect again.",
+        "Check the code in Zack, or start the sign-in there again.",
     )
 }
 async fn consent(
@@ -505,7 +630,9 @@ async fn consent(
         Err(code) => return failed(code),
     };
     let foreign = device.purpose.pinned && device.workspace != caller.principal.workspace;
-    let private = if device.purpose.agent.is_some() {
+    let private = if device.agents.is_some() {
+        "<label class=\"c\"><input type=\"checkbox\" name=\"private\" value=\"1\"><span>Also let agents read my private issues and pages</span></label>"
+    } else if device.purpose.agent.is_some() {
         "<label class=\"c\"><input type=\"checkbox\" name=\"private\" value=\"1\"><span>Also let it read my private issues and pages</span></label>"
     } else {
         ""
@@ -518,7 +645,7 @@ async fn consent(
         )
     };
     let body = format!(
-        "{}{}<p>Workspace: {}</p><form method=\"post\" action=\"{path}\"><input type=\"hidden\" name=\"csrf\" value=\"{token}\">{buttons}{}</form>",
+        "{LOGO}{}{}<p class=\"fine\">Workspace: {}</p><form method=\"post\" action=\"{path}\"><input type=\"hidden\" name=\"csrf\" value=\"{token}\">{buttons}{}</form>",
         note(message),
         device_intro(device),
         cut(&workspace, 80),
@@ -600,26 +727,29 @@ async fn connect_post(State(app): AppRef, Path(code): Path<String>, request: Req
         if device.purpose.pinned && device.workspace != p.workspace {
             return Ok(consent(&app, &caller, &device, 403, None).await);
         }
-        let mut purpose = device.purpose.clone();
-        if form.private.is_some() && purpose.agent.is_some() {
-            purpose.scopes.push(auth::PRIVATE.into());
-        }
         let mut tx = app.scoped(device.workspace, p.actor).await?;
-        // The request joins the workspace of the person who answers it.
-        let changed = sqlx::query(
-            "UPDATE auth_challenges SET state=$3,workspace_id=$4,actor_id=$5,purpose=$6
-             WHERE workspace_id=$1 AND id=$2 AND state='pending' AND expires_at>now()",
-        )
-        .bind(device.workspace)
-        .bind(device.id)
-        .bind(state)
-        .bind(p.workspace)
-        .bind(p.actor)
-        .bind(serde_json::to_string(&purpose).map_err(|_| ErrorCode::Unavailable)?)
-        .execute(&mut *tx)
-        .await
-        .map_err(db)?
-        .rows_affected();
+        let mut changed = 0;
+        let own = (device.id, device.purpose.clone());
+        for (id, mut purpose) in [Some(own), device.agents.clone()].into_iter().flatten() {
+            if form.private.is_some() && purpose.agent.is_some() {
+                purpose.scopes.push(auth::PRIVATE.into());
+            }
+            // The request joins the workspace of the person who answers it.
+            changed += sqlx::query(
+                "UPDATE auth_challenges SET state=$3,workspace_id=$4,actor_id=$5,purpose=$6
+                 WHERE workspace_id=$1 AND id=$2 AND state='pending' AND expires_at>now()",
+            )
+            .bind(device.workspace)
+            .bind(id)
+            .bind(state)
+            .bind(p.workspace)
+            .bind(p.actor)
+            .bind(serde_json::to_string(&purpose).map_err(|_| ErrorCode::Unavailable)?)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?
+            .rows_affected();
+        }
         tx.commit().await.map_err(db)?;
         tracing::info!(target: "security", workspace = %p.workspace, actor = %p.actor, state, changed, "device decision");
         // The page then shows whichever decision won.
@@ -637,8 +767,10 @@ async fn submitted(app: &App, request: Request) -> Result<(Parts, Form), ErrorCo
     if !form {
         return Err(ErrorCode::InvalidInput);
     }
-    let form = fields(&parts.headers, &body).await?;
-    Ok((parts, form))
+    let form = fields(&parts.headers, &body).await;
+    // It may hold a key value or a sign-in code.
+    api::clear(body);
+    Ok((parts, form?))
 }
 
 // Decisions
@@ -653,6 +785,7 @@ enum Kind {
     Proposal,
 }
 struct Issue {
+    id: Id,
     number: i64,
     title: String,
     stand: Option<Value>,
@@ -679,6 +812,10 @@ struct Decision {
     changes: Vec<(String, String, String)>,
     /// A change to something this person cannot read, or that is gone.
     unseen: bool,
+    /// The record moved on since the change was suggested. Core would refuse it.
+    stale: bool,
+    /// What a question was answered with.
+    said: Option<String>,
     expires: Option<Time>,
 }
 /// What the card shows of each value, of the list, and of all values together.
@@ -687,6 +824,7 @@ const FIELDS: usize = 20;
 const VALUES: usize = 20_000;
 const TOO_LARGE: &str =
     "Change too large for quick approval — review full diff in Zack desktop app";
+const STALE: &str = "This changed after the suggestion was made, so it cannot be approved any more. Reject it and ask for a new one.";
 const UNSEEN: &str =
     "The current version is not available to you, so this cannot be approved here.";
 
@@ -717,6 +855,8 @@ impl Decision {
     fn blocked(&self) -> Option<&'static str> {
         if self.unseen {
             Some(UNSEEN)
+        } else if self.stale {
+            Some(STALE)
         } else {
             (!self.shown().1).then_some(TOO_LARGE)
         }
@@ -729,6 +869,13 @@ impl Decision {
         };
         // An answer after the fallback is still welcome.
         live && (!self.due || self.state == "fallback")
+    }
+    /// Whether it ended the way that was asked for.
+    fn agreed(&self) -> bool {
+        matches!(
+            self.state.as_str(),
+            "released" | "answered" | "delivered" | "approved" | "accepted"
+        )
     }
     fn outcome(&self) -> &'static str {
         match self.state.as_str() {
@@ -811,7 +958,8 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         "SELECT r.id,r.kind,r.rev,r.state,r.deadline,r.requester_id,r.issue_id,r.claimed_by,
                 r.target_id,coalesce(r.key_batch_id,b.id) AS batch,coalesce(r.deadline<=now(),false) AS due,
                 hidden.issue AND r.kind<>'key' AS withheld,
-                CASE WHEN hidden.issue THEN '{{}}'::jsonb ELSE r.body END AS body
+                CASE WHEN hidden.issue THEN '{{}}'::jsonb ELSE r.body END AS body,
+                CASE WHEN NOT hidden.issue AND r.kind='ask' THEN r.outcome->>'text' END AS said
          FROM requests r
          CROSS JOIN LATERAL (SELECT r.issue_id IS NOT NULL AND {standing}=2 AS issue) hidden
          LEFT JOIN key_batches b ON b.workspace_id=r.workspace_id AND b.id=r.id
@@ -871,6 +1019,8 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         recommended: field("recommended"),
         changes: vec![],
         unseen: false,
+        stale: false,
+        said: row.get("said"),
         expires: row.get("deadline"),
     };
     if found.withheld {
@@ -998,6 +1148,7 @@ async fn visible_issue(
     .await
     .map_err(db)?;
     Ok(row.map(|r| Issue {
+        id,
         number: r.get("number"),
         title: r.get("title"),
         stand: r.get("stand"),
@@ -1029,6 +1180,8 @@ async fn fetch(app: &App, caller: &Caller, input: Input) -> Result<Value, ErrorC
 struct Draft {
     fields: Value,
     target: Option<Input>,
+    /// The revision it was written against.
+    base: i64,
     /// A page is saved whole, so a project it leaves out is cleared.
     replaces: bool,
 }
@@ -1044,7 +1197,10 @@ async fn compare(
     let update = draft.target.is_some() && found.open();
     if let Some(input) = draft.target.filter(|_| update) {
         match fetch(app, caller, input).await {
-            Ok(value) => current = value,
+            Ok(value) => {
+                found.stale = value["rev"].as_str() != Some(&draft.base.to_string());
+                current = value;
+            }
             Err(ErrorCode::NotFound) => found.unseen = true,
             Err(code) => return Err(code),
         }
@@ -1129,6 +1285,7 @@ async fn proposal(
     let draft = Draft {
         fields: fields.clone(),
         target,
+        base: row.get("base_rev"),
         replaces: op == "page.save",
     };
     let found = Decision {
@@ -1151,6 +1308,8 @@ async fn proposal(
         recommended: None,
         changes: vec![],
         unseen: false,
+        stale: false,
+        said: None,
         expires: row.get("expires_at"),
     };
     Ok(Some((found, draft)))
@@ -1191,7 +1350,8 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
     if let Some(issue) = &d.issue {
         let _ = write!(
             out,
-            "<span class=\"chip\">Z-{} {}</span>",
+            "<a class=\"chip\" href=\"/issues/{}\">Z-{} {}</a>",
+            issue.id,
             issue.number,
             cut(&issue.title, 60)
         );
@@ -1267,7 +1427,15 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
         let _ = write!(out, "<dl>{rows}</dl>");
     }
     if !d.open() {
-        let _ = write!(out, "<p class=\"ok\" role=\"status\">{}</p>", d.outcome());
+        if let Some(said) = &d.said {
+            let _ = write!(out, "<blockquote>{}</blockquote>", cut(said, 1500));
+        }
+        let class = if d.agreed() { "ok" } else { "no" };
+        let _ = write!(
+            out,
+            "<p class=\"{class}\" role=\"status\">{}</p>{BACK}",
+            d.outcome()
+        );
         return page(status, "Decision", &out);
     }
     let path = format!("/approve/{}", d.id);
@@ -1329,7 +1497,7 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
             }
             // Its own form: Enter in the field must not press the first option.
             let _ = write!(out, "</form>{form}");
-            out.push_str("<label class=\"f\">Or answer in your own words<input class=\"t\" name=\"answer\" maxlength=\"4000\"></label>");
+            out.push_str("<label class=\"f\">Or answer in your own words<textarea class=\"t\" name=\"answer\" rows=\"3\" maxlength=\"4000\"></textarea></label>");
             out.push_str(&button("", "answer", "Send answer"));
         }
         _ => {
@@ -1342,7 +1510,7 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
             out.push_str(&button("", "reject", "Reject"));
         }
     }
-    let _ = write!(out, "{}</form>", signed_in_as(caller));
+    let _ = write!(out, "{}</form>{BACK}", signed_in_as(caller));
     page(status, "Decision", &out)
 }
 
@@ -1435,6 +1603,18 @@ fn command(d: &Decision, form: &Form) -> Result<Option<Input>, ErrorCode> {
     })
 }
 
+/// The first tap of this form is deciding, or has decided. Waits for what came of it, so the
+/// page that follows tells the truth.
+async fn first_tap(app: &App, caller: &Caller, id: Id, rev: Option<Rev>) -> Result<(), ErrorCode> {
+    for _ in 0..20 {
+        let now = decision(app, caller, id).await?;
+        if now.is_none_or(|d| !d.open() || rev.map(Rev::get) != Some(d.rev)) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    Ok(())
+}
 async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Request) -> Response {
     let run = async {
         let id: Id = id.parse().map_err(|_| ErrorCode::NotFound)?;
@@ -1452,6 +1632,15 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
         let valid = csrf_valid(&app, &holder(&caller), &path, &form.csrf);
         if valid && form.action == "signout" {
             return Ok(sign_out(&app, &caller, &path).await);
+        }
+        // One form decides once. A second tap shows what the first one did.
+        let workspace = caller.principal.workspace;
+        let spent = app
+            .keys
+            .macs("nonce", &[workspace.as_bytes(), form.csrf.as_bytes()]);
+        if valid && auth::burned(&app, workspace, &spent).await? {
+            first_tap(&app, &caller, id, form.rev).await?;
+            return Ok(redirect(&path));
         }
         if let Some(handoff) = deciding_handoff(&app, &caller, id).await? {
             return Ok(redirect(&format!("/approve/{handoff}")));
@@ -1487,12 +1676,8 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
             Ok(None) => return Err(ErrorCode::InvalidInput),
             Err(_) => return again(400, "Pick an option or write an answer first."),
         };
-        // One form decides once. A double tap finds the token spent.
-        let workspace = caller.principal.workspace;
-        let spent = app
-            .keys
-            .macs("nonce", &[workspace.as_bytes(), form.csrf.as_bytes()]);
         if !auth::burn(&app, workspace, "csrf", &spent, TimeDelta::minutes(61)).await? {
+            first_tap(&app, &caller, id, form.rev).await?;
             return Ok(redirect(&path));
         }
         let op = operation(input.name()).ok_or(ErrorCode::Unavailable)?;
@@ -1550,46 +1735,54 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
 
 // Download and setup
 
-/// What `.github/workflows/desktop-release.yml` builds: name, target, whether the
-/// command exists there, and the archive of the desktop app.
-const PLATFORMS: [(&str, &str, bool, &str); 4] = [
-    (
-        "macOS, Apple silicon",
-        "aarch64-apple-darwin",
-        true,
-        "tar.gz",
-    ),
-    ("macOS, Intel", "x86_64-apple-darwin", true, "tar.gz"),
-    ("Linux, x86-64", "x86_64-unknown-linux-gnu", true, "tar.gz"),
-    ("Windows, x86-64", "x86_64-pc-windows-msvc", false, "zip"),
-];
-/// Links to the files of one release. App archives carry its version, which only a
-/// base ending in the release tag tells.
-fn links(base: &str) -> (String, String) {
-    let base = base.trim_end_matches('/');
-    let version = base
-        .rsplit('/')
-        .next()
-        .and_then(|tag| tag.strip_prefix("v2-desktop-"))
-        .filter(|v| !v.is_empty());
-    let item = |name: &str, file: String| {
-        format!(
-            "<li><a href=\"{}/{}\">{name}</a></li>",
-            esc(base),
-            esc(&file)
-        )
-    };
-    let (mut commands, mut apps) = (String::new(), String::new());
-    for (name, target, command, archive) in PLATFORMS {
-        if command {
-            commands += &item(name, format!("zack-{target}"));
+/// The computer a page is read on. A guess, so every page links the others.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Machine {
+    Mac,
+    Linux,
+    Windows,
+    Phone,
+    Unknown,
+}
+impl Machine {
+    /// `?for=` wins over what the browser says about itself.
+    fn of(parts: &Parts) -> Self {
+        let asked = parts
+            .uri
+            .query()
+            .and_then(|q| q.split('&').find_map(|pair| pair.strip_prefix("for=")));
+        match asked {
+            Some("mac") => return Self::Mac,
+            Some("linux") => return Self::Linux,
+            Some("windows") => return Self::Windows,
+            _ => {}
         }
-        if let Some(version) = version {
-            apps += &item(name, format!("zack-v2-{version}-{target}.{archive}"));
+        let agent = text(&parts.headers, "user-agent").unwrap_or_default();
+        let has = |word: &str| agent.contains(word);
+        if has("iPhone") || has("iPad") || has("Android") || has("Mobile") {
+            Self::Phone
+        } else if has("Macintosh") {
+            Self::Mac
+        } else if has("Windows") {
+            Self::Windows
+        } else if has("Linux") {
+            Self::Linux
+        } else {
+            Self::Unknown
         }
     }
-    (commands, apps)
 }
+/// The files of a release that a person may want to fetch by hand. The names are fixed and
+/// carry no version. `install.sh` picks its own.
+const FILES: [(&str, &str); 7] = [
+    ("Mac app, disk image", "Zack.dmg"),
+    ("Mac app, archive", "Zack-macos.zip"),
+    ("Linux app, AppImage", "Zack-linux-x64.AppImage"),
+    ("Linux app, archive", "Zack-linux-x64.tar.gz"),
+    ("Command, Mac with Apple chip", "zack-aarch64-apple-darwin"),
+    ("Command, Mac with Intel chip", "zack-x86_64-apple-darwin"),
+    ("Command, Linux", "zack-x86_64-unknown-linux-gnu"),
+];
 /// Both settings together. A download without a pinned key is not offered.
 fn release(app: &App) -> Option<(String, String)> {
     let base = app
@@ -1613,35 +1806,78 @@ fn release(app: &App) -> Option<(String, String)> {
             .all(|b| b.is_ascii_alphanumeric() || b"+/=- \n".contains(&b));
     (base.starts_with("https://") && plain(base) && pem).then(|| (base.to_owned(), key))
 }
-async fn download(State(app): AppRef) -> Response {
+/// What a link preview shows. Only for pages that anybody may open.
+fn social(app: &App, title: &str) -> String {
+    format!(
+        "<meta property=\"og:title\" content=\"{}\"><meta property=\"og:description\" content=\"Where your team and your agents wait for each other less.\"><meta property=\"og:image\" content=\"{}/icon-512.png\">",
+        esc(title),
+        esc(&app.core.public_origin)
+    )
+}
+async fn download(State(app): AppRef, request: Request) -> Response {
+    let (parts, _) = request.into_parts();
+    let machine = Machine::of(&parts);
     let origin = esc(&app.core.public_origin);
-    let body = match release(&app) {
-        Some((base, _)) => {
-            let (commands, mut apps) = links(&base);
-            if !apps.is_empty() {
-                apps = format!(
-                    "<h2>Desktop app</h2><p>The app is not signed by Apple or Microsoft yet, so your system warns when you open it.</p><ul>{apps}</ul>"
-                );
-            }
-            format!(
-                "<h1>Get zack</h1><p>One native binary for your terminal and your agents.</p><h2>macOS and Linux</h2><pre>curl -fsSL {origin}/install.sh | sh</pre><p>The script checks the release signature before it installs anything.</p><h2>Command only</h2><ul>{commands}</ul>{apps}<p><a href=\"{0}/SHA256SUMS\">Checksums</a> and <a href=\"{0}/SHA256SUMS.sig\">signature</a></p><h2>Connect</h2><pre>zack connect --url {origin}</pre>",
-                esc(&base)
-            )
-        }
-        None => format!(
-            "<h1>Get zack</h1><p>This server has no signed release yet. Build the command from the source checkout:</p><pre>cargo install --locked --path crates/zack-cli</pre><h2>Connect</h2><pre>zack connect --url {origin}</pre>"
+    let line = format!("<pre class=\"line\">curl -fsSL {origin}/install.sh | sh</pre>");
+    let signs = "<p>Then your browser opens. Approve once, and the app, the <code>zack</code> command and the agents on this computer are connected.</p>";
+    let release = release(&app);
+    let base = release.as_ref().map(|(base, _)| esc(base));
+    let button = |file: &str, label: &str| {
+        let base = base.as_deref().unwrap_or_default();
+        format!("<a class=\"p\" href=\"{base}/{file}\">{label}</a>")
+    };
+    // These files know no server. `install.sh` writes down the one it came from.
+    let address = format!(
+        "<p>Zack asks for the address of your server. Enter this one and press Sign in.</p><pre class=\"line\">{origin}</pre>"
+    );
+    let windows = "<p>Zack for Windows comes with the next version. Until then you can <a href=\"/\">read and decide in the browser</a>.</p>";
+    let main = match (machine, &base) {
+        (Machine::Windows, _) => format!("<h1>Get Zack for Windows</h1>{windows}"),
+        (Machine::Phone, _) => format!(
+            "<h1>Zack runs on your computer</h1><p>Open <b>{origin}/download</b> there. On this phone you can already decide what waits for you.</p><a class=\"p\" href=\"/\">Open your inbox</a>"
+        ),
+        (_, None) => format!(
+            "<h1>Get Zack</h1><p>This server has no signed release yet. Build the command from the source checkout, then connect it.</p><pre>cargo install --locked --path crates/zack-cli</pre><pre class=\"line\">zack connect --url {origin}</pre>"
+        ),
+        (Machine::Mac, _) if app.config.release_notarized => format!(
+            "<h1>Get Zack for Mac</h1><p>Drag Zack to Applications and open it.</p>{}{address}<details><summary>Install with one command</summary>{line}{signs}</details>",
+            button("Zack.dmg", "Download for Mac")
+        ),
+        (Machine::Mac, _) => format!(
+            "<h1>Get Zack for Mac</h1><p>Open Terminal, paste this line and press Return. Zack installs itself and opens.</p>{line}{signs}"
+        ),
+        (Machine::Linux, _) => format!(
+            "<h1>Get Zack for Linux</h1><p>Paste this line into a terminal. Zack installs itself for your user and opens. On a server it installs the command only.</p>{line}{signs}"
+        ),
+        (Machine::Unknown, _) => format!(
+            "<h1>Get Zack</h1><p>On Mac or Linux, paste this line into a terminal.</p>{line}{signs}{windows}"
         ),
     };
-    page(200, "Download", &body)
-}
-async fn icon() -> impl IntoResponse {
-    (
-        [
-            (header::CONTENT_TYPE, "image/svg+xml"),
-            (header::CACHE_CONTROL, "public, max-age=86400"),
-        ],
-        ICON,
-    )
+    let mut body = format!("{LOGO}{main}");
+    if let Some(base) = &base {
+        let others = [
+            (Machine::Mac, "mac", "Mac"),
+            (Machine::Linux, "linux", "Linux"),
+            (Machine::Windows, "windows", "Windows"),
+        ];
+        body.push_str("<p class=\"more\"><span>Other computers</span>");
+        for (other, name, label) in others {
+            if other != machine {
+                let _ = write!(body, "<a href=\"/download?for={name}\">{label}</a>");
+            }
+        }
+        body.push_str("</p><details><summary>All files</summary><ul class=\"files\">");
+        for (label, file) in FILES {
+            let _ = write!(body, "<li><a href=\"{base}/{file}\">{label}</a></li>");
+        }
+        let _ = write!(
+            body,
+            "<li><a href=\"{base}/SHA256SUMS\">Checksums</a></li><li><a href=\"{base}/SHA256SUMS.sig\">Signature of the checksums</a></li></ul><p class=\"fine\">The command above checks the signature before it installs anything. To remove Zack again:</p><pre class=\"line\">curl -fsSL {origin}/install.sh | sh -s -- --uninstall</pre></details>"
+        );
+    }
+    body.push_str(BACK);
+    let card = format!("<article class=\"card\">{body}</article>");
+    document(200, "Download", "", &social(&app, "Get Zack"), &card)
 }
 fn plain(kind: &'static str, body: String) -> Response {
     (
@@ -1658,20 +1894,34 @@ async fn setup(State(app): AppRef) -> Response {
     let install = if release(&app).is_some() {
         format!("curl -fsSL {origin}/install.sh | sh")
     } else {
-        "cargo install --locked --path crates/zack-cli   # in the source checkout".into()
+        format!(
+            "cargo install --locked --path crates/zack-cli   # in the source checkout\nzack connect --url {origin}"
+        )
     };
     plain(
         "text/markdown; charset=utf-8",
         format!(
-            "# Set up Zack\n\n1. Install the command.\n\n   ```sh\n   {install}\n   ```\n\n2. Connect this device. The command prints a link and waits.\n\n   ```sh\n   zack connect --url {origin}\n   ```\n\n3. Open the link on any device, compare the code and approve it.\n\nThe command then sets up the coding clients it finds. Running it again repairs a\nmissing entry and keeps a healthy connection.\n\n4. Check it.\n\n   ```sh\n   zack prime\n   ```\n\nAn agent that cannot open a browser prints the link for its person and keeps\nwaiting. Never paste a token or key value into a chat, an issue or a config file.\nStore a key with `zack keys set collection/NAME`, which reads it without echo.\n"
+            "# Set up Zack\n\nRun this once per computer. It installs Zack, prints a link and waits.\n\n```sh\n{install}\n```\n\nA person opens the link on any device, compares the code and approves. Then the\ncommand connects the coding agents it finds and ends. There is nothing to paste\nback.\n\nThe `zack` command is already there, or an agent lost its connection:\n\n```sh\nzack connect --url {origin}\n```\n\nIt is safe to run again. It repairs what is missing, replaces entries of Zack v1\nand leaves everything else as it is. `zack doctor` checks and repairs without a\nnew sign-in.\n\nAn agent that cannot open a browser shows the link and the code to its person\nand keeps waiting. Never paste a token or key value into a chat, an issue or a\nconfig file. A person adds a key at {origin}/keys. An agent that may\nwrite to a collection runs `zack keys set collection/NAME`, which reads it\nwithout echo.\n"
         ),
     )
+}
+/// The release key in the form `ssh-keygen` reads. A Mac has that, but no OpenSSL that knows Ed25519.
+fn ssh_key(pem: &str) -> Option<String> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let body: String = pem.lines().filter(|l| !l.starts_with("-----")).collect();
+    let der = STANDARD.decode(body.trim()).ok()?;
+    // SubjectPublicKeyInfo of Ed25519: a fixed head, then the key.
+    let key = der.strip_prefix(b"\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00")?;
+    let mut blob = b"\0\0\0\x0bssh-ed25519\0\0\0\x20".to_vec();
+    blob.extend(key);
+    (key.len() == 32).then(|| format!("ssh-ed25519 {}", STANDARD.encode(blob)))
 }
 async fn install(State(app): AppRef) -> Response {
     let (base, key) = release(&app).unwrap_or_default();
     let script = include_str!("install.sh")
         .replace("@BASE@", &base)
         .replace("@KEY@", &key)
+        .replace("@SSH_KEY@", &ssh_key(&key).unwrap_or_default())
         .replace("@ORIGIN@", &app.core.public_origin);
     plain("text/x-shellscript; charset=utf-8", script)
 }
@@ -1711,6 +1961,8 @@ mod tests {
             recommended: None,
             changes: vec![],
             unseen: false,
+            stale: false,
+            said: None,
             expires: None,
         };
         let press = |d: &Decision, action: &str, minutes| {
@@ -1758,26 +2010,34 @@ mod tests {
         assert_eq!(d.blocked(), Some(UNSEEN));
     }
     #[test]
-    fn downloads_match_the_release_workflow() {
-        let workflow = include_str!("../../../.github/workflows/desktop-release.yml");
-        let mut built: Vec<_> = workflow
-            .lines()
-            .filter_map(|l| l.split_once("- { target: ")?.1.split_once(','))
-            .map(|(target, rest)| (target, rest.contains("cli: true")))
-            .collect();
-        let mut offered: Vec<_> = PLATFORMS.iter().map(|p| (p.1, p.2)).collect();
-        built.sort();
-        offered.sort();
-        assert_eq!(built, offered);
-        for (_, target, _, archive) in PLATFORMS {
-            assert_eq!(archive == "zip", target.contains("windows"));
+    fn the_browser_tells_the_computer() {
+        let of = |target: &str, agent: &str| {
+            let request = Request::get(target).header("user-agent", agent);
+            let request: Request = request.body(axum::body::Body::empty()).unwrap();
+            Machine::of(&request.into_parts().0)
+        };
+        for (agent, machine) in [
+            (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari",
+                Machine::Mac,
+            ),
+            ("Mozilla/5.0 (X11; Linux x86_64) Firefox", Machine::Linux),
+            (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg",
+                Machine::Windows,
+            ),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile",
+                Machine::Phone,
+            ),
+            (
+                "Mozilla/5.0 (Linux; Android 16) Chrome Mobile",
+                Machine::Phone,
+            ),
+            ("curl/8.5.0", Machine::Unknown),
+        ] {
+            assert_eq!(of("/download", agent), machine, "{agent}");
+            assert_eq!(of("/download?for=windows", agent), Machine::Windows);
         }
-        let (commands, apps) = links("https://x.test/releases/download/v2-desktop-0.1.0/");
-        assert_eq!(commands.matches("<a ").count(), 3);
-        assert!(commands.contains("/v2-desktop-0.1.0/zack-aarch64-apple-darwin\""));
-        assert!(apps.contains("/zack-v2-0.1.0-x86_64-pc-windows-msvc.zip\""));
-        assert!(apps.contains("/zack-v2-0.1.0-x86_64-unknown-linux-gnu.tar.gz\""));
-        // Without the tag the archive names are unknown, so none are offered.
-        assert_eq!(links("https://cdn.x.test/zack").1, "");
     }
 }
