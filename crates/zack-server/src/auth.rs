@@ -4,7 +4,7 @@
 //!
 //! `X-Zack-Timestamp` is Unix seconds, `X-Zack-Nonce` 16 to 128 characters of
 //! `[A-Za-z0-9._~=+/-]`, `X-Zack-Proof` the base64url Ed25519 signature over
-//! [`proof_message`]. A proof that is present but wrong rejects the request.
+//! [`zack_proto::proof::message`]. A proof that is present but wrong rejects the request.
 use crate::{
     App, AppRef, Problem, db, fields, is_json, is_loopback, json,
     keys::{b64, random, same, sha256, unb64},
@@ -477,23 +477,6 @@ async fn api_token(app: &App, token: &str) -> Result<Caller, ErrorCode> {
         .caller)
 }
 
-/// Method, path with query, body digest, token digest, timestamp and nonce,
-/// joined by LF. Digests are lowercase hex SHA-256. The token is the bearer
-/// token, the posted refresh token on `/oauth/token`, or the empty string.
-/// `zack-cli/src/proof.rs` signs the same bytes.
-pub fn proof_message(
-    method: &str,
-    target: &str,
-    body: &[u8],
-    token: &str,
-    timestamp: &str,
-    nonce: &str,
-) -> String {
-    let token = hex::encode(sha256(token.as_bytes()));
-    let body = hex::encode(sha256(body));
-    format!("{method}\n{target}\n{body}\n{token}\n{timestamp}\n{nonce}")
-}
-
 /// `Ok(false)` without proof headers. A used nonce is stored before success.
 pub(crate) async fn proof(
     app: &App,
@@ -527,7 +510,8 @@ pub(crate) async fn proof(
         .uri
         .path_and_query()
         .map_or(parts.uri.path(), |p| p.as_str());
-    let message = proof_message(parts.method.as_str(), target, body, token, timestamp, nonce);
+    let message =
+        zack_proto::proof::message(parts.method.as_str(), target, body, token, timestamp, nonce);
     let signature = unb64(signature).ok_or(ErrorCode::Unauthenticated)?;
     UnparsedPublicKey::new(&ED25519, public_key)
         .verify(message.as_bytes(), &signature)
@@ -1214,15 +1198,6 @@ async fn verify(State(app): AppRef, request: Request) -> Result<Response, Proble
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Frozen across CLI, server and app. `zack-cli` pins the same vector.
-    #[test]
-    fn proof_bytes_are_frozen() {
-        assert_eq!(
-            proof_message("POST", "/a?b=1", b"{}", "", "1700000000", "n"),
-            "POST\n/a?b=1\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n1700000000\nn"
-        );
-    }
 
     #[test]
     fn addresses_have_one_spelling() {

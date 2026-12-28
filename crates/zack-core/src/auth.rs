@@ -1,23 +1,20 @@
 //! Principals, presence and the idempotency check in front of every mutation.
 
 use crate::access::{
-    Cursor, Get, Viewer, concealed, db, json, object, page_size, redact, scope_tx, total, unjson,
-    visible,
+    Cursor, Get, Viewer, concealed, db, json, object, page_size, redact, total, unjson, visible,
 };
 use crate::requests::effective;
 use crate::sync::{Audience, Frame};
-use crate::{Call, Output, Principal, Tx, issue_visible};
+use crate::{Call, Output, Tx, issue_visible};
 use hmac::{Hmac, Mac};
-use sha2::{Digest, Sha256};
-use sqlx::{PgPool, Row};
+use sha2::Sha256;
+use sqlx::Row;
 use std::sync::OnceLock;
 use zack_proto::{ErrorCode::*, *};
 use zeroize::Zeroizing;
 
 /// Presence older than this is shown as idle without a listener.
 const STALE_SECONDS: i64 = 90;
-/// v1 desktop sessions end after 30 days without use.
-const APP_SESSION_IDLE_DAYS: i64 = 30;
 
 /// Everybody sees who is present. What they work on is named only to those who may read it.
 pub(crate) async fn sessions(
@@ -443,7 +440,7 @@ fn canonical_bytes(input: &Input) -> Result<Zeroizing<Vec<u8>>, ErrorCode> {
         MilestoneSave CycleSave LabelSave ViewSave ContactList ContactSave NoteSave IssueList IssueGet IssueCreate IssueUpdate IssueTransition
         IssueRelate IssueComment ProposalList ProposalResolve PageGet PageSave PageHistory FactList FactRecord
         GraphGet GraphLink MemoryEmbed SkillExport RequestList RequestAsk RequestHandoff RequestClaim RequestAnswer
-        RequestTakeover RequestDeliver RequestStop RequestWait RequestAck KeyList KeyGet KeyCollection KeySet
+        RequestTakeover RequestDeliver RequestStop RequestWait KeyList KeyGet KeyCollection KeySet
         KeyGrant KeyExtend KeyRevoke KeyRedeem KeySsh KeyReceive ConnectorList ConnectorSave)
     .map(Zeroizing::new)
     .map_err(|_| InvalidInput)
@@ -621,10 +618,6 @@ async fn replayed(
             }
             json(&session)
         }
-        Input::RequestAck(v) => {
-            crate::requests::own_session(tx, viewer, v.session_id).await?;
-            Ok(result)
-        }
         Input::IssueCreate(_) | Input::IssueUpdate(_) => match unjson(result)? {
             IssueOrProposal::Proposal { mut value } => {
                 crate::issues::redact_proposal(tx, viewer, &mut value).await?;
@@ -793,174 +786,4 @@ async fn replayed(
         | Input::KeyGet(_)
         | Input::ConnectorList(_) => Err(Unavailable),
     }
-}
-
-fn same_digest(expected: &str, actual: &str) -> bool {
-    // Comparing MACs of both sides keeps the comparison time independent of the content.
-    let key = Id::new_v4();
-    mac(key.as_bytes(), &[expected.as_bytes()])
-        .verify_slice(
-            &mac(key.as_bytes(), &[actual.as_bytes()])
-                .finalize()
-                .into_bytes(),
-        )
-        .is_ok()
-}
-
-/// Authenticate an imported v1 token (`zk_` and 43 base64url characters).
-///
-/// Each token owns one connection with the token's id, so receipts and audit entries stay attributable.
-/// The lookup crosses workspaces, which needs a pool that is not subject to row security.
-pub async fn verify_v1_api_token(pool: &PgPool, token: &str) -> Result<Principal, ErrorCode> {
-    let body = token.strip_prefix("zk_").ok_or(Unauthenticated)?;
-    if body.len() != 43
-        || !body
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-    {
-        return Err(Unauthenticated);
-    }
-    crate::access::all_workspaces(pool).await?;
-    let row = sqlx::query(
-        "SELECT t.workspace_id,t.id,t.actor_id,t.name,t.token_hash,
-                t.revoked_at IS NULL AND a.enabled AND a.archived_at IS NULL
-                  AND (a.kind='human' OR (o.enabled AND o.archived_at IS NULL))
-                  AND NOT EXISTS(SELECT FROM removed_logins r WHERE r.workspace_id=t.workspace_id
-                        AND lower(r.email) IN (lower(a.verified_email),lower(o.verified_email)))
-                  AND NOT (t.app_session AND COALESCE(t.last_used_at,t.created_at)<now()-make_interval(days=>$2)) AS live
-         FROM api_tokens t JOIN actors a ON a.workspace_id=t.workspace_id AND a.id=t.actor_id
-         LEFT JOIN actors o ON o.workspace_id=a.workspace_id AND o.id=a.owner_id AND a.kind='agent'
-         WHERE t.prefix=$1",
-    )
-    .bind(&token[..15])
-    .bind(APP_SESSION_IDLE_DAYS as i32)
-    .fetch_optional(pool)
-    .await
-    .map_err(db)?;
-    let hash = hex::encode(Sha256::digest(token.as_bytes()));
-    let Some(row) = row else {
-        // Spend the same work on an unknown prefix.
-        same_digest(&hash, &"0".repeat(64));
-        return Err(Unauthenticated);
-    };
-    if !same_digest(&row.get::<String, _>("token_hash"), &hash) || !row.get::<bool, _>("live") {
-        return Err(Unauthenticated);
-    }
-    let (workspace, id, actor): (Id, Id, Id) =
-        (row.get("workspace_id"), row.get("id"), row.get("actor_id"));
-    let mut tx = pool.begin().await.map_err(db)?;
-    scope_tx(&mut tx, workspace, Some(actor)).await?;
-    sqlx::query(
-        "INSERT INTO connections(workspace_id,id,actor_id,device_label,client_id,proof_public_key,scopes)
-         VALUES($1,$2,$3,$4,'zack-v1-token','','{}') ON CONFLICT(workspace_id,id) DO NOTHING",
-    )
-    .bind(workspace)
-    .bind(id)
-    .bind(actor)
-    .bind(row.get::<&str, _>("name"))
-    .execute(&mut *tx)
-    .await
-    .map_err(db)?;
-    let live: bool = sqlx::query_scalar(
-        "SELECT revoked_at IS NULL AND archived_at IS NULL AND actor_id=$3 FROM connections WHERE workspace_id=$1 AND id=$2",
-    )
-    .bind(workspace)
-    .bind(id)
-    .bind(actor)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(db)?;
-    if !live {
-        return Err(Unauthenticated);
-    }
-    // Minute precision is enough for the idle limit and keeps reads from writing every time.
-    sqlx::query(
-        "UPDATE api_tokens SET last_used_at=now() WHERE workspace_id=$1 AND id=$2
-           AND (last_used_at IS NULL OR last_used_at<now()-interval '1 minute')",
-    )
-    .bind(workspace)
-    .bind(id)
-    .execute(&mut *tx)
-    .await
-    .map_err(db)?;
-    tx.commit().await.map_err(db)?;
-    Ok(Principal {
-        workspace,
-        actor,
-        connection: id,
-        private: false,
-    })
-}
-
-/// Create a workspace with its first owner and one connection. A second call with the same slug
-/// returns the same principal, so a local server can run it on every start.
-pub async fn bootstrap_workspace(
-    pool: &PgPool,
-    slug: &str,
-    owner_name: &str,
-    owner_email: &str,
-) -> Result<Principal, ErrorCode> {
-    let workspace = Id::new_v4();
-    let mut tx = pool.begin().await.map_err(db)?;
-    scope_tx(&mut tx, workspace, None).await?;
-    let created =
-        sqlx::query("INSERT INTO workspaces(id,slug) VALUES($1,$2) ON CONFLICT(slug) DO NOTHING")
-            .bind(workspace)
-            .bind(slug)
-            .execute(&mut *tx)
-            .await
-            .map_err(db)?
-            .rows_affected()
-            == 1;
-    if !created {
-        let row = sqlx::query(
-            "SELECT w.id,c.actor_id,c.id AS connection FROM workspaces w
-             JOIN connections c ON c.workspace_id=w.id AND c.client_id='zack-bootstrap' AND c.revoked_at IS NULL
-             WHERE w.slug=$1 ORDER BY c.created_at,c.id LIMIT 1",
-        )
-        .bind(slug)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(db)?
-        .ok_or(Forbidden)?;
-        return Ok(Principal {
-            workspace: row.get("id"),
-            actor: row.get("actor_id"),
-            connection: row.get("connection"),
-            private: true,
-        });
-    }
-    let handle: String = owner_name
-        .to_lowercase()
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join("-");
-    let actor: Id = sqlx::query_scalar(
-        "INSERT INTO actors(workspace_id,name,handle,kind,role,verified_email) VALUES($1,$2,$3,'human','owner',lower($4)) RETURNING id",
-    )
-    .bind(workspace)
-    .bind(owner_name)
-    .bind(if handle.is_empty() { "owner" } else { &handle })
-    .bind(owner_email)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(db)?;
-    let connection: Id = sqlx::query_scalar(
-        "INSERT INTO connections(workspace_id,actor_id,device_label,client_id,proof_public_key)
-         VALUES($1,$2,'Local setup','zack-bootstrap','') RETURNING id",
-    )
-    .bind(workspace)
-    .bind(actor)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(db)?;
-    zack_memory::index::refresh(&mut tx, workspace, EntityKind::Actor, actor).await?;
-    tx.commit().await.map_err(db)?;
-    Ok(Principal {
-        workspace,
-        actor,
-        connection,
-        private: true,
-    })
 }

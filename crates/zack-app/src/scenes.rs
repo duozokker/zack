@@ -1,4 +1,4 @@
-//! Named still states for `--scene`. Each one is reached through the same actions a person would use.
+//! Named still states for `--scene`, which no released app has. Each one is reached through the same actions a person would use.
 use crate::model::{Ask, AskKind, Db, Suggested};
 use crate::signin::{Agent, Step};
 use crate::state::contacts::ContactAct;

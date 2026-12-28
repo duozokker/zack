@@ -37,8 +37,12 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
         run: scripts/desktop/check-icons.sh "$BASE"
+      - name: Product code is not over scripts/product-lines.txt
+        run: |
+          python3 scripts/test_product_lines.py
+          scripts/product-lines.py --check
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - name: Frozen MCP bytes (2918 / 830 / 847)
+      - name: Frozen MCP bytes (2904 / 830 / 847)
         run: scripts/verify-all.sh fixtures
       - run: cargo fmt --all --check
       - uses: Swatinem/rust-cache@v2 # only main writes, so its set is not pushed out

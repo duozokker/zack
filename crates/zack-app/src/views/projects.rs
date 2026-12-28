@@ -51,14 +51,6 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
         .children((!s.sel.is_empty()).then(|| capsule(s)))
 }
 
-/// Centered page column: 28 above, 32 beside, at most `w` wide.
-pub fn sheet(key: &str, w: f32) -> (El, El) {
-    (
-        scroll(key).items_center(),
-        col().w_full().max_w(w).px(32.0).pt(28.0).pb(64.0),
-    )
-}
-
 fn overview(s: &State) -> El {
     let t = &s.t;
     let today = s.db.timeline.today;

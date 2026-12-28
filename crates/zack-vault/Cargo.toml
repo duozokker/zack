@@ -16,11 +16,6 @@ serde_json.workspace = true
 uuid.workspace = true
 chrono.workspace = true
 
-# Retain the workspace optional backends for downstream feature selection.
-aes-gcm = { workspace = true, optional = true }
-hkdf = { workspace = true, optional = true }
-rand = { workspace = true, optional = true }
-
 [dev-dependencies]
 tear-pbt.workspace = true
 tokio.workspace = true

@@ -24,11 +24,7 @@ struct Scanner<'a> {
 
 impl Scanner<'_> {
     fn error(&self, what: &str) -> String {
-        let line = self.text[..self.at.min(self.text.len())]
-            .matches('\n')
-            .count()
-            + 1;
-        format!("{what} on line {line}")
+        crate::jsonc::on_line(self.text, self.at, what)
     }
     fn rest(&self) -> &str {
         &self.text[self.at..]

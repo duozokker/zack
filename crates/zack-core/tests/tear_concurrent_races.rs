@@ -3,9 +3,11 @@ use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgConnectOptions};
 use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
 use tokio::{sync::Barrier, time::Instant};
-use zack_core::{Core, Envelope, Output, Principal, auth, sync};
+use zack_core::{Core, Envelope, Output, Principal, sync};
 use zack_proto::{ErrorCode::*, *};
 use zack_vault::VaultRoot;
+
+mod common;
 
 const CANARY: &str = "CANARY_CONCURRENT_RACE_55129";
 
@@ -81,14 +83,7 @@ async fn isolated<F: Future<Output = ()> + Send + 'static>(test: impl FnOnce(Arc
     .await
     .unwrap();
     assert!(enforced);
-    let owner = auth::bootstrap_workspace(
-        &admin,
-        &format!("races-{}", key()),
-        "Ada",
-        "ada@example.test",
-    )
-    .await
-    .unwrap();
+    let owner = common::workspace(&admin).await;
     let world = Arc::new(World {
         admin,
         core: Core::new(pool, Some(VaultRoot::new(1, [7; 32]))),

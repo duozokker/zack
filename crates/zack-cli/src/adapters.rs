@@ -3,6 +3,7 @@ use crate::{
     door::{Edit, Form, Ours, Rules, Spot, edit_file, is_there, look, take},
     error::{Context, Error, Result},
     jsonc, legacy,
+    profile::var,
     receipt::{Gone, Receipt, What, digest},
     toml_section::{self, Entry},
     yaml_entry,
@@ -41,11 +42,6 @@ impl Homes {
     }
     /// `ZACK_TEST_HOME` replaces the home directory and every client-specific override.
     pub fn from_env() -> Result<Self> {
-        let var = |name| {
-            std::env::var_os(name)
-                .filter(|v| !v.is_empty())
-                .map(PathBuf::from)
-        };
         if let Some(home) = var("ZACK_TEST_HOME") {
             return Ok(Self::at(home));
         }

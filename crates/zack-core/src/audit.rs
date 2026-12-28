@@ -9,10 +9,6 @@ use crate::{Call, Output, Tx, index};
 use sqlx::{Row, postgres::PgRow};
 use zack_proto::{ErrorCode::*, *};
 
-pub fn new_event_id() -> Id {
-    uuid::Uuid::now_v7()
-}
-
 fn event(row: &PgRow) -> Result<Event, ErrorCode> {
     Ok(Event {
         id: row.get("id"),

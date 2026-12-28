@@ -4,9 +4,11 @@ use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::{collections::BTreeMap, path::Path, str::FromStr, sync::Arc, time::Duration};
 use tokio::time::Instant;
-use zack_core::{Core, Envelope, Output, Principal, access::PRIVATE_SCOPE, auth, sweep, sync};
+use zack_core::{Core, Envelope, Output, Principal, access::PRIVATE_SCOPE, sweep, sync};
 use zack_proto::{ErrorCode::*, *};
 use zack_vault::VaultRoot;
+
+mod common;
 
 const ROOT: [u8; 32] = [7; 32];
 
@@ -61,10 +63,7 @@ impl World {
         Self::on(admin, &url()).await
     }
     async fn on(admin: PgPool, url: &str) -> Self {
-        let slug = format!("test-{}", Id::new_v4());
-        let ada = auth::bootstrap_workspace(&admin, &slug, "Ada", "ada@example.test")
-            .await
-            .unwrap();
+        let ada = common::workspace(&admin).await;
         let core = Core::new(runtime(url).await, Some(VaultRoot::new(1, ROOT)));
         let mut world = Self {
             admin,
@@ -1351,20 +1350,12 @@ async fn handoffs_are_claimed_released_and_delivered() {
         json!({"session_id":session,"state":"waiting_for_human","listener":true}),
     )
     .await;
-    let first = w
-        .wait(
-            w.ada_agent,
-            json!({"since":"0","seconds":0,"session_id":session}),
-        )
-        .await;
+    let first = w.wait(w.ada_agent, json!({"since":"0","seconds":0})).await;
     assert_eq!(first["items"][0]["text"], "Half way");
     let since = first["cursor"].clone();
     let started = Instant::now();
     let (woken, delivered) = tokio::join!(
-        w.wait(
-            w.ada_agent,
-            json!({"since":since,"seconds":10,"session_id":session})
-        ),
+        w.wait(w.ada_agent, json!({"since":since,"seconds":10})),
         async {
             tokio::time::sleep(Duration::from_millis(300)).await;
             w.ok(winner, "request.deliver", deliver("Good")).await
@@ -1384,50 +1375,6 @@ async fn handoffs_are_claimed_released_and_delivered() {
         .ok(w.ada_agent, "prime", json!({"session_id":session}))
         .await;
     assert_eq!(brief["unread"], json!([made["id"]]));
-
-    // Acknowledging needs the exact page, in order.
-    let ack = |page: &Value, receipt: &str| json!({"session_id":session,"through":page["cursor"],"receipt":receipt});
-    let receipt = s(&woken["receipt"]).to_owned();
-    assert_eq!(
-        w.err(w.ada_agent, "request.ack", ack(&woken, &receipt))
-            .await,
-        InvalidInput,
-        "the page before it was never acknowledged"
-    );
-    let head = w.head().await;
-    w.ok(
-        w.ada_agent,
-        "request.ack",
-        ack(&first, s(&first["receipt"])),
-    )
-    .await;
-    assert_eq!(
-        w.err(
-            w.ada_agent,
-            "request.ack",
-            ack(&woken, &format!("{receipt}x"))
-        )
-        .await,
-        InvalidInput
-    );
-    assert_eq!(
-        w.err(w.bob_agent, "request.ack", ack(&woken, &receipt))
-            .await,
-        NotFound
-    );
-    let acked = w
-        .ok(w.ada_agent, "request.ack", ack(&woken, &receipt))
-        .await;
-    assert_eq!(acked["through"], woken["cursor"]);
-    assert_eq!(
-        w.head().await,
-        head,
-        "an acknowledgment changes nothing shared"
-    );
-    let brief = w
-        .ok(w.ada_agent, "prime", json!({"session_id":session}))
-        .await;
-    assert_eq!(brief["unread"], json!([]));
 
     // A filtered wait on something finished answers at once.
     let started = Instant::now();
@@ -2283,78 +2230,9 @@ async fn the_catalog_keeps_its_rules() {
     );
 }
 
-fn parts(p: Principal) -> (Id, Id, Id, bool) {
-    (p.workspace, p.actor, p.connection, p.private)
-}
-async fn verify(w: &World, token: &str) -> Result<(Id, Id, Id, bool), ErrorCode> {
-    auth::verify_v1_api_token(&w.admin, token).await.map(parts)
-}
-
 #[tokio::test]
-async fn tokens_people_and_presence() {
+async fn people_and_presence() {
     let w = World::new().await;
-    let token = format!(
-        "zk_{}{}",
-        Id::new_v4().simple(),
-        &Id::new_v4().simple().to_string()[..11]
-    );
-    let hash = {
-        use sha2::Digest;
-        hex::encode(sha2::Sha256::digest(token.as_bytes()))
-    };
-    sqlx::query("INSERT INTO api_tokens(workspace_id,actor_id,name,prefix,token_hash) VALUES($1,$2,'cli',$3,$4)")
-        .bind(w.ws)
-        .bind(w.ada_agent.actor)
-        .bind(&token[..15])
-        .bind(hash)
-        .execute(&w.admin)
-        .await
-        .unwrap();
-    let who = verify(&w, &token).await.unwrap();
-    assert_eq!((who.0, who.1, who.3), (w.ws, w.ada_agent.actor, false));
-    let caller = Principal {
-        workspace: who.0,
-        actor: who.1,
-        connection: who.2,
-        private: who.3,
-    };
-    assert_eq!(verify(&w, &token).await.unwrap(), who);
-    assert_eq!(
-        w.ok(caller, "issue.list", json!({})).await["total_count"],
-        0
-    );
-    let filtered = auth::verify_v1_api_token(&w.core.pool, &token).await;
-    assert_eq!(
-        filtered.err(),
-        Some(Unavailable),
-        "the lookup crosses workspaces"
-    );
-    let last = if token.ends_with('0') { '1' } else { '0' };
-    let wrong = format!("{}{last}", &token[..token.len() - 1]);
-    for bad in [wrong.as_str(), "zk_", "", "zk_short", "ghp_x"] {
-        assert_eq!(verify(&w, bad).await, Err(Unauthenticated));
-    }
-    // Every way out closes the door, also for the agents of a removed person.
-    for (off, on) in [
-        (
-            "UPDATE api_tokens SET revoked_at=now() WHERE workspace_id=$1",
-            "UPDATE api_tokens SET revoked_at=NULL WHERE workspace_id=$1",
-        ),
-        (
-            "UPDATE actors SET enabled=false WHERE workspace_id=$1 AND handle='ada-agent'",
-            "UPDATE actors SET enabled=true WHERE workspace_id=$1",
-        ),
-        (
-            "INSERT INTO removed_logins(workspace_id,email) SELECT $1,verified_email FROM actors WHERE workspace_id=$1 AND role='owner'",
-            "DELETE FROM removed_logins WHERE workspace_id=$1",
-        ),
-    ] {
-        w.sql(off).await;
-        assert_eq!(verify(&w, &token).await, Err(Unauthenticated), "{off}");
-        w.sql(on).await;
-        assert!(verify(&w, &token).await.is_ok(), "{on}");
-    }
-
     let session = id();
     w.ok(
         w.ada_agent,
@@ -2401,15 +2279,6 @@ async fn tokens_people_and_presence() {
     assert_eq!(w.err(w.bob, "ops", json!({})).await, Unauthenticated);
     let create = json!({"id":id(),"fields":{"title":"x"},"mode":"commit"});
     assert_eq!(w.err(w.bob, "issue.create", create).await, Unauthenticated);
-
-    let again = format!("test-{}", Id::new_v4());
-    let one = auth::bootstrap_workspace(&w.admin, &again, "Eve", "eve@example.test")
-        .await
-        .unwrap();
-    let two = auth::bootstrap_workspace(&w.admin, &again, "Eve", "eve@example.test")
-        .await
-        .unwrap();
-    assert_eq!(parts(one), parts(two));
 }
 
 // ---- Findings of the security review ----
@@ -2798,96 +2667,6 @@ async fn request_details_follow_the_linked_issue() {
 }
 
 #[tokio::test]
-async fn a_session_catches_up_after_its_frames_are_gone() {
-    let w = World::new().await;
-    let session = json!(id());
-    let beat = json!({"session_id":session,"state":"working","listener":true});
-    w.ok(w.ada_agent, "session.beat", beat).await;
-    let ask = |text: &str| json!({"id":id(),"to":w.bob.actor,"question":text,"deadline":soon(60)});
-    let first = w.ok(w.ada_agent, "request.ask", ask("One?")).await;
-    let open = w.ok(w.ada_agent, "request.ask", ask("Two?")).await;
-    let reply = |r: &Value, kind: &str, text: &str| json!({"id":r["id"],"expected":r["rev"],"reply":{"type":kind,"text":text}});
-    w.ok(w.bob, "request.answer", reply(&first, "answer", "Yes"))
-        .await;
-    let answered = w.head().await;
-    let busy = w
-        .handoff(w.ada_agent, json!({"target":w.bob_agent.actor}))
-        .await;
-    let claim = json!({"id":busy["id"],"expected":"1"});
-    w.ok(w.bob_agent, "request.claim", claim).await;
-    let approve = json!({"id":busy["id"],"expected":"2","reply":{"type":"approve"}});
-    let busy = w.ok(w.bob, "request.answer", approve).await;
-    let news = reply(&busy, "progress", "Looking");
-    w.ok(w.bob_agent, "request.answer", news).await;
-    let work = w.handoff(w.bob, json!({"capability":"build"})).await;
-    let offered = w.head().await;
-    w.issue(w.ada, "Unrelated").await;
-    w.sql("UPDATE workspaces SET retained_from=sync_seq WHERE id=$1")
-        .await;
-    w.sql("DELETE FROM sync_log WHERE workspace_id=$1").await;
-    let floor = w.head().await;
-
-    let look = |since: Seq, limit: u32| json!({"since":since,"session_id":session,"seconds":0,"limit":limit});
-    let bare = json!({"since":"0","seconds":0});
-    assert_eq!(
-        w.err(w.ada_agent, "request.wait", bare).await,
-        CursorExpired
-    );
-
-    let page = w.wait(w.ada_agent, look(Seq::ZERO, 1)).await;
-    assert_eq!(
-        (&page["more"], page.get("receipt")),
-        (&json!(true), None),
-        "{page}"
-    );
-    let item = &page["items"][0];
-    assert_eq!(
-        (&item["kind"], &item["text"], &item["seq"]),
-        (&json!("answer"), &json!("Yes"), &json!(answered))
-    );
-    assert_eq!(item["outcome"]["state"], "answered");
-    let rest = w.wait(w.ada_agent, look(answered, 10)).await;
-    let kinds: Vec<_> = rest["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|i| s(&i["kind"]))
-        .collect();
-    assert_eq!(kinds, ["progress", "handoff"], "{rest}");
-    assert_eq!(
-        rest["items"][1]["subject"],
-        format!("request:{}", s(&work["id"]))
-    );
-    assert_eq!(rest["items"][1]["seq"], json!(offered));
-    assert_eq!(
-        (&rest["more"], &rest["cursor"]),
-        (&json!(false), &json!(floor))
-    );
-    assert_eq!(
-        rest,
-        w.wait(w.ada_agent, look(answered, 10)).await,
-        "repeating it is safe"
-    );
-
-    let ack = json!({"session_id":session,"through":floor,"receipt":rest["receipt"]});
-    assert_eq!(
-        w.ok(w.ada_agent, "request.ack", ack).await["through"],
-        json!(floor)
-    );
-    let page = w.wait(w.ada_agent, look(Seq::ZERO, 10)).await;
-    assert_eq!(
-        (&page["items"], &page["cursor"]),
-        (&json!([]), &json!(floor)),
-        "nothing twice"
-    );
-    let open = w.request(w.bob, &open).await;
-    w.ok(w.bob, "request.answer", reply(&open, "answer", "Two"))
-        .await;
-    let page = w.wait(w.ada_agent, look(floor, 10)).await;
-    assert_eq!(page["items"][0]["text"], "Two");
-}
-
-#[tokio::test]
 async fn a_batch_happens_completely_or_not_at_all() {
     let w = World::new().await;
     let (one, two) = (w.issue(w.ada, "One").await, w.issue(w.ada, "Two").await);
@@ -3233,37 +3012,6 @@ async fn quiet_writes_keep_receipts_of_their_own() {
         state().await[0]["state"],
         "handing_off",
         "a late retry changes nothing"
-    );
-
-    // An acknowledgment does not hang on whoever wrote last.
-    w.issue_with(w.bob, json!({"title":"Quiet","scope":"private"}))
-        .await;
-    let page = w
-        .wait(
-            w.ada_agent,
-            json!({"since":"0","session_id":session,"seconds":0}),
-        )
-        .await;
-    let ack = json!({"session_id":session,"through":page["cursor"],"receipt":page["receipt"]});
-    let key = id();
-    let first = w
-        .again(w.ada_agent, "request.ack", &key, &ack)
-        .await
-        .unwrap();
-    assert_eq!(first["through"], json!(w.head().await));
-    assert_eq!(
-        w.again(w.ada_agent, "request.ack", &key, &ack)
-            .await
-            .unwrap(),
-        first
-    );
-
-    // Another session starts with nothing acknowledged. The known one keeps its place.
-    let other = json!({"session_id":id(),"state":"working","listener":true});
-    assert_eq!(w.ok(w.ada_agent, "session.beat", other).await["acked"], "0");
-    assert_eq!(
-        w.ok(w.ada_agent, "session.beat", beat("idle")).await["acked"],
-        first["through"]
     );
 }
 
@@ -4955,15 +4703,14 @@ async fn one_workspace_is_swept_with_the_ordinary_role() {
     let kept =
         "SELECT count(*) FROM one_use_secrets WHERE workspace_id=$1 AND wrapped_dek IS NOT NULL";
     assert_eq!(w.count(kept).await, 1);
-    let runtime = &w.core.pool;
-    let idle = sweep::run_sweep_for_workspace(runtime, w.ws).await.unwrap();
+    let idle = sweep::sweep_workspace(&w.core, w.ws).await.unwrap();
     assert_eq!((idle.workspaces, idle.credentials), (1, 0));
     w.sql("UPDATE one_use_secrets SET expires_at=now()-interval '1 second' WHERE workspace_id=$1")
         .await;
-    let report = sweep::run_sweep_for_workspace(runtime, w.ws).await.unwrap();
+    let report = sweep::sweep_workspace(&w.core, w.ws).await.unwrap();
     assert_eq!((report.credentials, w.count(kept).await), (1, 0));
     assert_eq!(
-        sweep::run_sweep_for_workspace(runtime, Id::new_v4()).await,
+        sweep::sweep_workspace(&w.core, Id::new_v4()).await,
         Err(NotFound)
     );
 }

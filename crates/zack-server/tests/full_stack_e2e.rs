@@ -24,8 +24,8 @@ use tokio::{
     sync::{Barrier, OnceCell},
     task::JoinSet,
 };
-use zack_proto::{BASE_SKILL_MD, Id, MCP_CODE_TOOLS_LIST_JSON, MCP_GROUPED_TOOLS_LIST_JSON};
-use zack_server::{auth::proof_message, keys, mcp::INLINE_LIMIT};
+use zack_proto::{BASE_SKILL_MD, Id, MCP_CODE_TOOLS_LIST_JSON, MCP_GROUPED_TOOLS_LIST_JSON, proof};
+use zack_server::{keys, mcp::INLINE_LIMIT};
 
 const FORM: &str = "application/x-www-form-urlencoded";
 const JSON: &str = "application/json";
@@ -520,7 +520,7 @@ fn signed(
         Utc::now().timestamp().to_string(),
         keys::b64(&keys::random::<16>()),
     );
-    let message = proof_message("POST", path, body.as_bytes(), token, &time, &nonce);
+    let message = proof::message("POST", path, body.as_bytes(), token, &time, &nonce);
     let kind = if path.starts_with("/oauth/") {
         FORM
     } else {
@@ -753,7 +753,7 @@ async fn catalogs_are_frozen_and_every_operation_fits() {
     let stack = Stack::new().await;
     let cli = stack.cli("Codex").await;
     for (path, catalog, bytes) in [
-        ("/mcp", MCP_GROUPED_TOOLS_LIST_JSON, 2_918),
+        ("/mcp", MCP_GROUPED_TOOLS_LIST_JSON, 2_904),
         ("/mcp/code", MCP_CODE_TOOLS_LIST_JSON, 830),
     ] {
         let reply = cli.rpc(&stack, path, "tools/list", json!({})).await;

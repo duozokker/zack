@@ -107,20 +107,14 @@ impl Bead {
         Bead::Slate,
         Bead::Pine,
     ];
-    pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|b| format!("{b:?}").eq_ignore_ascii_case(s))
-    }
 }
 
-/// One status meaning: glyph (3:1), text (4.5:1), fill under white text, and tint.
+/// One status meaning: glyph (3:1), text (4.5:1) and fill under white text.
 #[derive(Clone, Copy, Debug)]
 pub struct Status {
     pub glyph: Color,
     pub ink: Color,
     pub solid: Color,
-    pub tint: Color,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -353,25 +347,21 @@ fn base(t: Theme) -> Base {
                 glyph: c(0xE05A2B),
                 ink: c(0xC23E00),
                 solid: c(0xCF4A17),
-                tint: a(0xE05A2B, 0.1),
             },
             working: Status {
                 glyph: c(0xBA7C05),
                 ink: c(0x946101),
                 solid: c(0xA36B00),
-                tint: a(0xD9962B, 0.1),
             },
             blocked: Status {
                 glyph: c(0x97866A),
                 ink: c(0x79694D),
                 solid: c(0x857458),
-                tint: a(0xA8977A, 0.1),
             },
             done: Status {
                 glyph: c(0x119C5E),
                 ink: c(0x027C48),
                 solid: c(0x078850),
-                tint: a(0x23A566, 0.1),
             },
             beads: [
                 c(0x4F8FA8),
@@ -421,25 +411,21 @@ fn base(t: Theme) -> Base {
                 glyph: c(0xE05A2B),
                 ink: c(0xF0683A),
                 solid: c(0xCF4A17),
-                tint: a(0xE05A2B, 0.16),
             },
             working: Status {
                 glyph: c(0xD9962B),
                 ink: c(0xD9962B),
                 solid: c(0xA36B00),
-                tint: a(0xD9962B, 0.16),
             },
             blocked: Status {
                 glyph: c(0xA8977A),
                 ink: c(0xA8977A),
                 solid: c(0x857458),
-                tint: a(0xA8977A, 0.16),
             },
             done: Status {
                 glyph: c(0x23A566),
                 ink: c(0x25A667),
                 solid: c(0x078850),
-                tint: a(0x23A566, 0.16),
             },
             beads: [
                 c(0x4F8FA8),
@@ -452,74 +438,48 @@ fn base(t: Theme) -> Base {
                 c(0x4C957C),
             ],
         },
-        Theme::Black => Base {
-            canvas: c(0x000000),
-            panel: c(0x000000),
-            recess: c(0x000000),
-            elevated: c(0x0A0B0D),
-            overlay: c(0x101215),
-            hover: a(0xFFFFFF, 0.06),
-            pressed: a(0xFFFFFF, 0.11),
-            selected: a(0xFFFFFF, 0.1),
-            cursor: a(0xFFFFFF, 0.12),
-            line: a(0xFFFFFF, 0.12),
-            line2: a(0xFFFFFF, 0.2),
-            draft: a(0xFFFFFF, 0.16),
-            scrim: a(0x000000, 0.6),
-            ink: c(0xFFFFFF),
-            ink2: c(0xB8BCC4),
-            ink3: c(0x9A9FA9),
-            idle: c(0x767C87),
-            thumb: c(0x363A42),
-            track: c(0x000000),
-            progress: c(0x565C67),
-            field: a(0xFFFFFF, 0.04),
-            control: a(0xFFFFFF, 0.05),
-            plate: c(0x1A1C20),
-            group: c(0x000000),
-            drawer: c(0x0A0B0D),
-            av_side: c(0x000000),
-            check: c(0x000000),
-            elevated_solid: c(0x0A0B0D),
-            panel_solid: c(0x000000),
-            wm_top: c(0xFFFFFF),
-            wm_bottom: c(0xB9C7EC),
-            ground: None,
-            needs: Status {
-                glyph: c(0xE05A2B),
-                ink: c(0xED6638),
-                solid: c(0xCF4A17),
-                tint: a(0xE05A2B, 0.16),
-            },
-            working: Status {
-                glyph: c(0xD9962B),
-                ink: c(0xD9962B),
-                solid: c(0xA36B00),
-                tint: a(0xD9962B, 0.16),
-            },
-            blocked: Status {
-                glyph: c(0xA8977A),
-                ink: c(0xA8977A),
-                solid: c(0x857458),
-                tint: a(0xA8977A, 0.16),
-            },
-            done: Status {
-                glyph: c(0x23A566),
-                ink: c(0x23A566),
-                solid: c(0x078850),
-                tint: a(0x23A566, 0.16),
-            },
-            beads: [
-                c(0x4F8FA8),
-                c(0xB87558),
-                c(0x7D9150),
-                c(0x9A76A8),
-                c(0xA8883F),
-                c(0xB96F86),
-                c(0x7C8798),
-                c(0x4C957C),
-            ],
-        },
+        Theme::Black => {
+            let dark = base(Theme::Dark);
+            Base {
+                canvas: c(0x000000),
+                panel: c(0x000000),
+                recess: c(0x000000),
+                elevated: c(0x0A0B0D),
+                overlay: c(0x101215),
+                hover: a(0xFFFFFF, 0.06),
+                pressed: a(0xFFFFFF, 0.11),
+                selected: a(0xFFFFFF, 0.1),
+                cursor: a(0xFFFFFF, 0.12),
+                line: a(0xFFFFFF, 0.12),
+                line2: a(0xFFFFFF, 0.2),
+                draft: a(0xFFFFFF, 0.16),
+                scrim: a(0x000000, 0.6),
+                ink: c(0xFFFFFF),
+                ink2: c(0xB8BCC4),
+                idle: c(0x767C87),
+                thumb: c(0x363A42),
+                track: c(0x000000),
+                progress: c(0x565C67),
+                field: a(0xFFFFFF, 0.04),
+                control: a(0xFFFFFF, 0.05),
+                plate: c(0x1A1C20),
+                group: c(0x000000),
+                drawer: c(0x0A0B0D),
+                av_side: c(0x000000),
+                check: c(0x000000),
+                elevated_solid: c(0x0A0B0D),
+                panel_solid: c(0x000000),
+                needs: Status {
+                    ink: c(0xED6638),
+                    ..dark.needs
+                },
+                done: Status {
+                    ink: c(0x23A566),
+                    ..dark.done
+                },
+                ..dark
+            }
+        }
         Theme::Glass => Base {
             canvas: a(0xFFFFFF, 0.0),
             panel: a(PANE.0, PANE.1),
@@ -557,25 +517,21 @@ fn base(t: Theme) -> Base {
                 glyph: c(0xED7046),
                 ink: c(0xFFA182),
                 solid: c(0xCF4A17),
-                tint: a(0xE05A2B, 0.16),
             },
             working: Status {
                 glyph: c(0xD9962B),
                 ink: c(0xE9AD51),
                 solid: c(0xA36B00),
-                tint: a(0xD9962B, 0.16),
             },
             blocked: Status {
                 glyph: c(0xA8977A),
                 ink: c(0xC9B99F),
                 solid: c(0x857458),
-                tint: a(0xA8977A, 0.16),
             },
             done: Status {
                 glyph: c(0x2CA96C),
                 ink: c(0x62CC93),
                 solid: c(0x078850),
-                tint: a(0x23A566, 0.16),
             },
             beads: [
                 c(0x629DB6),
@@ -663,76 +619,32 @@ fn accent_colors(t: Theme, n: Accent) -> AccentColors {
             ink: c(0x8284FF),
             tint: a(0x6E6BF2, 0.18),
         },
-        (Theme::Black, Accent::Steel) => AccentColors {
-            solid: c(0x486085),
-            hover: c(0x3F5577),
-            mark: c(0x6B84A8),
-            ink: c(0x7993B7),
-            tint: a(0x6B84A8, 0.18),
-        },
-        (Theme::Black, Accent::Ember) => AccentColors {
-            solid: c(0xC54111),
-            hover: c(0xB53A0D),
-            mark: c(0xE05A2B),
-            ink: c(0xED6638),
-            tint: a(0xE05A2B, 0.18),
-        },
-        (Theme::Black, Accent::Cobalt) => AccentColors {
-            solid: c(0x2F5FE0),
-            hover: c(0x2754CC),
-            mark: c(0x3B6FF5),
-            ink: c(0x5A8BFF),
-            tint: a(0x3B6FF5, 0.18),
-        },
-        (Theme::Black, Accent::Emerald) => AccentColors {
-            solid: c(0x067A47),
-            hover: c(0x056B3E),
-            mark: c(0x23A566),
-            ink: c(0x23A566),
-            tint: a(0x23A566, 0.18),
-        },
-        (Theme::Black, Accent::Indigo) => AccentColors {
-            solid: c(0x5C57DB),
-            hover: c(0x504BC8),
-            mark: c(0x6E6BF2),
-            ink: c(0x8183FF),
-            tint: a(0x6E6BF2, 0.18),
-        },
-        (Theme::Glass, Accent::Steel) => AccentColors {
-            solid: c(0x486085),
-            hover: c(0x3F5577),
-            mark: c(0x7E96B9),
-            ink: c(0xA1BADC),
-            tint: a(0x6B84A8, 0.18),
-        },
-        (Theme::Glass, Accent::Ember) => AccentColors {
-            solid: c(0xC54111),
-            hover: c(0xB53A0D),
-            mark: c(0xED7046),
-            ink: c(0xFFA182),
-            tint: a(0xE05A2B, 0.18),
-        },
-        (Theme::Glass, Accent::Cobalt) => AccentColors {
-            solid: c(0x2F5FE0),
-            hover: c(0x2754CC),
-            mark: c(0x6391FD),
-            ink: c(0x97B7FE),
-            tint: a(0x3B6FF5, 0.18),
-        },
-        (Theme::Glass, Accent::Emerald) => AccentColors {
-            solid: c(0x067A47),
-            hover: c(0x056B3E),
-            mark: c(0x2CA96C),
-            ink: c(0x62CC93),
-            tint: a(0x23A566, 0.18),
-        },
-        (Theme::Glass, Accent::Indigo) => AccentColors {
-            solid: c(0x5C57DB),
-            hover: c(0x504BC8),
-            mark: c(0x8688FE),
-            ink: c(0xABB2FF),
-            tint: a(0x6E6BF2, 0.18),
-        },
+        // On black and on glass only what is read or marked changes.
+        (Theme::Black, n) => {
+            let dark = accent_colors(Theme::Dark, n);
+            let ink = match n {
+                Accent::Steel => dark.ink,
+                Accent::Ember => c(0xED6638),
+                Accent::Cobalt => c(0x5A8BFF),
+                Accent::Emerald => c(0x23A566),
+                Accent::Indigo => c(0x8183FF),
+            };
+            AccentColors { ink, ..dark }
+        }
+        (Theme::Glass, n) => {
+            let (mark, ink) = match n {
+                Accent::Steel => (0x7E96B9, 0xA1BADC),
+                Accent::Ember => (0xED7046, 0xFFA182),
+                Accent::Cobalt => (0x6391FD, 0x97B7FE),
+                Accent::Emerald => (0x2CA96C, 0x62CC93),
+                Accent::Indigo => (0x8688FE, 0xABB2FF),
+            };
+            AccentColors {
+                mark: c(mark),
+                ink: c(ink),
+                ..accent_colors(Theme::Dark, n)
+            }
+        }
     }
 }
 

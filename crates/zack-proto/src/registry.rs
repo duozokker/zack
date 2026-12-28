@@ -142,7 +142,6 @@ registry! {
 "request.deliver",RequestDeliver,RequestDeliverInput,RequestDeliverOutput,Write,Mixed,Some("zack_request"),Some("apply");
 "request.stop",RequestStop,RequestStopInput,RequestStopOutput,Destructive,Public,Some("zack_request"),Some("apply");
 "request.wait",RequestWait,RequestWaitInput,RequestWaitOutput,Read,Public,Some("zack_request"),Some("execute");
-"request.ack",RequestAck,RequestAckInput,RequestAckOutput,Write,Public,Some("zack_request"),Some("apply");
 "key.list",KeyList,KeyListInput,KeyListOutput,Read,Public,Some("zack_key"),Some("execute");
 "key.get",KeyGet,KeyGetInput,KeyGetOutput,Read,Public,Some("zack_key"),Some("execute");
 "key.collection",KeyCollection,KeyCollectionInput,KeyCollectionOutput,Write,Public,Some("zack_key"),Some("apply");

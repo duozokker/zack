@@ -1,7 +1,7 @@
 //! Window, fonts and wiring.
 use crate::state::State;
 use crate::sync::Login;
-use crate::{keys, platform, scenes, signin, store, sync, views};
+use crate::{keys, platform, signin, store, sync, views};
 use rune::{App, AppSpec, KeyEvent, Tx, Waker};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -212,7 +212,8 @@ fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
 pub fn spec() -> AppSpec<State> {
     AppSpec {
         min_size: Some((960.0, 600.0)),
-        scenes: scenes::SCENES,
+        #[cfg(any(debug_assertions, feature = "tooling"))]
+        scenes: crate::scenes::SCENES,
         fonts: &FONTS,
         families: ("Inter", "Geist Mono"),
         setup: Some(setup),

@@ -360,9 +360,6 @@ pub(crate) fn text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name)?.to_str().ok()
 }
 
-pub fn build_router(core: Arc<Core>) -> Router {
-    build_router_with(core, ServerConfig::from_env())
-}
 pub fn build_router_with(core: Arc<Core>, config: ServerConfig) -> Router {
     let app = Arc::new(App {
         keys: keys::KeyRing::new(core.root.as_ref()),

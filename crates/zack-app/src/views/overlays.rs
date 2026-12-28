@@ -1,5 +1,5 @@
 //! Everything that floats: palette, peek, menus, theme, dialogs, team, toast.
-use super::inspector::stand;
+use super::inspector::{prop_chip, stand};
 use super::widgets::*;
 use crate::icons;
 use crate::model::*;
@@ -542,22 +542,8 @@ fn theme(s: &State) -> El {
 }
 
 fn prop(s: &State, p: Prop, g: El, l: &str) -> El {
-    let t = &s.t;
-    let e = row()
-        .h(26.0)
-        .px(9.0)
-        .gap(6.0)
-        .items_center()
-        .radius(6.0)
-        .border(1.0, t.line)
-        .hover_fill(t.hover);
-    let e = e
-        .child(g)
-        .child(txt(l, META_M, t.ink2))
-        .key(format!("new-{p:?}"))
-        .role("button")
-        .label(format!("{p:?}: {l}"));
-    focusable(e.on_press(on(Act::DraftMenu(p))), t)
+    let (key, name) = (format!("new-{p:?}"), format!("{p:?}: {l}"));
+    prop_chip(s, key, name, g, l, Act::DraftMenu(p))
 }
 fn title_input(
     s: &State,

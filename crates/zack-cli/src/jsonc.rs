@@ -48,13 +48,14 @@ pub fn read(text: &str) -> Parsed<Value> {
     Ok(root.to_value())
 }
 
+/// What is wrong, and in which line.
+pub fn on_line(text: &str, at: usize, what: &str) -> String {
+    let line = text[..at.min(text.len())].matches('\n').count() + 1;
+    format!("{what} on line {line}")
+}
 impl Parser<'_> {
     fn error(&self, what: &str) -> String {
-        let line = self.text[..self.at.min(self.text.len())]
-            .matches('\n')
-            .count()
-            + 1;
-        format!("{what} on line {line}")
+        on_line(self.text, self.at, what)
     }
     fn peek(&self) -> Option<u8> {
         self.text.as_bytes().get(self.at).copied()

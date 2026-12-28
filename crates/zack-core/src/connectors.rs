@@ -1,6 +1,6 @@
 //! Provider bindings. Metadata only: credentials live in deployment vault handles.
 
-use crate::access::{Cursor, Get, Viewer, db, json, object, page_size, total, wire};
+use crate::access::{Cursor, Get, Viewer, db, json, object, page_size, rows_by_id, total, wire};
 use crate::sync::{Audience, Frame, diff};
 use crate::{Call, Tx};
 use sqlx::{Row, postgres::PgRow};
@@ -16,12 +16,8 @@ fn connector(row: &PgRow) -> Result<Connector, ErrorCode> {
     })
 }
 async fn stored(tx: &mut Tx<'_>, workspace: Id, ids: &[Id]) -> Result<Vec<PgRow>, ErrorCode> {
-    sqlx::query("SELECT * FROM connectors WHERE workspace_id=$1 AND id=ANY($2) AND archived_at IS NULL ORDER BY id")
-        .bind(workspace)
-        .bind(ids)
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(db)
+    let sql = "SELECT * FROM connectors WHERE workspace_id=$1 AND id=ANY($2) AND archived_at IS NULL ORDER BY id";
+    rows_by_id(tx, workspace, ids, sql).await
 }
 pub(crate) async fn connectors(
     tx: &mut Tx<'_>,

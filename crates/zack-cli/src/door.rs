@@ -42,10 +42,6 @@ pub mod own {
     pub fn rename(dir: &Dir, from: &str, to: &str) -> io::Result<()> {
         dir.rename(from.as_ref(), to.as_ref())
     }
-    /// The state of a connection that is over.
-    pub fn remove_tree(dir: &Dir, name: impl AsRef<OsStr>) -> Result<()> {
-        dir.remove_tree(name)
-    }
 }
 /// Writes one file of `zack skill export`, over an earlier one but over no link and no folder.
 pub fn export(dir: &Dir, name: &str, bytes: &[u8]) -> Result<()> {

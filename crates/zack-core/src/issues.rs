@@ -2,7 +2,8 @@
 
 use crate::access::{
     Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, concealed, db, json, now,
-    object, page_size, person, redact, resolve, taken, total, unjson, visible, wire, wrong,
+    object, page_size, person, redact, resolve, rows_by_id, taken, total, unjson, visible, wire,
+    wrong,
 };
 use crate::access::{Why, because};
 use crate::backlinks::refresh;
@@ -194,7 +195,7 @@ pub(crate) async fn stored_issues(
     workspace: Id,
     ids: &[Id],
 ) -> Result<Vec<Issue>, ErrorCode> {
-    stored(
+    rows_by_id(
         tx,
         workspace,
         ids,
@@ -215,7 +216,7 @@ pub(crate) async fn stored_comments(
     ids: &[Id],
 ) -> Result<Vec<Comment>, ErrorCode> {
     let sql = "SELECT * FROM comments WHERE workspace_id=$1 AND id=ANY($2) AND archived_at IS NULL";
-    let rows = stored(tx, workspace, ids, sql).await?;
+    let rows = rows_by_id(tx, workspace, ids, sql).await?;
     rows.iter().map(comment).collect()
 }
 pub(crate) async fn stored_proposals(
@@ -224,7 +225,7 @@ pub(crate) async fn stored_proposals(
     ids: &[Id],
 ) -> Result<Vec<Proposal>, ErrorCode> {
     let sql = "SELECT *,expires_at<=clock_timestamp() AS due FROM proposals WHERE workspace_id=$1 AND id=ANY($2)";
-    let rows = stored(tx, workspace, ids, sql).await?;
+    let rows = rows_by_id(tx, workspace, ids, sql).await?;
     rows.iter().map(proposal).collect()
 }
 pub(crate) async fn stored_relations(
@@ -233,7 +234,7 @@ pub(crate) async fn stored_relations(
     ids: &[Id],
 ) -> Result<Vec<(Id, Edge)>, ErrorCode> {
     let sql = "SELECT * FROM issue_relations WHERE workspace_id=$1 AND id=ANY($2)";
-    let rows = stored(tx, workspace, ids, sql).await?;
+    let rows = rows_by_id(tx, workspace, ids, sql).await?;
     rows.iter()
         .map(|row| Ok((row.get("id"), edge(row)?)))
         .collect()
@@ -245,26 +246,13 @@ pub(crate) async fn stored_pr_links(
     ids: &[Id],
 ) -> Result<Vec<(Id, Rev, PrLink, Id)>, ErrorCode> {
     let sql = "SELECT * FROM pr_links WHERE workspace_id=$1 AND id=ANY($2) AND archived_at IS NULL";
-    let rows = stored(tx, workspace, ids, sql).await?;
+    let rows = rows_by_id(tx, workspace, ids, sql).await?;
     rows.iter()
         .map(|row| {
             let (id, rev, link) = pr_link(row)?;
             Ok((id, rev, link, row.get("issue_id")))
         })
         .collect()
-}
-async fn stored(
-    tx: &mut Tx<'_>,
-    workspace: Id,
-    ids: &[Id],
-    sql: &str,
-) -> Result<Vec<PgRow>, ErrorCode> {
-    sqlx::query(sql)
-        .bind(workspace)
-        .bind(ids)
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(db)
 }
 
 fn comment(row: &PgRow) -> Result<Comment, ErrorCode> {
@@ -368,7 +356,7 @@ fn pr_link(row: &PgRow) -> Result<(Id, Rev, PrLink), ErrorCode> {
         },
     ))
 }
-async fn links(
+pub(crate) async fn pr_links(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
     column: &str,
@@ -390,13 +378,6 @@ async fn links(
     .iter()
     .map(pr_link)
     .collect()
-}
-pub(crate) async fn pr_links(
-    tx: &mut Tx<'_>,
-    viewer: &Viewer,
-    ids: &[Id],
-) -> Result<Vec<(Id, Rev, PrLink)>, ErrorCode> {
-    links(tx, viewer, "p.id", ids).await
 }
 
 // ---- Reads ----
@@ -568,42 +549,21 @@ pub async fn issue_get(
     .await
     .map_err(db)?;
     let relations = edges(tx, &viewer, "(r.from_id=ANY($5) OR r.to_id=ANY($5))", &[id]).await?;
-    let prs = links(tx, &viewer, "p.issue_id", &[id]).await?;
-    Ok(IssueDetail {
-        id: i.id,
-        rev: i.rev,
-        title: i.title,
-        body: i.body,
-        project: i.project,
-        side: i.side,
-        priority: i.priority,
-        assignee: i.assignee,
-        parent: i.parent,
-        labels: i.labels,
-        milestone: i.milestone,
-        cycle: i.cycle,
-        scope: i.scope,
-        stand: i.stand,
-        due_on: i.due_on,
-        planned_on: i.planned_on,
-        number: i.number,
-        status: i.status,
-        creator: i.creator,
-        expires_at: i.expires_at,
-        updated_at: i.updated_at,
-        relations: relations.into_iter().map(|r| r.1).collect(),
-        comments: List {
-            cursor: match items.last() {
-                Some(c) if more => Some(cursors.write(&(c.at, c.id))?),
-                _ => None,
-            },
-            items,
-            total_count,
+    let prs = pr_links(tx, &viewer, "p.issue_id", &[id]).await?;
+    let comments = List {
+        cursor: match items.last() {
+            Some(c) if more => Some(cursors.write(&(c.at, c.id))?),
+            _ => None,
         },
-        children,
-        prs: prs.into_iter().map(|p| p.2).collect(),
-        proof: rights::vouched(tx, &viewer, id).await?,
-    })
+        items,
+        total_count,
+    };
+    let relations = relations.into_iter().map(|r| r.1).collect();
+    let prs = prs.into_iter().map(|p| p.2).collect();
+    let proof = rights::vouched(tx, &viewer, id).await?;
+    Ok(IssueDetail::new(
+        i, relations, comments, children, prs, proof,
+    ))
 }
 
 // ---- Writes ----

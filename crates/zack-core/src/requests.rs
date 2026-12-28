@@ -2,12 +2,10 @@
 
 use crate::access::{
     Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, concealed, db, json, now,
-    object, page_size, person, redact, resolve, total, unjson, visible, wire, withheld,
+    object, page_size, person, redact, resolve, rows_by_id, total, unjson, visible, wire, withheld,
 };
-use crate::auth::{mac, process_key};
 use crate::sync::{Audience, Frame, batch_changed};
 use crate::{Call, Core, Deadline, Tx, human_of, request_visible};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sqlx::{Row, postgres::PgRow};
 use std::time::Duration;
 use tokio::{sync::broadcast::error::RecvError, time::Instant};
@@ -255,19 +253,13 @@ fn context(auth: fsm::Context) -> machine::Ctx {
 }
 
 async fn records(tx: &mut Tx<'_>, workspace: Id, ids: &[Id]) -> Result<Vec<Record>, ErrorCode> {
-    sqlx::query(concat!(
+    let sql = concat!(
         "SELECT ",
         columns!(),
         " FROM requests r WHERE r.workspace_id=$1 AND r.id=ANY($2) AND r.archived_at IS NULL ORDER BY array_position($2,r.id)"
-    ))
-    .bind(workspace)
-    .bind(ids)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(db)?
-    .iter()
-    .map(record)
-    .collect()
+    );
+    let rows = rows_by_id(tx, workspace, ids, sql).await?;
+    rows.iter().map(record).collect()
 }
 async fn one(tx: &mut Tx<'_>, workspace: Id, id: Id) -> Result<Record, ErrorCode> {
     records(tx, workspace, &[id]).await?.pop().ok_or(NotFound)
@@ -1038,7 +1030,7 @@ pub async fn inbox_list(
     })
 }
 /// The frozen fields a reviewer decides about, exactly as submitted.
-fn proposal_card(p: &Proposal) -> Result<Card, ErrorCode> {
+pub fn proposal_card(p: &Proposal) -> Result<Card, ErrorCode> {
     let (subject, summary, fields) = match &*p.input {
         TypedInput::IssueCreate(v) => (
             object("issue", v.id),
@@ -2157,103 +2149,23 @@ pub(crate) async fn sweep(
 const WAIT_DEFAULT: u64 = 8;
 const WAIT_MAX: u64 = 12;
 
-/// Receipts outlive a restart only when the deployment has a root key.
-fn receipt_keys(core: &Core) -> Vec<[u8; 32]> {
-    match &core.root {
-        Some(root) => std::iter::once(*root.key_bytes())
-            .chain(root.previous_keys.iter().map(|(_, k)| *k))
-            .collect(),
-        None => vec![*process_key()],
-    }
-}
-fn receipt_mac(
-    key: &[u8; 32],
-    auth: AuthContext,
-    session: Id,
-    span: &str,
-) -> hmac::Hmac<sha2::Sha256> {
-    mac(
-        key,
-        &[
-            b"request.wait",
-            auth.workspace.as_bytes(),
-            auth.actor.as_bytes(),
-            auth.connection.as_bytes(),
-            session.as_bytes(),
-            span.as_bytes(),
-        ],
-    )
-}
-
-pub(crate) async fn own_session(
-    tx: &mut Tx<'_>,
-    viewer: &Viewer,
-    session: Id,
-) -> Result<Seq, ErrorCode> {
-    let acked: i64 = sqlx::query_scalar(
-        "SELECT acked_seq FROM agent_sessions WHERE workspace_id=$1 AND connection_id=$2 AND session_id=$3 AND archived_at IS NULL",
-    )
-    .bind(viewer.workspace)
-    .bind(viewer.connection)
-    .bind(session)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(db)?
-    .ok_or(NotFound)?;
-    Seq::new(acked)
-}
-
 /// One consistent look. The flag says that a filtered request needs no further waiting.
 async fn look(
     tx: &mut Tx<'_>,
-    core: &Core,
     viewer: &Viewer,
-    auth: AuthContext,
     input: &RequestWaitInput,
 ) -> Result<(WaitPage, bool), ErrorCode> {
-    if input.since > viewer.head {
+    // The log reaches from `retained_from` to `head`. Outside of it everybody starts over.
+    if input.since > viewer.head || input.since < viewer.retained_from {
         return Err(CursorExpired);
     }
-    let acked = match input.session_id {
-        Some(session) => Some(own_session(tx, viewer, session).await?),
-        None => None,
-    };
     let groups = page_size(input.limit)? as usize;
-    let mut since = input.since;
-    if since < viewer.retained_from {
-        // The log no longer reaches back to here. A session that says so by starting at zero gets
-        // what it missed from the requests themselves. Everybody else has to start over.
-        let (Some(acked), Some(session), None) = (acked, input.session_id, input.id) else {
-            return Err(CursorExpired);
-        };
-        if since != Seq::ZERO && since <= acked {
-            return Err(CursorExpired);
-        }
-        if acked < viewer.retained_from {
-            let gap = (since.max(acked), viewer.retained_from);
-            let (items, cursor, more) = recovery(tx, viewer, gap, groups).await?;
-            // Only the last page proves that the whole gap was read.
-            let receipt = (!more).then(|| signed(core, viewer, auth, session, acked, cursor));
-            let page = WaitPage {
-                items,
-                cursor,
-                more,
-                current: None,
-                receipt,
-            };
-            return Ok((page, true));
-        }
-        since = acked;
-    }
     let current = match input.id {
         Some(id) => Some(outcome(tx, viewer, id).await?.ok_or(NotFound)?),
         None => None,
     };
-    let (items, cursor, more) = crate::sync::signals(tx, viewer, since, input.id, groups).await?;
-    let receipt = input
-        .session_id
-        .filter(|_| input.id.is_none())
-        .map(|session| signed(core, viewer, auth, session, since, cursor));
+    let (items, cursor, more) =
+        crate::sync::signals(tx, viewer, input.since, input.id, groups).await?;
     let settled = !items.is_empty() || current.as_ref().is_some_and(|c| !live(c.state));
     Ok((
         WaitPage {
@@ -2261,160 +2173,9 @@ async fn look(
             cursor,
             more,
             current,
-            receipt,
         },
         settled,
     ))
-}
-
-/// Proof that this session was shown everything between two positions.
-fn signed(
-    core: &Core,
-    viewer: &Viewer,
-    auth: AuthContext,
-    session: Id,
-    start: Seq,
-    end: Seq,
-) -> String {
-    use hmac::Mac;
-    let span = format!("{start}.{end}.{}", viewer.epoch);
-    let tag = receipt_mac(&receipt_keys(core)[0], auth, session, &span).finalize();
-    format!("{span}.{}", URL_SAFE_NO_PAD.encode(tag.into_bytes()))
-}
-
-/// What is still relevant to this installation from commits whose frames are gone, oldest first.
-///
-/// The audit log dates every request. Its current record says what is left to do or to know. A
-/// request that moved on after the gap is left to the frames that still exist.
-async fn recovery(
-    tx: &mut Tx<'_>,
-    viewer: &Viewer,
-    (since, end): (Seq, Seq),
-    groups: usize,
-) -> Result<(Vec<Signal>, Seq, bool), ErrorCode> {
-    let rows = sqlx::query(concat!(
-        "WITH mine AS (
-           SELECT 'request' AS kind,r.id FROM requests r WHERE r.workspace_id=$1 AND r.archived_at IS NULL AND (",
-        request_visible!(),
-        " OR EXISTS(SELECT FROM key_batches b WHERE b.workspace_id=$1 AND b.id=r.id AND b.target_connection_id=$5))
-           UNION ALL SELECT 'proposal',p.id FROM proposals p WHERE p.workspace_id=$1
-             AND (p.author_id=$2 AND p.state<>'pending' OR p.reviewer_id=$2 AND p.state='pending' AND p.expires_at>clock_timestamp())
-         )
-         SELECT m.kind,m.id,e.seq,e.event,
-           (SELECT t.reply->>'text' FROM request_messages t WHERE t.workspace_id=$1 AND t.request_id=m.id AND t.reply->>'type'='progress'
-              AND t.sync_seq>$6 AND t.sync_seq<=$7 ORDER BY t.sync_seq DESC,t.id LIMIT 1) AS progress
-         FROM mine m CROSS JOIN LATERAL (
-           SELECT max(a.sync_seq) AS seq,(array_agg(a.id ORDER BY a.sync_seq DESC,a.id))[1] AS event FROM audit_events a
-           WHERE a.workspace_id=$1 AND a.subjects @> ARRAY[m.kind||':'||m.id] AND a.sync_seq>$6 AND a.sync_seq<=$7) e
-         WHERE e.seq IS NOT NULL AND NOT EXISTS(SELECT FROM audit_events a WHERE a.workspace_id=$1
-             AND a.subjects @> ARRAY[m.kind||':'||m.id] AND a.sync_seq>$7
-             AND jsonb_path_exists(a.safe_changes,'$[*].field ? (@==\"state\" || @==\"access\" || @==\"lease\")'))
-         ORDER BY e.seq,m.kind DESC,m.id"
-    ))
-    .bind(viewer.workspace)
-    .bind(viewer.actor)
-    .bind(viewer.owner)
-    .bind(viewer.delegated)
-    .bind(viewer.connection)
-    .bind(since.get())
-    .bind(end.get())
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(db)?;
-    let mut items: Vec<Signal> = vec![];
-    let (mut found, mut cursor) = (0, since);
-    for row in rows {
-        let seq = Seq::new(row.get("seq"))?;
-        let id: Id = row.get("id");
-        let kind: &str = row.get("kind");
-        let left = if kind == "request" {
-            remaining(tx, viewer, id, row.get("progress")).await?
-        } else {
-            crate::issues::proposals(tx, viewer, &[id])
-                .await?
-                .pop()
-                .map(|p| match p.state {
-                    ProposalState::Pending => (SignalKind::Approval, None, None),
-                    state => (SignalKind::Outcome, Some(wire(&state)), None),
-                })
-        };
-        let Some((what, text, outcome)) = left else {
-            continue;
-        };
-        if items.last().is_none_or(|last| last.seq != seq) {
-            if found == groups {
-                return Ok((items, cursor, true));
-            }
-            found += 1;
-        }
-        cursor = seq;
-        // Beyond every position in a real frame, and the same on each repetition.
-        let tail = id.as_bytes();
-        items.push(Signal {
-            seq,
-            ordinal: 0x8000_0000 | u32::from_be_bytes([tail[12], tail[13], tail[14], tail[15]]),
-            event_id: row.get("event"),
-            kind: what,
-            subject: object(kind, id),
-            text,
-            outcome,
-        });
-    }
-    Ok((items, end, false))
-}
-
-type Remaining = (SignalKind, Option<String>, Option<Outcome>);
-/// What one request still asks of this installation, or tells it.
-async fn remaining(
-    tx: &mut Tx<'_>,
-    viewer: &Viewer,
-    id: Id,
-    progress: Option<String>,
-) -> Result<Option<Remaining>, ErrorCode> {
-    let r = one(tx, viewer.workspace, id).await?;
-    let me = Some(viewer.actor);
-    if r.kind == RequestKind::Key {
-        let b = batch(tx, viewer.workspace, id).await?;
-        if b.state == BatchState::Approved && b.target.connection == viewer.connection {
-            let known = outcome(tx, viewer, id).await?;
-            return Ok(Some((SignalKind::Lease, None, known)));
-        }
-    }
-    let invited = r.kind == RequestKind::Handoff
-        && r.state == RequestState::Open
-        && r.requester != viewer.actor
-        && (r.target == me
-            || r.target.is_none()
-                && r.text("capability")
-                    .is_some_and(|tag| viewer.capabilities.iter().any(|c| c == tag)));
-    let working =
-        r.kind == RequestKind::Handoff && r.state == RequestState::Released && r.claimant == me;
-    if invited || working {
-        return Ok(Some((SignalKind::Handoff, None, None)));
-    }
-    if r.recipient() == me {
-        return Ok(Some((SignalKind::Approval, None, None)));
-    }
-    if live(r.state) {
-        // Still open, so only news about it is left.
-        let news = progress.filter(|_| r.requester == viewer.actor);
-        return Ok(match news {
-            Some(text) if r.full(tx, viewer).await? => {
-                Some((SignalKind::Progress, Some(text), None))
-            }
-            _ => None,
-        });
-    }
-    let stopped = matches!(r.state, RequestState::Withdrawn | RequestState::Revoked);
-    if r.requester != viewer.actor && r.claimant != me && !(stopped && r.target == me) {
-        return Ok(None);
-    }
-    let known = result(tx, viewer, &r).await?;
-    Ok(Some(if r.state == RequestState::Answered {
-        (SignalKind::Answer, known.text.clone(), Some(known))
-    } else {
-        (SignalKind::Outcome, None, Some(known))
-    }))
 }
 
 /// Long poll without a transaction between looks. Listening starts before the first look, so a
@@ -2437,7 +2198,7 @@ pub(crate) async fn wait(
         let slot = crate::read_slot().await;
         let mut tx = core.read(auth).await?;
         let viewer = Viewer::load(&mut tx, auth).await?;
-        let (page, settled) = look(&mut tx, core, &viewer, auth, &input).await?;
+        let (page, settled) = look(&mut tx, &viewer, &input).await?;
         tx.commit().await.map_err(db)?;
         drop(slot);
         if settled || last {
@@ -2462,49 +2223,5 @@ pub async fn request_wait(
     input: RequestWaitInput,
 ) -> Result<RequestWaitOutput, ErrorCode> {
     let viewer = Viewer::load(tx, call.auth).await?;
-    Ok(look(tx, call.core, &viewer, call.auth, &input).await?.0)
-}
-
-pub async fn request_ack(
-    tx: &mut Tx<'_>,
-    call: Call<'_>,
-    input: RequestAckInput,
-) -> Result<RequestAckOutput, ErrorCode> {
-    use hmac::Mac;
-    let viewer = Viewer::load(tx, call.auth).await?;
-    let acked = own_session(tx, &viewer, input.session_id).await?;
-    let (span, tag) = input.receipt.rsplit_once('.').ok_or(InvalidInput)?;
-    let tag = URL_SAFE_NO_PAD.decode(tag).map_err(|_| InvalidInput)?;
-    if !receipt_keys(call.core).iter().any(|key| {
-        receipt_mac(key, call.auth, input.session_id, span)
-            .verify_slice(&tag)
-            .is_ok()
-    }) {
-        return Err(InvalidInput);
-    }
-    let mut parts = span.split('.').map(str::parse::<Seq>);
-    let mut part = || parts.next().ok_or(InvalidInput)?;
-    let (start, end, epoch) = (part()?, part()?, part()?);
-    if epoch != viewer.epoch {
-        return Err(CursorExpired);
-    }
-    // A page that starts behind a gap would acknowledge signals nobody read.
-    if start > acked || input.through > end {
-        return Err(InvalidInput);
-    }
-    let through: i64 = sqlx::query_scalar(
-        "UPDATE agent_sessions SET acked_seq=greatest(acked_seq,$4),updated_at=now()
-         WHERE workspace_id=$1 AND connection_id=$2 AND session_id=$3 RETURNING acked_seq",
-    )
-    .bind(viewer.workspace)
-    .bind(viewer.connection)
-    .bind(input.session_id)
-    .bind(input.through.get())
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(db)?;
-    Ok(Ack {
-        session_id: input.session_id,
-        through: Seq::new(through)?,
-    })
+    Ok(look(tx, &viewer, &input).await?.0)
 }

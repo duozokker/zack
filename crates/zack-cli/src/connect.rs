@@ -767,21 +767,9 @@ async fn actor_name(client: &Client) -> String {
         .and_then(|a| Some(a["name"].as_str()?.to_owned()))
         .unwrap_or_else(|| actor.to_string())
 }
+
 fn device_label() -> String {
-    let name = std::fs::read_to_string("/proc/sys/kernel/hostname")
-        .ok()
-        .or_else(|| {
-            let output = std::process::Command::new("uname")
-                .arg("-n")
-                .output()
-                .ok()?;
-            String::from_utf8(output.stdout).ok()
-        })
-        .unwrap_or_default();
-    match name.trim() {
-        "" => "zack".into(),
-        name => name.chars().take(80).collect(),
-    }
+    zack_proto::place::computer().unwrap_or("zack".into())
 }
 
 /// The link, if it is `/connect/<code>` on the pinned origin and nothing more. Parsing also

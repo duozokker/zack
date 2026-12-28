@@ -26,8 +26,6 @@ sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio
 axum = { version = "0.8", features = ["ws"] }
 tower = { version = "0.5", features = ["util"] }
 ring = "0.17"
-aes-gcm = "0.10"
-hkdf = "0.12"
 sha2 = "0.10"
 hmac = "0.12"
 base64 = "0.22"

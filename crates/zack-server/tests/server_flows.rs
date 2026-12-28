@@ -24,10 +24,8 @@ use tokio::{
 };
 use tower::ServiceExt;
 use zack_core::Core;
-use zack_proto::{Id, MCP_CODE_TOOLS_LIST_JSON, MCP_GROUPED_TOOLS_LIST_JSON};
-use zack_server::{
-    ServerConfig, auth::proof_message, build_router_with, html::PAGE_LIMIT, keys, mcp::INLINE_LIMIT,
-};
+use zack_proto::{Id, MCP_CODE_TOOLS_LIST_JSON, MCP_GROUPED_TOOLS_LIST_JSON, proof};
+use zack_server::{ServerConfig, build_router_with, html::PAGE_LIMIT, keys, mcp::INLINE_LIMIT};
 use zack_vault::VaultRoot;
 
 #[path = "flows/key_doors.rs"]
@@ -469,7 +467,7 @@ fn prove(
         Utc::now().timestamp().to_string(),
         keys::b64(&keys::random::<16>()),
     );
-    let message = proof_message(method, target, body, token, &time, &nonce);
+    let message = proof::message(method, target, body, token, &time, &nonce);
     let proof = keys::b64(key.sign(message.as_bytes()).as_ref());
     [
         ("x-zack-timestamp", time),
@@ -734,7 +732,6 @@ const NOTHING_ABOUT_KEYS: &[&str] = &[
     "request.ask",
     "request.takeover",
     "request.wait",
-    "request.ack",
     "key.list",
     "key.get",
     "connector.list",
@@ -1335,7 +1332,7 @@ async fn mcp_catalogs_are_the_frozen_bytes() {
     let (_, cookie) = lab.owner().await;
     let device = lab.connect(&cookie, "Codex", "zack-cli").await;
     for (path, catalog, bytes, tools) in [
-        ("/mcp", MCP_GROUPED_TOOLS_LIST_JSON, 2918, 7),
+        ("/mcp", MCP_GROUPED_TOOLS_LIST_JSON, 2904, 7),
         ("/mcp/code", MCP_CODE_TOOLS_LIST_JSON, 830, 2),
     ] {
         let call = json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/list" });
@@ -2437,7 +2434,7 @@ async fn proofs_are_fresh_exact_and_single_use() {
         .is(401);
     let mut old = prove(&device.key, "GET", path, b"", token);
     old[0].1 = (Utc::now().timestamp() - 61).to_string();
-    let message = proof_message("GET", path, b"", token, &old[0].1, &old[1].1);
+    let message = proof::message("GET", path, b"", token, &old[0].1, &old[1].1);
     old[2].1 = keys::b64(device.key.sign(message.as_bytes()).as_ref());
     send(path, old).await.is(401);
 }
@@ -2466,24 +2463,51 @@ async fn fresh_and_cached_tokens_need_only_one_slot() {
 async fn v1_api_tokens_still_work() {
     let lab = Lab::new().await;
     let (owner, _) = lab.owner().await;
-    let token = lab.v1_token(owner).await;
-    let ask = |token: String| {
+    let agent: Id = sqlx::query_scalar(
+        "INSERT INTO actors(workspace_id,name,handle,kind,owner_id) VALUES($1,'old','old','agent',$2) RETURNING id",
+    )
+    .bind(lab.ws)
+    .bind(owner)
+    .fetch_one(&lab.pool)
+    .await
+    .unwrap();
+    let token = lab.v1_token(agent).await;
+    let ask = |token: &str| {
         let request =
             Request::get("/api/v1/ops").header("authorization", format!("Bearer {token}"));
         lab.send(request.body(Body::empty()).unwrap())
     };
-    ask(token.clone()).await.is(200);
-    let mut wrong = token.clone();
-    wrong.pop();
-    wrong.push('!');
-    ask(wrong).await.is(401);
-    ask("zk_short".into()).await.is(401);
-    sqlx::query("UPDATE api_tokens SET revoked_at=now() WHERE workspace_id=$1")
-        .bind(lab.ws)
-        .execute(&lab.pool)
-        .await
-        .unwrap();
-    ask(token).await.is(401);
+    ask(&token).await.is(200);
+    let last = if token.ends_with('0') { '1' } else { '0' };
+    let near = format!("{}{last}", &token[..token.len() - 1]);
+    let odd = format!("{}!", &token[..token.len() - 1]);
+    for bad in [&near, &odd, "zk_", "zk_short", "ghp_x"] {
+        ask(bad).await.is(401);
+    }
+    // Every way out closes the door, also for the agents of a removed person.
+    for (off, on) in [
+        (
+            "UPDATE api_tokens SET revoked_at=now() WHERE workspace_id=$1",
+            "UPDATE api_tokens SET revoked_at=NULL WHERE workspace_id=$1",
+        ),
+        (
+            "UPDATE actors SET enabled=false WHERE workspace_id=$1 AND kind='agent'",
+            "UPDATE actors SET enabled=true WHERE workspace_id=$1",
+        ),
+        (
+            "INSERT INTO removed_logins(workspace_id,email) SELECT $1,verified_email FROM actors WHERE workspace_id=$1 AND role='owner'",
+            "DELETE FROM removed_logins WHERE workspace_id=$1",
+        ),
+    ] {
+        for (sql, status) in [(off, 401), (on, 200)] {
+            sqlx::query(sql)
+                .bind(lab.ws)
+                .execute(&lab.pool)
+                .await
+                .unwrap();
+            ask(&token).await.is(status);
+        }
+    }
 }
 
 /// A client learns which connection its own credential stands for, whatever its kind.

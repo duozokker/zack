@@ -4,13 +4,14 @@
 //! under the single sequence number the dispatcher allocates before commit.
 
 use crate::access::{
-    Cursor, Viewer, accountable, canonical, concealed, concealed_among, db, json, object,
-    provenance, redact, resolve_many, unjson, visible, visible_facts, withheld,
+    Viewer, accountable, canonical, concealed, concealed_among, db, json, object, provenance,
+    redact, resolve_many, unjson, visible, visible_facts, withheld,
 };
 use crate::backlinks::{self, Around};
 use crate::{Call, Output, Tx, human_of, issue_visible};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row};
 use std::{
     cmp::Reverse,
@@ -244,7 +245,7 @@ impl Frame {
         undoable: bool,
         audience: Audience,
     ) -> Id {
-        let id = crate::audit::new_event_id();
+        let id = uuid::Uuid::now_v7();
         self.events.push(Entry {
             id,
             op: op.into(),
@@ -1339,7 +1340,7 @@ async fn rows(
             }
         }
         "pr_link" => {
-            for (id, rev, link) in crate::issues::pr_links(tx, viewer, ids).await? {
+            for (id, rev, link) in crate::issues::pr_links(tx, viewer, "p.id", ids).await? {
                 push(id, rev, PublicDto::PrLink(Box::new(link)));
             }
         }
@@ -2264,7 +2265,7 @@ struct Position {
     expires: Time,
 }
 /// Snapshots live in this process and so does the key. After a restart every client starts over.
-fn position_mac(viewer: &Viewer, payload: &[u8]) -> hmac::Hmac<sha2::Sha256> {
+fn position_mac(viewer: &Viewer, payload: &[u8]) -> hmac::Hmac<Sha256> {
     crate::auth::mac(
         crate::auth::process_key(),
         &[
@@ -2761,26 +2762,32 @@ async fn in_project(
         .map_err(db)
 }
 
-pub async fn ops(
-    _tx: &mut Tx<'_>,
-    call: Call<'_>,
-    input: OpsInput,
-) -> Result<OpsOutput, ErrorCode> {
+/// Keyset pages over the static registry. The cursor carries its own filter.
+pub fn ops(input: &OpsInput, mcp: bool) -> Result<List<OpSpec>, ErrorCode> {
+    let filter = Sha256::digest(format!("{:?}/{:?}/{mcp}", input.name, input.kind));
+    let start = match &input.cursor {
+        None => 0,
+        Some(cursor) => URL_SAFE_NO_PAD
+            .decode(cursor)
+            .ok()
+            .filter(|b| b.len() == 10 && b[2..] == filter[..8])
+            .map(|b| usize::from(u16::from_be_bytes([b[0], b[1]])))
+            .ok_or(CursorExpired)?,
+    };
     let limit = crate::access::page_size(input.limit)? as usize;
-    let cursors = Cursor::new(call.auth, &("ops", &input.name, input.kind))?;
-    let skip = cursors.read::<usize>(input.cursor.as_deref())?.unwrap_or(0);
-    let found: Vec<OpSpec> = list_ops(input.name.as_deref(), input.kind, false)
-        .into_iter()
-        .map(compact)
-        .collect();
-    let total_count = u32::try_from(found.len()).map_err(|_| Unavailable)?;
-    let next = skip.saturating_add(limit);
+    let all = list_ops(input.name.as_deref(), input.kind, mcp);
+    let total = all.len();
+    let page = all.into_iter().skip(start).take(limit);
+    let items: Vec<_> = page.map(compact).collect();
+    let end = start + items.len();
+    let cursor = (end < total).then(|| {
+        let at = u16::try_from(end).expect("registry size").to_be_bytes();
+        URL_SAFE_NO_PAD.encode([at.as_slice(), &filter[..8]].concat())
+    });
     Ok(List {
-        cursor: (next < found.len())
-            .then(|| cursors.write(&next))
-            .transpose()?,
-        items: found.into_iter().skip(skip).take(limit).collect(),
-        total_count,
+        items,
+        cursor,
+        total_count: u32::try_from(total).expect("registry size"),
     })
 }
 
@@ -2789,7 +2796,7 @@ pub async fn ops(
 ///
 /// The limit is a tool result, where the text is escaped once more. A definition that is shorter in
 /// place than behind its references is therefore written out where it is used.
-pub fn compact(mut spec: OpSpec) -> OpSpec {
+fn compact(mut spec: OpSpec) -> OpSpec {
     slim(&mut spec.output_schema);
     let mut output = serde_json::Value::Object(std::mem::take(&mut spec.output_schema));
     while unfold_one(&mut output) {}
@@ -2875,5 +2882,46 @@ fn slim(schema: &mut serde_json::Map<String, serde_json::Value>) {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ops_pages_cover_the_registry_once() {
+        for (mcp, total) in [(false, 57), (true, 54)] {
+            let mut input = OpsInput {
+                name: None,
+                kind: None,
+                limit: Some(20),
+                cursor: None,
+            };
+            let mut names = HashSet::new();
+            loop {
+                let page = ops(&input, mcp).unwrap();
+                assert_eq!(page.total_count, total);
+                names.extend(page.items.into_iter().map(|o| o.name));
+                input.cursor = page.cursor;
+                if input.cursor.is_none() {
+                    break;
+                }
+            }
+            assert_eq!(names.len(), total as usize);
+        }
+        let first = OpsInput {
+            name: None,
+            kind: None,
+            limit: Some(5),
+            cursor: None,
+        };
+        let cursor = ops(&first, false).unwrap().cursor;
+        let other = OpsInput {
+            kind: Some(Kind::Read),
+            cursor,
+            ..first
+        };
+        assert!(matches!(ops(&other, false), Err(ErrorCode::CursorExpired)));
     }
 }

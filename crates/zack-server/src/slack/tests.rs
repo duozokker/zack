@@ -151,30 +151,31 @@ impl Lab {
         )
         .await
         .unwrap();
-        let a = zack_core::auth::bootstrap_workspace(
-            &db,
-            &Id::new_v4().to_string(),
-            "A",
-            "a@example.test",
+        let ws: Id = sqlx::query_scalar(
+            "INSERT INTO workspaces(slug) VALUES('test-'||gen_random_uuid()) RETURNING id",
         )
+        .fetch_one(&db)
         .await
         .unwrap();
-        let ws = a.workspace;
-        let mut more = vec![];
-        for (name, kind, owner, email) in [
-            ("B", "human", None, Some("b@example.test")),
-            ("worker", "agent", Some(a.actor), None),
+        let mut people: Vec<Principal> = vec![];
+        for (name, kind, role, email) in [
+            ("A", "human", "owner", Some("a@example.test")),
+            ("B", "human", "member", Some("b@example.test")),
+            ("worker", "agent", "member", None),
         ] {
-            let actor=sqlx::query_scalar("INSERT INTO actors(workspace_id,name,handle,kind,owner_id,verified_email) VALUES($1,$2,$2,$3,$4,$5) RETURNING id")
-                .bind(ws).bind(name).bind(kind).bind(owner).bind(email).fetch_one(&db).await.unwrap();
+            let owner = (kind == "agent").then(|| people[0].actor);
+            let actor=sqlx::query_scalar("INSERT INTO actors(workspace_id,name,handle,kind,role,owner_id,verified_email) VALUES($1,$2,lower($2),$3,$4,$5,$6) RETURNING id")
+                .bind(ws).bind(name).bind(kind).bind(role).bind(owner).bind(email).fetch_one(&db).await.unwrap();
             let connection=sqlx::query_scalar("INSERT INTO connections(workspace_id,actor_id,device_label,client_id,proof_public_key) VALUES($1,$2,'test','test','') RETURNING id")
                 .bind(ws).bind(actor).fetch_one(&db).await.unwrap();
-            more.push(Principal {
+            people.push(Principal {
+                workspace: ws,
                 actor,
                 connection,
-                ..a
+                private: true,
             });
         }
+        let [a, b, agent] = people[..].try_into().unwrap();
         let state = Arc::new(Mutex::new(Fake::default()));
         let api = Router::new()
             .route("/{method}", any(fake))
@@ -226,8 +227,8 @@ impl Lab {
             ws,
             db,
             a,
-            b: more[0],
-            agent: more[1],
+            b,
+            agent,
             fake: state,
             cookie: format!("zack_session={session}"),
         }

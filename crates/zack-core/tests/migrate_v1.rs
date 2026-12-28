@@ -1,10 +1,11 @@
 //! The v1 import between two temporary databases: dry run, apply, and applying again.
 use serde_json::json;
+use sha2::Digest;
 use sqlx::PgPool;
 use std::path::Path;
 use tokio::time::Instant;
 use zack_core::{
-    Core, Envelope, Output, Principal, auth,
+    Core, Envelope, Output, Principal,
     migrate_v1::{migrate_v1, migrate_v1_contacts},
 };
 use zack_proto::{Id, operation};
@@ -258,8 +259,28 @@ async fn moves(source: String, target: String) {
 
     // The imported records work: a v1 token signs in, and the sealed key opens under the same root.
     let token = "zk_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
-    let agent = auth::verify_v1_api_token(&v2, token).await.unwrap();
-    assert_eq!(agent.workspace, done.workspace);
+    let digest = hex::encode(sha2::Sha256::digest(token));
+    let (workspace, id, actor): (Id, Id, Id) = sqlx::query_as(
+        "SELECT workspace_id,id,actor_id FROM api_tokens
+         WHERE prefix=$1 AND token_hash=$2 AND revoked_at IS NULL",
+    )
+    .bind(&token[..15])
+    .bind(digest)
+    .fetch_one(&v2)
+    .await
+    .unwrap();
+    assert_eq!(workspace, done.workspace);
+    // The server gives a token a connection with the token's own id at its first use.
+    sqlx::query(
+        "INSERT INTO connections(workspace_id,id,actor_id,device_label,client_id,proof_public_key)
+         VALUES($1,$2,$3,'t','zack-v1-token','')",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(actor)
+    .execute(&v2)
+    .await
+    .unwrap();
     let owner: Id = sqlx::query_scalar("SELECT id FROM actors WHERE handle='ada'")
         .fetch_one(&v2)
         .await
@@ -279,8 +300,10 @@ async fn moves(source: String, target: String) {
         private: true,
     };
     let agent = Principal {
+        workspace,
+        actor,
+        connection: id,
         private: true,
-        ..agent
     };
     let core = Core::new(v2.clone(), Some(VaultRoot::new(1, KEK)));
     let call = async |who: Principal, op: &str, input: serde_json::Value| {

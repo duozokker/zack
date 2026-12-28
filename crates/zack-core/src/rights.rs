@@ -58,7 +58,7 @@ async fn rule(tx: &mut Tx<'_>, viewer: &Viewer, input: &Input) -> Result<Rule, E
         | Input::KeyRedeem(_)
         | Input::KeyReceive(_) => Rule::Free,
         // The installation reports that it is there and what it has read.
-        Input::SessionBeat(_) | Input::RequestAck(_) => Rule::Free,
+        Input::SessionBeat(_) => Rule::Free,
         // Starting its own issue and handing it in are the exceptions, see `own_step`.
         Input::IssueCreate(_)
         | Input::IssueUpdate(_)

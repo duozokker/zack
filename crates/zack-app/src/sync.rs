@@ -18,7 +18,8 @@ use tokio::sync::{Notify, mpsc as chan, watch};
 mod pages;
 pub(crate) use pages::united;
 pub use pages::{Kept, PageCmd, Text};
-use zack_proto::{ErrorCode, Id, Seq};
+pub use zack_proto::origin::canonical as canonical_origin;
+use zack_proto::{ErrorCode, Id, Seq, origin::is_loopback, proof};
 
 mod suggestion;
 const CHANGED_DECISION: &str =
@@ -380,45 +381,6 @@ pub const UNCONFIRMED: &str = "The server did not confirm this sign-in.";
 /// actor whose directory listed the connection.
 const PROOF: &str = "whoami-v3:";
 
-fn is_loopback(url: &Url) -> bool {
-    match url.host_str() {
-        Some("localhost") => true,
-        Some(host) => host
-            .trim_matches(['[', ']'])
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback()),
-        None => false,
-    }
-}
-/// Scheme, host and port only, by the same rules as `normalize_origin` in the CLI: HTTPS, or plain
-/// HTTP on this machine.
-pub fn canonical_origin(url: &str) -> Result<String, String> {
-    let url = url.trim();
-    let parsed = if url.contains("://") {
-        Url::parse(url)
-    } else {
-        Url::parse(url).or_else(|_| Url::parse(&format!("https://{url}")))
-    }
-    .ok();
-    // Only scheme and host are repeated. Anything else in the input may be a password.
-    let shown = parsed
-        .as_ref()
-        .filter(|u| matches!(u.scheme(), "http" | "https"))
-        .map_or_else(|| "this".into(), |u| u.origin().ascii_serialization());
-    let bad = |why: &str| format!("Cannot use {shown} as the Zack URL. {why}");
-    let example = "Example: https://zack.example.com";
-    let parsed = parsed.ok_or_else(|| bad(example))?;
-    if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(bad("Leave out user name and password."));
-    }
-    match parsed.scheme() {
-        "https" if parsed.host_str().is_some() => {}
-        "http" if is_loopback(&parsed) => {}
-        "http" => return Err(bad("Use https outside this machine.")),
-        _ => return Err(bad(example)),
-    }
-    Ok(parsed.origin().ascii_serialization())
-}
 /// Never follows a redirect, and speaks plain HTTP to this machine only.
 pub fn http_client(origin: &str) -> Result<reqwest::Client, String> {
     let url = Url::parse(origin).map_err(|e| e.to_string())?;
@@ -613,15 +575,7 @@ impl Login {
             Utc::now().timestamp().to_string(),
             uuid::Uuid::new_v4().simple().to_string(),
         );
-        let text = [
-            method,
-            target,
-            &store::hex(body),
-            &store::hex(&self.token),
-            &at,
-            &nonce,
-        ]
-        .join("\n");
+        let text = proof::message(method, target, body, &self.token, &at, &nonce);
         r.header("X-Zack-Timestamp", at)
             .header("X-Zack-Nonce", nonce)
             .header(

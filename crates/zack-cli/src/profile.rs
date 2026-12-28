@@ -172,13 +172,14 @@ fn save(dir: &Dir, profile: &Profile) -> Result<()> {
     own::write(dir, PROFILE, &bytes)
 }
 
+/// A path from the environment, if there is one in it.
+pub fn var(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
 /// Where the Zack files of this user are.
 fn env_root() -> Result<PathBuf> {
-    let var = |name| {
-        std::env::var_os(name)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
     var("ZACK_HOME")
         .or_else(|| var("ZACK_TEST_HOME").map(|h| h.join(".config/zack")))
         .or_else(|| var("XDG_CONFIG_HOME").map(|h| h.join("zack")))

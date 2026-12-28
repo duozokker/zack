@@ -985,9 +985,54 @@ pub enum Mode {
     Draft,
     Commit,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Issue {
+/// An issue in a list, and the same one opened with everything around it. The wire is flat, so both
+/// types have the fields themselves.
+macro_rules! issues {
+    ($($(#[$meta:meta])* pub $field:ident: $type:ty,)+) => {
+        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+        #[serde(deny_unknown_fields)]
+        pub struct Issue {
+            $($(#[$meta])* pub $field: $type,)+
+        }
+        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+        #[serde(deny_unknown_fields)]
+        pub struct IssueDetail {
+            $($(#[$meta])* pub $field: $type,)+
+            pub relations: Vec<Edge>,
+            pub comments: List<Comment>,
+            pub children: Vec<Id>,
+            pub prs: Vec<PrLink>,
+            /// What the issue was handed in, finished or canceled on.
+            #[serde(
+                default,
+                skip_serializing_if = "Option::is_none",
+                deserialize_with = "present"
+            )]
+            #[schemars(with = "Vouched")]
+            pub proof: Option<Vouched>,
+        }
+        impl IssueDetail {
+            pub fn new(
+                issue: Issue,
+                relations: Vec<Edge>,
+                comments: List<Comment>,
+                children: Vec<Id>,
+                prs: Vec<PrLink>,
+                proof: Option<Vouched>,
+            ) -> Self {
+                Self {
+                    $($field: issue.$field,)+
+                    relations,
+                    comments,
+                    children,
+                    prs,
+                    proof,
+                }
+            }
+        }
+    };
+}
+issues! {
     pub id: Id,
     pub rev: Rev,
     #[schemars(length(min = 1, max = 180))]
@@ -1169,128 +1214,6 @@ pub struct Vouched {
     )]
     #[schemars(with = "String")]
     pub cites: Option<String>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct IssueDetail {
-    pub id: Id,
-    pub rev: Rev,
-    #[schemars(length(min = 1, max = 180))]
-    pub title: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub body: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Side")]
-    pub side: Option<Side>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Priority")]
-    pub priority: Option<Priority>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub assignee: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub parent: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<Id>")]
-    pub labels: Option<Vec<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub milestone: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub cycle: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Scope")]
-    pub scope: Option<Scope>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Stand")]
-    pub stand: Option<Stand>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
-    pub due_on: Option<Date>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
-    pub planned_on: Option<Date>,
-    pub number: u32,
-    pub status: Status,
-    pub creator: Id,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub expires_at: Option<Time>,
-    pub updated_at: Time,
-    pub relations: Vec<Edge>,
-    pub comments: List<Comment>,
-    pub children: Vec<Id>,
-    pub prs: Vec<PrLink>,
-    /// What the issue was handed in, finished or canceled on.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vouched")]
-    pub proof: Option<Vouched>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1873,19 +1796,6 @@ pub struct WaitPage {
     )]
     #[schemars(with = "Outcome")]
     pub current: Option<Outcome>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub receipt: Option<String>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Ack {
-    pub session_id: Id,
-    pub through: Seq,
 }
 #[derive(
     Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Hash, Serialize, Deserialize, JsonSchema,
@@ -3474,23 +3384,8 @@ pub struct RequestWaitInput {
     #[schemars(range(min = 1, max = 100))]
     #[schemars(with = "u32")]
     pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub session_id: Option<Id>,
 }
 pub type RequestWaitOutput = WaitPage;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RequestAckInput {
-    pub session_id: Id,
-    pub through: Seq,
-    pub receipt: String,
-}
-pub type RequestAckOutput = Ack;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KeyListInput {

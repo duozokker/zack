@@ -72,6 +72,20 @@ pub fn wire<T: Serialize>(value: &T) -> String {
 pub fn unwire<T: DeserializeOwned>(text: &str) -> Result<T, ErrorCode> {
     serde_json::from_value(serde_json::Value::String(text.into())).map_err(|_| Unavailable)
 }
+/// The rows with these ids, whoever they belong to. `sql` takes the workspace and the ids.
+pub(crate) async fn rows_by_id(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    ids: &[Id],
+    sql: &str,
+) -> Result<Vec<PgRow>, ErrorCode> {
+    sqlx::query(sql)
+        .bind(workspace)
+        .bind(ids)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(db)
+}
 pub fn json<T: Serialize>(value: &T) -> Result<serde_json::Value, ErrorCode> {
     serde_json::to_value(value).map_err(|_| Unavailable)
 }

@@ -68,15 +68,6 @@ pub async fn sweep_workspace(core: &Core, workspace: Id) -> Result<SweepReport, 
     Ok(report)
 }
 
-/// The same for a caller that knows its workspace and has no `Core`. It works under row security,
-/// so a server can run it with its ordinary role at startup and every hour.
-pub async fn run_sweep_for_workspace(
-    pool: &PgPool,
-    workspace_id: Id,
-) -> Result<SweepReport, ErrorCode> {
-    Ok(sweep(pool, workspace_id).await?.0)
-}
-
 /// Expired secrets are erased even when the rest of the sweep cannot finish.
 async fn sweep(pool: &PgPool, workspace: Id) -> Result<(SweepReport, Option<Hint>), ErrorCode> {
     let swept = overdue(pool, workspace).await;

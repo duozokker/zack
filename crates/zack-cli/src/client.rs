@@ -11,7 +11,7 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
-use zack_proto::{ApiError, ErrorCode, Id, Kind, OpChannel, Seq, Time};
+use zack_proto::{ApiError, ErrorCode, Id, Kind, OpChannel, Seq, Time, origin};
 use zeroize::{Zeroize, Zeroizing};
 
 pub const CLIENT_ID: &str = "zack-cli";
@@ -36,42 +36,8 @@ pub fn backoff(attempt: u32) -> Duration {
 pub fn new_idempotency_key() -> String {
     random_hex::<16>()
 }
-pub fn is_loopback(url: &Url) -> bool {
-    match url.host_str() {
-        Some("localhost") => true,
-        Some(host) => host
-            .trim_matches(['[', ']'])
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback()),
-        None => false,
-    }
-}
-/// Scheme, host and port only. Plain HTTP is accepted for loopback development.
 pub fn normalize_origin(url: &str) -> Result<String> {
-    let url = url.trim();
-    let parsed = if url.contains("://") {
-        Url::parse(url)
-    } else {
-        Url::parse(url).or_else(|_| Url::parse(&format!("https://{url}")))
-    }
-    .ok();
-    // Only scheme and host are repeated. Anything else in the input may be a password.
-    let shown = parsed
-        .as_ref()
-        .filter(|u| matches!(u.scheme(), "http" | "https"))
-        .map_or_else(|| "this".into(), |u| u.origin().ascii_serialization());
-    let bad = |why: &str| Error::invalid(format!("Cannot use {shown} as the Zack URL. {why}"));
-    let parsed = parsed.ok_or_else(|| bad("Example: https://zack.example.com"))?;
-    if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(bad("Leave out user name and password."));
-    }
-    match parsed.scheme() {
-        "https" if parsed.host_str().is_some() => {}
-        "http" if is_loopback(&parsed) => {}
-        "http" => return Err(bad("Use https outside this machine.")),
-        _ => return Err(bad("Example: https://zack.example.com")),
-    }
-    Ok(parsed.origin().ascii_serialization())
+    origin::canonical(url).map_err(Error::Invalid)
 }
 pub fn http_client(origin: &str) -> Result<reqwest::Client> {
     let url = Url::parse(origin).map_err(|_| Error::invalid("invalid origin"))?;
@@ -79,7 +45,7 @@ pub fn http_client(origin: &str) -> Result<reqwest::Client> {
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)
         .user_agent(concat!("zack-cli/", env!("CARGO_PKG_VERSION")));
-    if is_loopback(&url) {
+    if origin::is_loopback(&url) {
         // A configured proxy must never see plaintext loopback traffic.
         builder = builder.no_proxy();
     } else {

@@ -6,6 +6,7 @@ pub mod icons;
 pub mod keys;
 pub mod model;
 pub mod platform;
+#[cfg(any(debug_assertions, feature = "tooling"))]
 pub mod scenes;
 pub mod signin;
 pub mod sound;

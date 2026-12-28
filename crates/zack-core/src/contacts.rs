@@ -5,7 +5,7 @@
 
 use crate::access::{
     Cursor, Get, Viewer, accountable, cited, concealed, db, json, object, page_size, person,
-    standing_sql, total, visible, wire,
+    rows_by_id, standing_sql, total, visible, wire,
 };
 use crate::backlinks::refresh;
 use crate::projects::{guard, projects};
@@ -115,30 +115,18 @@ pub(crate) async fn stored(
     workspace: Id,
     ids: &[Id],
 ) -> Result<Vec<Contact>, ErrorCode> {
-    sqlx::query("SELECT * FROM contacts WHERE workspace_id=$1 AND id=ANY($2)")
-        .bind(workspace)
-        .bind(ids)
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(db)?
-        .iter()
-        .map(contact)
-        .collect()
+    let sql = "SELECT * FROM contacts WHERE workspace_id=$1 AND id=ANY($2)";
+    let rows = rows_by_id(tx, workspace, ids, sql).await?;
+    rows.iter().map(contact).collect()
 }
 pub(crate) async fn stored_notes(
     tx: &mut Tx<'_>,
     workspace: Id,
     ids: &[Id],
 ) -> Result<Vec<ContactNote>, ErrorCode> {
-    sqlx::query("SELECT * FROM contact_notes WHERE workspace_id=$1 AND id=ANY($2)")
-        .bind(workspace)
-        .bind(ids)
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(db)?
-        .iter()
-        .map(note)
-        .collect()
+    let sql = "SELECT * FROM contact_notes WHERE workspace_id=$1 AND id=ANY($2)";
+    let rows = rows_by_id(tx, workspace, ids, sql).await?;
+    rows.iter().map(note).collect()
 }
 
 /// Everybody, or the human behind whoever created a private contact.

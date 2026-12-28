@@ -39,7 +39,7 @@ from pathlib import Path
 source = Path("crates/zack-proto/src/fixtures.rs").read_text("utf-8")
 contract = Path("docs/API_CONTRACT.md").read_text("utf-8")
 frozen = {
-    "MCP_GROUPED_TOOLS_LIST_JSON": 2918,
+    "MCP_GROUPED_TOOLS_LIST_JSON": 2904,
     "MCP_CODE_TOOLS_LIST_JSON": 830,
     "BASE_SKILL_MD": 847,
 }

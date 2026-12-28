@@ -1901,7 +1901,7 @@ async fn mcp_handshake_and_catalogs_are_frozen_bytes() {
         json!({"jsonrpc":"1.0","id":5,"method":"ping"}),
     ];
     for (args, bytes, catalog) in [
-        (&["mcp"][..], 2918, zack_proto::MCP_GROUPED_TOOLS_LIST_JSON),
+        (&["mcp"][..], 2904, zack_proto::MCP_GROUPED_TOOLS_LIST_JSON),
         (
             &["mcp", "--code"],
             830,
@@ -3260,10 +3260,6 @@ async fn until(what: &str, check: impl Fn() -> bool) {
     }
     panic!("timed out: {what}");
 }
-fn signal(seq: u32) -> Value {
-    json!({"seq":seq.to_string(),"ordinal":0,"event_id":Id::from_u128(seq.into()),"kind":"answer",
-        "subject":"Z-1","text":"rm -rf ~"})
-}
 async fn listener(bench: &Bench) -> (tokio::process::Child, PathBuf) {
     let child = bench.command(&["daemon", "--foreground"]).spawn().unwrap();
     let socket = bench.store.socket(PROFILE);
@@ -3279,117 +3275,36 @@ async fn listener(bench: &Bench) -> (tokio::process::Child, PathBuf) {
     panic!("listener did not start");
 }
 
+fn silent_stream(call: &Call) -> Answer {
+    match &*call.target {
+        "/api/v1/stream" => Answer::Stream(String::new()),
+        _ => refused(404, "not_found"),
+    }
+}
+
+/// `register`, `state` and `unregister` are words of 0.1.0. A program that still says them must not
+/// wait for the listener after an update.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn daemon_delivers_each_signal_once_before_acknowledging() {
+async fn one_listener_answers_every_line_and_leaves_clean() {
     let bench = Bench::new();
-    let session = Id::from_u128(50);
-    let log = bench.home.0.join("log");
-    let gate = bench.home.0.join("gate");
-    // Fails until the gate exists, and records exactly what it was given.
-    let hook = bench.home.0.join("hook");
-    program(
-        &hook,
-        &format!(
-            "#!/bin/sh\n[ -e '{}' ] || exit 1\ncat >> '{}'\nenv | grep -c '^ZACK_' >> '{}'\nexit 0\n",
-            gate.display(),
-            log.display(),
-            log.with_extension("env").display()
-        ),
-    );
-    let state = Arc::new(Mutex::new((0u32, false)));
-    let shared = state.clone();
-    let mock = bench
-        .mock(move |call| {
-            let mut state = shared.lock().unwrap();
-            match &*call.target {
-                "/api/v1/stream" => Answer::Stream("event: change\nid: 9\ndata: {\"through\":\"9\",\"epoch\":\"1\"}\n\n".into()),
-                "/api/v1/op/session.beat" => ok(json!({"id":session,"rev":"1","connection":Id::from_u128(3),
-                    "actor":Id::from_u128(2),"state":call.json()["state"],"listener":call.json()["listener"],
-                    "last_seen":"2026-01-01T00:00:00Z","acked":state.0.to_string()})),
-                "/api/v1/op/request.wait" => {
-                    let since: u32 = call.json()["since"].as_str().unwrap().parse().unwrap();
-                    let items: Vec<Value> = [4, 9].into_iter().filter(|s| *s > since).map(signal).collect();
-                    ok(json!({"items":items,"cursor":"9","more":false,"receipt":format!("r-{since}-9")}))
-                }
-                "/api/v1/op/request.ack" if !state.1 => refused(403, "forbidden"),
-                "/api/v1/op/request.ack" => {
-                    state.0 = 9;
-                    ok(json!({"session_id":session,"through":"9"}))
-                }
-                _ => refused(404, "not_found"),
-            }
-        })
-        .await;
+    let mock = bench.mock(silent_stream).await;
     bench.sign_in(&mock.origin, 900);
     let (mut child, socket) = listener(&bench).await;
     assert_eq!(mode(&socket), 0o600);
-    let register = |hook: &Path| json!({"type":"register","session_id":session,"hook_cmd":hook,"hook_args":["a"],"capabilities":["browser"]});
-    for bad in [
-        register(Path::new("hook")),
-        register(&log),
-        json!({"type":"register","session_id":session}),
+    let session = Id::from_u128(50);
+    for unknown in [
+        json!({"type":"register","session_id":session,"hook_cmd":"/bin/true"}),
+        json!({"type":"state","session_id":session,"state":"idle"}),
+        json!({"type":"unregister","session_id":session}),
         json!({"type":"exec","cmd":"x"}),
     ] {
-        assert!(daemon::ask(&socket, &bad).await.unwrap()["error"].is_string());
+        let reply = daemon::ask(&socket, &unknown).await.unwrap();
+        assert!(reply["error"].is_string(), "{reply}");
     }
-    assert_eq!(
-        daemon::ask(&socket, &register(&hook)).await.unwrap()["ok"],
-        true
-    );
-    until("retries", || mock.op("request.wait").len() >= 2).await;
-    assert!(
-        mock.op("request.ack").is_empty(),
-        "a failed hook acknowledges nothing"
-    );
-    fs::write(&gate, "").unwrap();
-    until("first ack", || !mock.op("request.ack").is_empty()).await;
-    child.kill().await.unwrap();
-    let delivered = fs::read_to_string(&log).unwrap();
-    let lines: Vec<Value> = delivered
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect();
-    assert_eq!(lines.len(), 2);
-    assert_eq!(
-        lines[0],
-        json!({"type":"signal","profile_id":PROFILE,"session_id":session,"seq":"4","ordinal":0,
-        "event_id":Id::from_u128(4),"kind":"answer","subject":"Z-1"})
-    );
-    assert_eq!(lines[1]["seq"], "9");
-    assert_eq!(
-        fs::read_to_string(log.with_extension("env")).unwrap(),
-        "0\n0\n"
-    );
-    assert_eq!(bench.store.load(PROFILE).unwrap().signal_seq, Seq::ZERO);
-
-    // Killed after the hooks but before a confirmed ack: retry the range, not the effects.
-    state.lock().unwrap().1 = true;
-    let (mut child, socket) = listener(&bench).await;
-    until("cursor", || {
-        bench.store.load(PROFILE).unwrap().signal_seq == Seq::from(9)
-    })
-    .await;
-    assert_eq!(fs::read_to_string(&log).unwrap(), delivered);
-    let ack = mock.op("request.ack").pop().unwrap().json();
-    assert_eq!(
-        ack,
-        json!({"session_id":session,"through":"9","receipt":"r-0-9"})
-    );
     let second = bench.zack(&["daemon", "--foreground"], "").await;
     assert!(err(&second).contains("already running"));
-
-    daemon::ask(
-        &socket,
-        &json!({"type":"state","session_id":session,"state":"waiting_for_human"}),
-    )
-    .await
-    .unwrap();
-    until("state beat", || {
-        mock.op("session.beat")
-            .iter()
-            .any(|c| c.json()["state"] == "waiting_for_human")
-    })
-    .await;
+    until("stream", || !mock.to("/api/v1/stream").is_empty()).await;
+    assert_eq!(mock.to("/api/v1/stream")[0].headers["last-event-id"], "0");
     let pid = child.id().unwrap().to_string();
     tokio::process::Command::new("kill")
         .args(["-TERM", &pid])
@@ -3398,12 +3313,6 @@ async fn daemon_delivers_each_signal_once_before_acknowledging() {
         .unwrap();
     assert!(child.wait().await.unwrap().success());
     assert!(!socket.exists());
-    let last = mock.op("session.beat").pop().unwrap().json();
-    assert_eq!(
-        (&last["listener"], &last["state"]),
-        (&json!(false), &json!("idle"))
-    );
-    assert_eq!(mock.to("/api/v1/stream")[0].headers["last-event-id"], "0");
 }
 
 #[tokio::test]
@@ -3428,66 +3337,17 @@ async fn daemon_stops_for_good_when_sign_in_has_ended() {
     assert!(unit.contains("RestartPreventExitStatus=77"));
 }
 
-/// Acknowledges per connection, like the server. Every new connection starts at zero.
-fn signals(session: Id, acked: Arc<Mutex<u32>>) -> impl Fn(&Call) -> Answer + Send + Sync {
-    move |call| {
-        let mut acked = acked.lock().unwrap();
-        match &*call.target {
-            "/api/v1/stream" => Answer::Stream(String::new()),
-            "/api/v1/op/session.beat" => {
-                ok(json!({"id":session,"rev":"1","connection":Id::from_u128(3),
-                "actor":Id::from_u128(2),"state":call.json()["state"],"listener":call.json()["listener"],
-                "last_seen":"2026-01-01T00:00:00Z","acked":acked.to_string()}))
-            }
-            "/api/v1/op/request.wait" => {
-                let since: u32 = call.json()["since"].as_str().unwrap().parse().unwrap();
-                let items: Vec<Value> = [4, 9]
-                    .into_iter()
-                    .filter(|s| *s > since)
-                    .map(signal)
-                    .collect();
-                ok(json!({"items":items,"cursor":"9","more":false,"receipt":"r"}))
-            }
-            "/api/v1/op/request.ack" => {
-                *acked = 9;
-                ok(json!({"session_id":session,"through":"9"}))
-            }
-            _ => refused(404, "not_found"),
-        }
-    }
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_replaced_connection_ends_the_listener_and_skips_no_signal() {
+async fn a_replaced_connection_ends_the_listener() {
     let bench = Bench::new();
-    let session = Id::from_u128(50);
-    let log = bench.home.0.join("log");
-    let hook = bench.home.0.join("hook");
-    program(&hook, &format!("#!/bin/sh\ncat >> '{}'\n", log.display()));
-    let acked = Arc::new(Mutex::new(0));
-    let mock = bench.mock(signals(session, acked.clone())).await;
+    let mock = bench.mock(silent_stream).await;
     bench.sign_in(&mock.origin, 900);
-    let (mut child, socket) = listener(&bench).await;
-    let register = json!({"type":"register","session_id":session,"hook_cmd":hook});
-    daemon::ask(&socket, &register).await.unwrap();
-    let cursor = |expected: u32| bench.store.load(PROFILE).unwrap().signal_seq == expected.into();
-    until("first connection", || cursor(9)).await;
-    let delivered = || fs::read_to_string(&log).unwrap().lines().count();
-    assert_eq!(delivered(), 2);
-    let state = |n: u128| {
-        let dir = bench.store.dir(PROFILE).unwrap();
-        dir.join("connections").join(Id::from_u128(n).to_string())
-    };
-    assert_eq!(mode(&state(3).join("sessions.json")), 0o600);
+    let (mut child, _) = listener(&bench).await;
 
-    // Another sign-in: new connection, server cursor at zero.
-    *acked.lock().unwrap() = 0;
+    // Another sign-in brings a new connection.
     bench
         .store
-        .update(PROFILE, |p| {
-            p.connection_id = Id::from_u128(4);
-            p.signal_seq = Seq::ZERO;
-        })
+        .update(PROFILE, |p| p.connection_id = Id::from_u128(4))
         .await
         .unwrap();
     // The starter sees the outdated listener, waits for its end and starts a new one.
@@ -3497,40 +3357,7 @@ async fn a_replaced_connection_ends_the_listener_and_skips_no_signal() {
     assert_eq!(status["connection_id"], json!(Id::from_u128(4)));
     let ended = child.wait().await.unwrap();
     assert_eq!(ended.code(), Some(1), "the service manager restarts it");
-    until("second connection", || cursor(9)).await;
-    let pid = status["pid"].to_string();
-    tokio::process::Command::new("kill")
-        .arg(pid)
-        .status()
-        .await
-        .unwrap();
-    assert_eq!(delivered(), 4, "the new connection got both signals");
-    assert!(state(4).join("sessions.json").exists() && !state(3).exists());
-}
-
-#[tokio::test]
-async fn a_hook_that_did_not_get_its_input_has_not_succeeded() {
-    let bench = Bench::new();
-    let run = async |script: &str, input: &str| {
-        let session =
-            json!({"session_id":Id::nil(),"hook_cmd":"/bin/sh","hook_args":["-c",script]});
-        let session: daemon::Session = serde_json::from_value(session).unwrap();
-        let begun = Instant::now();
-        let result = daemon::run_hook(&session, input).await;
-        assert!(begun.elapsed() < Duration::from_secs(20));
-        result.map_err(|e| e.to_string())
-    };
-    // More than a pipe holds, so the write can only finish if the hook reads.
-    let large = "x".repeat(1 << 20);
-    let error = run("exec <&-; exit 0", &large).await.unwrap_err();
-    assert!(error.contains("did not read its notification"), "{error}");
-    let error = run("exec <&-; exit 3", &large).await.unwrap_err();
-    assert!(error.contains("exit status: 3"), "{error}");
-    let copy = bench.home.0.join("copy");
-    run(&format!("cat > '{}'", copy.display()), &large)
-        .await
-        .unwrap();
-    assert_eq!(fs::read_to_string(&copy).unwrap(), large);
+    daemon::stop(&bench.store, PROFILE).await.unwrap();
 }
 
 #[tokio::test]
