@@ -376,6 +376,26 @@ pub(crate) async fn failure(
         error.message = message.into();
         error.next_step = next.into();
     }
+    let p = caller.principal;
+    if let ("request.answer" | "request.stop", ErrorCode::InvalidTransition, Some(id)) =
+        (op.name, code, id)
+    {
+        // The caller may see it, or the answer would have been that there is none.
+        if let Ok(mut tx) = app.scoped(p.workspace, p.actor).await
+            && let Ok(true) = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT FROM requests WHERE workspace_id=$1 AND id=$2 AND kind='ask' AND state='answered')",
+            )
+            .bind(p.workspace)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await
+        {
+            error.message =
+                "An answer is final, because the agent may already work with it.".into();
+            error.next_step = "Write what has changed as a comment on the issue.".into();
+        }
+        return error;
+    }
     if code != ErrorCode::StaleRevision {
         return error;
     }
@@ -398,7 +418,6 @@ pub(crate) async fn failure(
         _ => return error,
     };
     let Some(id) = id else { return error };
-    let p = caller.principal;
     if let Ok(mut tx) = app.scoped(p.workspace, p.actor).await {
         let rev: Result<Option<i64>, _> = sqlx::query_scalar(&format!(
             "SELECT rev FROM {table} WHERE workspace_id=$1 AND id=$2"

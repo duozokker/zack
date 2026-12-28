@@ -735,3 +735,23 @@ async fn incomplete_history_root_rotation_and_signed_uninstall() {
 
 #[path = "review.rs"]
 mod review;
+
+/// The agent can have gone on without the person. Slack does not repeat with what.
+#[tokio::test]
+async fn a_question_past_its_deadline_says_so() {
+    let url = std::env::var("DATABASE_URL").expect("Slack tests require PostgreSQL");
+    let mut l = Lab::new(&url).await;
+    l.install().await;
+    l.enable().await;
+    l.ask().await;
+    l.sql(
+        "UPDATE requests SET state='fallback',body=body||'{\"fallback\":\"I wait\"}' WHERE workspace_id=$1",
+    )
+    .await;
+    l.drain().await;
+    let f = l.fake.lock().unwrap();
+    assert_eq!(f.posts.len(), 1);
+    let post = f.posts[0].1.to_string();
+    assert!(post.contains("Proceed? The deadline has passed. If the agent already went on"));
+    assert!(!post.contains("I wait"), "{post}");
+}

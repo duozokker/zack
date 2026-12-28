@@ -295,11 +295,25 @@ fn receipt(s: &State, q: &Quiet) -> El {
                 .test_id("receipt-question"),
         )
         .child(para(&q.text, CONTEXT, t.ink2).test_id("receipt-text"))
-        .child(
-            row()
-                .mt(16.0)
-                .child(issue_chip(s, &q.issue, true).test_id("receipt-issue")),
-        );
+        .children((!q.went.is_empty()).then(|| {
+            let went = para(&q.went, CONTEXT, t.ink2).mt(6.0);
+            went.test_id("receipt-went")
+        }))
+        .children((!q.line.is_empty()).then(|| {
+            let copy = Act::CopyLine(q.id.clone());
+            let copy = button(t, Kind::Secondary, Some(&icons::COPY), "Copy", "", copy);
+            col()
+                .mt(14.0)
+                .gap(8.0)
+                .items_start()
+                .child(txt("Paste this there:", BODY, t.ink3).test_id("receipt-paste"))
+                .child(para(&q.line, BODY, t.ink2).test_id("receipt-line"))
+                .child(copy.key("copy-line").test_id("receipt-copy"))
+        }))
+        .children((!q.issue.is_empty()).then(|| {
+            let chip = issue_chip(s, &q.issue, true);
+            row().mt(16.0).child(chip.test_id("receipt-issue"))
+        }));
     let b = |i, l: &str, k: &str, a| button(t, Kind::Quiet, Some(i), l, k, a);
     surface(s).child(body).child(
         footer(s).child(
@@ -321,6 +335,7 @@ fn decision(s: &State, a: &Ask, fit: Fit) -> El {
     let verb = match a.kind {
         AskKind::Handoff => "hands over",
         AskKind::Keys => "asks for keys",
+        AskKind::Notice => "waits in its own window",
         _ => "asks",
     };
     let ago = match a.at.as_str() {
@@ -359,7 +374,7 @@ fn decision(s: &State, a: &Ask, fit: Fit) -> El {
             .child(route(s, a, tight))
             .children(facts(s, a, tight, !low)),
         AskKind::Keys => top.child(keys(s, a)).child(access(s, a, true, tight)),
-        AskKind::Single | AskKind::Multi => top,
+        AskKind::Single | AskKind::Multi | AskKind::Notice => top,
     };
     if let Some(h) = fit.above {
         top = top
@@ -380,6 +395,7 @@ fn decision(s: &State, a: &Ask, fit: Fit) -> El {
         });
     body = match a.kind {
         AskKind::Multi => body.child(ticks(s, a, fit)).child(confirm(s, a)),
+        AskKind::Notice => body,
         _ => body.child(options(s, a, fit)),
     };
     let none = TextEdit::default();
@@ -402,17 +418,19 @@ fn decision(s: &State, a: &Ask, fit: Fit) -> El {
             }
         });
     let focused = edit.focused;
-    let line = interrupted(s, tight).map(|e| {
-        e.key("interrupted").on_press(|s: &mut State, tx: &mut Tx| {
-            s.go_on();
-            tx.focus_when_shown("reply", false);
-        })
-    });
-    let input = line.unwrap_or_else(|| {
-        field(t, input, focused)
-            .child(cap(t, Cap::T(if focused { "Enter" } else { "R" }), false).test_id("reply-key"))
-    });
-    body = body.child(input.mt(12.0));
+    if a.kind != AskKind::Notice {
+        let line = interrupted(s, tight).map(|e| {
+            e.key("interrupted").on_press(|s: &mut State, tx: &mut Tx| {
+                s.go_on();
+                tx.focus_when_shown("reply", false);
+            })
+        });
+        let input = line.unwrap_or_else(|| {
+            let key = cap(t, Cap::T(if focused { "Enter" } else { "R" }), false);
+            field(t, input, focused).child(key.test_id("reply-key"))
+        });
+        body = body.child(input.mt(12.0));
+    }
     if low && a.kind == AskKind::Handoff {
         body = body.children(progress(s, a));
     }

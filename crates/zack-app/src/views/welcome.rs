@@ -71,7 +71,7 @@ pub fn view(s: &State, size: (f32, f32)) -> El {
             words(
                 t,
                 "Approve in your browser",
-                "Check that the page shows this code. Zack opens by itself afterwards.",
+                "Zack opens by itself afterwards. If the page asks for a code, type this one.",
             )
             .child(
                 txt(code.clone(), PAGE.mono(), t.ink)

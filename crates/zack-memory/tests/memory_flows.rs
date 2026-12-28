@@ -226,6 +226,7 @@ fn draft(slug: &str, title: &str, markdown: &str) -> PageSaveInput {
         purpose: Purpose::Knowledge,
         scope: Scope::Workspace,
         evidence: None,
+        archived: None,
     }
 }
 /// The text of a page whose author lets this version leave the workspace.
@@ -243,6 +244,7 @@ fn edit(page: &Page) -> PageSaveInput {
         purpose: page.purpose,
         scope: page.scope,
         evidence: None,
+        archived: None,
     }
 }
 fn private(slug: &str, title: &str, markdown: &str) -> PageSaveInput {

@@ -188,7 +188,8 @@ async fn competing_migration(deadlock: bool) -> Result<(), Box<dyn std::error::E
         "0"
     );
     pool.close().await;
-    sqlx::query(&format!("DROP DATABASE {name}"))
+    // A closed pool can still hold a connection that was just coming back.
+    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
         .execute(&admin)
         .await?;
     std::fs::remove_dir_all(dir)?;
@@ -306,7 +307,8 @@ async fn collections_of_agents_go_to_their_person() -> Result<(), Box<dyn std::e
     .await?;
     assert_eq!(open, 0);
     pool.close().await;
-    sqlx::query(&format!("DROP DATABASE {name}"))
+    // A closed pool can still hold a connection that was just coming back.
+    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
         .execute(&admin)
         .await?;
     std::fs::remove_dir_all(dir)?;

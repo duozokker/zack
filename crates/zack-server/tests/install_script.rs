@@ -2,9 +2,10 @@
 //! starts then. The programs of the release only write down how they were called. What the real
 //! command puts in its place and takes away is in `zack-cli/tests/way_out/home.rs`.
 #![cfg(unix)]
+#[path = "../../zack-cli/tests/common/script.rs"]
+mod script;
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Output},
 };
@@ -21,9 +22,7 @@ impl Drop for Lab {
     }
 }
 fn program(path: &Path, text: &str) {
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, format!("#!/bin/sh\n{text}\n")).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    script::program(path, &format!("#!/bin/sh\n{text}\n"));
 }
 fn sh(dir: &Path, line: &str) -> String {
     let out = Command::new("sh")

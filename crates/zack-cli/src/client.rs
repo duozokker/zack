@@ -334,6 +334,15 @@ pub struct Reply {
     /// HTTP 202: a card is waiting for review.
     pub staged: bool,
 }
+impl From<Value> for Reply {
+    /// What this program put together itself.
+    fn from(body: Value) -> Self {
+        Self {
+            body,
+            staged: false,
+        }
+    }
+}
 impl Reply {
     pub fn data(&self) -> &Value {
         &self.body["data"]

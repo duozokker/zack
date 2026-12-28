@@ -63,6 +63,10 @@ for picture in "/System/Library/Desktop Pictures"/*.heic "/System/Library/CoreSe
 done
 sleep 1
 
+said=$(desk icon "$app" "$out/icon.png" 2>&1)
+check "macOS shows the icon without a plate of its own" test $? = 0
+[ -z "$said" ] || note "$said"
+
 # Looks -----------------------------------------------------------------------------------------
 for look in "dark steel" "light steel" "black steel" "glass steel"; do
   read -r theme accent <<< "$look"

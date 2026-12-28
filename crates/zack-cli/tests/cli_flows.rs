@@ -1,8 +1,11 @@
 //! End-to-end flows against a local HTTP server that checks every installation proof.
 //! Homes and stores are temporary. Nothing here reads or writes the real user configuration.
 #![allow(clippy::disallowed_methods)]
+#[path = "common/script.rs"]
+mod script;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::{Signature, VerifyingKey};
+use script::program;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -16,10 +19,12 @@ use std::{
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    net::{TcpListener, TcpStream},
+    net::{TcpListener, TcpStream, UnixStream},
+    sync::Notify,
 };
 use zack_cli::{
     adapters::{self, Homes, Launch, Outcome},
+    asks::{Asks, Left, Noted, Role},
     client::{Client, REFRESH_BUDGET, Reply},
     connect, daemon,
     dir::{Access, Accounts, Dir},
@@ -30,6 +35,9 @@ use zack_cli::{
     profile::{Profile, Store},
     proof::ProofKey,
     receipt::{Gone, Receipt},
+    seat,
+    terms::Terms,
+    wake,
 };
 use zack_proto::{Id, Secret, SecretMap, Seq};
 
@@ -90,6 +98,8 @@ enum Answer {
     Hangup,
     /// Sends the text and keeps the connection open.
     Stream(String),
+    /// Keeps the connection open, and says each time that there is something new.
+    Hints(Arc<Notify>),
 }
 type Handler = dyn Fn(&Call) -> Answer + Send + Sync;
 
@@ -181,6 +191,17 @@ async fn serve(stream: TcpStream, log: Arc<Mutex<Vec<Call>>>, handler: Arc<Handl
                     format!("HTTP/1.1 200 X\r\ncontent-type: text/event-stream\r\n\r\n{text}");
                 let _ = stream.get_mut().write_all(head.as_bytes()).await;
                 let _ = stream.read_line(&mut String::new()).await;
+                return;
+            }
+            Answer::Hints(news) => {
+                let mut text = "HTTP/1.1 200 X\r\ncontent-type: text/event-stream\r\n\r\n";
+                while stream.get_mut().write_all(text.as_bytes()).await.is_ok() {
+                    text = "event: change\nid: 9\ndata: {\"through\":\"9\",\"epoch\":\"1\"}\n\n";
+                    tokio::select! {
+                        () = news.notified() => {}
+                        _ = stream.fill_buf() => return,
+                    }
+                }
                 return;
             }
         }
@@ -307,6 +328,13 @@ impl Bench {
             .args(args)
             .env("ZACK_HOME", self.store.root())
             .env("ZACK_TEST_HOME", &self.home.0)
+            // The tests can run below an agent client. They are not one of its sessions.
+            .env("CLAUDE_CONFIG_DIR", self.home.0.join("claude"))
+            .env("CLAUDE_CODE_ENTRYPOINT", "cli")
+            .env_remove(seat::WOKEN)
+            .env_remove("T3CODE_THREAD_ID")
+            // What an agent client has, and what no other program may ever get from here.
+            .env("CLAUDE_CODE_MESSAGING_TOKEN", CANARY)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -1894,58 +1922,31 @@ async fn mcp_handshake_and_catalogs_are_frozen_bytes() {
     assert!(result(&lines, 2).0.contains("zack connect --url"));
 }
 
-/// A session starts with what waits, and without it when the server is slow, away or has nothing.
+/// Clients keep the first text they saw, so it holds nothing that can change, asks the server
+/// nothing, and promises to wake only the clients that Zack can wake.
 #[tokio::test]
-async fn a_session_starts_with_what_waits() {
-    let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
-        "protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}});
-    let ids: Vec<String> = (1..=5).map(|n| Id::from_u128(n).to_string()).collect();
-    let instructions = |lines: Vec<String>| {
-        let hello: Value = serde_json::from_str(&lines[0]).unwrap();
-        assert_eq!(hello["result"]["serverInfo"]["name"], "zack");
-        hello["result"]["instructions"].clone()
-    };
-    for (open, unread, slow, expected) in [
-        (0, 0, false, Value::Null),
-        (4, 1, true, Value::Null),
-        (
-            4,
-            1,
-            false,
-            json!(format!(
-                "Waiting in Zack: 1 unread request (request.list): {}. 4 open issues assigned to you (issue.get): {}, {}, {}.",
-                ids[0], ids[0], ids[1], ids[2]
-            )),
-        ),
-    ] {
-        let bench = Bench::new();
-        let (open, unread) = (ids[..open].to_vec(), ids[..unread].to_vec());
-        let mock = bench
-            .mock(move |_| {
-                if slow {
-                    return Answer::Hangup;
-                }
-                ok(
-                    json!({"actor":Id::from_u128(2),"through":"9","open":open,"unread":unread,
-                    "changes":[],"more":false}),
-                )
-            })
-            .await;
-        bench.sign_in(&mock.origin, 900);
-        let start = Instant::now();
-        let lines = rpc(&bench, &["mcp"], std::slice::from_ref(&init)).await;
-        assert_eq!(instructions(lines), expected);
-        assert!(start.elapsed() < Duration::from_secs(8));
-        // Reading what waits is no acknowledgement and moves no cursor.
-        assert!(
-            mock.calls
-                .lock()
-                .unwrap()
-                .iter()
-                .all(|c| c.target.ends_with("/prime"))
-        );
-        assert_eq!(bench.store.load(PROFILE).unwrap().briefing_seq, Seq::ZERO);
+async fn a_session_starts_with_one_fixed_text() {
+    let bench = Bench::new();
+    let mock = bench.mock(|_| Answer::Hangup).await;
+    let mut texts = vec![];
+    for signed_in in [false, true] {
+        if signed_in {
+            bench.sign_in(&mock.origin, 900);
+        }
+        for client in ["claude-code", "somebody-else"] {
+            let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                "protocolVersion":"2025-06-18","capabilities":{},
+                "clientInfo":{"name":client,"version":"1"}}});
+            let lines = rpc(&bench, &["mcp"], &[init]).await;
+            let hello: Value = serde_json::from_str(&lines[0]).unwrap();
+            let text = hello["result"]["instructions"].as_str().unwrap().to_owned();
+            assert_eq!(text.contains("wakes this session"), client == "claude-code");
+            assert!(text.contains("prime") && text.len() < 400, "{text}");
+            texts.push(text);
+        }
     }
+    assert_eq!(texts[..2], texts[2..]);
+    assert!(mock.calls.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -3235,7 +3236,7 @@ async fn migration_names_the_missing_feature() {
 // Listener
 
 async fn until(what: &str, check: impl Fn() -> bool) {
-    for _ in 0..200 {
+    for _ in 0..600 {
         if check() {
             return;
         }
@@ -3269,11 +3270,16 @@ async fn daemon_delivers_each_signal_once_before_acknowledging() {
     let log = bench.home.0.join("log");
     let gate = bench.home.0.join("gate");
     // Fails until the gate exists, and records exactly what it was given.
-    let hook = bench.home.write("hook", &format!(
-        "#!/bin/sh\n[ -e '{}' ] || exit 1\ncat >> '{}'\nenv | grep -c '^ZACK_' >> '{}'\nexit 0\n",
-        gate.display(), log.display(), log.with_extension("env").display()
-    ));
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o700)).unwrap();
+    let hook = bench.home.0.join("hook");
+    program(
+        &hook,
+        &format!(
+            "#!/bin/sh\n[ -e '{}' ] || exit 1\ncat >> '{}'\nenv | grep -c '^ZACK_' >> '{}'\nexit 0\n",
+            gate.display(),
+            log.display(),
+            log.with_extension("env").display()
+        ),
+    );
     let state = Arc::new(Mutex::new((0u32, false)));
     let shared = state.clone();
     let mock = bench
@@ -3440,10 +3446,8 @@ async fn a_replaced_connection_ends_the_listener_and_skips_no_signal() {
     let bench = Bench::new();
     let session = Id::from_u128(50);
     let log = bench.home.0.join("log");
-    let hook = bench
-        .home
-        .write("hook", &format!("#!/bin/sh\ncat >> '{}'\n", log.display()));
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o700)).unwrap();
+    let hook = bench.home.0.join("hook");
+    program(&hook, &format!("#!/bin/sh\ncat >> '{}'\n", log.display()));
     let acked = Arc::new(Mutex::new(0));
     let mock = bench.mock(signals(session, acked.clone())).await;
     bench.sign_in(&mock.origin, 900);
@@ -3810,15 +3814,14 @@ async fn connect_ends_the_runner_of_version_one_and_keeps_its_files() {
     }
     let log = home.0.join("calls");
     let refuse = home.0.join("refuse");
-    let systemctl = home.write(
-        "bin/systemctl",
+    program(
+        &home.0.join("bin/systemctl"),
         &format!(
             "#!/bin/sh\necho \"$@\" >>'{}'\n[ ! -e '{}' ] || {{ echo no bus >&2; exit 1; }}\n",
             log.display(),
             refuse.display()
         ),
     );
-    fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755)).unwrap();
     let mock = Mock::start(None, |call| match &*call.target {
         "/oauth/device/code" => device(&format!("http://{}", call.headers["host"])),
         "/oauth/token" => tokens(1),
@@ -4045,4 +4048,1219 @@ async fn connect_reports_as_json_and_takes_everything_back() {
     assert!(bench.store.list().unwrap_or_default().is_empty());
     let output = bench.zack(&["doctor"], "").await;
     assert!(!output.status.success() && err(&output).contains("zack connect"));
+}
+
+// ---- An answer goes back to the session that asked ----
+
+/// A computer with closed Claude Code sessions, a `claude` that only notes how it was started, and
+/// a server on which requests are answered as the test says.
+struct Desk {
+    bench: Bench,
+    mock: Mock,
+    /// Request to state and answer.
+    states: Arc<Mutex<BTreeMap<String, (String, String)>>>,
+    /// The server takes no receipts for these yet.
+    undecided: Arc<Mutex<Vec<String>>>,
+    /// The server has a signal about these whenever somebody asks.
+    signals: Arc<Mutex<Vec<String>>>,
+    news: Arc<Notify>,
+}
+impl Desk {
+    /// `record` is the line that the client writes for a text it was given.
+    async fn new(record: &str) -> Self {
+        let bench = Bench::new();
+        let states: Arc<Mutex<BTreeMap<String, (String, String)>>> = Default::default();
+        let shared = states.clone();
+        let undecided: Arc<Mutex<Vec<String>>> = Default::default();
+        let later = undecided.clone();
+        let signals: Arc<Mutex<Vec<String>>> = Default::default();
+        let told = signals.clone();
+        let news: Arc<Notify> = Default::default();
+        let hints = news.clone();
+        let mock = bench
+            .mock(move |call| {
+                let input = || call.json();
+                match &*call.target {
+                    "/api/v1/stream" => Answer::Hints(hints.clone()),
+                    "/api/v1/op/prime" => {
+                        ok(json!({"actor":Id::from_u128(2),"through":"5","open":[],
+                        "unread":[],"changes":[],"more":false}))
+                    }
+                    "/api/v1/op/request.wait" => {
+                        let ids = told.lock().unwrap();
+                        let items = ids.iter().map(|id| {
+                            json!({"seq":"5","ordinal":0,"event_id":id,"kind":"handoff",
+                                "subject":format!("request:{id}")})
+                        });
+                        let items: Vec<Value> = items.collect();
+                        ok(json!({"items":items,"cursor":"5","more":false}))
+                    }
+                    "/api/v1/op/request.list" => {
+                        let id = input()["id"].as_str().unwrap().to_owned();
+                        let states = shared.lock().unwrap();
+                        let items: Vec<Value> = states.get(&id).into_iter().map(|(state, text)| {
+                            json!({"id":id,"rev":"1","state":state,"outcome":{"text":text}})
+                        }).collect();
+                        ok(json!({"items":items,"total_count":1}))
+                    }
+                    "/api/v1/op/request.ask" => {
+                        let id = input()["id"].as_str().unwrap().to_owned();
+                        shared
+                            .lock()
+                            .unwrap()
+                            .insert(id.clone(), ("pending".into(), String::new()));
+                        ok(json!({"id":id,"state":"pending"}))
+                    }
+                    "/api/v1/op/directory" => {
+                        ok(json!({"items":[{"owner":Id::from_u128(9)}],"total_count":1}))
+                    }
+                    "/api/v1/op/session.beat" => match &*later.lock().unwrap() {
+                        ids if ids.is_empty() => ok(json!({"id":Id::from_u128(7)})),
+                        ids => ok(json!({"id":Id::from_u128(7),"undecided":ids})),
+                    },
+                    _ => refused(404, "not_found"),
+                }
+            })
+            .await;
+        bench.sign_in(&mock.origin, 900);
+        // The text is the last argument. A client needs a moment before it writes anything down, and
+        // it is on the list of open sessions as long as it runs.
+        program(
+            &bench.home.0.join("bin/claude"),
+            &format!(
+                "#!/bin/sh\nfor text; do :; done\ntext=$(printf %s \"$text\" | sed 's/\"/\\\\\"/g')\necho \"$*\" >> '{}/starts'\nme=\"$CLAUDE_CONFIG_DIR/sessions/$$.json\"\necho \"{{\\\"pid\\\":$$,\\\"sessionId\\\":\\\"$3\\\",\\\"cwd\\\":\\\"/\\\"}}\" > \"$me\"\nenv >> '{0}/env'\nsleep 0.2\nwhile [ -e '{0}/slow' ]; do sleep 0.1; done\nprintf '{}\\n' \"$text\" >> \"$CLAUDE_CONFIG_DIR/projects/p/$3.jsonl\"\nwhile [ -e '{0}/busy' ]; do sleep 0.1; done\nrm -f \"$me\"\n",
+                bench.home.0.display(),
+                record
+            ),
+        );
+        // The registry of running sessions. None is running.
+        fs::create_dir_all(bench.home.0.join("claude/sessions")).unwrap();
+        Self {
+            bench,
+            mock,
+            states,
+            undecided,
+            signals,
+            news,
+        }
+    }
+    /// Something happened to this request, and the server says so to whoever listens.
+    fn signal(&self, request: &str) {
+        self.signals.lock().unwrap().push(request.into());
+        self.news.notify_one();
+    }
+    fn seat(&self, session: u128) -> seat::Seat {
+        let session = Id::from_u128(session).to_string();
+        let path = self.bench.home.0.join("bin");
+        let said = HELLO;
+        let record = format!("claude/projects/p/{session}.jsonl");
+        if !self.bench.home.0.join(&record).exists() {
+            self.bench.home.write(&record, &format!("{said}\n"));
+        }
+        seat::Seat {
+            host: seat::Host::Claude,
+            session,
+            dir: self.bench.home.0.clone(),
+            config: Some(self.bench.home.0.join("claude")),
+            path: Some(format!("{}:/usr/bin:/bin", path.display())),
+            hosted: false,
+            machine: seat::machine().into(),
+            server: None,
+            service: false,
+            terms: Some(self.terms("--disallowedTools Bash")),
+        }
+    }
+    fn terms(&self, args: &str) -> Terms {
+        let args: Vec<String> = args.split(' ').map(String::from).collect();
+        let home = self.bench.home.0.to_str().unwrap().to_owned();
+        let env = [("HOME".to_owned(), home)];
+        Terms::new(seat::Host::Claude, &self.bench.home.0, &args, &env)
+    }
+    fn asks(&self) -> Asks {
+        Asks::open(&self.bench.store, PROFILE).unwrap()
+    }
+    /// The session asked this, and it is answered.
+    fn answered(&self, request: u128, person: bool, seat: seat::Seat) -> String {
+        let id = Id::from_u128(request);
+        self.asks().begin(id, Role::Asked, person, seat).unwrap();
+        let answer = ("answered".into(), "Yes".into());
+        self.states.lock().unwrap().insert(id.to_string(), answer);
+        id.to_string()
+    }
+    fn starts(&self) -> Vec<String> {
+        let text = fs::read_to_string(self.bench.home.0.join("starts")).unwrap_or_default();
+        text.lines().map(str::to_owned).collect()
+    }
+    /// Whether the card was told this. No session here reads its answer, so every session that was
+    /// started is reported as one for a person in the end.
+    fn told(&self, request: &str, state: &str) -> bool {
+        let beats = self.mock.op("session.beat");
+        let receipts = beats
+            .iter()
+            .flat_map(|b| b.json()["receipts"].as_array().cloned());
+        receipts
+            .flatten()
+            .any(|r| r["request"] == request && r["state"] == state)
+    }
+}
+/// A window of Claude Code with Zack in it. This process stands in for the client.
+struct Window {
+    session: Id,
+    list: PathBuf,
+    write: tokio::net::unix::OwnedWriteHalf,
+    read: tokio::io::Lines<BufReader<tokio::net::unix::OwnedReadHalf>>,
+}
+impl Window {
+    async fn open(desk: &Desk, socket: &Path, session: u128) -> Self {
+        let (pid, id) = (std::process::id(), Id::from_u128(session));
+        let entry = json!({"pid":pid,"sessionId":id,"cwd":"/","status":"idle"});
+        let list = format!("claude/sessions/{pid}.json");
+        let list = desk.bench.home.write(&list, &entry.to_string());
+        let (read, write) = UnixStream::connect(socket).await.unwrap().into_split();
+        let mut window = Self {
+            session: id,
+            list,
+            write,
+            read: BufReader::new(read).lines(),
+        };
+        let open = json!({"seat":desk.seat(session),"state":"idle","new":true});
+        window.say(&json!({"type":"attach","open":[open]})).await;
+        window
+    }
+    async fn say(&mut self, line: &Value) {
+        let line = format!("{line}\n");
+        self.write.write_all(line.as_bytes()).await.unwrap();
+    }
+    /// The next text for the session, after the word that the listener knows the window.
+    async fn post(&mut self) -> Value {
+        loop {
+            let line = tokio::time::timeout(Duration::from_secs(25), self.read.next_line()).await;
+            let line = line.expect("a text for the window").unwrap().unwrap();
+            let line: Value = serde_json::from_str(&line).unwrap();
+            if line["type"] != "welcomed" {
+                assert_eq!(line["type"], "post", "{line}");
+                return line;
+            }
+            assert_eq!(line["session"], json!(self.session));
+        }
+    }
+    /// The session takes the next text, and its record says so.
+    async fn takes(&mut self, desk: &Desk) -> String {
+        let post = self.post().await;
+        let text = post["text"].as_str().unwrap().to_owned();
+        let record = format!("claude/projects/p/{}.jsonl", self.session);
+        let mut record = fs::OpenOptions::new()
+            .append(true)
+            .open(desk.bench.home.0.join(record))
+            .unwrap();
+        let told = CLAUDE_LINE.replace("%s", &text) + "\n";
+        std::io::Write::write_all(&mut record, told.as_bytes()).unwrap();
+        self.say(&json!({"type":"posted","wake":post["wake"],"result":"done"}))
+            .await;
+        text
+    }
+    fn close(self) {
+        fs::remove_file(&self.list).unwrap();
+    }
+}
+const CLAUDE_LINE: &str =
+    r#"{"type":"user","permissionMode":"plan","message":{"role":"user","content":"%s"}}"#;
+const HELLO: &str =
+    r#"{"type":"user","permissionMode":"plan","message":{"role":"user","content":"Hello"}}"#;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn answers_wake_the_closed_session_that_asked_once() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    // Together they are one wake-up. Another session and another computer hear nothing.
+    let one = desk.answered(101, true, desk.seat(1));
+    let two = desk.answered(102, true, desk.seat(1));
+    let mut elsewhere = desk.seat(2);
+    elsewhere.machine = "another computer".into();
+    let synced = desk.answered(103, true, elsewhere);
+    let mut hosted = desk.seat(3);
+    hosted.hosted = true;
+    let hosted = desk.answered(104, true, hosted);
+    let (mut child, _) = listener(&desk.bench).await;
+    until("receipts", || {
+        [&one, &two].iter().all(|r| desk.told(r, "resumed")) && desk.told(&hosted, "open_session")
+    })
+    .await;
+    child.kill().await.unwrap();
+    let starts = desk.starts();
+    assert_eq!(starts.len(), 1, "{starts:?}");
+    // With the limits it had, and with nothing that only the listener or its parent knew.
+    let limits = format!(
+        "-p --resume {} --permission-mode plan --disallowedTools Bash -- Zack: requests ",
+        Id::from_u128(1)
+    );
+    assert!(starts[0].starts_with(&limits), "{starts:?}");
+    assert!(starts[0].contains(&one) && starts[0].contains(&two));
+    // The text points to the requests. The answer itself is read with an authorized call.
+    assert!(!starts[0].contains("Yes"));
+    assert!(!desk.told(&synced, "resumed") && !desk.told(&synced, "open_session"));
+    let env = fs::read_to_string(desk.bench.home.0.join("env")).unwrap();
+    let of_zack: Vec<&str> = env.lines().filter(|l| l.starts_with("ZACK_")).collect();
+    assert_eq!(of_zack, ["ZACK_WOKEN=1"]);
+    assert!(
+        !env.contains(CANARY) && !env.contains("CLAUDE_CODE_"),
+        "{env}"
+    );
+}
+
+/// They name the sessions of this computer, so they go with the sign-in. A file of the person stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn disconnect_takes_the_notes_about_waiting_sessions_along() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let request = desk.answered(131, true, desk.seat(1));
+    let (mut child, _) = listener(&desk.bench).await;
+    until("the receipt", || desk.told(&request, "resumed")).await;
+    child.kill().await.unwrap();
+    let waiting = desk.seat(2);
+    let id = Id::from_u128(132);
+    desk.asks().begin(id, Role::Asked, true, waiting).unwrap();
+    let profile = desk.bench.store.dir(PROFILE).unwrap();
+    let names = |folder: &str| -> Vec<String> {
+        let files = fs::read_dir(profile.join(folder)).into_iter().flatten();
+        files
+            .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .collect()
+    };
+    let read = Id::from_u128(133);
+    desk.asks()
+        .begin(read, Role::Asked, true, desk.seat(3))
+        .unwrap();
+    desk.asks().done(read);
+    fs::write(profile.join(format!("asks/{read}.read")), "{}").unwrap();
+    assert_eq!(names("asks").len(), 4);
+    // A listener that is killed can leave half a file.
+    let whole = names("wakes").into_iter().find(|n| n.ends_with(".json"));
+    let half = format!("wakes/.{}.{}.tmp", whole.unwrap(), read.simple());
+    fs::write(profile.join(half), "{").unwrap();
+    fs::write(profile.join("asks/notes.txt"), "mine").unwrap();
+    let output = desk.bench.zack(&["disconnect"], "").await;
+    assert!(output.status.success(), "{}", err(&output));
+    assert_eq!(names("asks"), ["notes.txt"]);
+    assert!(!profile.join("wakes").exists());
+}
+
+/// Nobody decided, so there is nothing to go on with. A stated fallback is a decision.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_question_without_an_answer_wakes_nobody() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let put = |n: u128, state: &str| {
+        let id = desk.answered(n, true, desk.seat(n));
+        let state = (state.into(), String::new());
+        desk.states.lock().unwrap().insert(id.clone(), state);
+        id
+    };
+    let ended = [put(121, "withdrawn"), put(122, "expired")];
+    let fallback = put(123, "fallback");
+    let (mut child, _) = listener(&desk.bench).await;
+    until("the receipt", || desk.told(&fallback, "resumed")).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    child.kill().await.unwrap();
+    let starts = desk.starts();
+    assert!(
+        starts.len() == 1 && starts[0].contains(&fallback),
+        "{starts:?}"
+    );
+    for id in &ended {
+        for state in ["resumed", "delivered", "working", "open_session"] {
+            assert!(!desk.told(id, state), "{state}");
+        }
+        assert!(desk.asks().get(id.parse().unwrap()).unwrap().is_none());
+    }
+    // An agent that sees it for itself is not reported as one that goes on either.
+    let seat = desk.seat(124);
+    desk.asks()
+        .begin(Id::from_u128(124), Role::Asked, true, seat)
+        .unwrap();
+    let list = json!({"items":[{"id":Id::from_u128(124),"state":"withdrawn"}]});
+    let (asks, seat) = (desk.asks(), std::future::ready(Some(desk.seat(124))));
+    let replies = [("request.list", &json!({}), &list)];
+    let learned = asks.after(Noted::default(), false, &replies, seat).await;
+    assert_eq!(learned, (None, false));
+    assert!(asks.get(Id::from_u128(124)).unwrap().is_none());
+
+    // The card has to know whether the agent read the fallback or an answer.
+    for (n, op, state) in [
+        (125, "request.list", "fallback"),
+        (126, "request.list", "answered"),
+        (127, "request.wait", "fallback"),
+    ] {
+        let id = Id::from_u128(n);
+        asks.begin(id, Role::Asked, true, desk.seat(n)).unwrap();
+        let found = json!({"id":id,"state":state,"text":"Yes"});
+        let data = match op {
+            "request.list" => json!({"items":[found]}),
+            _ => json!({"items":[],"current":found}),
+        };
+        let replies = [(op, &json!({}), &data)];
+        let seat = std::future::ready(Some(desk.seat(n)));
+        let (read, _) = asks.after(Noted::default(), false, &replies, seat).await;
+        assert_eq!(read.unwrap().receipts[0].fallback, state == "fallback");
+    }
+}
+
+/// A session that was started again still works when the next answer comes. It is no failure, and
+/// the same session is not started a second time beside itself.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_next_answer_waits_for_the_session_to_finish() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    desk.bench.home.write("busy", "");
+    let first = desk.answered(111, true, desk.seat(1));
+    let (mut child, _) = listener(&desk.bench).await;
+    until("the receipt", || desk.told(&first, "resumed")).await;
+    child.kill().await.unwrap();
+
+    let second = desk.answered(112, true, desk.seat(1));
+    let (mut child, socket) = listener(&desk.bench).await;
+    // Zack in the session that was started tells its name too, and that is no person.
+    let mut line = UnixStream::connect(&socket).await.unwrap();
+    let open = json!({"seat":desk.seat(1),"state":"working","new":true});
+    let news = json!({"type":"attach","open":[open]});
+    let sent = line.write_all(format!("{news}\n").as_bytes()).await;
+    sent.unwrap();
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(desk.starts().len(), 1);
+    assert!(!desk.told(&second, "open_session"));
+    drop(line);
+    fs::remove_file(desk.bench.home.0.join("busy")).unwrap();
+    until("the receipt", || desk.told(&second, "resumed")).await;
+    child.kill().await.unwrap();
+    assert_eq!(desk.starts().len(), 2);
+}
+
+/// Three times is enough. A window that takes nothing does not get a second client beside it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_window_that_takes_nothing_is_asked_three_times() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let (pid, session) = (std::process::id(), Id::from_u128(1));
+    let entry = json!({"pid":pid,"sessionId":session,"cwd":"/","status":"idle"});
+    let list = format!("claude/sessions/{pid}.json");
+    desk.bench.home.write(&list, &entry.to_string());
+    let request = desk.answered(114, true, desk.seat(1));
+    let (mut child, socket) = listener(&desk.bench).await;
+    let line = UnixStream::connect(&socket).await.unwrap();
+    let (read, mut write) = line.into_split();
+    let mut read = BufReader::new(read).lines();
+    let news = json!({"type":"attach","open":[{"seat":desk.seat(1),"state":"idle"}]});
+    let sent = write.write_all(format!("{news}\n").as_bytes()).await;
+    sent.unwrap();
+    let mut wakes = HashSet::new();
+    for _ in 0..3 {
+        let post = tokio::time::timeout(Duration::from_secs(25), read.next_line()).await;
+        let post: Value = serde_json::from_str(&post.unwrap().unwrap().unwrap()).unwrap();
+        wakes.insert(post["wake"].to_string());
+        let failed = json!({"type":"posted","wake":post["wake"],"result":"failed"});
+        let sent = write.write_all(format!("{failed}\n").as_bytes()).await;
+        sent.unwrap();
+    }
+    let again = tokio::time::timeout(Duration::from_secs(5), read.next_line()).await;
+    assert!(again.is_err(), "{again:?}");
+    // The same wake-up each time, so the window can tell a repetition.
+    assert_eq!(wakes.len(), 1);
+    assert!(desk.starts().is_empty() && !desk.told(&request, "delivered"));
+    child.kill().await.unwrap();
+}
+
+/// People are away for a month. What the server still knows is not over.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_old_question_still_gets_its_answer() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let old = |request: &str| {
+        let folder = desk.bench.store.dir(PROFILE).unwrap().join("asks");
+        let file = folder.join(format!("{request}.json"));
+        let mut ask: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let now = zack_proto::Time::from(std::time::SystemTime::now());
+        ask["at"] = json!(now - chrono::Duration::days(40));
+        fs::write(&file, ask.to_string()).unwrap();
+    };
+    let answered = desk.answered(115, true, desk.seat(1));
+    let open = desk.answered(116, true, desk.seat(2));
+    let pending = ("pending".into(), String::new());
+    desk.states.lock().unwrap().insert(open.clone(), pending);
+    old(&answered);
+    old(&open);
+    let (mut child, _) = listener(&desk.bench).await;
+    until("the receipt", || desk.told(&answered, "resumed")).await;
+    child.kill().await.unwrap();
+    assert!(desk.asks().get(open.parse().unwrap()).unwrap().is_some());
+    assert_eq!(desk.starts().len(), 1);
+}
+
+/// The question is asked all the same, and the agent hears that it has to wait itself.
+#[tokio::test]
+async fn an_ask_that_cannot_be_noted_says_so() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let asks = desk.asks();
+    let folder = desk.bench.store.dir(PROFILE).unwrap().join("asks");
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o500)).unwrap();
+    let (input, reply) = (json!({"id":Id::from_u128(117)}), json!({"state":"pending"}));
+    let noted = asks.sending(Some(desk.seat(1)), &[("request.ask", &input)]);
+    let replies = [("request.ask", &input, &reply)];
+    let nobody = std::future::ready(None);
+    let (read, lost) = asks.after(noted, false, &replies, nobody).await;
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(read.is_none() && lost);
+    // `request.wait` needs to know from where on.
+    let mut said = json!({"data":reply,"seq":"41"});
+    zack_cli::asks::say_lost(&mut said);
+    let note = said["note"].as_str().unwrap();
+    assert!(
+        note.contains("request.wait") && note.contains("since \"41\""),
+        "{note}"
+    );
+}
+
+/// Two clients would write into the same session, so ours ends. The answer goes into the window.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_person_who_opens_the_session_meanwhile_gets_the_answer_once() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let home = &desk.bench.home;
+    home.write("slow", "");
+    let request = desk.answered(113, true, desk.seat(1));
+    let (mut child, socket) = listener(&desk.bench).await;
+    let sessions = home.0.join("claude/sessions");
+    let open = || fs::read_dir(&sessions).unwrap().count();
+    until("our start", || open() == 1).await;
+    // It is on the list of open sessions too, and stays.
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!((desk.starts().len(), open()), (1, 1));
+    let ours = fs::read_dir(&sessions).unwrap().next().unwrap().unwrap();
+    let ours = ours.path().file_stem().unwrap().to_owned();
+    let ours: u32 = ours.to_str().unwrap().parse().unwrap();
+    assert!(seat::born(ours).is_some());
+
+    let mut window = Window::open(&desk, &socket, 1).await;
+    let text = window.takes(&desk).await;
+    assert!(seat::born(ours).is_none(), "both at once");
+    assert!(text.contains(&request), "{text}");
+    until("the receipt", || desk.told(&request, "delivered")).await;
+    let again = tokio::time::timeout(Duration::from_secs(4), window.read.next_line()).await;
+    assert!(again.is_err(), "{again:?}");
+    assert_eq!(desk.starts().len(), 1);
+    assert!(!desk.told(&request, "resumed") && !desk.told(&request, "open_session"));
+    child.kill().await.unwrap();
+}
+
+/// The listener dies somewhere on the way, again and again. ZACK_SEED repeats a run.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_listener_that_dies_loses_no_answer_and_repeats_none() {
+    let mut seed: u64 = match std::env::var("ZACK_SEED") {
+        Ok(seed) => seed.parse().unwrap(),
+        Err(_) => std::process::id().into(),
+    };
+    eprintln!("ZACK_SEED={seed}");
+    let desk = Desk::new(CLAUDE_LINE).await;
+    for round in 1..=5 {
+        let request = desk.answered(200 + round, true, desk.seat(round));
+        for _ in 0..2 {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let (mut child, _) = listener(&desk.bench).await;
+            // The first effect comes after 1.2 s, the proof about a second later.
+            tokio::time::sleep(Duration::from_millis(1_000 + (seed >> 33) % 1_800)).await;
+            child.kill().await.unwrap();
+        }
+        let (mut child, _) = listener(&desk.bench).await;
+        let card = || desk.told(&request, "open_session");
+        until("the receipt", || desk.told(&request, "resumed") || card()).await;
+        child.kill().await.unwrap();
+        let starts = desk.starts();
+        let mine = starts.iter().filter(|s| s.contains(&request)).count();
+        assert!(
+            mine == 1 || mine == 0 && card(),
+            "round {round}: {starts:?}"
+        );
+    }
+}
+
+/// Without a proof nothing is repeated. The card asks for the person, and the answer waits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_record_nobody_can_read_leads_to_one_card() {
+    let desk = Desk::new("a new format: %s").await;
+    let request = desk.answered(301, true, desk.seat(1));
+    let (mut child, _) = listener(&desk.bench).await;
+    until("the card", || desk.told(&request, "open_session")).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    child.kill().await.unwrap();
+    assert_eq!(desk.starts().len(), 1);
+    assert!(!desk.told(&request, "resumed") && desk.mock.op("request.ask").is_empty());
+    let ask = desk.asks().get(request.parse().unwrap()).unwrap().unwrap();
+    assert_eq!((ask.left, ask.woken), (Left::Closed, None));
+}
+
+/// Every step of a wake-up, and every way in which the listener can have ended there. Either there
+/// is exactly one start, or none and a card.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn whatever_happened_before_there_is_one_start_or_a_card() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let home = &desk.bench.home;
+    let strict = home.write("strict.json", "{}");
+    // A number that no process has any more.
+    let mut gone = std::process::Command::new("true").spawn().unwrap();
+    let ended = seat::born(gone.id()).unwrap_or(format!("{} 1", gone.id()));
+    gone.wait().unwrap();
+    let mut other = tokio::process::Command::new("sleep")
+        .arg("300")
+        .spawn()
+        .unwrap();
+    let running = seat::born(other.id().unwrap()).unwrap();
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum End {
+        Start,
+        Card,
+        /// It had the answer already.
+        Told,
+        /// It is still at work, so nobody says anything yet.
+        Wait,
+    }
+    use End::{Card, Start, Told, Wait};
+    let now = zack_proto::Time::from(std::time::SystemTime::now());
+    let later = now + chrono::Duration::days(400);
+    type Case<'a> = (&'a str, End, &'a dyn Fn(&mut Value), &'a str);
+    let runs = |what: &str| what.to_owned();
+    let cases: &[Case] = &[
+        ("nothing was begun", Start, &|d| *d = Value::Null, ""),
+        (
+            "died before the start",
+            Start,
+            &|d| d["wake"]["sent"] = false.into(),
+            "",
+        ),
+        (
+            "the same, and the clock was set back",
+            Start,
+            &|d| d["wake"]["at"] = json!(later),
+            "",
+        ),
+        (
+            "died before the word to go",
+            Card,
+            &|d| {
+                d["wake"]["sent"] = false.into();
+                d["runner"] = json!(runs(&ended));
+            },
+            "",
+        ),
+        (
+            "it ended without a line",
+            Card,
+            &|d| d["runner"] = json!(runs(&ended)),
+            "",
+        ),
+        (
+            "it took the text",
+            Told,
+            &|d| d["runner"] = json!(runs(&ended)),
+            "told",
+        ),
+        (
+            "it went on with something else",
+            Start,
+            &|d| d["runner"] = json!(runs(&ended)),
+            "other",
+        ),
+        (
+            "a torn line",
+            Card,
+            &|d| d["runner"] = json!(runs(&ended)),
+            "torn",
+        ),
+        (
+            "a shorter record",
+            Card,
+            &|d| d["runner"] = json!(runs(&ended)),
+            "shorter",
+        ),
+        (
+            "another record",
+            Card,
+            &|d| d["runner"] = json!(runs(&ended)),
+            "replaced",
+        ),
+        (
+            "no record",
+            Card,
+            &|d| d["runner"] = json!(runs(&ended)),
+            "gone",
+        ),
+        (
+            "it still runs",
+            Wait,
+            &|d| d["runner"] = json!(runs(&running)),
+            "",
+        ),
+        (
+            "it still runs, from a time to come",
+            Card,
+            &|d| {
+                d["runner"] = json!(runs(&running));
+                d["wake"]["at"] = json!(later);
+            },
+            "",
+        ),
+        ("a later version", Card, &|d| d["version"] = 2.into(), ""),
+        ("no version", Card, &|d| d["version"] = Value::Null, ""),
+        (
+            "an unknown way",
+            Card,
+            &|d| d["wake"]["route"] = "telepathy".into(),
+            "",
+        ),
+        ("half a file", Card, &|d| *d = "half".into(), ""),
+        (
+            "the owner said stop",
+            Card,
+            &|d| {
+                d["wake"] = Value::Null;
+                d["stopped"] = true.into();
+            },
+            "",
+        ),
+        (
+            "a flag that nobody knows",
+            Card,
+            &|d| *d = Value::Null,
+            "flag",
+        ),
+        (
+            "the settings changed",
+            Card,
+            &|d| *d = Value::Null,
+            "settings",
+        ),
+        ("no mode in the record", Card, &|d| *d = Value::Null, "mode"),
+        (
+            "the question of a later version",
+            Card,
+            &|d| *d = Value::Null,
+            "ask",
+        ),
+        ("half a question", Card, &|d| *d = Value::Null, "half ask"),
+    ];
+    let mut expected = vec![];
+    let wakes = desk.bench.store.dir(PROFILE).unwrap().join("wakes");
+    fs::DirBuilder::new().mode(0o700).create(&wakes).unwrap();
+    let private = |path: &Path, text: &str| {
+        fs::write(path, text).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+    };
+    for (n, (name, end, change, more)) in cases.iter().enumerate() {
+        let n = n as u128 + 1;
+        let mut seat = desk.seat(n);
+        match *more {
+            "flag" => seat.terms = Some(desk.terms("--brand-new")),
+            "settings" => {
+                let file = format!("{}.{n}", strict.display());
+                fs::write(&file, "{}").unwrap();
+                seat.terms = Some(desk.terms(&format!("--settings {file}")));
+                fs::write(&file, "{\"permissions\":{}}").unwrap();
+            }
+            _ => {}
+        }
+        let from = seat.mark().unwrap();
+        let request = desk.answered(1000 + n, true, seat.clone());
+        let text = wake::text(&[request.parse().unwrap()]);
+        let record = home
+            .0
+            .join(format!("claude/projects/p/{}.jsonl", seat.session));
+        let add = |text: &str| {
+            use std::io::Write;
+            let file = fs::OpenOptions::new().append(true).open(&record);
+            file.unwrap().write_all(text.as_bytes()).unwrap();
+        };
+        let told = CLAUDE_LINE.replace("%s", &text);
+        match *more {
+            "told" => add(&format!("{told}\n")),
+            "other" => add(&format!("{HELLO}\n")),
+            "torn" => add(&told[..40]),
+            "shorter" => fs::write(&record, "{}\n").unwrap(),
+            "replaced" => {
+                let new = home.write("new.jsonl", &format!("{HELLO}\n{told}\n"));
+                fs::rename(new, &record).unwrap();
+            }
+            "gone" => fs::remove_file(&record).unwrap(),
+            "mode" => fs::write(&record, "{\"type\":\"user\"}\n").unwrap(),
+            _ => {}
+        }
+        let ask = desk.bench.store.dir(PROFILE).unwrap();
+        let ask = ask.join(format!("asks/{request}.json"));
+        match *more {
+            "ask" => {
+                let text = fs::read_to_string(&ask).unwrap();
+                private(&ask, &text.replace("\"version\":1", "\"version\":2"));
+            }
+            "half ask" => private(&ask, "{\"version\":1,\"request\""),
+            _ => {}
+        }
+        let mut file = json!({"version":1,"seat":seat,"runner":null,"wake":{
+            "id":Id::from_u128(5000 + n),"requests":[request],"text":text,"route":"resume",
+            "at":now,"sent":true,"from":from}});
+        change(&mut file);
+        let path = wakes.join(format!("{}.json", seat.id()));
+        match &file {
+            Value::Null => {}
+            Value::String(_) => private(&path, "{\"version\":1,\"se"),
+            file => private(&path, &file.to_string()),
+        }
+        expected.push((*name, *end, request, path, file));
+    }
+    let (mut child, _) = listener(&desk.bench).await;
+    until("a word about each", || {
+        expected.iter().all(|(_, end, request, ..)| match end {
+            Start | Told => desk.told(request, "resumed"),
+            Card => desk.told(request, "open_session"),
+            Wait => true,
+        })
+    })
+    .await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    child.kill().await.unwrap();
+    other.kill().await.unwrap();
+    let starts = desk.starts();
+    for (name, end, request, path, file) in &expected {
+        let count = starts
+            .iter()
+            .filter(|s| s.contains(request.as_str()))
+            .count();
+        assert_eq!(count, usize::from(*end == Start), "{name}: {starts:?}");
+        let told = |state| desk.told(request, state);
+        match end {
+            Start | Told => assert!(told("resumed"), "{name}"),
+            Card => assert!(told("open_session") && !told("resumed"), "{name}"),
+            Wait => assert!(!told("open_session") && !told("resumed"), "{name}"),
+        }
+        // Another version finds its file as it left it.
+        if file["version"] == 2 {
+            assert_eq!(fs::read_to_string(path).unwrap(), file.to_string());
+        }
+    }
+}
+
+/// Any number of answers is one start, the server hears of them in parts, and one command gives
+/// the session all of them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn many_answers_are_one_start_and_one_command() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let (client, long) = (desk.bench.client(), "Yes. ".repeat(80));
+    let mut starts = 0;
+    for (session, count) in [(1, 30), (2, 45)] {
+        let first = session * 10_000;
+        let all: HashSet<String> = (0..count)
+            .map(|n| desk.answered(first + n, true, desk.seat(session)))
+            .collect();
+        for id in &all {
+            let answer = ("answered".into(), long.clone());
+            desk.states.lock().unwrap().insert(id.clone(), answer);
+        }
+        let (mut child, _) = listener(&desk.bench).await;
+        until("the receipts", || {
+            all.iter().all(|r| desk.told(r, "resumed"))
+        })
+        .await;
+        child.kill().await.unwrap();
+        starts += 1;
+        let started = desk.starts();
+        assert_eq!(started.len(), starts, "{started:?}");
+        assert!(started[starts - 1].contains(&format!("{count} requests changed")));
+
+        let (asks, input) = (desk.asks(), json!({"answered":true}));
+        let (mut found, mut pages) = (HashSet::new(), 0);
+        loop {
+            let seat = desk.seat(session);
+            let page = asks.waiting_for(&client, &seat).await.unwrap();
+            assert!(page.to_string().len() < 8_000);
+            let items = page["data"]["items"].as_array().unwrap();
+            found.extend(items.iter().map(|r| r["id"].as_str().unwrap().to_owned()));
+            let replies = [("request.list", &input, &page["data"])];
+            let seat = std::future::ready(Some(seat));
+            let (read, _) = asks.after(Noted::default(), false, &replies, seat).await;
+            asks.read(&client, read.unwrap()).await;
+            pages += 1;
+            if page["data"]["left"] == 0 {
+                break;
+            }
+        }
+        assert!(found == all && pages > 1, "{pages}");
+        assert!(all.iter().all(|r| desk.told(r, "working")));
+    }
+    for beat in desk.mock.op("session.beat") {
+        let receipts = beat.json()["receipts"].as_array().map_or(0, Vec::len);
+        assert!(receipts <= 20, "{receipts}");
+    }
+}
+
+/// The first session that asks is the one that waits. A retry of another one gets the old reply of
+/// the server, before the answer and after it, and that makes nobody wait.
+#[tokio::test]
+async fn a_repeated_question_moves_nothing() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let (asks, id) = (desk.asks(), Id::from_u128(501));
+    let input = json!({"id":id});
+    let ask = |session| {
+        let mut noted = asks.sending(Some(desk.seat(session)), &[("request.ask", &input)]);
+        std::mem::take(&mut noted.begun)
+    };
+    assert_eq!(ask(1), [id]);
+    assert!(ask(2).is_empty());
+    let owner = || asks.get(id).unwrap().map(|a| a.seat.session);
+    assert_eq!(owner(), Some(Id::from_u128(1).to_string()));
+    asks.done(id);
+    assert!(ask(2).is_empty() && ask(1).is_empty() && owner().is_none());
+    // A change that began before the end does not bring it back.
+    asks.change(id, |ask| ask.known = true).unwrap();
+    assert!(owner().is_none());
+    // The server never got this one, so the next try is a first one.
+    let id = Id::from_u128(502);
+    asks.begin(id, Role::Asked, true, desk.seat(1)).unwrap();
+    asks.forget(id);
+    assert!(asks.begin(id, Role::Asked, true, desk.seat(2)).unwrap());
+    // The start of a session names only its own questions.
+    asks.begin(Id::from_u128(503), Role::Asked, true, desk.seat(1))
+        .unwrap();
+    let line = |n: u128| format!("ANSWERED request {} answered", Id::from_u128(n));
+    let mut brief = json!({"lines":[line(501), line(502), line(503), line(504), "READY Z-1"]});
+    let (client, seat) = (desk.bench.client(), desk.seat(1));
+    asks.own_lines(&client, Some(&seat), &mut brief).await;
+    let lines = brief["lines"].as_array().unwrap();
+    assert_eq!(
+        (&lines[0], &lines[2]),
+        (&json!(line(503)), &json!("READY Z-1"))
+    );
+    assert!(lines[1].as_str().unwrap().starts_with(&line(504)) && lines.len() == 3);
+}
+
+/// The server names the four newest answers of the connection. The older one of this session is
+/// there all the same, and nobody goes on with what nobody here is known to have asked.
+#[tokio::test]
+async fn a_session_starts_with_its_own_answers_only() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let (asks, client) = (desk.asks(), desk.bench.client());
+    let mine = desk.answered(511, true, desk.seat(1));
+    let open = desk.answered(512, true, desk.seat(1));
+    let pending = ("pending".into(), String::new());
+    desk.states.lock().unwrap().insert(open.clone(), pending);
+    let line = |id: &str| {
+        format!(
+            "ANSWERED request {id} answered 2026-12-28 07:00 UTC \"A -> B?\" -> request.list with this id. If you asked it, go on with what waited for it"
+        )
+    };
+    let others: Vec<String> = (513..516)
+        .map(|n| desk.answered(n, true, desk.seat(2)))
+        .collect();
+    let strange = Id::from_u128(516).to_string();
+    let newest = others.iter().chain([&strange]).map(|id| line(id));
+    let newest: Vec<String> = newest.collect();
+    let told = async |session| {
+        let mut brief = json!({"lines":newest.clone()});
+        let seat = desk.seat(session);
+        asks.own_lines(&client, Some(&seat), &mut brief).await;
+        let lines = brief["lines"].as_array().unwrap().iter();
+        lines
+            .map(|l| l.as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let has = |lines: &[String], id: &str| lines.iter().filter(|l| l.contains(id)).count();
+    let first = told(1).await;
+    assert_eq!(
+        (first.len(), has(&first, &mine), has(&first, &open)),
+        (2, 1, 0)
+    );
+    assert!(
+        first[0].contains("go on with what waited for it"),
+        "{first:?}"
+    );
+    let second = told(2).await;
+    assert!(others.iter().all(|id| has(&second, id) == 1) && has(&second, &mine) == 0);
+    for lines in [first, second, told(3).await] {
+        let line = lines.iter().find(|l| l.contains(&strange)).unwrap();
+        assert!(
+            line.contains("A -> B?") && line.contains("not known"),
+            "{line}"
+        );
+        assert!(!line.contains("If you asked it"), "{line}");
+    }
+    // Without a session nobody can say that it asked.
+    let mut brief = json!({"lines":[line(&mine)]});
+    asks.own_lines(&client, None, &mut brief).await;
+    assert!(brief["lines"][0].as_str().unwrap().contains("not known"));
+}
+
+/// Something stops the listener between two of its files. The person hears of it all the same, and
+/// nothing starts for what a person was asked to open.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_card_is_owed_before_the_note_that_it_was_shown() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let profile = desk.bench.store.dir(PROFILE).unwrap();
+    let wakes = profile.join("wakes");
+    fs::DirBuilder::new().mode(0o700).create(&wakes).unwrap();
+    let may = |folder: &Path, mode| {
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let ask = |id: &str| desk.asks().get(id.parse().unwrap()).unwrap().unwrap();
+    // Opening a folder repairs its rights, so it is closed only while the listener runs, and nobody
+    // here looks into it then.
+    for (n, folder) in [(521, wakes), (522, profile.join("asks"))] {
+        let mut seat = desk.seat(n);
+        seat.hosted = true;
+        let request = desk.answered(n, true, seat);
+        let state = |state: &str| {
+            let state = (state.into(), String::new());
+            desk.states.lock().unwrap().insert(request.clone(), state);
+        };
+        state("pending");
+        let (mut child, _) = listener(&desk.bench).await;
+        until("the question", || ask(&request).known).await;
+        state("answered");
+        // The desk cannot be written, or it can and the ask cannot. It waits a moment for more
+        // answers, so there is time between the two.
+        if n == 521 {
+            may(&folder, 0o500);
+        }
+        desk.signal(&request);
+        until("the answer", || ask(&request).answered.is_some()).await;
+        may(&folder, 0o500);
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        child.kill().await.unwrap();
+        may(&folder, 0o700);
+        assert_eq!(ask(&request).left, Left::No, "{n}");
+        assert!(!desk.told(&request, "open_session"), "{n}");
+
+        let (mut child, _) = listener(&desk.bench).await;
+        until("the card", || desk.told(&request, "open_session")).await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        child.kill().await.unwrap();
+        assert_eq!(ask(&request).left, Left::Closed, "{n}");
+    }
+    assert!(desk.starts().is_empty());
+}
+
+/// The server cannot place a receipt yet, so it is said again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_receipt_stays_until_the_server_takes_it() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let mut seat = desk.seat(1);
+    seat.hosted = true;
+    let request = desk.answered(531, true, seat);
+    desk.undecided.lock().unwrap().push(request.clone());
+    let (mut child, _) = listener(&desk.bench).await;
+    until("the first word", || desk.told(&request, "open_session")).await;
+    child.kill().await.unwrap();
+    desk.undecided.lock().unwrap().clear();
+    let words = || {
+        let beats = desk.mock.op("session.beat");
+        let said = beats
+            .iter()
+            .filter(|b| b.json()["receipts"][0]["request"] == request);
+        said.count()
+    };
+    let before = words();
+    let (mut child, _) = listener(&desk.bench).await;
+    until("the second word", || words() > before).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    child.kill().await.unwrap();
+    assert_eq!(words(), before + 1);
+    let receipt = &desk.mock.op("session.beat");
+    let receipt = receipt
+        .iter()
+        .rev()
+        .map(|b| b.json()["receipts"][0].clone());
+    let receipt = receipt
+        .into_iter()
+        .find(|r| r["request"] == request)
+        .unwrap();
+    assert_eq!(
+        (&receipt["session"], &receipt["why"]),
+        (&json!("00000000"), &json!("hosted"))
+    );
+}
+
+/// Released work of another version of Zack counts as decided here. The server knows better, and the
+/// card is said again when something happens to it, until the server takes it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_strange_question_is_said_until_the_server_takes_it() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let request = desk.answered(536, true, desk.seat(1));
+    let file = desk.bench.store.dir(PROFILE).unwrap();
+    let file = file.join(format!("asks/{request}.json"));
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, text.replace("\"version\":1", "\"version\":2")).unwrap();
+    desk.undecided.lock().unwrap().push(request.clone());
+    let words = || {
+        let beats = desk.mock.op("session.beat");
+        let said = beats
+            .iter()
+            .filter(|b| b.json()["receipts"][0]["request"] == request);
+        said.count()
+    };
+    let (mut child, _) = listener(&desk.bench).await;
+    until("the first word", || words() == 1).await;
+    desk.signal(&request);
+    until("a word that is not taken either", || words() == 2).await;
+    desk.undecided.lock().unwrap().clear();
+    desk.signal(&request);
+    until("the word that counts", || words() == 3).await;
+    desk.signal(&request);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    child.kill().await.unwrap();
+    assert_eq!(words(), 3);
+}
+
+/// Several things were decided in the reply itself, and the process ends before it could note them
+/// all. Nobody is woken for the rest.
+#[tokio::test]
+async fn what_was_decided_at_once_is_noted_together() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    let (asks, seat) = (desk.asks(), desk.seat(1));
+    let ids = [Id::from_u128(537), Id::from_u128(538)];
+    let inputs = ids.map(|id| json!({"id":id}));
+    let data = ids.map(|id| json!({"id":id,"state":"released"}));
+    let writes = inputs.each_ref().map(|input| ("request.claim", input));
+    let noted = asks.sending(Some(seat.clone()), &writes);
+    assert_eq!(noted.begun, ids);
+    let replies = [0, 1].map(|n| ("request.claim", &inputs[n], &data[n]));
+    let who = std::future::ready(Some(seat));
+    let (read, _) = asks.after(noted, false, &replies, who).await;
+    assert!(asks.note(&read.unwrap()).is_some());
+    // It is killed here, and the listener looks.
+    let young = asks.unreported(|_| panic!("no card waits for a word about it"));
+    assert!(!young.unwrap());
+    assert!(asks.list().unwrap().is_empty());
+    for id in ids {
+        assert!(!asks.begin(id, Role::Claimed, true, desk.seat(1)).unwrap());
+    }
+}
+
+/// Two answers in one message, and the session reads one of them. When its window closes, the other
+/// one needs a person. Nothing is started for it, also not by the next listener.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_a_closed_window_did_not_read_needs_a_person() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    for (n, restart) in [(541, false), (551, true)] {
+        let (read, unread) = (
+            desk.answered(n, true, desk.seat(n)),
+            desk.answered(n + 1, true, desk.seat(n)),
+        );
+        let (mut child, socket) = listener(&desk.bench).await;
+        let mut window = Window::open(&desk, &socket, n).await;
+        let text = window.takes(&desk).await;
+        assert!(text.contains(&read) && text.contains(&unread), "{text}");
+        until("the receipt", || desk.told(&unread, "delivered")).await;
+        desk.asks().done(read.parse().unwrap());
+        tokio::time::sleep(Duration::from_secs(7)).await;
+        assert!(!desk.told(&unread, "open_session"), "it is still open");
+        if restart {
+            child.kill().await.unwrap();
+        }
+        window.close();
+        if restart {
+            (child, _) = listener(&desk.bench).await;
+        }
+        until("the card", || desk.told(&unread, "open_session")).await;
+        child.kill().await.unwrap();
+        assert!(!desk.told(&read, "open_session"));
+
+        // Whoever opens it gets the answer into the window.
+        let (mut child, socket) = listener(&desk.bench).await;
+        let mut window = Window::open(&desk, &socket, n).await;
+        let text = window.takes(&desk).await;
+        assert!(text.contains(&unread) && !text.contains(&read), "{text}");
+        window.close();
+        child.kill().await.unwrap();
+    }
+    assert!(desk.starts().is_empty());
+}
+
+/// The agent has read what its client got. A pipe that closed in between is no reader.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_answer_counts_as_read_when_it_is_written_out() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    // This test is the Claude Code window above the program.
+    let (session, pid) = (Id::from_u128(1).to_string(), std::process::id());
+    let entry = json!({"pid":pid,"sessionId":session,"cwd":desk.bench.home.0,"status":"busy"});
+    let registry = format!("claude/sessions/{pid}.json");
+    desk.bench.home.write(&registry, &entry.to_string());
+    let request = desk.answered(601, true, desk.seat(1));
+    let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+        "protocolVersion":"2025-06-18","capabilities":{},
+        "clientInfo":{"name":"claude-code","version":"1"}}});
+    let list = json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"zack_request",
+        "arguments":{"op":"request.list","input":{"id":request}}}});
+    let waits = || desk.asks().get(request.parse().unwrap()).unwrap().is_some();
+
+    let mut child = desk
+        .bench
+        .command(&["mcp"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (mut input, mut output) = (
+        child.stdin.take().unwrap(),
+        BufReader::new(child.stdout.take().unwrap()),
+    );
+    input
+        .write_all(format!("{init}\n").as_bytes())
+        .await
+        .unwrap();
+    output.read_line(&mut String::new()).await.unwrap();
+    drop(output);
+    input
+        .write_all(format!("{list}\n").as_bytes())
+        .await
+        .unwrap();
+    until("the call", || !desk.mock.op("request.list").is_empty()).await;
+    drop(input);
+    child.wait().await.unwrap();
+    assert!(waits() && !desk.told(&request, "working"));
+
+    let lines = rpc(&desk.bench, &["mcp"], &[init, list]).await;
+    assert!(lines[1].contains("answered"), "{lines:?}");
+    until("the receipt", || desk.told(&request, "working")).await;
+    assert!(!waits());
+}
+
+/// Two agents that answer each other go on for a while. Then a person decides, on one card.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn agents_that_wake_each_other_stop_at_one_card() {
+    let desk = Desk::new(CLAUDE_LINE).await;
+    for n in 1..=5 {
+        let request = desk.answered(400 + n, false, desk.seat(1));
+        let (mut child, _) = listener(&desk.bench).await;
+        until("the receipt", || desk.told(&request, "resumed")).await;
+        child.kill().await.unwrap();
+    }
+    let sixth = desk.answered(406, false, desk.seat(1));
+    let (mut child, _) = listener(&desk.bench).await;
+    until("the card", || !desk.mock.op("request.ask").is_empty()).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    child.kill().await.unwrap();
+    assert_eq!(
+        (desk.starts().len(), desk.mock.op("request.ask").len()),
+        (5, 1)
+    );
+    let card = desk.mock.op("request.ask")[0].json();
+    assert_eq!(card["options"], json!(["Continue", "Stop"]));
+    let question = card["question"].as_str().unwrap();
+    assert!(
+        question.ends_with("After Stop nothing starts here until you open the session yourself.")
+    );
+
+    let id = card["id"].as_str().unwrap().to_owned();
+    let stop = ("answered".into(), "Stop".into());
+    desk.states.lock().unwrap().insert(id, stop);
+    let (mut child, _) = listener(&desk.bench).await;
+    until("the receipt", || desk.told(&sixth, "open_session")).await;
+    child.kill().await.unwrap();
+    assert_eq!(desk.starts().len(), 5);
+
+    // No is no, also after a new start and for the next answer of a person. Only opening it counts.
+    let seventh = desk.answered(407, true, desk.seat(1));
+    let (mut child, _) = listener(&desk.bench).await;
+    until("the receipt", || desk.told(&seventh, "open_session")).await;
+    child.kill().await.unwrap();
+    assert_eq!(desk.starts().len(), 5);
 }

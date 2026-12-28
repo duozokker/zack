@@ -678,29 +678,6 @@ pub(crate) fn client_ip(app: &App, parts: &Parts) -> Option<IpAddr> {
         .flatten()
         .or_else(|| peer_ip(&parts.extensions))
 }
-/// Where a request comes from, to compare two of them: the public address, for IPv6 the network
-/// that one connection gets. Nothing when it is not certain, and nothing equals nothing here.
-pub(crate) fn network(app: &App, parts: &Parts) -> Option<String> {
-    let ip = if app.config.trust_proxy {
-        nearest(&parts.headers, "x-forwarded-for").and_then(parse_ip)?
-    } else if ["forwarded", "x-forwarded-for", "x-real-ip"]
-        .iter()
-        .any(|name| parts.headers.contains_key(*name))
-    {
-        // A proxy that nobody told us about. Everybody would come from its address.
-        return None;
-    } else {
-        peer_ip(&parts.extensions)?
-    };
-    Some(match ip {
-        IpAddr::V4(ip) => ip.to_string(),
-        IpAddr::V6(ip) if ip.is_loopback() => ip.to_string(),
-        IpAddr::V6(ip) => {
-            let [a, b, c, d, ..] = ip.segments();
-            format!("{a:x}:{b:x}:{c:x}:{d:x}::/64")
-        }
-    })
-}
 /// Requests without any known address share one limit instead of having none.
 pub(crate) fn throttle(app: &App, parts: &Parts, what: &str, max: u32) -> Result<(), ErrorCode> {
     let ip = client_ip(app, parts).map_or_else(|| "unknown".into(), |ip| ip.to_string());

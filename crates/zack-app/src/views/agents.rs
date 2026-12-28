@@ -144,8 +144,20 @@ fn agents(s: &State) -> El {
                 .px(8.0)
                 .py(12.0),
         );
+    } else {
+        inner = inner.child(window_note(t));
     }
     outer.child(inner)
+}
+
+/// Only Claude Code tells what it asks in its own window. Silence about the others would look like
+/// good news.
+fn window_note(t: &Tokens) -> El {
+    let note = "When Claude Code asks something in its own window, a card appears here. Codex and OpenCode do not tell Zack, so look there yourself.";
+    para(note, BODY, t.ink3)
+        .px(8.0)
+        .py(12.0)
+        .test_id("window-note")
 }
 
 /// Columns of the vault. What a key may do starts exactly under "Where".

@@ -66,6 +66,9 @@ impl Ui {
             .and_then(|e| e.label.clone())
             .unwrap_or_default()
     }
+    fn first_result(&self) -> String {
+        self.label(&format!("pal-{}", self.s().result_ids()[0]))
+    }
     fn st(&self, id: &str) -> St {
         self.0.state.db.issue(id).unwrap().st
     }
@@ -227,7 +230,7 @@ fn the_palette_searches_while_you_type() {
     // C, Z and V are shortcuts elsewhere. Here they are letters.
     ui.keys("stripe");
     assert_eq!(ui.s().query.text, "stripe");
-    assert!(ui.label("pal-0").starts_with("Z-42"));
+    assert!(ui.first_result().starts_with("Z-42"));
     ui.key(Key::Enter);
     assert_eq!(ui.s().open.as_deref(), Some("Z-42"));
     assert!(ui.has("inspector"));
@@ -565,8 +568,10 @@ fn every_dialog_takes_its_own_buttons_and_keys() {
         base_rev: "1".into(),
     };
     let issue = "Z-42".to_string();
+    let mut search = State::mock();
+    search.pick_first();
     let all = [
-        Overlay::Palette { sel: 0 },
+        search.ov.take().unwrap(),
         Overlay::Peek { id: issue.clone() },
         Overlay::Theme,
         Overlay::Conflict(Box::new(page.into())),
@@ -968,7 +973,7 @@ fn a_name_in_the_palette_finds_the_person_first() {
         ui.press(Key::Command('k'), cmd);
         ui.0.frame(1.0 / 60.0);
         ui.keys(typed);
-        assert!(ui.label("pal-0").starts_with(first), "{typed}");
+        assert!(ui.first_result().starts_with(first), "{typed}");
         ui.key(Key::Escape);
     }
 }

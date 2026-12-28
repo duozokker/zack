@@ -2,8 +2,8 @@
 //! `zack_proto::fsm::oauth` decides every refresh, this module supplies facts.
 use crate::{
     App, AppRef, Problem,
-    auth::{self, SCOPES, Via},
-    db, fields, json,
+    auth::{self, Caller, SCOPES, Via},
+    db, fields, html, json,
     keys::{b64, random, same, sha256, unb64},
     read,
     sync::advance,
@@ -23,6 +23,7 @@ use zack_core::Tx;
 use zack_proto::{
     ErrorCode, Hint, Id, Time,
     fsm::oauth::{Ctx, Effect, Event, State as Fsm, step},
+    loopback,
 };
 
 const ACCESS_SECONDS: i64 = 900;
@@ -103,12 +104,48 @@ pub(crate) struct Purpose {
     /// What the computer calls itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    /// Where the request came from. It goes as soon as somebody decided.
+    /// Where the program waits for the browser of the same computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub address: Option<String>,
-    /// The code that the computer shows, sealed, for the page to show next to it.
+    pub back: Option<Back>,
+    /// Somebody approved without typing the code. It counts once the program has the code that
+    /// went to its own computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
+    pub pressed: Option<Pressed>,
+}
+#[derive(Serialize, Deserialize, Clone)]
+pub(crate) struct Back {
+    pub address: String,
+    pub state: String,
+}
+#[derive(Serialize, Deserialize, Clone)]
+pub(crate) struct Pressed {
+    /// Digest of the code that went to the browser.
+    code: String,
+    until: Time,
+    workspace: Id,
+    actor: Id,
+    private: bool,
+}
+impl Pressed {
+    /// A new code for this person, and what is kept of it.
+    pub(crate) fn new(by: &Caller, private: bool) -> (String, Self) {
+        let code = b64(&random::<32>());
+        let kept = Self {
+            code: b64(&sha256(code.as_bytes())),
+            until: Utc::now() + TimeDelta::minutes(1),
+            workspace: by.principal.workspace,
+            actor: by.principal.actor,
+            private,
+        };
+        (code, kept)
+    }
+    fn is(&self, code: &str) -> bool {
+        self.until > Utc::now()
+            && same(
+                b64(&sha256(code.as_bytes())).as_bytes(),
+                self.code.as_bytes(),
+            )
+    }
 }
 #[derive(Deserialize)]
 struct DeviceInput {
@@ -129,6 +166,9 @@ struct DeviceInput {
     with: Option<String>,
     /// The name of the computer. The approval page and the list of computers show it.
     host: Option<String>,
+    /// Where the program waits on its own computer, and what the browser has to bring along.
+    redirect_uri: Option<String>,
+    state: Option<String>,
 }
 fn label(text: &str) -> bool {
     (1..=120).contains(&text.trim().chars().count()) && !crate::deceives(text)
@@ -176,6 +216,19 @@ async fn start_device(app: &App, request: Request) -> Result<Response, Refusal> 
     if input.with.is_some() && agent.is_some() {
         return Err(ErrorCode::InvalidInput.into());
     }
+    let back = match (input.redirect_uri, input.state) {
+        (None, None) => None,
+        (Some(address), Some(state)) if loopback::allowed(&address) && loopback::opaque(&state) => {
+            Some(Back { address, state })
+        }
+        _ => {
+            return Err(Refusal(
+                400,
+                "invalid_request",
+                "A redirect goes to http://127.0.0.1:<port>/zack or http://[::1]:<port>/zack, with a state of 32 to 128 characters.",
+            ));
+        }
+    };
     let mut purpose = Purpose {
         label: name,
         agent,
@@ -183,8 +236,8 @@ async fn start_device(app: &App, request: Request) -> Result<Response, Refusal> 
         pinned: input.workspace.is_some(),
         with: None,
         host: input.host.map(|host| host.trim().to_owned()),
-        address: auth::network(app, &parts),
-        code: None,
+        back,
+        pressed: None,
     };
     let workspace = match input.workspace {
         // The approval page and the poll look in the home workspace only, so a code
@@ -227,10 +280,6 @@ async fn start_device(app: &App, request: Request) -> Result<Response, Refusal> 
         }
     };
     let id = Id::new_v4();
-    let sealed = app
-        .keys
-        .seal("user code", &[id.as_bytes()], user.as_bytes());
-    purpose.code = Some(b64(&sealed));
     sqlx::query(
         "INSERT INTO auth_challenges(workspace_id,kind,purpose,lookup_digest,verifier_digest,
             pkce_challenge,client_id,proof_public_key,expires_at,id)
@@ -313,6 +362,8 @@ struct TokenInput {
     #[serde(alias = "pkce_verifier")]
     code_verifier: Option<String>,
     refresh_token: Option<String>,
+    /// What the browser brought to the program on its own computer.
+    code: Option<String>,
 }
 #[derive(Serialize)]
 struct Tokens {
@@ -378,6 +429,55 @@ impl Family {
     }
 }
 
+/// Writes the decision of a person about a request, and about the one of the agents with it.
+pub(crate) async fn settle(
+    app: &App,
+    asked: Id,
+    (workspace, actor): (Id, Id),
+    state: &str,
+    private: bool,
+    requests: impl IntoIterator<Item = (Id, Purpose)>,
+) -> Result<(), ErrorCode> {
+    let mut tx = app.scoped(asked, actor).await?;
+    let mut changed = 0;
+    for (id, mut purpose) in requests {
+        if private && purpose.agent.is_some() {
+            purpose.scopes.push(auth::PRIVATE.into());
+        }
+        // Both were only for this decision.
+        (purpose.back, purpose.pressed) = (None, None);
+        // The request joins the workspace of the person who answers it.
+        changed += sqlx::query(
+            "UPDATE auth_challenges SET state=$3,workspace_id=$4,actor_id=$5,purpose=$6
+             WHERE workspace_id=$1 AND id=$2 AND state='pending' AND expires_at>now()",
+        )
+        .bind(asked)
+        .bind(id)
+        .bind(state)
+        .bind(workspace)
+        .bind(actor)
+        .bind(serde_json::to_string(&purpose).map_err(|_| ErrorCode::Unavailable)?)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?
+        .rows_affected();
+    }
+    tx.commit().await.map_err(db)?;
+    tracing::info!(target: "security", %workspace, %actor, state, changed, "device decision");
+    Ok(())
+}
+async fn device_row(app: &App, digest: &[u8]) -> Result<PgRow, Refusal> {
+    let mut tx = app.at_home().await?;
+    let row = sqlx::query(
+        "SELECT *,expires_at<=clock_timestamp() AS due FROM auth_challenges
+         WHERE lookup_digest=$1 AND kind='device'",
+    )
+    .bind(digest)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?;
+    row.ok_or(SPENT)
+}
 async fn redeem_device(
     app: &App,
     parts: &Parts,
@@ -386,18 +486,9 @@ async fn redeem_device(
 ) -> Result<Response, Refusal> {
     let device = input.device_code.ok_or(ErrorCode::InvalidInput)?;
     let digest = sha256(device.as_bytes());
-    let mut tx = app.at_home().await?;
-    let row = sqlx::query(
-        "SELECT *,expires_at<=clock_timestamp() AS due FROM auth_challenges
-         WHERE lookup_digest=$1 AND kind='device'",
-    )
-    .bind(digest.as_slice())
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(db)?
-    .ok_or(SPENT)?;
     // No transaction stays open across the proof check, which needs its own.
-    drop(tx);
+    let mut row = device_row(app, &digest).await?;
+    let mut arrived = None;
     if input.client_id.as_deref() != row.get("client_id") {
         return Err(Refusal(
             401,
@@ -414,6 +505,15 @@ async fn redeem_device(
                 "expired_token",
                 "The code expired. Run zack connect again.",
             ));
+        }
+        "pending" if input.code.is_some() => {
+            let id: Id = row.get("id");
+            let asked = html::device(app, &id.simple().to_string()).await?;
+            let asked = asked.ok_or(SPENT)?;
+            let code = input.code.as_deref().unwrap_or_default();
+            let pressed = asked.purpose.pressed.clone().filter(|p| p.is(code));
+            let pressed = pressed.ok_or(SPENT)?;
+            arrived = Some((asked, pressed));
         }
         "pending" => {
             // Twice the issued pace is tolerated before the client is slowed.
@@ -451,6 +551,24 @@ async fn redeem_device(
     if !auth::proof(app, workspace, &key, parts, body, "").await? {
         return Err(PROOF);
     }
+    // The code, the verifier and the key are right, so the press was for this program.
+    if let Some((asked, by)) = arrived {
+        let person = (by.workspace, by.actor);
+        settle(
+            app,
+            workspace,
+            person,
+            "authorized",
+            by.private,
+            asked.requests(),
+        )
+        .await?;
+        row = device_row(app, &digest).await?;
+        if row.get::<&str, _>("state") != "authorized" {
+            return Err(SPENT);
+        }
+    }
+    let workspace: Id = row.get("workspace_id");
     let mut tx = app.scoped(workspace, Id::nil()).await?;
     let purpose: Purpose =
         serde_json::from_str(row.get("purpose")).map_err(|_| ErrorCode::Unavailable)?;

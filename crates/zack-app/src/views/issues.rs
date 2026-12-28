@@ -257,17 +257,11 @@ fn open(id: String) -> impl Fn(&mut State, &mut rune::Tx) + 'static {
     }
 }
 
-/// The left edge of a row, up to its status and as high as the row, picks it and never opens it.
-/// The box in it shows only when it is `shown`. The edge is always there and keeps its key, so a
-/// press that arrives together with the pointer ends on what it began on.
-fn pick_edge(s: &State, i: &Issue, shown: bool) -> El {
+/// What picks an issue: the small box, and more room around it for the press. It keeps its key.
+fn pick(s: &State, i: &Issue, shown: bool) -> El {
     let (t, sel) = (&s.t, s.sel.contains(&i.id));
     let e = row()
         .key(format!("pick-{}", i.id))
-        .test_id(".select")
-        .pin(Some(0.0), Some(0.0), None, Some(0.0))
-        .w(32.0)
-        .pl(8.0)
         .radius(6.0)
         .items_center()
         .children(shown.then(|| {
@@ -284,6 +278,25 @@ fn pick_edge(s: &State, i: &Issue, shown: bool) -> El {
     } else {
         e.focusable(false)
     }
+}
+/// The left edge of a row, up to its status and as high as the row, picks it and never opens it.
+/// The box in it shows only when it is `shown`. The edge is always there and keeps its key, so a
+/// press that arrives together with the pointer ends on what it began on.
+fn pick_edge(s: &State, i: &Issue, shown: bool) -> El {
+    pick(s, i, shown)
+        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+        .w(32.0)
+        .pl(8.0)
+        .test_id(".select")
+}
+/// The box on a card, left of the badge. What takes the press is 28 px wide and high, so a press
+/// beside the small box picks too and never opens the card.
+fn pick_corner(s: &State, i: &Issue) -> El {
+    pick(s, i, true)
+        .pin(None, Some(6.0), Some(32.0), None)
+        .size(28.0, 28.0)
+        .justify_center()
+        .test_id(".select")
 }
 pub fn issue_row(s: &State, i: &Issue) -> El {
     let t = &s.t;
@@ -507,6 +520,14 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
                 .test_id(".title"),
         )
         .child(foot);
+    let sel = s.sel.contains(&i.id);
+    if sel {
+        e = e.fill(t.accent.tint);
+    }
+    if !s.sel.is_empty() {
+        // Last and with a key, so the rest of the card keeps its place and its identity.
+        e = e.child(pick_corner(s, i));
+    }
     let edge = if s.cur == i.id { t.accent.mark } else { t.line };
     e = if i.draft {
         e.border(1.0, t.draft).border_dash(2.0, 3.0)
@@ -520,12 +541,13 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
         .test_id("issue-card")
         .role("option")
         .label(format!("{} {}, {}", i.number(), i.title, i.st.name()))
+        .checked(sel)
         .on_hover_change(hover_cursor(i.id.clone()))
         .on_press(open(i.id.clone()))
 }
 
 /// Floating bar for the selection.
-fn capsule(s: &State) -> El {
+pub fn capsule(s: &State) -> El {
     let t = &s.t;
     let b = |l: &str, p: Prop| {
         button(t, Kind::Quiet, None, l, "", Act::BulkMenu(p))

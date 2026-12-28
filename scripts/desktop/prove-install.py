@@ -77,6 +77,11 @@ def sh(*cmd, **kw):
     return done.stdout
 
 
+def quiet(text):
+    """For the log, which everybody can read. The codes are only good here, but no log should hold one."""
+    return re.sub(r"(?m)^(Code |.*Sign-in code for \S+ )\S+", r"\1…", text)
+
+
 def soon(what, test, seconds=30):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
@@ -145,7 +150,7 @@ class Website:
         try:
             return soon("the server is up", found)[1]
         except SystemExit:
-            print(self.log.read_text()[-2000:])
+            print(quiet(self.log.read_text())[-2000:])
             raise
 
     def http(self, method, path, body=None, kind="application/json"):
@@ -163,13 +168,30 @@ class Website:
             fail(f"{path}: HTTP {status} {body}")
         return json.loads(body)
 
-    def approve(self, path):
-        """The person reads the page and presses the button."""
+    def approve(self, path, code):
+        """The person reads the page and presses the button. With a `code` nothing listens on that computer, so
+        the person types it. Without one the page leads the browser back to the command, which listens here."""
         _, page = self.http("GET", path)
+        check(('name="code"' in page) == bool(code), f"the page asks for {'the' if code else 'no'} code")
         token = html.unescape(re.search(r'name="csrf" value="([^"]*)"', page)[1])
-        form = urllib.parse.urlencode({"csrf": token, "action": "approve"})
+        form = urllib.parse.urlencode({"csrf": token, "action": "approve", "code": code})
         status, body = self.http("POST", path, form, "application/x-www-form-urlencoded")
-        check(status == 303, f"the sign-in is approved in the browser (HTTP {status}{'' if status == 303 else body})")
+        # Never the page itself: it holds the code that the command waits for.
+        title = re.search(r"<h1>([^<]*)", body) or re.search(r"<title>([^<]*)", body)
+        answer = f"HTTP {status}, {title[1] if title else 'no title'}"
+        if code:
+            check(status == 303, f"the sign-in is approved in the browser ({answer})")
+            return
+        back = re.search(r'href="(http://127\.0\.0\.1:\d+/zack\?[^"]+)"', body)
+        check(status == 200 and back, f"the page leads the browser back to the command ({answer})")
+        to = urllib.parse.urlsplit(html.unescape(back[1]))
+        link = http.client.HTTPConnection("127.0.0.1", to.port, timeout=40)
+        link.request("GET", f"{to.path}?{to.query}")
+        reply = link.getresponse()
+        check(reply.status == 303 and reply.getheader("location") == self.origin + path,
+              f"the command answers and sends the browser to the page of the sign-in (HTTP {reply.status})")
+        status, body = self.http("GET", path)
+        check(status == 200 and "Zack is connected" in body, f"that page says that Zack is connected (HTTP {status})")
 
 
 # ---- What is on this computer ----
@@ -293,29 +315,48 @@ def person(**more):
     return {**{n: os.environ[n] for n in names if n in os.environ}, "PATH": ":".join(path), **more}
 
 
-def line(site, work, *args):
-    """The line from the website in a terminal. The person approves the sign-in if it asks for one."""
-    end = f" -s -- {' '.join(args)}" if args else ""
-    command = f"curl -fsSL {site.origin}/install.sh | sh{end}"
-    print(f"\n$ {command}", flush=True)
+def attended(site, work, command, env, typed=False):
+    """Runs a command in a terminal. The person approves the sign-in if it asks for one."""
     said = work / "said.txt"
     with open(said, "wb") as out:
-        # The system trusts no certificate for localhost, so curl gets this one.
-        child = subprocess.Popen(["sh", "-c", command], stdin=subprocess.DEVNULL, stdout=out, stderr=out, cwd=HOME,
-                                 env=person(CURL_CA_BUNDLE=str(work / "tls.pem")))
+        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=out, cwd=env["HOME"], env=env)
     asked, until = False, time.monotonic() + 180
     while child.poll() is None and time.monotonic() < until:
-        link = re.search(r"http://127\.0\.0\.1:\d+(/connect/\S+)", said.read_text())
+        link = re.search(r"http://127\.0\.0\.1:\d+(/connect/\S+)\nCode (\S+)\n", said.read_text())
         if link and not asked:
             asked = True
-            site.approve(link[1])
+            site.approve(link[1], link[2] if typed else "")
         time.sleep(0.1)
     if child.poll() is None:
         child.kill()
+        child.wait()
     text = said.read_text()
-    print(text, flush=True)
-    check(child.returncode == 0, f"the line ends well (status {child.returncode})")
+    print(quiet(text), flush=True)
+    return child.returncode, text, asked
+
+
+def line(site, work, *args):
+    """The line from the website."""
+    end = f" -s -- {' '.join(args)}" if args else ""
+    command = f"curl -fsSL {site.origin}/install.sh | sh{end}"
+    print(f"\n$ {command}", flush=True)
+    # The system trusts no certificate for localhost, so curl gets this one.
+    env = person(CURL_CA_BUNDLE=str(work / "tls.pem"))
+    status, text, asked = attended(site, work, ["sh", "-c", command], env)
+    check(status == 0, f"the line ends well (status {status})")
     return text, asked
+
+
+def over_ssh(site, work, cli):
+    """The person sits at another computer, so nothing listens on this one. In a home of its own."""
+    home = work / "far"
+    (home / ".claude").mkdir(parents=True)
+    env = person(HOME=str(home), SSH_CONNECTION="192.0.2.1 50000 192.0.2.2 22")
+    command = [cli, "connect", "--url", site.origin, "--label", "far", "--no-daemon"]
+    print("\n$ zack connect, over SSH", flush=True)
+    status, text, asked = attended(site, work, command, env, typed=True)
+    check(status == 0 and asked and f"Connected to {site.origin}" in text,
+          f"with the typed code the command ends signed in (status {status})")
 
 
 def by_link():
@@ -366,8 +407,9 @@ def prove(work, packages, server, cli):
         fail("Zack is on this computer already")
     site = Website(work, server, *publish(work, packages, cli))
     try:
-        _, asked = line(site, work)
-        check(asked, "the first run signs in")
+        over_ssh(site, work, cli)
+        text, asked = line(site, work)
+        check(asked and f"Connected to {site.origin}" in text, "the first run signs in")
         app_runs("opened by the install line")
         app_shows_the_workspace()
         if MAC:
@@ -400,7 +442,7 @@ def prove(work, packages, server, cli):
         check(not programs("zack"), "no listener runs any more")
         check(run(*SHELL, "command -v zack", env=person()).returncode != 0, "a new terminal knows no zack")
     except BaseException:
-        print(f"\nThe server said last:\n{site.log.read_text()[-3000:]}")
+        print(f"\nThe server said last:\n{quiet(site.log.read_text())[-3000:]}")
         raise
     finally:
         site.process.terminate()

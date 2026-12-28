@@ -33,6 +33,11 @@ rune         = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a
 rune-notify  = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 rune-update  = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = ["win-install", "native-dialog"] }
 rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+rune-highlights = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+
+[dev-dependencies]
+tear-pbt.workspace = true
 
 [build-dependencies]
 # Only the writer of Windows resources, no dependencies.

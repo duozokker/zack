@@ -4,6 +4,8 @@
 #![allow(clippy::disallowed_methods)]
 mod home;
 mod install;
+#[path = "../common/script.rs"]
+mod script;
 use serde_json::{Value, json};
 use std::{
     fs,

@@ -1,5 +1,6 @@
 //! Command-line access to every operation, with flags derived from the registry schemas.
 use crate::{
+    asks::{self, Asks},
     client::{Client, Reply},
     error::{Context, Error, Result},
     export, jsonc, keys,
@@ -101,8 +102,10 @@ pub async fn wait(client: &Client, since: Seq, seconds: Option<u32>, id: Option<
     if let Some(id) = id {
         input["id"] = json!(id);
     }
-    let reply = client.call_op("request.wait", &input, None).await?;
-    print_line(&reply.data().to_string())
+    let (reply, read) = call_noted(client, "request.wait", &input, None).await?;
+    print_line(&reply.data().to_string())?;
+    read.done(client).await;
+    Ok(())
 }
 
 fn read_stdin(limit: u64) -> Result<zeroize::Zeroizing<Vec<u8>>> {
@@ -119,6 +122,60 @@ fn read_stdin(limit: u64) -> Result<zeroize::Zeroizing<Vec<u8>>> {
         return Err(Error::invalid("The input is larger than 4 MiB."));
     }
     Ok(bytes)
+}
+/// One operation from an agent's shell. The session that asks here waits like one that asks
+/// through MCP.
+async fn call_noted(
+    client: &Client,
+    op: &str,
+    input: &Value,
+    key: Option<&str>,
+) -> Result<(Reply, Reading)> {
+    let Some(seat) = crate::seat::of_shell() else {
+        return Ok((client.call_op(op, input, key).await?, Reading(None)));
+    };
+    let asks = match Asks::open(client.store(), client.id()) {
+        Ok(asks) => asks,
+        Err(e) => {
+            eprintln!("Zack cannot note who asked: {e}");
+            let mut reply = client.call_op(op, input, key).await?;
+            asks::note(op, input, &mut reply.body);
+            return Ok((reply, Reading(None)));
+        }
+    };
+    let noted = asks.sending(Some(seat.clone()), &[(op, input)]);
+    let reply = match asks::asks_for_all(op, input) {
+        true => asks.waiting_for(client, &seat).await.map(Reply::from),
+        false => client.call_op(op, input, key).await,
+    };
+    // Without an answer it may have arrived.
+    let refused = match &reply {
+        Ok(reply) => reply.staged,
+        Err(e) => e.api_code().is_some(),
+    };
+    let data = reply.as_ref().map(Reply::data);
+    let replies: Vec<_> = data.iter().map(|data| (op, input, *data)).collect();
+    let (read, lost) = asks
+        .after(noted, refused, &replies, std::future::ready(None))
+        .await;
+    let mut reply = reply?;
+    if lost {
+        asks::say_lost(&mut reply.body);
+    }
+    if op == "prime" {
+        let brief = &mut reply.body["data"];
+        asks.own_lines(client, Some(&seat), brief).await;
+    }
+    Ok((reply, Reading(read.map(|read| (asks, read)))))
+}
+/// What the session behind this shell gets to know. It counts once the reply is printed.
+struct Reading(Option<(Asks, asks::Read)>);
+impl Reading {
+    async fn done(self, client: &Client) {
+        if let Some((asks, read)) = self.0 {
+            asks.read(client, read).await;
+        }
+    }
 }
 /// `zack op <name>`: any operation, with its input object on stdin.
 pub async fn op(
@@ -144,7 +201,13 @@ pub async fn op(
         *body = b"{}".to_vec();
     }
     check_object(&body)?;
-    finish(&client.call_op_body(name, &body, key).await?, out)
+    let (reply, read) = match serde_json::from_slice(&body) {
+        Ok(input) if asks::concerns(name) => call_noted(&client, name, &input, key).await?,
+        _ => (client.call_op_body(name, &body, key).await?, Reading(None)),
+    };
+    finish(&reply, out)?;
+    read.done(&client).await;
+    Ok(())
 }
 fn finish(reply: &Reply, out: Option<&Path>) -> Result<()> {
     match out {
@@ -629,12 +692,11 @@ pub async fn words(client: impl FnOnce() -> Result<Client>, words: &Words) -> Re
     if parsed.credential {
         return deliver_credential(&client, parsed).await;
     }
-    finish(
-        &client
-            .call_op(&spec.name, &parsed.input, parsed.key.as_deref())
-            .await?,
-        parsed.out.as_deref(),
-    )
+    let key = parsed.key.as_deref();
+    let (reply, read) = call_noted(&client, &spec.name, &parsed.input, key).await?;
+    finish(&reply, parsed.out.as_deref())?;
+    read.done(&client).await;
+    Ok(())
 }
 async fn deliver_credential(client: &Client, parsed: Parsed) -> Result<()> {
     let field = |name: &str| parsed.input[name].clone();
@@ -743,6 +805,7 @@ mod tests {
             unread: vec![id; 40],
             changes: vec!["Z-123456".parse().unwrap(); changes],
             more: false,
+            lines: vec![],
         };
         let (text, through) = fit_brief(brief(10), Seq::from(4));
         assert!(text.len() < BRIEF_LIMIT && text.contains("\"more\":true"));

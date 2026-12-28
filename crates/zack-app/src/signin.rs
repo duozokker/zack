@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use tokio::sync::mpsc as chan;
+use zack_proto::loopback::Loopback;
 
 const CLIENT: &str = "zack-app";
 type Wait = std::time::Duration;
@@ -74,7 +75,7 @@ pub struct Agent {
 pub enum Step {
     Ready,
     Asking,
-    /// The browser has the page. The code is on it too, so a person can compare.
+    /// The browser has the page. It asks for the code when it cannot come back to this window.
     Approve {
         link: String,
         code: String,
@@ -104,6 +105,8 @@ pub struct Options {
     pub root: PathBuf,
     /// The `zack` command that connects the agents, where there is one.
     pub cli: Option<PathBuf>,
+    /// A browser of this computer shows the page, so it can come back to this window.
+    pub browser: bool,
     /// Length of one protocol second. Tests shorten it.
     pub second: Wait,
 }
@@ -186,6 +189,7 @@ impl Agents {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
+            .inspect_err(|e| tracing::warn!("{} did not start: {e}", cli.display()))
             .ok()?;
         let out = child.stdout.take()?;
         let (tx, lines) = chan::unbounded_channel();
@@ -252,6 +256,15 @@ async fn sign_in(options: &Options, tell: &impl Fn(News)) -> Result<(), String> 
         ("code_challenge_method", "S256"),
     ];
     pairs.extend(with.as_deref().map(|w| ("with", w)));
+    let (found, mut arrived) = chan::unbounded_channel();
+    let back = options.browser.then(|| {
+        let state = URL_SAFE_NO_PAD.encode(random());
+        Loopback::open(state, move |a| {
+            let _ = found.send(a);
+        })
+    });
+    let mut back = back.flatten();
+    pairs.extend(back.iter().flat_map(Loopback::fields));
     let device = match post(&http, origin, "/oauth/device/code", &pairs, &key, "").await {
         Posted::Ok(v) => v,
         Posted::Refused(code) => return Err(refused(&code)),
@@ -266,6 +279,7 @@ async fn sign_in(options: &Options, tell: &impl Fn(News)) -> Result<(), String> 
         .ok_or("The server sent a sign-in link that is not its own.")?;
     let mut code = text("user_code");
     code.retain(|c| !c.is_control());
+    let page = link.clone();
     tell(News::Step(Step::Approve { link, code }));
 
     let seconds = |k: &str, d: u64| options.second * device[k].as_u64().unwrap_or(d) as u32;
@@ -279,11 +293,29 @@ async fn sign_in(options: &Options, tell: &impl Fn(News)) -> Result<(), String> 
         ("code_verifier", &*verifier),
     ];
     let token = loop {
-        tokio::time::sleep(interval).await;
+        let came = tokio::select! {
+            came = arrived.recv(), if back.is_some() => came,
+            () = tokio::time::sleep(interval) => None,
+        };
         if tokio::time::Instant::now() >= deadline {
+            // Too late, and the page says so.
+            if let Some(came) = came {
+                came.go(&page);
+            }
             return Err(refused("expired_token"));
         }
-        match post(&http, origin, "/oauth/token", &pairs, &key, "").await {
+        let mut pairs = pairs.to_vec();
+        pairs.extend(came.as_ref().map(|came| ("code", &*came.code)));
+        let answer = post(&http, origin, "/oauth/token", &pairs, &key, "").await;
+        if let Some(came) = came {
+            // The page says how it ended. When it did not work, the typed code is left.
+            back = None;
+            came.go(&page);
+            if matches!(&answer, Posted::Refused(_)) {
+                continue;
+            }
+        }
+        match answer {
             Posted::Ok(token) => break token,
             Posted::Refused(e) if e == "authorization_pending" => {}
             Posted::Refused(e) if e == "slow_down" || e == "rate_limited" => {

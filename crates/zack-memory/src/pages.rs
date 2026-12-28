@@ -33,7 +33,7 @@ async fn load(
     id: Id,
     version: Option<Rev>,
 ) -> Result<Page, ErrorCode> {
-    load_many(tx, viewer, &[id], version)
+    load_many(tx, viewer, &[id], version, 0)
         .await?
         .pop()
         .ok_or(ErrorCode::NotFound)
@@ -46,14 +46,16 @@ pub async fn current(
     ids: &[Id],
 ) -> Result<Vec<Page>, ErrorCode> {
     let viewer = Viewer::load(tx, auth).await?;
-    load_many(tx, &viewer, ids, None).await
+    load_many(tx, &viewer, ids, None, 0).await
 }
 
+/// `worst` is how far from open a page may be, as [`scope::standing`] counts it.
 async fn load_many(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
     ids: &[Id],
     version: Option<Rev>,
+    worst: i32,
 ) -> Result<Vec<Page>, ErrorCode> {
     type Row = (
         Id,
@@ -72,7 +74,7 @@ async fn load_many(
             p.project_id,p.purpose,p.scope,coalesce(v.author_id,p.author_id),coalesce(v.created_at,p.updated_at)
          FROM pages p LEFT JOIN page_versions v ON v.workspace_id=$1 AND v.page_id=p.id AND v.rev=$3
             AND (v.scope='workspace' OR v.owner_id=$4)
-         WHERE p.workspace_id=$1 AND p.id=ANY($2) AND {}=0
+         WHERE p.workspace_id=$1 AND p.id=ANY($2) AND {}<=$5
          AND ($3 IS NULL OR v.rev IS NOT NULL) ORDER BY p.id",
         scope::standing("'page'", "p.id", "$4", "$4")
     ))
@@ -80,6 +82,7 @@ async fn load_many(
     .bind(ids)
     .bind(version.map(Rev::get))
     .bind(viewer.reader)
+    .bind(worst)
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
@@ -140,6 +143,7 @@ async fn backlinks(
 }
 
 struct Stored {
+    archived: bool,
     rev: i64,
     scope: Scope,
     owner: Id,
@@ -164,14 +168,31 @@ pub async fn save(
     let viewer = &Viewer::load(tx, auth).await?;
     let caller = scope::caller(tx, viewer).await?;
     let stored = lock(tx, viewer, input.id).await?;
+    if input.archived.is_some() && caller.kind == ActorKind::Agent {
+        return Err(ErrorCode::Forbidden);
+    }
+    // An archived page is gone for everything but the save that brings it back.
+    if stored.as_ref().is_some_and(|s| s.archived) && input.archived != Some(false) {
+        return Err(ErrorCode::NotFound);
+    }
+    if stored.is_none() && input.archived == Some(true) {
+        return Err(ErrorCode::NotFound);
+    }
     if stored.as_ref().map_or(0, |s| s.rev) != input.expected.get() {
         return Err(match stored {
             Some(_) => ErrorCode::StaleRevision,
             None => ErrorCode::NotFound,
         });
     }
+    // Whoever brings a page back may never have seen what was in it when it was put away.
+    let back = stored.as_ref().is_some_and(|s| s.archived);
+    let input = if back {
+        as_put_away(tx, viewer, input).await?
+    } else {
+        input
+    };
     let new_name = claim(tx, viewer, &input).await?;
-    if let Some(project) = input.project {
+    if let Some(project) = input.project.filter(|_| !back) {
         scope::resolve(tx, viewer, &object_ref("project", project)).await?;
     }
     if caller.kind == ActorKind::Agent {
@@ -190,10 +211,12 @@ pub async fn save(
     {
         return Err(ErrorCode::Forbidden);
     }
-    let moved = stored.is_some_and(|s| s.project != input.project);
+    let moved = stored.is_some_and(|s| s.project != input.project || s.archived);
     write(tx, viewer, &input, evidence).await?;
-    index::refresh(tx, viewer.workspace, EntityKind::Page, input.id).await?;
-    // Text that uses a name of this page may now lead here, or no longer.
+    // An archived page leaves the index with its audit entry.
+    if input.archived != Some(true) {
+        index::refresh(tx, viewer.workspace, EntityKind::Page, input.id).await?;
+    }
     if new_name || moved {
         let names: Vec<String> = sqlx::query_scalar(
             "SELECT slug FROM page_aliases WHERE workspace_id=$1 AND page_id=$2 AND ($3 OR slug=$4)",
@@ -207,8 +230,37 @@ pub async fn save(
         .map_err(db)?;
         links::revisit(tx, viewer.workspace, &names, None).await?;
     }
-    let value = load(tx, viewer, input.id, None).await?;
+    // The answer to an archive is the page as it was put away. Nobody can open it from here on.
+    let worst = i32::from(input.archived == Some(true));
+    let mut saved = load_many(tx, viewer, &[input.id], None, worst).await?;
+    let value = saved.pop().ok_or(ErrorCode::NotFound)?;
     Ok(PageOrProposal::Page { value })
+}
+
+/// The save that brings a page back, with everything the page had when it went away.
+async fn as_put_away(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    input: PageSaveInput,
+) -> Result<PageSaveInput, ErrorCode> {
+    type Row = (String, String, String, Option<Id>, String, String);
+    let (slug, title, markdown, project, purpose, scope): Row = sqlx::query_as(
+        "SELECT slug,title,markdown,project_id,purpose,scope FROM pages WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(viewer.workspace)
+    .bind(input.id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)?;
+    Ok(PageSaveInput {
+        slug,
+        title,
+        markdown,
+        project,
+        purpose: unword(purpose)?,
+        scope: unword(scope)?,
+        ..input
+    })
 }
 
 /// Checks that the page may use the slug. Only names the caller can know about count as
@@ -256,11 +308,12 @@ async fn lock(tx: &mut Tx<'_>, viewer: &Viewer, id: Id) -> Result<Option<Stored>
     };
     let scope = unword(scope)?;
     let private = scope == Scope::Private;
-    if archived || private && owner != viewer.reader {
+    if private && owner != viewer.reader {
         return Err(ErrorCode::NotFound);
     }
     viewer.may_change(private)?;
     Ok(Some(Stored {
+        archived,
         rev,
         scope,
         owner,
@@ -281,9 +334,9 @@ async fn write(
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)"
     } else {
         "UPDATE pages SET slug=$3,title=$4,markdown=$5,project_id=$6,purpose=$7,scope=$8,author_id=$9,
-         rev=rev+1,updated_at=now() WHERE workspace_id=$1 AND id=$2"
+         archived_at=CASE WHEN $10 THEN now() END,rev=rev+1,updated_at=now() WHERE workspace_id=$1 AND id=$2"
     };
-    sqlx::query(sql)
+    let query = sqlx::query(sql)
         .bind(viewer.workspace)
         .bind(input.id)
         .bind(&input.slug)
@@ -292,10 +345,13 @@ async fn write(
         .bind(input.project)
         .bind(word(input.purpose))
         .bind(word(input.scope))
-        .bind(viewer.actor)
-        .execute(&mut **tx)
-        .await
-        .map_err(db)?;
+        .bind(viewer.actor);
+    let query = if input.expected == Rev::ZERO {
+        query
+    } else {
+        query.bind(input.archived == Some(true))
+    };
+    query.execute(&mut **tx).await.map_err(db)?;
     sqlx::query(
         "INSERT INTO page_versions(workspace_id,page_id,rev,title,slug,markdown,author_id,evidence)
          SELECT workspace_id,id,current_rev,title,slug,markdown,author_id,$3 FROM pages WHERE workspace_id=$1 AND id=$2",

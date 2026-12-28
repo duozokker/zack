@@ -32,9 +32,7 @@ struct Release {
     origin: String,
 }
 fn program(path: &Path, text: &str) {
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, format!("#!/bin/sh\n{text}\n")).unwrap();
-    chmod(path, 0o755);
+    super::script::program(path, &format!("#!/bin/sh\n{text}\n"));
 }
 pub fn plist(id: &str) -> String {
     format!(

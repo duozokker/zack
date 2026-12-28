@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const SETTLE: f64 = 0.4;
 
 const NEW: &str = "Not counted. This question has only just appeared.";
-const CHANGED: &str = "Not counted. This question has just changed.";
-const GONE: &str = "Not counted. This question is no longer open.";
+pub(super) const CHANGED: &str = "Not counted. This question has just changed.";
+pub(super) const GONE: &str = "Not counted. This question is no longer open.";
 const COVERED: &str = "Not counted. Something covers the question.";
 const UNREAD: &str = "Not counted. The question is out of sight. Scroll up to read it.";
 const BROKEN: &str = "Not counted. Your reply was interrupted. Press Esc to go on.";
@@ -33,6 +33,9 @@ impl Card {
             id: id.into(),
             print: h.finish(),
         }
+    }
+    pub(super) fn print(&self) -> u64 {
+        self.print
     }
 }
 /// The card that nothing covers now.
@@ -66,8 +69,6 @@ pub(super) struct Sight {
     broken: Option<Broken>,
     /// Whoever walks to a question has chosen it and need not wait.
     walked: Option<Card>,
-    /// What the snooze menu was opened for.
-    menu: Option<Card>,
     /// The version each reply was written for, and from when on it may be sent.
     drafts: HashMap<String, (Card, f64)>,
 }
@@ -85,7 +86,6 @@ impl Default for Sight {
             hidden: false,
             broken: None,
             walked: None,
-            menu: None,
             drafts: HashMap::new(),
         }
     }
@@ -166,7 +166,7 @@ impl State {
         card(&self.db, a)
     }
     /// The card that stands in the Inbox under this id, as it is now. A new kind of card is named here.
-    fn card_of(&self, id: &str) -> Option<Card> {
+    pub(super) fn card_of(&self, id: &str) -> Option<Card> {
         self.ask(id).map(|a| self.card(a))
     }
     /// Something lies on the card, or it is not there at all.
@@ -244,9 +244,7 @@ impl State {
 
     /// Why this act does not count.
     fn refusal(&self, act: &Act, now: f64) -> Option<&'static str> {
-        if let (Act::MenuRun(n), Some(Overlay::Menu(m))) = (act, &self.ov)
-            && let Some(Act::Snooze(..)) = m.items.get(*n).map(|i| &i.act)
-        {
+        if let Act::MenuRun(_) = act {
             return self.stale_menu();
         }
         let (Act::Choose(id, _)
@@ -277,39 +275,23 @@ impl State {
         }
         self.shown(&card, now).err()
     }
-    /// Why the open snooze menu no longer holds.
-    fn stale_menu(&self) -> Option<&'static str> {
-        let Some(Overlay::Menu(m)) = &self.ov else {
-            return None;
-        };
-        let id = m.items.iter().find_map(|i| match &i.act {
-            Act::Snooze(id, _) => Some(id),
-            _ => None,
-        })?;
-        match self.card_of(id) {
-            None => Some(GONE),
-            now if now == self.sight.menu => None,
-            _ => Some(CHANGED),
-        }
-    }
     /// The one place every act passes. True: it does not count, and the person has been told.
     pub(super) fn stops(&mut self, act: &Act, tx: &mut Tx) -> bool {
         let now = tx.clock();
         let Some(why) = self.refusal(act, now) else {
-            match act {
-                Act::Item(id) => {
-                    let seen = self.sight.seen.as_ref().map(|s| &s.card);
-                    self.sight.walked = self.card_of(id).filter(|c| Some(c) != seen);
-                }
-                Act::SnoozeMenu(id) => self.sight.menu = self.card_of(id),
-                _ => {}
+            if let Act::Item(id) = act {
+                let seen = self.sight.seen.as_ref().map(|s| &s.card);
+                self.sight.walked = self.card_of(id).filter(|c| Some(c) != seen);
             }
             // The keyboard is held back before it gets here, so this was a click.
             self.go_on();
             return false;
         };
         match act {
-            Act::MenuRun(_) => self.ov = None,
+            Act::MenuRun(_) => {
+                self.drop_menu();
+                self.menu_lost = false;
+            }
             // Told once for each version, then a moment to read it. No further Enter moves that.
             Act::Reply(id) if why == DRAFT => {
                 let told = self.sight.drafts.get(id).map(|d| &d.0);
@@ -322,13 +304,6 @@ impl State {
         self.tell(why, tx);
         true
     }
-    /// A menu goes with its question.
-    pub(super) fn close_stale_menu(&mut self, tx: &mut Tx) {
-        if let Some(why) = self.stale_menu() {
-            self.ov = None;
-            self.tell(why, tx);
-        }
-    }
     /// A key was meant for the question behind an open layer.
     pub fn tell_covered(&mut self, tx: &mut Tx) {
         tx.instant();
@@ -336,7 +311,7 @@ impl State {
         self.tell(COVERED, tx);
     }
     /// Ignored input changes nothing, so what Z would bring back stays.
-    fn tell(&mut self, why: &str, tx: &mut Tx) {
+    pub(super) fn tell(&mut self, why: &str, tx: &mut Tx) {
         let kept = self.kept.take();
         self.say(why, ToastAct::None);
         self.kept = kept;

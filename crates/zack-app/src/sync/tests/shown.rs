@@ -5,15 +5,15 @@ use crate::model::{AskKind, Remote};
 use crate::state::Overlay;
 use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode};
 
-struct Desk {
-    ui: Window,
+pub(super) struct Desk {
+    pub(super) ui: Window,
     news: mpsc::Sender<(u64, News, Frame)>,
     cmds: chan::UnboundedReceiver<Cmd>,
     db: Db,
 }
 impl Desk {
     /// The questions of the demo from `first` on, answered by a server.
-    fn new(first: &str) -> Self {
+    pub(super) fn new(first: &str) -> Self {
         let (tx, cmds) = chan::unbounded_channel();
         let (news, rx) = mpsc::channel();
         let state = State::live(Handle {
@@ -49,7 +49,7 @@ impl Desk {
         d
     }
     /// News arrive. Nothing is drawn yet.
-    fn sync(&mut self, f: impl FnOnce(&mut Db)) {
+    pub(super) fn sync(&mut self, f: impl FnOnce(&mut Db)) {
         f(&mut self.db);
         let news = News::Db(Box::new(self.db.clone()));
         self.news.send((u64::MAX, news, Frame::default())).unwrap();
@@ -58,7 +58,10 @@ impl Desk {
         });
     }
     fn tell(&self, news: News) {
-        self.news.send((u64::MAX, news, Frame::default())).unwrap();
+        self.tell_at(news, Frame::default());
+    }
+    pub(super) fn tell_at(&self, news: News, frame: Frame) {
+        self.news.send((u64::MAX, news, frame)).unwrap();
     }
     /// The app looks for news, and the disk answers whoever waits for it.
     fn poll(&mut self, disk: Result<(), String>) {
@@ -80,7 +83,7 @@ impl Desk {
     }
     /// Time passes. After news a new card fades in, so it comes into sight with the second frame, and
     /// the third one reports it. A window draws these at once, before it rests.
-    fn wait(&mut self, secs: f64) {
+    pub(super) fn wait(&mut self, secs: f64) {
         self.ui.frame(0.0);
         self.ui.frame(1.0 / 60.0);
         self.ui.frame(0.0);
@@ -88,57 +91,66 @@ impl Desk {
         self.ui.frame(0.0);
     }
     /// The very next frame.
-    fn next(&mut self, secs: f64) {
+    pub(super) fn next(&mut self, secs: f64) {
         self.ui.frame(secs);
     }
     /// A key goes down. The next frame takes it.
-    fn down(&mut self, key: Key) {
+    pub(super) fn down(&mut self, key: Key) {
         self.press(key, Mods::default());
     }
-    fn press(&mut self, key: Key, mods: Mods) {
+    pub(super) fn press(&mut self, key: Key, mods: Mods) {
         self.ui.key(KeyEvent { key, mods });
     }
-    fn key(&mut self, key: Key) {
+    pub(super) fn key(&mut self, key: Key) {
         self.down(key);
         self.next(1.0 / 60.0);
     }
-    fn enter(&mut self) {
+    /// Where the marked result of the palette stands.
+    pub(super) fn marked(&self) -> Option<usize> {
+        let Some(Overlay::Palette { pick }) = &self.ui.state.ov else {
+            return None;
+        };
+        self.ui.state.result_ids().iter().position(|id| id == pick)
+    }
+    pub(super) fn enter(&mut self) {
         self.key(Key::Enter);
     }
     /// Keys are released in the browser, but the app may say no.
     fn deny(&mut self) {
         self.keys("2");
     }
-    fn keys(&mut self, text: &str) {
+    pub(super) fn keys(&mut self, text: &str) {
         for c in text.chars() {
             self.key(Key::Text(c.to_string()));
         }
     }
     /// A key held for two seconds.
-    fn hold(&mut self, code: PhysicalKeyCode, key: Key) {
-        for n in 0..60 {
-            let mods = Mods::default();
-            self.ui.physical_key_input(
-                PhysicalInput::Key {
-                    key: code,
-                    mods,
-                    pressed: true,
-                    repeat: n > 0,
-                    text: None,
-                    consumed_mods: mods,
-                },
-                KeyEvent {
-                    key: key.clone(),
-                    mods,
-                },
-                None,
-            );
-            self.next(1.0 / 30.0);
+    pub(super) fn hold(&mut self, code: PhysicalKeyCode, key: Key) {
+        self.held(code, key.clone(), false);
+        for _ in 1..60 {
+            self.held(code, key.clone(), true);
         }
+    }
+    /// One press of a key, or one more from a key that is still down.
+    pub(super) fn held(&mut self, code: PhysicalKeyCode, key: Key, repeat: bool) {
+        let mods = Mods::default();
+        self.ui.physical_key_input(
+            PhysicalInput::Key {
+                key: code,
+                mods,
+                pressed: true,
+                repeat,
+                text: None,
+                consumed_mods: mods,
+            },
+            KeyEvent { key, mods },
+            None,
+        );
+        self.next(1.0 / 30.0);
     }
     /// Scrolls the card. There is more on it than fits. In a low window only the part above the answers
     /// scrolls, and the answers stay.
-    fn scroll(&mut self, to: f32) {
+    pub(super) fn scroll(&mut self, to: f32) {
         let id = self.ui.state.item.clone().unwrap();
         let part = format!("question-{id}");
         let low = self.ui.find(&part).is_some();
@@ -150,21 +162,21 @@ impl Desk {
         self.wait(0.0);
     }
     /// The window goes out of sight or comes back, and the app hears of it.
-    fn window(&mut self, visible: bool) {
+    pub(super) fn window(&mut self, visible: bool) {
         self.ui.set_live_visible(visible);
         self.sync(|_| {});
     }
-    fn click(&mut self, key: &str) {
+    pub(super) fn click(&mut self, key: &str) {
         let (x, y) = self.ui.find(key).unwrap_or_else(|| panic!("no {key}"));
         self.click_at(x, y);
     }
-    fn click_at(&mut self, x: f32, y: f32) {
+    pub(super) fn click_at(&mut self, x: f32, y: f32) {
         self.ui.pointer_down(x, y);
         self.ui.pointer_up(x, y);
         self.next(1.0 / 60.0);
     }
     /// What went to the server since the last look.
-    fn sent(&mut self) -> Vec<(String, Value)> {
+    pub(super) fn sent(&mut self) -> Vec<(String, Value)> {
         std::iter::from_fn(|| self.cmds.try_recv().ok())
             .filter_map(|c| match c {
                 Cmd::Write(p, ..) => Some((p.op, p.input)),
@@ -172,17 +184,17 @@ impl Desk {
             })
             .collect()
     }
-    fn toast(&self) -> &str {
+    pub(super) fn toast(&self) -> &str {
         self.ui.state.toast.as_ref().map_or("", |t| &t.text)
     }
     #[track_caller]
-    fn ignored(&mut self, why: &str) {
+    pub(super) fn ignored(&mut self, why: &str) {
         assert_eq!(self.sent(), []);
         assert!(self.toast().contains(why), "said “{}”", self.toast());
     }
     /// Exactly one write, for this question.
     #[track_caller]
-    fn answered(&mut self, id: &str) -> Value {
+    pub(super) fn answered(&mut self, id: &str) -> Value {
         let sent = self.sent();
         assert_eq!(sent.len(), 1, "{sent:?}, said “{}”", self.toast());
         assert_eq!(sent[0].1["id"], id);
@@ -513,8 +525,28 @@ fn a_menu_goes_with_its_question() {
     assert!(d.ui.state.ov.is_none());
     d.ignored(GONE);
     d.enter();
+    d.ignored(GONE);
+    d.enter();
     d.ignored(APPEARED);
     assert_eq!(d.ui.state.db.inbox.len(), 3);
+
+    // The key for the menu may come long after the next question is there and could be answered.
+    type Change = fn(&mut Db);
+    let gone: Change = |d| drop(d.inbox.remove(0));
+    for (change, id) in [(gone, "i2"), (|d| d.inbox[0].cx = "Now".into(), "i1")] {
+        for key in [Key::Text("2".into()), Key::Enter, Key::Down] {
+            let mut d = Desk::new("i1");
+            d.keys("h");
+            d.sync(change);
+            d.wait(0.0);
+            d.wait(2.0);
+            d.key(key);
+            assert_eq!(d.sent(), []);
+            assert_eq!(d.ui.state.item.as_deref(), Some(id));
+            d.keys("2");
+            d.answered(id);
+        }
+    }
 
     // Another version is another question.
     let mut d = Desk::new("i1");
@@ -577,12 +609,12 @@ fn a_held_key_types_and_moves_but_runs_nothing_twice() {
         );
         d.next(1.0 / 30.0);
     }
-    assert!(matches!(d.ui.state.ov, Some(Overlay::Palette { sel: 0 })));
+    assert_eq!(d.marked(), Some(0));
     // Moving and typing go on. The list starts over at its end.
-    let rows = d.ui.state.result_count();
+    let rows = d.ui.state.result_ids().len();
     d.hold(PhysicalKeyCode::ArrowDown, Key::Down);
     assert!(rows > 1 && rows < 60);
-    assert!(matches!(d.ui.state.ov, Some(Overlay::Palette { sel }) if sel == 60 % rows));
+    assert_eq!(d.marked(), Some(60 % rows));
     d.hold(PhysicalKeyCode::KeyA, Key::Text("a".into()));
     assert!(d.ui.state.query.text.len() > 20);
 }
@@ -1127,4 +1159,174 @@ fn a_replaced_workspace_starts_unseen_and_works_again() {
     d.enter();
     assert_eq!(d.sent().len(), 1);
     assert_eq!(d.ui.state.db.inbox[0].kind, AskKind::Single);
+}
+
+#[test]
+fn escape_only_closes_the_drawn_conflict() {
+    let mut d = Desk::new("i3");
+    let conflict = |key: &str| {
+        Overlay::Conflict(Box::new(
+            Pending {
+                key: key.into(),
+                op: "contact.save".into(),
+                base_rev: "1".into(),
+                input: json!({"id":C1,"expected":"1","company":key}),
+            }
+            .into(),
+        ))
+    };
+    d.ui.update(|s, _| s.ov = Some(conflict("first")));
+    d.wait(0.5);
+    d.down(Key::Escape);
+    d.ui.state.ov = Some(conflict("second"));
+    d.next(0.016);
+    assert!(matches!(&d.ui.state.ov,Some(Overlay::Conflict(p)) if p.key=="second"));
+    d.wait(0.5);
+    d.key(Key::Escape);
+    assert!(!matches!(d.ui.state.ov, Some(Overlay::Conflict(_))));
+}
+#[test]
+fn decision_review_names_the_action_and_stops_at_a_recorded_result() {
+    const LATE: &str = "On the second shelf, behind the blue box.\n\nThe key hangs next to the door, and \
+        whoever takes it writes the day into the list.\n\nAsk again if the box is gone.";
+    for (op, input, data, subject, action) in [
+        (
+            "proposal.resolve",
+            json!({"decision":"reject"}),
+            json!({"input":{"fields":{"title":"Make tea"}}}),
+            "Make tea",
+            "Reject proposal",
+        ),
+        (
+            "proposal.resolve",
+            json!({"decision":"approve"}),
+            json!({"input":{"fields":{"title":"Make tea"}}}),
+            "Make tea",
+            "Approve proposal",
+        ),
+        (
+            "request.stop",
+            json!({}),
+            json!({"body":{"question":"Where?"}}),
+            "Where?",
+            "Stop request",
+        ),
+        (
+            "request.answer",
+            json!({"reply":{"type":"answer","text":LATE}}),
+            json!({"body":{"question":"Where?"}}),
+            "Where?",
+            LATE,
+        ),
+        (
+            "request.answer",
+            json!({"reply":{"type":"approve"}}),
+            json!({"body":{"need":"Publish"}}),
+            "Publish",
+            "Approve handoff",
+        ),
+        (
+            "request.answer",
+            json!({"reply":{"type":"reject"}}),
+            json!({"body":{"need":"Publish"}}),
+            "Publish",
+            "Reject handoff",
+        ),
+        (
+            "request.answer",
+            json!({"reply":{"type":"release_without_key"}}),
+            json!({"body":{"need":"Publish"}}),
+            "Publish",
+            "Release handoff without a key",
+        ),
+    ] {
+        let mut d = Desk::new("i3");
+        let mut write = Pending {
+            op: op.into(),
+            key: "decision".into(),
+            input,
+            base_rev: "1".into(),
+        };
+        write.input["id"] = json!(Q1);
+        let kind = write.decision_kind().unwrap();
+        let mut current = row(kind, Q1, "2", data);
+        current.data["state"] = json!("pending");
+        current.data["rev"] = json!("2");
+        d.ui.state
+            .live
+            .as_mut()
+            .unwrap()
+            .frame
+            .rows
+            .insert(Q1.into(), Arc::new(current.clone()));
+        d.tell(News::Rejected {
+            write,
+            before: None,
+            text: CHANGED_DECISION.into(),
+            stale: true,
+            restored: false,
+        });
+        d.ui.update(|s, tx| {
+            s.poll(tx.clock(), tx);
+        });
+        d.wait(0.5);
+        let labels = words(&mut d.ui);
+        assert!(
+            labels.iter().any(|label| label.starts_with(subject)),
+            "{labels:?}"
+        );
+        assert!(labels.iter().any(|label| label == action), "{labels:?}");
+        assert!(labels.iter().any(|label| label == "Retry"));
+        if kind == "proposal" {
+            // Changing the target prevents approval of frozen changes, but
+            // the reviewer can still reject the proposal.
+            current.data["input"] = json!({"id":I1,"expected":"1","patch":{"title":"Make tea"}});
+            d.ui.update(|s, _| {
+                let frame = &mut s.live.as_mut().unwrap().frame;
+                frame.confirmed = true;
+                frame
+                    .rows
+                    .insert(I1.into(), Arc::new(row("issue", I1, "2", json!({}))));
+                frame.rows.insert(Q1.into(), Arc::new(current.clone()));
+            });
+            d.wait(0.5);
+            let labels = words(&mut d.ui);
+            assert_eq!(
+                labels.iter().any(|label| label == "Retry"),
+                matches!(&d.ui.state.ov,Some(Overlay::Conflict(p)) if p.input["decision"]=="reject")
+            );
+        }
+        current.data["rev"] = json!("3");
+        current.data["state"] = json!("rejected");
+        d.ui.update(|s, _| {
+            s.live
+                .as_mut()
+                .unwrap()
+                .frame
+                .rows
+                .insert(Q1.into(), Arc::new(current));
+        });
+        d.wait(0.5);
+        let labels = words(&mut d.ui);
+        assert!(labels.iter().any(|label| label == "Rejected"), "{labels:?}");
+        assert!(!labels.iter().any(|label| label == "Retry"));
+        // Somebody else was faster. The own answer can still be taken along, and nothing else is left
+        // to do than to close.
+        assert!(labels.iter().any(|label| label == "Close"));
+        assert!(d.ui.find("retry-decision").is_none());
+        let own = action == LATE;
+        assert_eq!(labels.iter().any(|label| label == "Copy draft"), own);
+        if own {
+            let clip = rune::clipboard::memory();
+            d.ui.use_clipboard(&clip);
+            d.click("copy-decision");
+            d.wait(0.0);
+            assert_eq!(clip.text().unwrap().as_str(), LATE);
+        }
+        d.ui.state.apply(Act::Retry("decision".into()));
+        assert!(matches!(d.ui.state.ov, Some(Overlay::Conflict(_))));
+        assert!(
+            !std::iter::from_fn(|| d.cmds.try_recv().ok()).any(|c| matches!(c, Cmd::Retry(..)))
+        );
+    }
 }

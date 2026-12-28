@@ -1,13 +1,15 @@
 //! Listener: one stream per profile, exact local wake-up for registered agent sessions.
 use crate::{
     adapters::Homes,
+    bridge::{Open, Posted},
     client::{Client, SseParser, backoff},
     dir::{Access, Dir, effective_uid},
     door::{Ours, own, take},
     error::{Context, Error, Result},
-    keys::strip_credentials,
     mcp_stdio::purge_expired,
     profile::{Store, valid_profile_id},
+    terms,
+    wake::Waker,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -19,7 +21,7 @@ use std::{
     process::Stdio,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -38,7 +40,7 @@ const BEAT: Duration = Duration::from_secs(30);
 /// Three missed keepalives.
 const SILENCE: Duration = Duration::from_secs(60);
 const HOOK_LIMIT: Duration = Duration::from_secs(300);
-const MAX_IPC: u64 = 64 * 1024;
+pub(crate) const MAX_IPC: u64 = 64 * 1024;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -77,6 +79,15 @@ enum Command {
     State {
         session_id: Id,
         state: Presence,
+    },
+    /// Every session that is open on this line now. Has no reply.
+    Attach {
+        open: Vec<Open>,
+    },
+    /// What became of a text that this listener sent down the line. Has no reply.
+    Posted {
+        wake: Id,
+        result: Posted,
     },
     Status,
     Stop,
@@ -143,7 +154,9 @@ impl Journal {
 }
 
 struct Daemon {
-    client: Client,
+    client: Arc<Client>,
+    waker: Arc<Waker>,
+    peers: AtomicU64,
     id: String,
     dir: Dir,
     sessions: Mutex<BTreeMap<Id, Session>>,
@@ -222,13 +235,15 @@ pub async fn run(store: &Store, id: &str, socket: Option<PathBuf>) -> Result<()>
     let role = store
         .try_lock_daemon(id)?
         .ok_or_else(|| Error::invalid(format!("A listener for {id} is already running.")))?;
-    let client = Client::open(store.clone(), id)?;
+    let client = Arc::new(Client::open(store.clone(), id)?);
     let (dir, sessions) = delivery_state(role.dir(), client.connection())?;
     let journal = Journal::open(dir.clone(), &sessions)?;
     let socket = socket.unwrap_or_else(|| store.socket(id));
     let listener = bind(&socket)?;
     let (fatal, mut failed) = mpsc::unbounded_channel();
     let daemon = Arc::new(Daemon {
+        waker: Waker::new(client.clone())?,
+        peers: AtomicU64::new(0),
         client,
         id: id.into(),
         dir,
@@ -250,6 +265,14 @@ pub async fn run(store: &Store, id: &str, socket: Option<PathBuf>) -> Result<()>
     tasks.spawn(daemon.clone().serve(listener));
     tasks.spawn(daemon.clone().follow());
     tasks.spawn(daemon.clone().beats());
+    tasks.spawn({
+        let daemon = daemon.clone();
+        async move {
+            let hints = daemon.wake.subscribe();
+            let error = daemon.waker.clone().run(hints).await;
+            let _ = daemon.fatal.send(error);
+        }
+    });
     let mut int = signal(SignalKind::interrupt()).at("signal")?;
     let mut term = signal(SignalKind::terminate()).at("signal")?;
     let result = tokio::select! {
@@ -269,7 +292,8 @@ pub async fn run(store: &Store, id: &str, socket: Option<PathBuf>) -> Result<()>
     let _ = take(&socket, Ours::Socket);
     if result.is_ok() {
         // Tells people the truth right away instead of after the 90 s staleness limit.
-        let _ = tokio::time::timeout(Duration::from_secs(3), daemon.beat_all(false)).await;
+        let last = async { tokio::join!(daemon.beat_all(false), daemon.waker.goodbye()) };
+        let _ = tokio::time::timeout(Duration::from_secs(3), last).await;
     }
     result
 }
@@ -528,6 +552,32 @@ impl Daemon {
             return;
         }
         let (read, mut write) = stream.into_split();
+        // Replies and texts for the sessions behind this line share it.
+        let (to, mut lines) = mpsc::unbounded_channel::<Value>();
+        let writer = async move {
+            while let Some(line) = lines.recv().await {
+                if write
+                    .write_all(format!("{line}\n").as_bytes())
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        };
+        let id = self.peers.fetch_add(1, Ordering::Relaxed);
+        tokio::select! {
+            () = writer => {}
+            () = self.clone().hear(id, read, to) => {}
+        }
+        self.waker.detach(id);
+    }
+    async fn hear(
+        self: Arc<Self>,
+        id: u64,
+        read: impl tokio::io::AsyncRead + Unpin,
+        to: mpsc::UnboundedSender<Value>,
+    ) {
         let mut read = BufReader::new(read);
         loop {
             let mut line = String::new();
@@ -536,19 +586,21 @@ impl Daemon {
                 _ => return,
             }
             let reply = match serde_json::from_str(&line) {
+                Ok(Command::Attach { open }) => {
+                    self.waker.attach(id, &to, open);
+                    continue;
+                }
+                Ok(Command::Posted { wake, result }) => {
+                    self.waker.posted(wake, result);
+                    continue;
+                }
                 Ok(command) => self
                     .clone()
                     .handle(command)
                     .unwrap_or_else(|e| json!({"error":e.to_string()})),
                 Err(e) => json!({"error":e.to_string()}),
             };
-            if write
-                .write_all(format!("{reply}\n").as_bytes())
-                .await
-                .is_err()
-            {
-                return;
-            }
+            let _ = to.send(reply);
         }
     }
     fn handle(self: Arc<Self>, command: Command) -> Result<Value> {
@@ -615,6 +667,7 @@ impl Daemon {
                 }
                 Ok(json!({"ok":true}))
             }
+            Command::Attach { .. } | Command::Posted { .. } => Ok(Value::Null),
             Command::Stop => {
                 self.stop.notify_one();
                 Ok(json!({"ok":true}))
@@ -626,13 +679,14 @@ impl Daemon {
 /// Runs the locally registered command. Exit 0 means it durably took over the event.
 pub async fn run_hook(session: &Session, input: &str) -> Result<()> {
     let name = session.hook_cmd.display().to_string();
-    let mut command = tokio::process::Command::new(&session.hook_cmd);
+    let mut command = std::process::Command::new(&session.hook_cmd);
+    terms::clean(&mut command);
+    let mut command = tokio::process::Command::from(command);
     command
         .args(&session.hook_args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .kill_on_drop(true);
-    strip_credentials(&mut command);
     let mut child = command.spawn().at(&name)?;
     let stdin = child.stdin.take();
     let exchange = async {
@@ -656,7 +710,7 @@ pub async fn run_hook(session: &Session, input: &str) -> Result<()> {
     written.at(format!("{name} did not read its notification"))
 }
 
-fn same_user(stream: &UnixStream) -> bool {
+pub(crate) fn same_user(stream: &UnixStream) -> bool {
     stream
         .peer_cred()
         .is_ok_and(|peer| peer.uid() == effective_uid())
@@ -751,7 +805,7 @@ pub async fn start_detached(
     if let Some(socket) = &socket {
         command.arg("--socket").arg(socket);
     }
-    command
+    terms::clean(&mut command)
         .env("ZACK_HOME", store.root())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -783,7 +837,7 @@ pub fn unit_text(store: &Store, id: &str, exe: &Path) -> Result<String> {
         ));
     }
     Ok(format!(
-        "[Unit]\nDescription=Zack listener {id}\n\n[Service]\nEnvironment={}\nExecStart={} --profile {id} daemon --foreground\nRestart=on-failure\nRestartSec=5\nRestartPreventExitStatus={}\nNoNewPrivileges=true\nUMask=0077\n\n[Install]\nWantedBy=default.target\n",
+        "[Unit]\nDescription=Zack listener {id}\n\n[Service]\nEnvironment={}\nExecStart={} --profile {id} daemon --foreground\nRestart=on-failure\nRestartSec=5\nKillMode=process\nRestartPreventExitStatus={}\nNoNewPrivileges=true\nUMask=0077\n\n[Install]\nWantedBy=default.target\n",
         unit_quote(&format!("ZACK_HOME={root}")),
         unit_quote(&exe.replace('$', "$$")),
         crate::error::EXIT_RECONNECT,

@@ -248,51 +248,58 @@ async fn hidden_title(stored: bool, in_flight: bool) {
     );
 }
 
+/// Two edits meet a change nobody has seen. In another paragraph both stay. In the same one a
+/// person decides, and until then the page is theirs.
 #[tokio::test]
 async fn b_page_edited_twice_over_a_hidden_change() {
-    let stack = Stack::new().await;
-    let id = Id::new_v4();
-    let page = |rev: &str, text: &str| json!({"id":id,"expected":rev,"slug":"notes","title":"Notes","markdown":text,"purpose":"knowledge","scope":"workspace"});
-    stack.op("page.save", page("0", "One\n\nTwo")).await;
-    let (login, rules) = intercept(&stack).await;
-    let home = Temp::new();
-    let file = home.0.join("db");
-    let mut ui = window(&login, &file);
-    until(&mut ui, "page", |s| s.db.page("notes").is_some()).await;
-    ui.state.apply(Act::OpenPage("notes".into()));
-    let edit = |ui: &mut Window, t: &str| {
-        ui.state.apply(Act::Edit(0));
-        ui.state.block_edit.text = t.into();
-        ui.state.apply(Act::EndEdit);
-    };
-    rules.lock().unwrap().block = Some("/page.save");
-    edit(&mut ui, "First");
-    until(&mut ui, "blocked", |s| s.unconfirmed).await;
-    stack
-        .op("page.save", page("1", "One\n\nTheir paragraph"))
+    for (theirs, merged) in [
+        ("One\n\nTheir paragraph", Some("Last\n\nTheir paragraph")),
+        ("Their line\n\nTwo", None),
+    ] {
+        let stack = Stack::new().await;
+        let id = Id::new_v4();
+        let page = |rev: &str, text: &str| json!({"id":id,"expected":rev,"slug":"notes","title":"Notes","markdown":text,"purpose":"knowledge","scope":"workspace"});
+        stack.op("page.save", page("0", "One\n\nTwo")).await;
+        let (login, rules) = intercept(&stack).await;
+        let home = Temp::new();
+        let file = home.0.join("db");
+        let mut ui = window(&login, &file);
+        until(&mut ui, "page", |s| s.db.page("notes").is_some()).await;
+        rules.lock().unwrap().block = Some("/page.save");
+        paragraph(&mut ui, 0, "First");
+        until(&mut ui, "blocked", |s| s.unconfirmed).await;
+        stack.op("page.save", page("1", theirs)).await;
+        wake(&mut ui);
+        until(&mut ui, "new page under overlay", |s| {
+            s.db.page("notes").unwrap().remote.as_ref().unwrap().rev == "2"
+        })
         .await;
-    wake(&mut ui);
-    until(&mut ui, "new page under overlay", |s| {
-        s.db.page("notes").unwrap().remote.as_ref().unwrap().rev == "2"
-    })
-    .await;
-    edit(&mut ui, "Last");
-    until(&mut ui, "two edits", |s| s.queued == 2).await;
-    rules.lock().unwrap().block = None;
-    wake(&mut ui);
-    until(&mut ui,"last page",|s|matches!(&s.ov,Some(Overlay::Conflict(p)) if p.input["markdown"].as_str().unwrap().contains("Last"))).await;
-    assert_eq!(
-        stack
-            .op("page.get", json!({"ref":format!("page:{id}")}))
-            .await["markdown"],
-        "One\n\nTheir paragraph"
-    );
-    ui.frame(0.);
-    assert!(
-        ui.elements()
-            .iter()
-            .any(|e| e.text.as_deref() == Some("Use mine"))
-    );
+        paragraph(&mut ui, 0, "Last");
+        until(&mut ui, "two edits", |s| s.queued == 2).await;
+        rules.lock().unwrap().block = None;
+        wake(&mut ui);
+        ui.state.apply(Act::OpenPage("notes".into()));
+        until(&mut ui, "settled", |s| {
+            s.queued == 0
+                && match merged {
+                    Some(all) => s.db.page("notes").unwrap().md == all,
+                    None => s.kept().is_some_and(|k| k.mine.md == "Last\n\nTwo"),
+                }
+        })
+        .await;
+        assert_eq!(
+            stack
+                .op("page.get", json!({"ref":format!("page:{id}")}))
+                .await["markdown"],
+            merged.unwrap_or(theirs)
+        );
+        let kept = Store::open(Some(&file)).unwrap().conflicts().unwrap();
+        assert_eq!(kept.len(), usize::from(merged.is_none()), "{kept:?}");
+        ui.frame(0.);
+        let shown = |t: &str| ui.elements().iter().any(|e| e.text.as_deref() == Some(t));
+        assert!(shown("Last"));
+        assert_eq!(shown("Their line"), merged.is_none());
+    }
 }
 
 #[tokio::test]
@@ -622,12 +629,24 @@ async fn contacts_and_notes_survive_offline_conflict_and_restore() {
             )
             .await;
             ui.frame(0.);
-            let comparison = format!("{label}: now {now}, yours {local}");
-            assert!(
-                ui.elements()
-                    .iter()
-                    .any(|e| e.text.as_deref() == Some(comparison.as_str()))
-            );
+            let expected = if field == "text" {
+                vec![
+                    "Current note".into(),
+                    now.into(),
+                    "Your draft".into(),
+                    local.into(),
+                ]
+            } else {
+                vec![format!("{label}: now {now}, yours {local}")]
+            };
+            for text in expected {
+                assert!(
+                    ui.elements()
+                        .iter()
+                        .any(|e| !e.exiting && e.text.as_deref() == Some(text.as_str())),
+                    "{text}"
+                );
+            }
             ui.state.apply(Act::CloseOverlay);
         }
         until(&mut ui, "both reviewed", |_| {
@@ -642,13 +661,6 @@ async fn contacts_and_notes_survive_offline_conflict_and_restore() {
         );
         proxy.abort();
     }
-}
-
-fn paragraph(ui: &mut Window, index: usize, text: &str) {
-    ui.state.apply(Act::OpenPage("notes".into()));
-    ui.state.apply(Act::Edit(index));
-    ui.state.block_edit.text = text.into();
-    ui.state.apply(Act::EndEdit);
 }
 
 /// For each network wait, keep typing while the exchange is still suspended.
@@ -710,8 +722,8 @@ async fn words_survive_every_wait_and_a_restart_before_read_back() {
             Duration::from_secs(3),
             until(&mut ui, point, |s| {
                 assert_eq!(
-                    s.db.page("notes").unwrap().body[0].source(),
-                    "Mine first",
+                    s.db.page("notes").unwrap().md,
+                    "Mine first\n\nTwo",
                     "{point}"
                 );
                 assert_eq!(s.db.issue("Z-1").unwrap().title, "During wait", "{point}");
@@ -751,7 +763,7 @@ async fn words_survive_every_wait_and_a_restart_before_read_back() {
                     s.poll(0., tx);
                 });
                 let p = ui.state.db.page("notes").unwrap();
-                assert_eq!(p.body[0].source(), "Mine first", "{point}");
+                assert_eq!(p.md, "Mine first\n\nTwo", "{point}");
                 if p.remote.as_ref().unwrap().rev == "2" {
                     break;
                 }
@@ -766,8 +778,8 @@ async fn words_survive_every_wait_and_a_restart_before_read_back() {
         })
         .await;
         assert_eq!(
-            ui.state.db.page("notes").unwrap().body[0].source(),
-            "Mine first",
+            ui.state.db.page("notes").unwrap().md,
+            "Mine first\n\nTwo",
             "{point}"
         );
         assert_eq!(
@@ -803,10 +815,18 @@ async fn words_survive_every_wait_and_a_restart_before_read_back() {
     }
 }
 
-/// The real server rejects an obsolete base. Whole documents need a comparison.
-/// Independent contact fields can be retried after reading the current revision.
+/// The real server rejects an obsolete base. Projects need a comparison. Independent contact fields
+/// and paragraphs of a page can be retried after reading the current revision.
 #[tokio::test]
 async fn a_failed_pull_between_edits_cannot_hide_somebody_elses_words() {
+    failed_pull_between_edits(false).await;
+}
+/// The same when the page itself can be read, so that its saves do not wait for the pull.
+#[tokio::test]
+async fn a_page_read_during_failed_pulls_hides_nothing_either() {
+    failed_pull_between_edits(true).await;
+}
+async fn failed_pull_between_edits(single_pages: bool) {
     let stack = Stack::new().await;
     let (page, project, contact) = (Id::new_v4(), Id::new_v4(), Id::new_v4());
     let notes = |expected: &str, first: &str| {
@@ -831,7 +851,11 @@ async fn a_failed_pull_between_edits_cannot_hide_somebody_elses_words() {
     let mut ui = window(&login, &file);
     let id = contact.to_string();
     until(&mut ui, "snapshot", |s| s.db.contact(&id).is_some()).await;
-    rules.lock().unwrap().block = Some("/sync");
+    {
+        let mut r = rules.lock().unwrap();
+        (r.block, r.single_pages) = (Some("/sync"), single_pages);
+    }
+    let waiting = if single_pages { [2, 5] } else { [3, 6] };
     stack.op("page.save", notes("1", "Their paragraph")).await;
     stack.op("project.save", shop("1", "Their goal")).await;
     stack
@@ -850,58 +874,39 @@ async fn a_failed_pull_between_edits_cannot_hide_somebody_elses_words() {
     ui.state.apply(Act::Contact(ContactAct::Open(id.clone())));
     ui.state.contacts.company.text = "My company".into();
     ui.state.apply(Act::Contact(ContactAct::Close));
-    until(&mut ui, "first three", |s| s.offline && s.queued == 3).await;
+    until(&mut ui, "first three", |s| {
+        s.offline && s.queued == waiting[0]
+    })
+    .await;
     paragraph(&mut ui, 2, "My fifth");
     ui.state.apply(Act::OpenProject("shop".into()));
     ui.state.apply(Act::Health(Health::Risk));
     ui.state.apply(Act::Contact(ContactAct::Open(id.clone())));
     ui.state.contacts.phone.text = "555123".into();
     ui.state.apply(Act::Contact(ContactAct::Close));
-    until(&mut ui, "second three", |s| s.offline && s.queued == 6).await;
+    until(&mut ui, "second three", |s| {
+        s.offline && s.queued == waiting[1]
+    })
+    .await;
+    let now = stack
+        .op("page.get", json!({"ref":format!("page:{page}")}))
+        .await;
+    // The second edit of the page waits behind the project.
+    let so_far = if single_pages {
+        "Their paragraph\n\nMy third\n\nFive"
+    } else {
+        "Their paragraph\n\nThree\n\nFive"
+    };
+    assert_eq!(now["markdown"], so_far);
     rules.lock().unwrap().block = None;
     wake(&mut ui);
 
-    // The page needs a manual merge within the same field. The project
-    // can reapply both offline edits without changing the new goal.
-    let mut drafts = Vec::new();
-    for op in ["page.save", "project.save"] {
-        until(
-            &mut ui,
-            op,
-            |s| matches!(&s.ov, Some(Overlay::Conflict(p)) if p.op == op),
-        )
-        .await;
-        let Some(Overlay::Conflict(p)) = &ui.state.ov else {
-            unreachable!()
-        };
-        assert_eq!(p.base_rev, "1");
-        drafts.push(p.input.clone());
-        if op == "project.save" {
-            ui.state.apply(Act::Retry(p.key.clone()));
-        } else {
-            ui.state.apply(Act::CloseOverlay);
-        }
-    }
-    assert_eq!(
-        ui.state.db.page("notes").unwrap().body[0].source(),
-        "Their paragraph"
-    );
-    assert_eq!(drafts[0]["markdown"], "One\n\nMy third\n\nMy fifth");
-    for (index, text) in drafts[0]["markdown"]
-        .as_str()
-        .unwrap()
-        .split("\n\n")
-        .enumerate()
-        .skip(1)
-    {
-        paragraph(&mut ui, index, text);
-    }
-    assert_eq!(ui.state.db.project("shop").unwrap().goal, "Their goal");
-    assert_eq!(drafts[1]["name"], "My shop");
-    assert_eq!(drafts[1]["health"], "at_risk");
+    // Different paragraphs and different fields, so both merge without a question, and what the others
+    // wrote stays.
     until(&mut ui, "all three", |s| {
         let c = s.db.contact(&id).unwrap();
         let p = s.db.project("shop").unwrap();
+        assert!(s.ov.is_none(), "nobody has to decide anything");
         !s.offline
             && s.queued == 0
             && c.name == "Their name"
@@ -919,6 +924,7 @@ async fn a_failed_pull_between_edits_cannot_hide_somebody_elses_words() {
             .await["markdown"],
         "Their paragraph\n\nMy third\n\nMy fifth"
     );
+    assert!(ui.state.kept().is_none() && ui.state.ov.is_none());
     assert_eq!(stack.count("SELECT count(*) FROM projects WHERE workspace_id=$1 AND goal='Their goal' AND name='My shop' AND health='at_risk'").await, 1);
     assert_eq!(stack.count("SELECT count(*) FROM contacts WHERE workspace_id=$1 AND name='Their name' AND company='My company' AND phone='555123'").await, 1);
 }
@@ -1067,11 +1073,7 @@ async fn retry_only_my_fields_after_restart_and_after_undoing_keep() {
                 "New name",
                 "Company: now Theirs, yours Mine",
             ),
-            (
-                "note.save",
-                "Note for New name",
-                "Note: now Theirs, yours Mine",
-            ),
+            ("note.save", "Note for New name", "Current note"),
             ("page.save", "Their title", "Use mine"),
         ] {
             until(
@@ -1269,4 +1271,124 @@ async fn editing_the_body_while_the_title_is_in_flight_preserves_both() {
         .await;
     assert_eq!(saved["markdown"], "New body");
     assert_eq!(saved["title"], "New title");
+}
+
+#[tokio::test]
+async fn offline_creations_need_consent_after_a_restore() {
+    review_creations(false).await;
+}
+
+#[tokio::test]
+async fn offline_creations_wait_for_the_restored_snapshot() {
+    review_creations(true).await;
+}
+
+async fn review_creations(interrupt: bool) {
+    let stack = Stack::new().await;
+    let (project, contact, note) = (Id::new_v4(), Id::new_v4(), Id::new_v4());
+    let (mut login, rules) = intercept(&stack).await;
+    let upstream = login.origin.clone();
+    let (port, proxy) = relay(&upstream, 0).await;
+    login.origin = format!("http://127.0.0.1:{port}");
+    let home = Temp::new();
+    let file = home.0.join("db");
+    let mut ui = window(&login, &file);
+    until(&mut ui, "snapshot", |s| !s.db.who.is_empty() && !s.offline).await;
+    disconnect(&mut ui, proxy, &login, &file).await;
+    let writes = [
+        (
+            "project.save",
+            json!({"id":project,"expected":"0","name":"Shop","slug":"shop","health":"unknown","tier":"firma","archived":false}),
+        ),
+        (
+            "contact.save",
+            json!({"id":contact,"expected":"0","project":project,"name":"Alex"}),
+        ),
+        (
+            "note.save",
+            json!({"id":note,"expected":"0","contact":contact,"text":"Call Alex"}),
+        ),
+    ];
+    for (op, input) in &writes {
+        ui.state
+            .live
+            .as_mut()
+            .unwrap()
+            .send(op, "0".into(), input.clone());
+    }
+    until(&mut ui, "queued", |s| s.queued == 3).await;
+    drop(ui);
+    sqlx::query(
+        "UPDATE workspaces SET restores=restores+1,access_epoch=access_epoch+1 WHERE id=$1",
+    )
+    .bind(stack.ws)
+    .execute(&stack.pool)
+    .await
+    .unwrap();
+    if interrupt {
+        // The refusals make it to disk, but the new restore counter does not.
+        rules.lock().unwrap().block = Some("/sync");
+    }
+    let (_, proxy) = relay(&upstream, port).await;
+    let cache = Store::open(Some(&file)).unwrap();
+    let mut ui = window(&login, &file);
+    until(&mut ui, "restore", |s| {
+        s.offline == interrupt && s.queued == 0 && cache.conflicts().unwrap().len() == 3
+    })
+    .await;
+    assert_eq!(
+        stack
+            .count("SELECT count(*) FROM projects WHERE workspace_id=$1 AND slug='shop'")
+            .await,
+        0
+    );
+    let gate = Arc::new(Notify::new());
+    if interrupt {
+        assert!(!matches!(ui.state.ov, Some(Overlay::Conflict(_))));
+        let mut r = rules.lock().unwrap();
+        r.block = None;
+        r.hold_pull = Some(gate.clone());
+    }
+    drop(ui);
+    let mut ui = window(&login, &file);
+    if interrupt {
+        until(&mut ui, "first pull after restart", |s| {
+            !s.db.who.is_empty() && rules.lock().unwrap().waiting > 0
+        })
+        .await;
+        assert!(!matches!(ui.state.ov, Some(Overlay::Conflict(_))));
+        rules.lock().unwrap().hold_pull = None;
+        gate.notify_one();
+    }
+    for (op, _) in writes {
+        until(&mut ui, op, |s| {
+            !s.offline && matches!(&s.ov,Some(Overlay::Conflict(p)) if p.op==op)
+        })
+        .await;
+        ui.frame(0.);
+        assert!(
+            ui.elements()
+                .iter()
+                .any(|e| !e.exiting && e.text.as_deref() == Some("Create again")),
+            "{op}"
+        );
+        let Some(Overlay::Conflict(p)) = &ui.state.ov else {
+            unreachable!()
+        };
+        let key = p.key.clone();
+        ui.state.apply(Act::Retry(key.clone()));
+        until(&mut ui, "saved", |s| {
+            s.queued == 0
+                && cache.pending().unwrap().is_empty()
+                && cache.conflicts().unwrap().iter().all(|(k, _, _)| k != &key)
+        })
+        .await;
+    }
+    until(&mut ui, "all three", |s| {
+        s.db.contact(&contact.to_string())
+            .is_some_and(|c| c.notes.iter().any(|n| n.text == "Call Alex"))
+    })
+    .await;
+    assert_eq!(stack.count("SELECT count(*) FROM contact_notes n JOIN contacts c ON c.id=n.contact_id JOIN projects p ON p.id=c.project_id WHERE n.workspace_id=$1 AND p.slug='shop' AND c.name='Alex' AND n.text='Call Alex'").await,1);
+    proxy.abort();
 }

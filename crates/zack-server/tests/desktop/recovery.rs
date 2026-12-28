@@ -11,11 +11,15 @@ use axum::{
 struct Faults {
     // Drop replies *after* the real server stores the writes.
     lose_comment: bool,
+    lose_answer: bool,
+    answer_posts: usize,
     cut_comment: bool,
     lose_priority: bool,
     block_updates: bool,
     legacy_pages: bool,
     block: Option<&'static str>,
+    /// Pulls fail, and a single page can be read all the same.
+    single_pages: bool,
     lose_titles: bool,
     pause: Option<(&'static str, Arc<tokio::sync::Notify>)>,
     page_posts: usize,
@@ -27,6 +31,7 @@ struct Faults {
     snapshot_cuts: usize,
     attempts: Vec<(String, Bytes, String)>,
     vault_reads: usize,
+    lose_page: bool,
 }
 
 async fn intercept(stack: &Stack) -> (sync::Login, Arc<Mutex<Faults>>) {
@@ -60,6 +65,9 @@ async fn intercept(stack: &Stack) -> (sync::Login, Arc<Mutex<Faults>>) {
                 }
                 let hold = {
                     let mut r = rules.lock().unwrap();
+                    if path.ends_with("/request.answer") {
+                        r.answer_posts += 1;
+                    }
                     if path.ends_with("/page.save") {
                         r.page_posts += 1;
                     }
@@ -68,7 +76,11 @@ async fn intercept(stack: &Stack) -> (sync::Login, Arc<Mutex<Faults>>) {
                             serde_json::from_slice(&body).unwrap();
                         r.note_bases.push(input.expected.to_string());
                     }
-                    if r.block.is_some_and(|op| path.ends_with(op)) {
+                    // Without a pull nobody reads a single page either.
+                    if r.block.is_some_and(|op| {
+                        path.ends_with(op)
+                            || op == "/sync" && !r.single_pages && path.ends_with("/page.get")
+                    }) {
                         return StatusCode::BAD_GATEWAY.into_response();
                     }
                     if r.cut_snapshot
@@ -166,6 +178,12 @@ async fn intercept(stack: &Stack) -> (sync::Login, Arc<Mutex<Faults>>) {
                     return std::future::pending().await;
                 }
                 let mut r = rules.lock().unwrap();
+                if path.ends_with("/page.save") && std::mem::take(&mut r.lose_page) {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                if path.ends_with("/request.answer") && r.lose_answer && status == StatusCode::OK {
+                    return StatusCode::BAD_GATEWAY.into_response();
+                }
                 if path.ends_with("/issue.comment") && std::mem::take(&mut r.lose_comment) {
                     return StatusCode::NOT_FOUND.into_response();
                 }
@@ -369,7 +387,7 @@ async fn refused_comments_return_to_their_issue_and_local_undo_preserves_sync() 
     };
     let mut ui = window(&login, &home.0.join("db"));
     until(&mut ui, "snapshot", |s| s.db.issue("Z-1").is_some()).await;
-    ui.state.apply(Act::NewPage);
+    ui.state.apply(Act::Wiki(Do::New(None)));
     stack
         .op(
             "issue.update",
@@ -440,6 +458,51 @@ async fn undo_of_a_creation_with_a_later_comment_reports_refusal() {
     assert_eq!(ui.state.db.issue("Z-1").unwrap().act[0].text, "Later");
 }
 
+/// The server has the first words and the app does not know it. What is typed until it does is
+/// another save, and nobody is asked to choose between two versions of their own text.
+#[tokio::test]
+async fn a_page_whose_reply_is_lost_keeps_what_is_typed_meanwhile() {
+    let stack = Stack::new().await;
+    let id = Id::new_v4();
+    let page = json!({"id": id, "expected": "0", "slug": "notes", "title": "Notes",
+        "markdown": "eins\n\nzwei\n", "purpose": "knowledge", "scope": "workspace"});
+    stack.op("page.save", page).await;
+    let home = Temp::new();
+    let file = home.0.join("db");
+    let (login, rules) = intercept(&stack).await;
+    let mut ui = window(&login, &file);
+    until(&mut ui, "page", |s| s.db.page("notes").is_some()).await;
+    ui.state.apply(Act::OpenPage("notes".into()));
+    rules.lock().unwrap().lose_page = true;
+    type_page(&mut ui, " A");
+    ui.state.apply(Act::Go(Screen::Wiki));
+    let end = Instant::now() + Duration::from_secs(25);
+    let get = || stack.op("page.get", json!({"ref": "wiki:notes"}));
+    while get().await["markdown"] != "eins A\n\nzwei\n" {
+        assert!(Instant::now() < end, "never arrived");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    type_page(&mut ui, " B");
+    ui.state.apply(Act::Go(Screen::Wiki));
+    let all = "eins A B\n\nzwei\n";
+    ui.state.live.as_mut().unwrap().settle().unwrap();
+    let cache = Store::open(Some(&file)).unwrap();
+    until(&mut ui, "both", |s| {
+        cache.pending().unwrap().is_empty()
+            && s.queued == 0
+            && s.db.page("notes").is_some_and(|p| p.md == all)
+    })
+    .await;
+    assert!(!rules.lock().unwrap().lose_page);
+    assert!(ui.state.kept().is_none() && !ui.state.disputed());
+    assert_eq!(ui.state.wiki.ed.doc.markdown(), all);
+    let page = get().await;
+    assert_eq!(
+        (&page["markdown"], &page["rev"]),
+        (&json!(all), &json!("3"))
+    );
+}
+
 #[tokio::test]
 async fn disjoint_edits_follow_the_acknowledged_revision() {
     let stack = Stack::new().await;
@@ -481,6 +544,58 @@ fn edit_title(ui: &mut Window, id: &str, title: &str) {
     ui.state.apply(Act::Open(id.into()));
     ui.state.title_edit.text = title.into();
     ui.state.apply(Act::Close);
+}
+
+/// Somebody opens the history while the app is reading what is new. It has a connection, so the
+/// versions come.
+#[tokio::test]
+async fn the_history_is_answered_also_when_it_is_asked_for_during_a_pull() {
+    let stack = Stack::new().await;
+    let id = Id::new_v4();
+    let page = |rev: &str, md: &str| {
+        json!({"id": id, "expected": rev, "slug": "notes",
+        "title": "Notes", "markdown": md, "purpose": "knowledge", "scope": "workspace"})
+    };
+    stack.op("page.save", page("0", "One")).await;
+    stack.op("page.save", page("1", "Two")).await;
+    let home = Temp::new();
+    let (login, rules) = intercept(&stack).await;
+    let mut ui = window(&login, &home.0.join("db"));
+    until(&mut ui, "page", |s| s.db.page("notes").is_some()).await;
+    ui.state.apply(Act::OpenPage("notes".into()));
+    ui.frame(0.);
+    let gate = Arc::new(tokio::sync::Notify::new());
+    rules.lock().unwrap().hold_pull = Some(gate.clone());
+    ui.state.live.as_mut().unwrap().vault(false);
+    until(&mut ui, "a pull", |_| rules.lock().unwrap().waiting > 0).await;
+    ui.state.apply(Act::Wiki(Do::History));
+    ui.state.live.as_mut().unwrap().settle().unwrap();
+    rules.lock().unwrap().hold_pull = None;
+    gate.notify_one();
+    until(&mut ui, "versions", |s| {
+        let h = s.wiki.history.as_ref().unwrap();
+        assert_eq!(h.problem, None);
+        h.list.len() == 2
+    })
+    .await;
+}
+
+/// Replace one paragraph of the page and leave it. `usize::MAX` is the title.
+fn paragraph(ui: &mut Window, index: usize, text: &str) {
+    ui.state.apply(Act::OpenPage("notes".into()));
+    ui.update(|s, tx| {
+        if index == usize::MAX {
+            s.wiki.title = rune::TextEdit::new(text);
+            return s.wiki_titled(tx);
+        }
+        let id = s.wiki.ed.doc.blocks[index].id;
+        let field = s.wiki.ed.field(id.into()).unwrap();
+        field.text.clear();
+        field.set_caret(0);
+        field.insert(text);
+        s.wiki_typed(id.into(), tx);
+    });
+    ui.state.apply(Act::Go(Screen::Wiki));
 }
 
 #[tokio::test]
@@ -747,19 +862,20 @@ async fn e_refused_draft_after_escape_and_restart() {
     })
     .await;
     ui.state.apply(Act::OpenPage("notes".into()));
-    ui.state.apply(Act::Edit(0));
-    ui.state.block_edit.text = "My notes".into();
     stack.op("page.save", save("1", "Their notes")).await;
-    ui.state.apply(Act::EndEdit);
-    until(
-        &mut ui,
-        "page conflict",
-        |s| matches!(&s.ov,Some(Overlay::Conflict(p)) if p.op=="page.save"),
-    )
-    .await;
+    paragraph(&mut ui, 0, "My notes");
+    until(&mut ui, "page conflict", |s| s.kept().is_some()).await;
     drop(ui);
     let mut ui = window(&login, &file);
-    until(&mut ui,"page restored",|s| matches!(&s.ov,Some(Overlay::Conflict(p)) if p.input["markdown"].as_str().is_some_and(|t|t.contains("My notes")))).await;
+    until(&mut ui, "page", |s| s.db.page("notes").is_some()).await;
+    // The page is there, so nobody is told that it is gone.
+    let told = ui.state.toast.as_ref().unwrap();
+    assert_eq!(told.act, ToastAct::Page("notes".into()), "{}", told.text);
+    ui.state.apply(Act::OpenPage("notes".into()));
+    until(&mut ui, "page restored", |s| {
+        s.kept().is_some_and(|k| k.mine.md.contains("My notes"))
+    })
+    .await;
     ui.frame(0.);
     assert!(
         ui.elements()
@@ -1025,3 +1141,5 @@ async fn offline_through_restore(legacy: bool) {
     );
     proxy.abort();
 }
+
+mod same_person;

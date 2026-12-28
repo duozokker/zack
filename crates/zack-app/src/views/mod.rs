@@ -149,7 +149,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Screen::My | Screen::Issues => issues::view(s, cx, room),
         Screen::Projects => projects::view(s, cx, room),
         Screen::Views => projects::saved_views(s),
-        Screen::Wiki => wiki::view(s, room),
+        Screen::Wiki => wiki::view(s, cx, room.width),
         Screen::Agents => agents::view(s),
     };
     let mut panel = col()
@@ -186,11 +186,17 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.team {
         root = root.child(overlays::team(s));
     }
-    if let Some(o) = overlays::view(s, size) {
-        root = root.child(o);
-    }
+    root = root.children(overlays::view(s, size));
     if let Some(x) = overlays::toast(s) {
         root = root.child(x);
+    }
+    if s.screen == Screen::Wiki {
+        // Picked blocks hold no focus, and without one only the root hears of a paste.
+        root = root.on_paste_content(|s: &mut State, c, tx| {
+            if s.ov.is_none() && s.locked.is_none() && s.lost().is_none() {
+                s.wiki_paste(c, tx);
+            }
+        });
     }
     if let Some(m) = crate::platform::context::view(s, size) {
         root = root.child(m);
@@ -241,6 +247,12 @@ fn notice(t: &Tokens, key: String, text: &str, more: String, action: El) -> El {
         .child(action)
 }
 fn how_to_read(l: &Legacy) -> String {
+    if l.unsent.is_none() {
+        return format!(
+            "Check the file and its read permissions, then restart Zack.\n{}",
+            l.path.display()
+        );
+    }
     format!("Read them with zack-app --unsent \"{}\"", l.path.display())
 }
 /// Edits an older version left behind. Nothing sends them, so this says where they are.
@@ -684,6 +696,19 @@ mod tests {
     use super::*;
     use crate::platform::{frame, window};
     use rune::{Env, Runtime};
+
+    #[test]
+    fn only_a_readable_cache_offers_export() {
+        let mut file = Legacy {
+            path: "old.sqlite3".into(),
+            unsent: None,
+        };
+        let notice = how_to_read(&file);
+        assert!(notice.contains("old.sqlite3") && notice.contains("restart Zack"));
+        assert!(!notice.contains("--unsent"));
+        file.unsent = Some(2);
+        assert!(how_to_read(&file).contains("--unsent"));
+    }
 
     /// The board, the inbox and the wiki all cut their text for this width.
     #[test]

@@ -14,6 +14,17 @@ const SIGN_IN: SignIn = SignIn {
     front: false,
 };
 
+/// Says that the key is on its way. The page works without it, and the policy of this page allows
+/// exactly these bytes and no other script.
+const SAVING: &str = r#"addEventListener("submit",e=>{const b=e.submitter;if(b?.value==="save"){b.textContent="Saving…";b.ariaBusy="true"}});addEventListener("pageshow",()=>{const b=document.querySelector("[aria-busy]");if(b){b.textContent="Save key";b.ariaBusy=null}})"#;
+static WITH_SAVING: LazyLock<HeaderValue> = LazyLock::new(|| {
+    let hash = STANDARD.encode(sha256(SAVING.as_bytes()));
+    let policy = POLICY.to_str().expect("policy characters");
+    format!("{policy}; script-src 'sha256-{hash}'")
+        .parse()
+        .expect("policy characters")
+});
+
 /// `mail api-key` becomes `MAIL_API_KEY`.
 fn key_name(text: &str) -> String {
     let mut out = String::new();
@@ -255,7 +266,7 @@ async fn show(
                 "<label class=\"c\"><input type=\"checkbox\" name=\"rev\" value=\"{version}\"><span>Replace the stored value. Agents that use it now lose their access.</span></label>"
             );
         }
-        out.push_str("<p class=\"fine\">Nobody can read the value back here. Agents ask before they use it.</p><button class=\"p\" name=\"action\" value=\"save\">Save key</button>");
+        out.push_str("<p class=\"fine\">Nobody can read the value back here. Agents ask before they use it. If the connection breaks, send it again. The key is stored once.</p><button class=\"p\" name=\"action\" value=\"save\">Save key</button>");
     }
     let _ = write!(out, "{}</form>", signed_in_as(caller));
     let mine = mine(app, caller, &typed.collection).await?;
@@ -288,8 +299,12 @@ async fn show(
             "<p class=\"more\"><a href=\"{COLLECTIONS}\">New collection</a></p>"
         );
     }
-    out.push_str(BACK);
-    Ok(page(status, "Add key", &out))
+    let _ = write!(out, "{BACK}<script>{SAVING}</script>");
+    let mut page = page(status, "Add key", &out);
+    let policy = WITH_SAVING.clone();
+    page.headers_mut()
+        .insert(header::CONTENT_SECURITY_POLICY, policy);
+    Ok(page)
 }
 
 pub(super) async fn get(State(app): AppRef, request: Request) -> Response {

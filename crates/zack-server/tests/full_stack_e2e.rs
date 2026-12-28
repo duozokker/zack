@@ -1,6 +1,8 @@
 //! The real `zack-server` process over TCP, as the runtime role under row security,
 //! driven by the real `zack` binary and the sync client of `zack-app`.
 //! Needs `DATABASE_URL`. Every test owns a workspace, a server and a home directory.
+#[path = "../../zack-cli/tests/common/script.rs"]
+mod script;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{TimeDelta, Utc};
 use ed25519_dalek::{Signer, SigningKey};
@@ -255,20 +257,47 @@ impl Stack {
         let input = json!({ "id": Id::new_v4(), "fields": { "title": title }, "mode": "commit" });
         self.op("issue.create", input).await["value"].take()
     }
-    /// Presses Approve on `/connect/:code`, like a person with the link.
-    async fn approve_connection(&self, path: &str) {
+    /// Presses Approve on `/connect/:id`, like a person with the link. `code` is what the program
+    /// shows. The page asks for it only when the browser cannot go back to the program.
+    /// Says whether it did.
+    async fn approve_connection(&self, path: &str, code: &str) -> bool {
         let page = self.get(path).await.is(200);
         assert!(page.body.contains("Approve connection"), "{}", page.body);
         assert!(!page.body.to_lowercase().contains("<script"));
         let csrf = page.hidden("csrf");
-        let done = self
-            .submit(path, &[("csrf", &csrf), ("action", "approve")])
-            .await
-            .is(303);
-        assert_eq!(done.location, path);
+        let mut press = vec![("csrf", &*csrf), ("action", "approve")];
+        if page.body.contains("name=\"code\"") {
+            press.push(("code", code));
+            let done = self.submit(path, &press).await.is(303);
+            assert_eq!(done.location, path);
+            return true;
+        }
+        let page = self.submit(path, &press).await.is(200);
+        let to = after(&page.body, "class=\"p\" href=\"").expect("a way back");
+        let to = to.replace("&amp;", "&");
+        // Another program on this computer finds the port and does not know the state.
+        let (address, _) = to.split_once("&state=").unwrap();
+        for wrong in [
+            format!("{address}&state={}", "x".repeat(43)),
+            address.into(),
+        ] {
+            let reply = self.send(self.http.get(wrong)).await.is(404);
+            assert!(reply.body.is_empty() && reply.location.is_empty());
+        }
+        let back = self.send(self.http.get(to)).await.is(303);
+        assert_eq!(back.location, format!("{}{path}", self.origin));
+        let end = self.get(path).await.is(200);
+        assert!(end.body.contains("Zack is connected"), "{}", end.body);
+        false
     }
     /// `zack connect` in a home of its own, approved in the browser.
     async fn cli(&self, label: &str) -> Cli {
+        let (cli, typed) = self.cli_at(label, &[]).await;
+        assert!(typed, "there is no browser to come back from");
+        cli
+    }
+    /// `env` says at which kind of screen. Also returns whether the page asked for the code.
+    async fn cli_at(&self, label: &str, env: &[(&str, &str)]) -> (Cli, bool) {
         let home = Temp::new();
         fs::create_dir(home.0.join(".claude")).unwrap();
         let mut cli = Cli {
@@ -283,14 +312,23 @@ impl Stack {
             label,
             "--no-daemon",
         ];
-        let mut child = cli.command(&args).await.spawn().unwrap();
+        // A desktop has a program that opens pages. This one opens nothing.
+        let opener = cli.home.0.join("xdg-open");
+        fs::write(&opener, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&opener, fs::Permissions::from_mode(0o700)).unwrap();
+        let path = std::env::var("PATH").unwrap_or_default();
+        let path = format!("{}:{path}", cli.home.0.display());
+        let mut command = cli.command(&args).await;
+        command.env("PATH", path).envs(env.iter().copied());
+        let mut child = command.spawn().unwrap();
         let log = Log::default();
         follow(child.stdout.take().unwrap(), log.clone());
         follow(child.stderr.take().unwrap(), log.clone());
         let link = seen(&log, "the approval link", |log| after(log, "Open ")).await;
         let path = link.strip_prefix(&self.origin).expect("the pinned origin");
         assert!(path.starts_with("/connect/"), "{path}");
-        self.approve_connection(path).await;
+        let code = seen(&log, "the code", |log| after(log, "\nCode ")).await;
+        let typed = self.approve_connection(path, &code).await;
         let status = child.wait().await.unwrap();
         let text = seen(&log, "the briefing", |log| {
             log.contains("\"through\"").then(|| log.to_owned())
@@ -302,7 +340,7 @@ impl Stack {
             "{text}"
         );
         cli.profile = serde_json::from_slice(&fs::read(cli.profile_path()).unwrap()).unwrap();
-        cli
+        (cli, typed)
     }
     /// The owner's own installation, signed in as `zack-app` does it.
     async fn desktop(&self) -> (SigningKey, Value) {
@@ -320,7 +358,8 @@ impl Stack {
         let asked = self.submit("/oauth/device/code", &ask).await.is(200).json();
         let link = text(&asked["verification_uri_complete"]);
         let path = link.strip_prefix(&self.origin).expect("our own link");
-        self.approve_connection(path).await;
+        self.approve_connection(path, text(&asked["user_code"]))
+            .await;
         let redeem = [
             ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
             ("client_id", "zack-app"),
@@ -920,6 +959,11 @@ type SignedIn = (
 /// `first` is what a shell does before it becomes the command. Without it there is no command.
 async fn app_sign_in_by(stack: &Stack, home: &Temp, first: Option<&str>) -> SignedIn {
     use zack_app::signin;
+    // Says in the output of a failed test why the command did not start.
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .with_test_writer()
+        .try_init();
     fs::create_dir_all(home.0.join(".claude")).unwrap();
     fs::create_dir_all(home.0.join(".codex")).unwrap();
     let root = home.0.join("zack");
@@ -933,12 +977,12 @@ async fn app_sign_in_by(stack: &Stack, home: &Temp, first: Option<&str>) -> Sign
         zack_binary().await.display(),
         first.unwrap_or_default()
     );
-    fs::write(&cli, script).unwrap();
-    fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+    script::program(&cli, &script);
     let options = signin::Options {
         origin: stack.origin.clone(),
         root,
         cli: first.map(|_| cli),
+        browser: first.is_some(),
         second: Duration::from_secs(1),
     };
     let handle = signin::start(options, || {}).unwrap();
@@ -950,7 +994,7 @@ async fn app_sign_in_by(stack: &Stack, home: &Temp, first: Option<&str>) -> Sign
                 signin::News::Step(signin::Step::Approve { link, code }) => {
                     let path = link.strip_prefix(&stack.origin).unwrap();
                     assert!(!code.is_empty() && !path.contains(&code), "{link} {code}");
-                    stack.approve_connection(path).await;
+                    stack.approve_connection(path, &code).await;
                     approved += 1;
                 }
                 signin::News::Step(signin::Step::Failed(why)) => panic!("{why}"),
@@ -964,6 +1008,18 @@ async fn app_sign_in_by(stack: &Stack, home: &Temp, first: Option<&str>) -> Sign
         assert!(Instant::now() < until, "the sign-in did not finish");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+}
+
+/// At a screen of this computer one press is enough. Over SSH the browser is somewhere else.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_browser_on_this_computer_comes_back_to_the_command() {
+    let stack = Stack::new().await;
+    let screen = ("DISPLAY", ":0");
+    let (_, typed) = stack.cli_at("Codex", &[screen]).await;
+    assert!(!typed, "the page asked for the code");
+    let far = [screen, ("SSH_CONNECTION", "192.0.2.1 50000 192.0.2.2 22")];
+    let (_, typed) = stack.cli_at("Codex", &far).await;
+    assert!(typed, "the page did not ask for the code");
 }
 
 /// The app and the agents on one computer never act for two people without a word.
@@ -1291,5 +1347,7 @@ async fn overdue_work_ends_at_startup_and_sigterm_stops_the_server() {
 #[path = "desktop/contacts.rs"]
 mod contacts;
 
+#[path = "desktop/wiki.rs"]
+mod wiki;
 #[path = "desktop/writes.rs"]
 mod writes;

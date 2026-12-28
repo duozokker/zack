@@ -16,14 +16,18 @@ use zack_proto::{ErrorCode::*, fsm::request as machine, *};
 /// Private keys inside the stored body. The public body never carries them.
 const WANTED: &str = "_key_batch";
 const RELEASED: &str = "_released";
+/// Inside the stored outcome. An `Outcome` cannot carry it, older listeners refuse new fields there.
+const LATE: &str = "late_at";
 
 /// A deadline that passed before the sweep ran already counts for every reader.
+/// `r` is the request.
 macro_rules! effective {
     () => {
         "CASE WHEN r.deadline<=clock_timestamp() AND r.state IN ('pending','open','pending_release','released')
               THEN CASE WHEN r.kind='ask' AND r.body->>'fallback' IS NOT NULL THEN 'fallback' ELSE 'expired' END ELSE r.state END"
     };
 }
+pub(crate) use effective;
 macro_rules! columns {
     () => {
         concat!(
@@ -469,6 +473,7 @@ async fn card(
                 options,
                 recommended,
                 fallback,
+                ..
             } => {
                 let mut changes = vec![];
                 if let Some(options) = options {
@@ -740,6 +745,7 @@ pub(crate) async fn versioned(
             body: RequestBody::Restricted { capability },
             card: None,
             outcome: None,
+            late_at: None,
             ..saved
         });
     }
@@ -819,6 +825,10 @@ async fn whole(
         } else {
             None
         },
+        late_at: match r.outcome.as_ref().and_then(|o| o.get(LATE)) {
+            Some(at) if full => Some(unjson(at.clone())?),
+            _ => None,
+        },
         url: format!("/requests/{}", r.id),
     })
 }
@@ -873,6 +883,51 @@ pub(crate) async fn unread(
         }
     }
     Ok(out)
+}
+
+/// Settled requests of this connection that nobody there has read, latest first: id,
+/// state, time, what it was about, and the number of the issue that waits.
+pub(crate) async fn answered(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    limit: i64,
+) -> Result<Vec<(Id, String, Time, String, Option<i64>)>, ErrorCode> {
+    // What the deadline decided counts from the deadline, also before the sweep notes it.
+    let found: Vec<(Id, Time, Option<i64>)> = sqlx::query_as(concat!(
+        "SELECT id,at,(SELECT i.number::bigint FROM issues i WHERE i.workspace_id=$1 AND i.id=issue_id)
+         FROM (SELECT r.*,",
+        effective!(),
+        " AS effective,CASE WHEN r.state<>",
+        effective!(),
+        " THEN r.deadline ELSE r.updated_at END AS at FROM requests r
+             WHERE r.workspace_id=$1 AND r.archived_at IS NULL AND r.read_at IS NULL
+               AND (r.requester_connection_id=$2 OR r.claimant_connection_id=$2)
+               AND r.body->>'notice' IS DISTINCT FROM 'true') r
+         WHERE (requester_connection_id=$2 AND effective NOT IN ('pending','open','pending_release','released','withdrawn','expired')
+             OR claimant_connection_id=$2 AND effective='released')
+           AND at>clock_timestamp()-interval '7 days'
+         ORDER BY at DESC,id LIMIT $3",
+    ))
+    .bind(viewer.workspace)
+    .bind(viewer.connection)
+    .bind(limit)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    let ids: Vec<Id> = found.iter().map(|(id, ..)| *id).collect();
+    let requests = requests(tx, viewer, &ids).await?;
+    Ok(found
+        .into_iter()
+        .filter_map(|(id, at, number)| {
+            let r = requests.iter().find(|r| r.id == id)?;
+            let state = crate::access::wire(&r.state);
+            let about = r
+                .card
+                .as_ref()
+                .map_or_else(String::new, |c| c.summary.clone());
+            Some((id, state, at, about, r.issue.and(number)))
+        })
+        .collect())
 }
 
 // ---- Lists ----
@@ -1311,6 +1366,7 @@ pub async fn request_ask(
             .as_ref()
             .is_some_and(|r| !options.contains(r))
         || input.fallback.as_ref().is_some_and(|f| f.trim().is_empty())
+        || input.notice && (!options.is_empty() || input.fallback.is_some())
     {
         return Err(InvalidInput);
     }
@@ -1338,6 +1394,7 @@ pub async fn request_ask(
         options: input.options,
         recommended: input.recommended,
         fallback: input.fallback,
+        notice: input.notice,
     };
     let new = New {
         id: input.id,
@@ -1648,8 +1705,8 @@ pub async fn request_answer(
         }
         Reply::Snooze { .. } => return Err(InvalidInput),
     };
-    // Only key.grant decides about keys.
-    if r.kind == RequestKind::Key {
+    // Only key.grant decides about keys, and a notice decides nothing.
+    if r.kind == RequestKind::Key || r.body["notice"] == true {
         return Err(InvalidTransition);
     }
     let (next, _) = machine::step(Some(r.machine()?), event, ctx)?;
@@ -1660,7 +1717,11 @@ pub async fn request_answer(
         r.body[RELEASED] = true.into();
     }
     if let Reply::Answer { text } = &input.reply {
-        r.outcome = Some(serde_json::json!({ "text": text }));
+        let mut outcome = serde_json::json!({ "text": text });
+        if before == RequestState::Fallback {
+            outcome[LATE] = json(&time)?;
+        }
+        r.outcome = Some(outcome);
     }
 
     let mut frame = Frame::default();

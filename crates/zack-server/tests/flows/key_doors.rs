@@ -2,9 +2,6 @@
 //! nothing that lies on a computer does.
 use super::*;
 
-const LAPTOP: &str = "198.51.100.7:4000";
-const ELSEWHERE: &str = "203.0.113.9:4000";
-
 struct Person {
     id: Id,
     cookie: String,
@@ -17,19 +14,13 @@ impl Person {
     }
 }
 
-fn from(mut request: Request<Body>, peer: &str) -> Request<Body> {
-    let peer = ConnectInfo(peer.parse::<SocketAddr>().unwrap());
-    request.extensions_mut().insert(peer);
-    request
-}
-
 impl Lab {
     async fn ask_as(
         &self,
         key: &Ed25519KeyPair,
         label: &str,
         host: Option<&str>,
-        peer: &str,
+        back: Option<(&str, &str)>,
     ) -> Res {
         let challenge = keys::b64(&keys::sha256(VERIFIER.as_bytes()));
         let key = keys::b64(key.public_key().as_ref());
@@ -40,38 +31,24 @@ impl Lab {
             ("code_challenge", &challenge),
         ];
         fields.extend(host.map(|host| ("host", host)));
+        fields.extend(back.map(|(to, _)| ("redirect_uri", to)));
+        fields.extend(back.map(|(_, state)| ("state", state)));
         let request = Request::post("/oauth/device/code").header(header::CONTENT_TYPE, FORM);
         let request = request.body(Body::from(form(&fields))).unwrap();
-        self.send(from(request, peer)).await
-    }
-    async fn get_from(&self, peer: &str, path: &str, cookie: &str) -> Res {
-        let request = Request::get(path).header(header::COOKIE, cookie);
-        self.send(from(request.body(Body::empty()).unwrap(), peer))
-            .await
-    }
-    async fn submit_from(
-        &self,
-        peer: &str,
-        path: &str,
-        cookie: &str,
-        fields: &[(&str, &str)],
-    ) -> Res {
-        let request = Request::post(path)
-            .header(header::CONTENT_TYPE, FORM)
-            .header(header::COOKIE, cookie)
-            .header(header::ORIGIN, "null")
-            .header("sec-fetch-site", "same-origin");
-        self.send(from(request.body(Body::from(form(fields))).unwrap(), peer))
-            .await
+        self.send(request).await
     }
     /// An agent of this person on a computer with a name.
     async fn on(&self, person: &Person, label: &str, host: &str) -> Device {
         let key = keypair();
-        let asked = self.ask_as(&key, label, Some(host), "127.0.0.1:4000").await;
+        let asked = self.ask_as(&key, label, Some(host), None).await;
         let asked = asked.is(200).json();
         let path = link(&asked);
         let csrf = self.get(&path, &person.cookie).await.is(200).hidden("csrf");
-        let press = [("csrf", csrf.as_str()), ("action", "approve")];
+        let press = [
+            ("csrf", csrf.as_str()),
+            ("action", "approve"),
+            ("code", asked["user_code"].as_str().unwrap()),
+        ];
         self.submit(&path, &person.cookie, &press).await.is(303);
         let code = asked["device_code"].as_str().unwrap();
         let tokens = self.poll(&key, "zack-cli", code, VERIFIER).await.is(200);
@@ -729,42 +706,199 @@ async fn doors_for_json_take_nothing_else() {
 
 // 5. Connecting somebody else's computer
 
-#[tokio::test]
-async fn a_computer_on_another_network_needs_the_code_it_shows() {
-    let lab = Lab::new().await;
-    let mara = Person::new(&lab, "mara", "owner").await;
-    let state = async |asked: &Value| -> String {
+const BACK: &str = "http://127.0.0.1:4000/zack";
+const STATE: &str = "a-state-that-only-the-program-here-knows";
+
+impl Lab {
+    async fn state_of(&self, asked: &Value) -> String {
         sqlx::query_scalar("SELECT state FROM auth_challenges WHERE lookup_digest=$1")
             .bind(keys::sha256(asked["device_code"].as_str().unwrap().as_bytes()).as_slice())
-            .fetch_one(&lab.pool)
+            .fetch_one(&self.pool)
             .await
             .unwrap()
-    };
-    let ask = async |host: Option<&str>| {
-        let asked = lab.ask_as(&keypair(), "Codex", host, LAPTOP).await;
+    }
+    /// Approves without a code and returns the one that the browser takes along.
+    async fn pressed(&self, asked: &Value, cookie: &str) -> String {
+        let path = link(asked);
+        let csrf = self.get(&path, cookie).await.is(200).hidden("csrf");
+        let press = [("csrf", csrf.as_str()), ("action", "approve")];
+        let page = self.submit(&path, cookie, &press).await.is(200);
+        check_page("connect, going back", &page);
+        let to = format!("{BACK}?code=");
+        let refresh = format!("http-equiv=\"refresh\" content=\"0;url={to}");
+        assert!(page.body.contains(&refresh), "{}", page.body);
+        assert!(page.body.contains("Type the code that it shows there."));
+        let link = page.body.split(&format!("href=\"{to}")).nth(1).unwrap();
+        let (code, rest) = link.split_once("&amp;state=").unwrap();
+        assert!(rest.starts_with(&format!("{STATE}\"")), "{rest}");
+        code.to_owned()
+    }
+    async fn redeem(&self, key: &Ed25519KeyPair, asked: &Value, verifier: &str, code: &str) -> Res {
+        let fields = form(&[
+            ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+            ("client_id", "zack-cli"),
+            ("device_code", asked["device_code"].as_str().unwrap()),
+            ("code_verifier", verifier),
+            ("code", code),
+        ]);
+        self.proven(key, "POST", "/oauth/token", FORM, fields, "", &[])
+            .await
+    }
+}
+
+/// The browser goes back to the program on its own computer, and only that program gets anything.
+#[tokio::test]
+async fn one_press_connects_only_the_program_on_this_computer() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let key = keypair();
+    let ask = async || {
+        let back = Some((BACK, STATE));
+        let asked = lab.ask_as(&key, "Codex", Some("studio"), back).await;
         asked.is(200).json()
     };
+    let asked = ask().await;
+    let page = lab.get(&link(&asked), &mara.cookie).await.is(200);
+    check_page("connect, one press", &page);
+    assert!(page.body.contains("studio") && !page.body.contains("name=\"code\""));
+    assert!(
+        page.body
+            .contains("<a href=\"/connect\">Type its code instead.</a>")
+    );
+    let user = asked["user_code"].as_str().unwrap();
+    assert!(!page.body.contains(user), "the page gives the code away");
 
-    // The same network: one press, and the page names the computer.
-    let near = ask(Some("alice-laptop")).await;
-    let (path, code) = (link(&near), near["user_code"].as_str().unwrap());
-    assert!(!path.contains(code), "the link carries the code");
-    let page = lab.get_from(LAPTOP, &path, &mara.cookie).await.is(200);
-    check_page("connect, same network", &page);
-    assert!(page.body.contains("alice-laptop") && page.body.contains(code));
-    assert!(!page.body.contains("name=\"code\""));
+    let code = lab.pressed(&asked, &mara.cookie).await;
+    // Whoever sent the link has everything but this code. For them nothing has happened.
+    let device = asked["device_code"].as_str().unwrap();
+    let polled = lab.poll(&key, "zack-cli", device, VERIFIER).await.is(400);
+    assert_eq!(polled.json()["error"], "authorization_pending");
+    assert_eq!(lab.state_of(&asked).await, "pending");
+    // Whoever only sees the code has neither the verifier nor the key.
+    let other = "y".repeat(43);
+    let refused = lab.redeem(&key, &asked, &other, &code).await.is(400);
+    assert_eq!(refused.json()["error"], "invalid_grant");
+    lab.redeem(&keypair(), &asked, VERIFIER, &code)
+        .await
+        .is(401);
+    lab.redeem(&key, &asked, VERIFIER, &other).await.is(400);
+    assert_eq!(lab.state_of(&asked).await, "pending");
+
+    let tokens = lab.redeem(&key, &asked, VERIFIER, &code).await.is(200);
+    let tokens = tokens.json();
+    let device = Device { key, tokens };
+    device.read(&lab, "/api/v1/ops").await.is(200);
+    // Once, and it ends nothing.
+    lab.redeem(&device.key, &asked, VERIFIER, &code)
+        .await
+        .is(400);
+    device.read(&lab, "/api/v1/ops").await.is(200);
+    let done = lab.get(&link(&asked), &mara.cookie).await.is(200);
+    assert!(done.body.contains("You can close this window."));
+    let kept = format!(
+        "SELECT count(*) FROM auth_challenges WHERE workspace_id=$1 AND purpose LIKE '%{STATE}%'"
+    );
+    assert_eq!(lab.count(&kept).await, 0);
+}
+
+/// The browser ran elsewhere, or somebody pressed twice, or the program came too late.
+#[tokio::test]
+async fn a_press_that_leads_nowhere_leaves_the_typed_code() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let key = keypair();
+    let ask = async || {
+        let back = Some((BACK, STATE));
+        let asked = lab.ask_as(&key, "Codex", None, back).await;
+        asked.is(200).json()
+    };
+    // The second press counts, as the browser shows only that one.
+    let twice = ask().await;
+    let first = lab.pressed(&twice, &mara.cookie).await;
+    let second = lab.pressed(&twice, &mara.cookie).await;
+    lab.redeem(&key, &twice, VERIFIER, &first).await.is(400);
+    lab.redeem(&key, &twice, VERIFIER, &second).await.is(200);
+
+    let asked = ask().await;
+    let code = lab.pressed(&asked, &mara.cookie).await;
+    // Made older, as if a minute had passed.
+    sqlx::query(
+        "UPDATE auth_challenges SET purpose=jsonb_set(purpose::jsonb,'{pressed,until}',to_jsonb(now()-interval '1 second'))::text
+         WHERE workspace_id=$1 AND state='pending'",
+    )
+    .bind(lab.ws)
+    .execute(&lab.pool)
+    .await
+    .unwrap();
+    lab.redeem(&key, &asked, VERIFIER, &code).await.is(400);
+    let path = link(&asked);
+    let page = lab.get(&path, &mara.cookie).await.is(200);
+    check_page("connect, still waiting", &page);
+    assert!(page.body.contains("Is Zack still waiting?") && page.body.contains("name=\"code\""));
     let csrf = page.hidden("csrf");
-    let approve = [("csrf", csrf.as_str()), ("action", "approve")];
-    let done = lab.submit_from(LAPTOP, &path, &mara.cookie, &approve).await;
-    done.is(303);
-    assert_eq!(state(&near).await, "authorized");
+    let mut press = vec![("csrf", csrf.as_str()), ("action", "approve")];
+    press.push(("code", "BCDF-0000"));
+    lab.submit(&path, &mara.cookie, &press).await.is(403);
+    press[2].1 = asked["user_code"].as_str().unwrap();
+    lab.submit(&path, &mara.cookie, &press).await.is(303);
+    let device = asked["device_code"].as_str().unwrap();
+    lab.poll(&key, "zack-cli", device, VERIFIER).await.is(200);
 
-    // Another network: the page says so, and asks for what stands on the other screen.
+    // A closed browser decides nothing. Saying no ends it for the program too.
+    let asked = ask().await;
+    lab.get(&link(&asked), &mara.cookie).await.is(200);
+    assert_eq!(lab.state_of(&asked).await, "pending");
+    let code = lab.pressed(&asked, &mara.cookie).await;
+    let path = link(&asked);
+    let csrf = lab.get(&path, &mara.cookie).await.hidden("csrf");
+    let deny = [("csrf", csrf.as_str()), ("action", "deny")];
+    lab.submit(&path, &mara.cookie, &deny).await.is(303);
+    let denied = lab.redeem(&key, &asked, VERIFIER, &code).await.is(400);
+    assert_eq!(denied.json()["error"], "access_denied");
+}
+
+#[tokio::test]
+async fn a_browser_is_sent_to_its_own_computer_only() {
+    let lab = Lab::new().await;
+    let short = "short";
+    for (to, state) in [
+        ("https://evil.example/zack", STATE),
+        ("http://evil.example:4000/zack", STATE),
+        ("http://localhost:4000/zack", STATE),
+        (
+            "http://127.0.0.1:4000/login?next=https://evil.example",
+            STATE,
+        ),
+        ("zack://127.0.0.1:4000/zack", STATE),
+        (BACK, short),
+        (
+            BACK,
+            "a state with spaces and \"quotes\" in it, long enough",
+        ),
+    ] {
+        let key = keypair();
+        let refused = lab.ask_as(&key, "Codex", None, Some((to, state))).await;
+        let refused = refused.is(400);
+        assert_eq!(refused.json()["error"], "invalid_request", "{to} {state}");
+    }
+    let back = Some(("http://[::1]:4000/zack", STATE));
+    lab.ask_as(&keypair(), "Codex", None, back).await.is(200);
+}
+
+/// Over SSH, on a phone, for an older program: the code decides, wherever the request came from.
+#[tokio::test]
+async fn a_computer_without_a_way_back_needs_the_code_it_shows() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let ask = async |host: Option<&str>| {
+        let asked = lab.ask_as(&keypair(), "Codex", host, None).await;
+        asked.is(200).json()
+    };
     let far = ask(Some("mallory-box")).await;
     let (path, code) = (link(&far), far["user_code"].as_str().unwrap());
-    let page = lab.get_from(ELSEWHERE, &path, &mara.cookie).await.is(200);
-    check_page("connect, another network", &page);
-    for text in ["mallory-box", "another network", "name=\"code\""] {
+    let page = lab.get(&path, &mara.cookie).await.is(200);
+    check_page("connect, with the code", &page);
+    for text in ["mallory-box", "press Deny", "name=\"code\""] {
         assert!(page.body.contains(text), "{text}: {}", page.body);
     }
     assert!(!page.body.contains(code), "the page gives the code away");
@@ -772,12 +906,9 @@ async fn a_computer_on_another_network_needs_the_code_it_shows() {
     for typed in [None, Some(""), Some("BCDF-0000")] {
         let mut press = vec![("csrf", csrf.as_str()), ("action", "approve")];
         press.extend(typed.map(|typed| ("code", typed)));
-        let again = lab
-            .submit_from(ELSEWHERE, &path, &mara.cookie, &press)
-            .await;
-        let again = again.is(403);
+        let again = lab.submit(&path, &mara.cookie, &press).await.is(403);
         assert!(!again.body.contains(code));
-        assert_eq!(state(&far).await, "pending", "{typed:?}");
+        assert_eq!(lab.state_of(&far).await, "pending", "{typed:?}");
     }
     let typed = code.to_lowercase().replace('-', " ");
     let press = [
@@ -785,26 +916,18 @@ async fn a_computer_on_another_network_needs_the_code_it_shows() {
         ("action", "approve"),
         ("code", &typed),
     ];
-    let done = lab
-        .submit_from(ELSEWHERE, &path, &mara.cookie, &press)
-        .await;
-    done.is(303);
-    assert_eq!(state(&far).await, "authorized");
+    lab.submit(&path, &mara.cookie, &press).await.is(303);
+    assert_eq!(lab.state_of(&far).await, "authorized");
 
     // Saying no needs no code. A computer without a name is called that.
     let unnamed = ask(None).await;
     let path = link(&unnamed);
-    let page = lab.get_from(ELSEWHERE, &path, &mara.cookie).await.is(200);
+    let page = lab.get(&path, &mara.cookie).await.is(200);
     assert!(page.body.contains("did not say its name"), "{}", page.body);
     let csrf = page.hidden("csrf");
     let deny = [("csrf", csrf.as_str()), ("action", "deny")];
-    let done = lab.submit_from(ELSEWHERE, &path, &mara.cookie, &deny).await;
-    done.is(303);
-    assert_eq!(state(&unnamed).await, "denied");
-
-    // The address goes with the decision.
-    let kept = "SELECT count(*) FROM auth_challenges WHERE workspace_id=$1 AND purpose LIKE '%198.51.100.7%'";
-    assert_eq!(lab.count(kept).await, 0);
+    lab.submit(&path, &mara.cookie, &deny).await.is(303);
+    assert_eq!(lab.state_of(&unnamed).await, "denied");
 }
 
 /// Typed on our own page, the code is not asked for a second time.
@@ -813,35 +936,34 @@ async fn a_typed_code_is_typed_once() {
     let lab = Lab::new().await;
     let mara = Person::new(&lab, "mara", "owner").await;
     let ask = async |host: &str| {
-        let asked = lab.ask_as(&keypair(), "Codex", Some(host), LAPTOP).await;
+        let asked = lab.ask_as(&keypair(), "Codex", Some(host), None).await;
         asked.is(200).json()
     };
     let asked = ask("server-1").await;
     let code = asked["user_code"].as_str().unwrap();
     let typed = [("code", code)];
-    let moved = lab.submit_from(ELSEWHERE, "/connect", &mara.cookie, &typed);
+    let moved = lab.submit("/connect", &mara.cookie, &typed);
     let moved = moved.await.is(303);
     let path = moved.header("location").to_owned();
     assert_eq!(path, link(&asked));
     let both = format!("{}; {}", mara.cookie, moved.cookie());
-    let page = lab.get_from(ELSEWHERE, &path, &both).await.is(200);
+    let page = lab.get(&path, &both).await.is(200);
     assert!(!page.body.contains("name=\"code\""), "{}", page.body);
     // Not for the one who only got the link, and not for another request.
-    let page = lab.get_from(ELSEWHERE, &path, &mara.cookie).await.is(200);
+    let page = lab.get(&path, &mara.cookie).await.is(200);
     assert!(page.body.contains("name=\"code\""));
     let second = link(&ask("server-2").await);
-    let page = lab.get_from(ELSEWHERE, &second, &both).await.is(200);
+    let page = lab.get(&second, &both).await.is(200);
     assert!(page.body.contains("name=\"code\""));
     // A link that carries the code is not somebody who typed it.
     for given in [format!("/connect/{code}"), format!("/connect?code={code}")] {
-        let mut page = lab.get_from(ELSEWHERE, &given, &mara.cookie).await;
+        let mut page = lab.get(&given, &mara.cookie).await;
         assert!(page.header("set-cookie").is_empty());
         if page.status.as_u16() == 303 {
             let to = page.header("location").to_owned();
-            page = lab.get_from(ELSEWHERE, &to, &mara.cookie).await;
+            page = lab.get(&to, &mara.cookie).await;
         }
         assert!(page.body.contains("name=\"code\""), "{given}");
-        assert!(!page.body.contains("value=\"approve\"") || page.body.contains("another network"));
     }
 }
 
@@ -864,12 +986,13 @@ async fn a_person_signs_out_their_computers_from_the_start_page() {
 
     let request = Request::get("/api/v1/stream")
         .header(header::AUTHORIZATION, lost.bearer())
-        .header(header::ACCEPT, "text/event-stream");
+        .header(header::ACCEPT, "text/event-stream")
+        .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 4000))));
     let request = request.body(Body::empty()).unwrap();
     let mut stream = lab
         .router
         .clone()
-        .oneshot(from(request, "127.0.0.1:4000"))
+        .oneshot(request)
         .await
         .unwrap()
         .into_body();
@@ -1009,7 +1132,7 @@ async fn a_key_card_tells_a_stranger_nothing_about_its_handoff() {
 
 /// The largest handoff there can be still ends in a decision.
 #[tokio::test]
-async fn a_handoff_that_is_cut_keeps_its_keys() {
+async fn a_handoff_that_is_cut_is_not_released() {
     let lab = Lab::new().await;
     let mara = Person::new(&lab, "mara", "owner").await;
     let long = "&".repeat(112);
@@ -1047,32 +1170,28 @@ async fn a_handoff_that_is_cut_keeps_its_keys() {
         worker.op(&lab, "request.claim", claim, &idem).await.is(200);
         format!("/approve/{id}")
     };
-    // Whatever is cut, a text or a name, the keys stay. The work can go on without them.
+    // Whatever is cut, a text or a name, nothing is released, with the keys or without them.
     for (slug, names, text, says) in [
-        ("fits", &some, "&".repeat(3_900), "ask for a shorter text"),
-        (
-            "fits",
-            &some,
-            "\u{1f511}".repeat(3_900),
-            "ask for a shorter text",
-        ),
-        ("wide", &many, "'x".repeat(1_900), "ask for fewer keys"),
+        ("fits", &some, "&".repeat(3_900), "a shorter text"),
+        ("fits", &some, "\u{1f511}".repeat(3_900), "a shorter text"),
+        ("wide", &many, "'x".repeat(1_900), "fewer keys"),
     ] {
-        for action in ["without_key", "reject"] {
-            let path = ask(slug, names, &text).await;
-            let page = lab.get(&path, &mara.cookie).await.is(200);
-            check_page("approve, the largest handoff", &page);
-            assert!(page.body.contains(CUT) && page.body.contains(says));
-            assert!(page.body.contains("NEED ") && !page.body.contains("value=\"with_key\""));
-            let named = |name: &&String| page.body.contains(&format!(">{name}<"));
-            assert_eq!(names.iter().all(|n| named(&n)), slug == "fits");
-            press(&lab, &path, &mara.cookie, &page, "with_key")
-                .await
-                .is(413);
+        let path = ask(slug, names, &text).await;
+        let page = lab.get(&path, &mara.cookie).await.is(200);
+        check_page("approve, the largest handoff", &page);
+        assert!(page.body.contains(CUT) && page.body.contains(says));
+        assert!(page.body.contains("NEED "));
+        let named = |name: &&String| page.body.contains(&format!(">{name}<"));
+        assert_eq!(names.iter().all(|n| named(&n)), slug == "fits");
+        for action in ["with_key", "without_key"] {
+            assert!(!page.body.contains(&format!("value=\"{action}\"")));
             press(&lab, &path, &mara.cookie, &page, action)
                 .await
-                .is(303);
+                .is(413);
         }
+        press(&lab, &path, &mara.cookie, &page, "reject")
+            .await
+            .is(303);
     }
     // One that fits is not cut and sends nobody anywhere.
     for text in ["short".to_owned(), "x".repeat(1_500)] {
@@ -1198,6 +1317,38 @@ async fn cookies_of_a_secure_server_stay_on_it() {
 }
 
 #[tokio::test]
+async fn a_key_sent_again_after_a_lost_answer_is_stored_once() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    lab.shared(&mara, "deploy", &[], &[mara.id]).await;
+    let page = lab.get("/keys", &mara.cookie).await.is(200);
+    check_page("keys, before saving", &page);
+    let before = page.body.split(">Save key<").next().unwrap();
+    assert!(before.contains("If the connection breaks, send it again. The key is stored once."));
+    let csrf = page.hidden("csrf");
+    let fields = [
+        ("csrf", csrf.as_str()),
+        ("collection", "deploy"),
+        ("name", "TOKEN"),
+        ("value", CANARY),
+        ("action", "save"),
+    ];
+    for _ in 0..2 {
+        let done = lab.submit("/keys", &mara.cookie, &fields).await.is(303);
+        assert!(done.header("location").ends_with("saved=deploy/TOKEN"));
+    }
+    let versions = "SELECT count(*) FROM secret_versions WHERE workspace_id=$1";
+    assert_eq!(lab.count(versions).await, 1);
+    // From a new page it is a second key of the same name, and that is refused.
+    let page = lab.get("/keys", &mara.cookie).await.is(200);
+    let csrf = page.hidden("csrf");
+    let mut fresh = fields;
+    fresh[0].1 = &csrf;
+    lab.submit("/keys", &mara.cookie, &fresh).await.is(409);
+    assert_eq!(lab.count(versions).await, 1);
+}
+
+#[tokio::test]
 async fn a_saved_key_is_answered_with_a_way_on() {
     let lab = Lab::new().await;
     let mara = Person::new(&lab, "mara", "owner").await;
@@ -1216,9 +1367,9 @@ async fn a_saved_key_is_answered_with_a_way_on() {
 async fn a_link_says_nothing_before_the_sign_in() {
     let lab = Lab::new().await;
     let key = keypair();
-    let asked = lab.ask_as(&key, "SECRETLABEL", Some("SECRETHOST"), LAPTOP);
+    let asked = lab.ask_as(&key, "SECRETLABEL", Some("SECRETHOST"), None);
     let asked = asked.await.is(200).json();
-    let page = lab.get_from(LAPTOP, &link(&asked), "").await.is(200);
+    let page = lab.get(&link(&asked), "").await.is(200);
     check_page("connect, signed out", &page);
     for text in [
         "SECRETLABEL",
@@ -1238,12 +1389,12 @@ async fn names_with_characters_nobody_sees_are_refused() {
         '\u{2066}', '\u{feff}', '\u{61c}', '\n',
     ] {
         let name = format!("Co{c}dex");
-        lab.ask_as(&keypair(), &name, None, LAPTOP).await.is(400);
-        lab.ask_as(&keypair(), "Codex", Some(&name), LAPTOP)
+        lab.ask_as(&keypair(), &name, None, None).await.is(400);
+        lab.ask_as(&keypair(), "Codex", Some(&name), None)
             .await
             .is(400);
     }
-    lab.ask_as(&keypair(), "Müller's Büro 日本 👩‍💻", Some("büro-1"), LAPTOP)
+    lab.ask_as(&keypair(), "Müller's Büro 日本 👩‍💻", Some("büro-1"), None)
         .await
         .is(200);
 }
@@ -1358,4 +1509,83 @@ async fn a_second_tap_never_denies_what_the_first_one_decided() {
             break;
         }
     }
+}
+
+/// Every form that works once is remembered by the text of its token. The same bytes in another
+/// spelling are no second form.
+#[tokio::test]
+async fn a_form_token_counts_in_one_spelling_only() {
+    fn respelled(token: &str) -> Vec<String> {
+        let other = token.replace('-', "+").replace('_', "/");
+        let all = [format!("{token}="), format!("{token}=="), other];
+        all.into_iter().filter(|text| text != token).collect()
+    }
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let press = async |path: &str, cookie: &str, page: &Res, fields: &[(&str, &str)], good: u16| {
+        let csrf = page.hidden("csrf");
+        let send = async |token: &str| {
+            let mut all = vec![("csrf", token)];
+            all.extend_from_slice(fields);
+            lab.submit(path, cookie, &all).await
+        };
+        send(&csrf).await.is(good);
+        for token in respelled(&csrf) {
+            send(&token).await.is(403);
+        }
+    };
+
+    // A decision.
+    let agent = lab.connect(&mara.cookie, "Codex", "zack-cli").await;
+    let id = Id::new_v4();
+    let ask = json!({ "id": id, "to": mara.id, "question": "Ship it?", "options": ["Yes", "Wait"],
+        "recommended": "Wait", "fallback": "I wait", "deadline": Utc::now() + TimeDelta::hours(1) });
+    agent
+        .op(&lab, "request.ask", ask, "one-spelling-0001")
+        .await
+        .is(200);
+    let path = format!("/approve/{id}");
+    let page = lab.get(&path, &mara.cookie).await.is(200);
+    let rev = page.hidden("rev");
+    let yes = [("rev", &rev[..]), ("action", "option:0")];
+    press(&path, &mara.cookie, &page, &yes, 303).await;
+    let spent = "SELECT count(*) FROM auth_challenges WHERE workspace_id=$1 AND kind='csrf'";
+    assert_eq!(lab.count(spent).await, 1);
+
+    // A collection.
+    let page = lab.get("/keys/collections", &mara.cookie).await.is(200);
+    let (new, shown) = (page.hidden("id"), page.hidden("shown"));
+    let approver = format!("ok:{}", mara.id);
+    let fields = [
+        ("id", &new[..]),
+        ("rev", "0"),
+        ("shown", &shown),
+        ("name", "Deploy"),
+        ("purpose", ""),
+        (&approver, "1"),
+    ];
+    press("/keys/collections", &mara.cookie, &page, &fields, 303).await;
+    let made = "SELECT count(*) FROM key_collections WHERE workspace_id=$1";
+    assert_eq!(lab.count(made).await, 1);
+
+    // A key.
+    let page = lab.get("/keys", &mara.cookie).await.is(200);
+    let fields = [
+        ("collection", "deploy"),
+        ("name", "TOKEN"),
+        ("value", CANARY),
+        ("action", "save"),
+    ];
+    press("/keys", &mara.cookie, &page, &fields, 303).await;
+    let versions = "SELECT count(*) FROM secret_versions WHERE workspace_id=$1";
+    assert_eq!(lab.count(versions).await, 1);
+
+    // A sign-in mail.
+    let (_, email) = lab.human("noor", "member").await;
+    let page = lab.get("/", "").await.is(200);
+    let codes = "SELECT count(*) FROM auth_challenges WHERE workspace_id=$1 AND kind='otp'";
+    let before = lab.count(codes).await;
+    let fields = [("action", "email"), ("email", &email[..])];
+    press("/", &page.cookie(), &page, &fields, 200).await;
+    assert_eq!(lab.count(codes).await, before + 1);
 }

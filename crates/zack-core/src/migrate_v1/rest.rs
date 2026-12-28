@@ -357,6 +357,7 @@ impl Mapper<'_> {
                     .then(|| options.iter().map(|o| (*o).to_owned()).collect()),
                 recommended: recommended.map(str::to_owned),
                 fallback: text(question, "fallback").map(str::to_owned),
+                notice: false,
             };
             let issue = uuid(r, "task_id").filter(|t| self.imported.contains(t));
             let row = json!({"id":id,"created_at":r["created_at"],"updated_at":r["created_at"],"rev":1,"kind":"ask",
