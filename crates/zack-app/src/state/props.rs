@@ -1027,6 +1027,7 @@ impl State {
                     self.props.sub.clear();
                 }
                 self.props.adding = Some(id);
+                self.focus = Some("sub-title");
             }
             Do::AddSub(id) => self.add_sub(&id),
         }
@@ -1125,12 +1126,14 @@ impl State {
             // The next window takes the place of this one.
             Act::Props(Do::Open(..)) => {}
             Act::Props(Do::Label(..)) => {
+                // A press took the focus out of the field, and typing goes on filtering.
+                self.focus = x.field();
                 self.ov = Some(Overlay::Props(Sheet {
                     sel: Some(c.id),
                     ..x
                 }));
             }
-            Act::Props(Do::NewLabel(..) | Do::Rename(..)) => {}
+            Act::Props(Do::NewLabel(..) | Do::Rename(..)) => self.focus = Some("props-labels"),
             _ => self.ov = None,
         }
         self.apply(c.act);
@@ -1604,5 +1607,6 @@ impl State {
         let input = json!({"id": key, "mode": zack_proto::Mode::Commit, "fields": fields});
         self.send("issue.create", None, input);
         self.props.sub.clear();
+        self.focus = Some("sub-title");
     }
 }

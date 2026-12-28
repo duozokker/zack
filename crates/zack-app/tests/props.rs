@@ -233,6 +233,9 @@ fn the_list_of_labels_stays_where_it_opened() {
     ui.click("choice-security");
     assert_eq!(ui.el("props-sheet").rect, at);
     assert_eq!(ui.label("prop-Labels"), "Labels: backend, security");
+    // Typing goes on after a press.
+    ui.keys("perf");
+    assert_eq!(ui.shown("choice-"), ["choice-perf"]);
 }
 
 #[test]

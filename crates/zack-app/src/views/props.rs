@@ -247,7 +247,6 @@ fn children(s: &State, i: &Issue) -> Option<El> {
             .label("New sub-issue")
             .placeholder("Title, Enter adds it", t.ink3)
             .color(t.ink)
-            .autofocus()
             .on_edit(|s: &mut State| &mut s.props.sub)
             .on_submit(move |s: &mut State, tx| {
                 tx.instant();
