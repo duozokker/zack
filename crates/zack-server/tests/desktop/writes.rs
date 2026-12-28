@@ -170,6 +170,10 @@ async fn desktop_writes() {
     // preceding comment has already been acknowledged and is undoable.
     proxy.abort();
     assert!(proxy.await.unwrap_err().is_cancelled());
+    // The relay's open connections end a little later. A comment sent on one of them could have
+    // arrived, and would rightly stay queued.
+    ui.state.live.as_mut().unwrap().vault(false);
+    until(&mut ui, "offline", |s| s.offline).await;
     ui.state.comment.text = "Cancelled".into();
     ui.state.apply(Act::Comment);
     until(&mut ui, "offline comment", |s| s.offline && s.queued == 1).await;
