@@ -45,9 +45,8 @@ impl Ui {
         }
         ui
     }
-    /// A tenth of a second. A window with a field takes no press before its place is known.
     fn draw(&mut self) {
-        for _ in 0..6 {
+        for _ in 0..3 {
             self.0.frame(1.0 / 60.0);
         }
     }
@@ -352,6 +351,7 @@ fn a_due_day_is_understood_before_it_is_taken() {
     ui.key(Key::Enter);
     assert_eq!(ui.label("prop-Due"), "Due: Jan 9");
     ui.act(Act::CloseOverlay);
+    // A press right after the window opens counts, while it still grows.
     ui.click("prop-Due");
     ui.click("choice-none");
     assert!(!ui.has("prop-Due"));
@@ -747,5 +747,10 @@ fn no_window_hides_behind_the_bar_of_the_selection() {
         let [_, y, _, h] = ui.el("props-sheet").rect;
         let bar = ui.el("capsule").rect;
         assert!(y >= 0.0 && y + h <= bar[1], "{key}: {y} {h} {bar:?}");
+        // Fewer rows, and the field is still where it was.
+        ui.keys("b");
+        if ui.has("props-sheet") {
+            assert_eq!(ui.el("props-sheet").rect[1], y, "{key}");
+        }
     }
 }

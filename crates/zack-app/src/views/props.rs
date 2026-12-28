@@ -360,17 +360,6 @@ const ROWS: f32 = 332.0;
 /// And without one: enough for everything the `+` can offer.
 const ALL: f32 = 460.0;
 
-/// The most room a window with a field takes, however many rows are left after a letter.
-fn room(s: &State, x: &Sheet) -> f32 {
-    let rows = match x.kind {
-        Kind::Labels => s.db.labels.len() + 1,
-        Kind::Rename(_) => 1,
-        Kind::Due => 5,
-        _ => 10,
-    };
-    (rows as f32 * 32.0 + 8.0).min(ROWS) + 42.0
-}
-
 /// A list to choose from under the thing it changes, with a field when typing helps.
 pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
     let t = &s.t;
@@ -455,7 +444,10 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
         .role("menu")
         .label(x.title())
         .modal(true, close)
-        .on_layout_tx(move |s: &mut State, _, tx| {
+        .on_layout_tx(move |s: &mut State, [x, y, ..], tx| {
+            if s.props.top.is_none() {
+                s.props.top = Some([x, y]);
+            }
             if s.props.at.is_none() {
                 tx.read_layout(anchor.clone(), |s: &mut State, at, _| {
                     // Opened by a key from something that is not in sight.
@@ -463,25 +455,13 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
                 });
             }
         });
-    let e = match s.props.at {
-        // The rows change with every letter, so the top is settled once, with room for all of them:
-        // below what it belongs to, or else above it.
-        Some([x0, y, w, h]) if typing.is_some() => {
-            let full = room(s, x);
-            let top = if y + h + gap + full <= size.1 - 8.0 {
-                y + h
-            } else {
-                (y - full - 2.0 * gap).max(4.0)
-            };
-            e.anchored_rect([x0, top, w, 0.0], Edge::Bottom, Align::Start, gap)
-                .anchored_flip(false)
-        }
-        Some(at) => e.anchored_rect(at, Edge::Bottom, Align::Start, gap),
-        None => {
-            let e = e.anchored(x.anchor.clone(), Edge::Bottom, Align::Start, gap);
-            // Its place is known one frame later.
-            if typing.is_some() { e.opacity(0.0) } else { e }
-        }
+    let e = match (s.props.top, s.props.at) {
+        // It opens with all its rows. Fewer are left with every letter, and the field stays put.
+        (Some([x, y]), _) if typing.is_some() => e
+            .anchored_rect([x, y, 0.0, 0.0], Edge::Bottom, Align::Start, 0.0)
+            .anchored_flip(false),
+        (_, Some(at)) => e.anchored_rect(at, Edge::Bottom, Align::Start, gap),
+        _ => e.anchored(x.anchor.clone(), Edge::Bottom, Align::Start, gap),
     };
     // At the right edge it slides in, instead of jumping to the other side of the button.
     let e = e.anchored_flip_align(false);

@@ -76,6 +76,8 @@ pub struct Local {
     /// Where the window hangs, read once. What it changes may move the thing it was opened from,
     /// and a list to tick must not move with it.
     pub at: Option<[f32; 4]>,
+    /// Where the open window itself was put. One with a field stays there.
+    pub top: Option<[f32; 2]>,
     pub sub: TextEdit,
     /// The issue whose line for a new sub-issue is open.
     pub adding: Option<String>,
@@ -1080,6 +1082,7 @@ impl State {
                 self.anchor(&kind, &ids)
             }
         };
+        self.props.top = None;
         self.props.find = TextEdit::new(match &kind {
             Kind::Rename(id) => {
                 let label = self.db.labels.iter().find(|l| l.id == *id);
