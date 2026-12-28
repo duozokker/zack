@@ -39,29 +39,19 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 rand = "0.8"
 hex = "0.4"
+toml = "1"
+yaml-rust2 = { version = "0.13", default-features = false }
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 tear-pbt = { git = "https://github.com/anomalyco/tear", tag = "v0.4.0" }
 
-# The layout test draws thousands of windows. Unoptimized, Rune lays them out ten times slower.
-[profile.dev.package]
-rune-core.opt-level = 2
-rune-el.opt-level = 2
-rune-font.opt-level = 2
-rune-layout.opt-level = 2
-rune-motion.opt-level = 2
-rune-paint.opt-level = 2
-rune-runtime.opt-level = 2
-rune-runtime-a11y.opt-level = 2
-rune-runtime-paint.opt-level = 2
-rune.opt-level = 2
-rune-alloc.opt-level = 2
-rune-edit.opt-level = 2
-rune-render-core.opt-level = 2
-rune-svg.opt-level = 2
-rune-text-fonts.opt-level = 2
-rune-text-raster.opt-level = 2
-rune-vector.opt-level = 2
-rune-shape.opt-level = 2
-rune-text.opt-level = 2
-rune-text-types.opt-level = 2
-rune-unicode.opt-level = 2
+# For the layout test alone (the `layout` job in CI): it draws thousands of windows, and unoptimized
+# Rune lays them out ten times slower. Nothing else is built with it.
+[profile.layout]
+inherits = "dev"
+debug = false
+opt-level = 2
+debug-assertions = false
+overflow-checks = false
+
+[profile.layout.package."*"]
+opt-level = 2

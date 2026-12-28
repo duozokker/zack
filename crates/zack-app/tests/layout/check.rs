@@ -1,9 +1,9 @@
 //! What a person would see wrong in one drawn window, read from the element tree.
 //!
 //! All geometry is in the view's points. A finding reports on-screen pixels, which are points times
-//! the zoom. A finding is named by its cause: the part of the app, the element and the kind of
-//! words in it, never a size or a number of pixels, so it stays the same while the app changes
-//! around it.
+//! the zoom. A finding is named by its cause: the part of the app and the name the view gives the
+//! field (`test_id`), never its words, its place or a number of pixels. So two broken fields never
+//! share a line of the list, and a line stays the same while the app changes around it.
 use rune::{ElementInfo, Pick, Runtime};
 use std::collections::HashMap;
 
@@ -64,8 +64,10 @@ impl Kind {
 #[derive(Clone, Debug)]
 pub struct Finding {
     pub kind: Kind,
-    /// The cause: region, element and words.
+    /// The part of the app and the name of the field.
     pub cause: String,
+    /// False when the view gives the field no name, so the finding cannot be listed.
+    pub named: bool,
     /// The end of the sentence, after the scene and size.
     pub what: String,
     /// On-screen pixels, for sorting the worst case to the front.
@@ -80,8 +82,6 @@ pub struct Window<'a> {
     /// a fault of the screen behind a dialog is not counted again under the dialog.
     pub screen: &'a str,
     pub overlay: &'a str,
-    /// Workspace words and what kind of thing each is, longest first.
-    pub names: &'a [(String, &'static str)],
     /// The system's own window buttons, `[left, top, right, bottom]`.
     pub buttons: Option<[f32; 4]>,
 }
@@ -97,19 +97,6 @@ const LAYERS: [&str; 8] = [
     "inspector",
     "contact",
     "capsule",
-];
-/// Keys that end in an id.
-const NUMBERED: [&str; 10] = [
-    "agent-",
-    "project-",
-    "nav-project-",
-    "row-",
-    "approve-",
-    "pal-",
-    "menu-",
-    "legacy-",
-    "revoke-",
-    "undo-",
 ];
 const CONTROLS: [&str; 10] = [
     "button", "radio", "tab", "checkbox", "option", "menuitem", "link", "switch", "textbox",
@@ -129,28 +116,6 @@ fn overlap(a: Edges, b: Edges) -> (f32, f32) {
         a[2].min(b[2]) - a[0].max(b[0]),
         a[3].min(b[3]) - a[1].max(b[1]),
     )
-}
-
-fn key_of(k: &str) -> String {
-    NUMBERED
-        .iter()
-        .find(|p| k.starts_with(*p))
-        .map_or_else(|| k.into(), |p| format!("{p}*"))
-}
-
-/// `«title»` and every other placeholder as `«…»`.
-fn blank(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some((before, after)) = rest.split_once('«') {
-        let Some((_, after)) = after.split_once('»') else {
-            break;
-        };
-        out += before;
-        out += "«…»";
-        rest = after;
-    }
-    out + rest
 }
 
 struct Page<'a> {
@@ -182,59 +147,28 @@ impl Page<'_> {
     }
     fn control(&self, i: usize) -> bool {
         let e = &self.all[i];
-        CONTROLS.contains(&e.role) || e.focusable
+        // The box around a text field passes its clicks on; the field in it is the control.
+        let passes_on =
+            e.role == "textbox" && self.inside(i).any(|j| self.all[j].role == "textbox");
+        (CONTROLS.contains(&e.role) || e.focusable) && !passes_on
     }
-    /// A text with the workspace's own words replaced by what kind of thing they are.
-    fn plain(&self, text: &str) -> String {
-        let mut out = text.replace('\u{2011}', "-");
-        for (name, kind) in self.w.names {
-            if out == *name {
-                out = (*kind).into();
-            } else if name.chars().count() >= 4 && out.contains(name.as_str()) {
-                out = out.replace(name.as_str(), kind);
-            }
-        }
-        // One-letter names only count where they stand alone.
-        let letter = |run: &str| {
-            let found = self
-                .w
-                .names
-                .iter()
-                .find(|n| n.0 == run && run.chars().count() == 1);
-            found.map_or_else(|| run.to_string(), |n| n.1.to_string())
-        };
-        let mut alone = String::new();
-        let mut run = String::new();
-        for c in out.chars().chain(['\0']) {
-            if c.is_alphanumeric() {
-                run.push(c);
-                continue;
-            }
-            alone.push_str(&letter(&run));
-            run.clear();
-            if c != '\0' {
-                alone.push(c);
-            }
-        }
-        // What kind of word stood there depends on the data set, so it is no part of the cause.
-        let alone = blank(&alone);
-        let mut short = String::new();
-        for c in alone.chars() {
-            if !c.is_ascii_digit() {
-                short.push(c);
-            } else if !short.ends_with('#') {
-                short.push('#');
-            }
-        }
-        match short.char_indices().nth(48) {
-            Some((at, _)) => format!("{}…", &short[..at]),
-            None => short,
+    /// Where a click reaches control `i`: the box around a text field counts for the field.
+    fn target(&self, i: usize) -> [f32; 2] {
+        let around = self.up(i).find(|&p| self.all[p].role == "textbox");
+        match around.filter(|_| self.all[i].role == "textbox") {
+            Some(p) => [self.all[p].rect[2], self.all[p].rect[3]],
+            None => [self.all[i].target[2], self.all[i].target[3]],
         }
     }
     fn inside(&self, i: usize) -> impl Iterator<Item = usize> {
         (i + 1..self.all.len()).take_while(move |&j| self.up(j).any(|p| p == i))
     }
-    fn describe(&self, i: usize, show: impl Fn(&str) -> String) -> String {
+    /// The element in a sentence, with the words it shows.
+    fn said(&self, i: usize) -> String {
+        let show = |t: &str| match t.char_indices().nth(40) {
+            Some((at, _)) => format!("{}…", &t[..at]),
+            None => t.to_string(),
+        };
         let e = &self.all[i];
         let named = e.label.as_deref().or(e.accessible_name.as_deref());
         let named = named.filter(|n| !n.is_empty());
@@ -250,40 +184,105 @@ impl Page<'_> {
             e.role.to_string()
         }
     }
-    /// The element in the name of a cause.
-    fn what(&self, i: usize) -> String {
-        self.describe(i, |t| self.plain(t))
-    }
-    /// The element in a sentence.
-    fn said(&self, i: usize) -> String {
-        self.describe(i, |t| match t.char_indices().nth(40) {
-            Some((at, _)) => format!("{}…", &t[..at]),
-            None => t.to_string(),
-        })
-    }
     fn layer(&self, i: usize) -> Option<&str> {
         std::iter::once(i)
             .chain(self.up(i))
             .filter_map(|j| self.all[j].key.as_deref())
             .find(|k| LAYERS.contains(k))
     }
-    fn name(&self, i: usize) -> String {
-        let keys: Vec<&str> = std::iter::once(i)
-            .chain(self.up(i))
-            .filter_map(|j| self.all[j].key.as_deref())
-            .collect();
-        let region = match self.layer(i) {
+    fn sort(&self, i: usize) -> &'static str {
+        if self.control(i) {
+            "control"
+        } else if self.words(i).is_some() {
+            "text"
+        } else if self.all[i].role == "image" {
+            "image"
+        } else {
+            "box"
+        }
+    }
+    /// The `test_id` of `i`. One that starts with a dot names a part of the nearest named element
+    /// around it, such as the label of whichever button it is.
+    fn id(&self, i: usize) -> Option<String> {
+        let id = self.all[i].test_id.as_deref()?;
+        if !id.starts_with('.') {
+            return Some(id.into());
+        }
+        let owner = self.up(i).find(|&p| self.all[p].test_id.is_some())?;
+        Some(self.id(owner)? + id)
+    }
+    /// The name the view gives this field. An element without one of its own goes by the nearest
+    /// named one around it, but only while it is the only one of its sort in there. What a drawing
+    /// is made of goes by the keys its library gives the parts.
+    fn field(&self, i: usize) -> Option<String> {
+        if self.all[i].test_id.is_some() {
+            return self.id(i);
+        }
+        let owner = self.up(i).find(|&p| self.all[p].test_id.is_some())?;
+        let name = self.id(owner)?;
+        if self.all[owner].role == "image" {
+            let part = std::iter::once(i)
+                .chain(self.up(i))
+                .take_while(|&p| p != owner)
+                .find_map(|p| self.all[p].key.as_deref());
+            if let Some(part) = part.and_then(|k| k.split('.').next()) {
+                return Some(format!("{name}/{part}"));
+            }
+        }
+        let sort = self.sort(i);
+        let alike = self
+            .inside(owner)
+            .filter(|&j| !self.gone(j) && self.sort(j) == sort)
+            .count();
+        (alike == 1).then(|| format!("{name}:{sort}"))
+    }
+    fn region(&self, i: usize) -> &str {
+        match self.layer(i) {
             Some("layer" | "menu") => self.w.overlay,
             Some(k) => k,
-            None if keys.contains(&"sidebar") => "sidebar",
+            None if std::iter::once(i)
+                .chain(self.up(i))
+                .any(|j| self.all[j].key.as_deref() == Some("sidebar")) =>
+            {
+                "sidebar"
+            }
             None => self.w.screen,
+        }
+    }
+    /// A finding about element `i`, or about `i` and `other` together.
+    fn finding(
+        &self,
+        kind: Kind,
+        i: usize,
+        other: Option<usize>,
+        end: bool,
+        what: String,
+        px: f32,
+    ) -> Finding {
+        let fields: Vec<Option<String>> = std::iter::once(i)
+            .chain(other)
+            .map(|j| self.field(j))
+            .collect();
+        let named = fields.iter().all(Option::is_some);
+        let cause = if named {
+            let fields: Vec<String> = fields.into_iter().flatten().collect();
+            let end = if end { " at the end" } else { "" };
+            format!("{} > {}{end}", self.region(i), fields.join(" × "))
+        } else {
+            let paths: Vec<String> = std::iter::once(i)
+                .chain(other)
+                .filter(|&j| self.field(j).is_none())
+                .map(|j| format!("{} at {}", self.said(j), self.all[j].path))
+                .collect();
+            format!("{} > {}", self.region(i), paths.join(" and "))
         };
-        let anchor = keys
-            .iter()
-            .find(|k| !LAYERS.contains(k) && **k != "sidebar" && **k != "panel")
-            .map(|k| format!(" > {}", key_of(k)))
-            .unwrap_or_default();
-        format!("{region}{anchor} > {}", self.what(i))
+        Finding {
+            kind,
+            cause,
+            named,
+            what,
+            px,
+        }
     }
 
     /// Follows the ancestors: a scrolling one brings its content back, a clipping one takes it away,
@@ -371,16 +370,12 @@ impl Page<'_> {
                 continue;
             }
             let mut add = |kind, what: String, px: f32| {
-                out.push(Finding {
-                    kind,
-                    cause: self.name(i),
-                    what,
-                    px: px * k,
-                })
+                out.push(self.finding(kind, i, None, false, what, px * k))
             };
             let text = format!("the {}", self.said(i));
-            // An ellipsis needs room to say something first.
-            if e.truncate && e.text_cut && room[0] < 14.0 && tw > room[0] + SLACK {
+            // An ellipsis needs a few letters in front of it to say anything.
+            let letter = tw / self.words(i).map_or(1, |t| t.chars().count()) as f32;
+            if e.truncate && e.text_cut && room[0] < 4.0 * letter && tw > room[0] + SLACK {
                 add(
                     Kind::Cut,
                     format!(
@@ -478,17 +473,13 @@ impl Page<'_> {
             let b = edges(card.rect);
             let out_by = (b[0] - x).max(x + w - b[2]);
             if out_by > 2.0 * SLACK {
-                out.push(Finding {
-                    kind: Kind::Spill,
-                    cause: self.name(i),
-                    what: format!(
-                        "the {} sticks {:.0} px out of {}",
-                        self.said(i),
-                        out_by * self.w.zoom,
-                        self.holder(p)
-                    ),
-                    px: out_by * self.w.zoom,
-                });
+                let what = format!(
+                    "the {} sticks {:.0} px out of {}",
+                    self.said(i),
+                    out_by * self.w.zoom,
+                    self.holder(p)
+                );
+                out.push(self.finding(Kind::Spill, i, None, false, what, out_by * self.w.zoom));
             }
         }
     }
@@ -496,7 +487,7 @@ impl Page<'_> {
     /// The element around, in words.
     fn holder(&self, p: usize) -> String {
         match self.all[p].key.as_deref() {
-            Some(k) => format!("“{}”", key_of(k)),
+            Some(k) => format!("“{k}”"),
             None => "the box around it".into(),
         }
     }
@@ -516,7 +507,7 @@ impl Page<'_> {
                     let runs_over = !self.all[i].truncate && tw > room[0] + SLACK;
                     inks.push((i, now, runs_over));
                 }
-            } else if self.control(i) || self.all[i].role == "image" {
+            } else if self.control(i) || self.all[i].role == "image" || self.boxed(i) {
                 let now = self.now(i, edges(self.all[i].rect));
                 if now[2] - now[0] > SLACK && now[3] - now[1] > SLACK {
                     things.push((i, now));
@@ -526,18 +517,14 @@ impl Page<'_> {
         let family = |a: usize, b: usize| self.up(a).any(|p| p == b) || self.up(b).any(|p| p == a);
         let k = self.w.zoom;
         let mut add = |a: usize, b: usize, x: f32, y: f32| {
-            out.push(Finding {
-                kind: Kind::Overlap,
-                cause: format!("{} × {}", self.name(a), self.what(b)),
-                what: format!(
-                    "the {} and the {} lie over each other by {:.0}×{:.0} px",
-                    self.said(a),
-                    self.said(b),
-                    x * k,
-                    y * k
-                ),
-                px: x.min(y) * k,
-            })
+            let what = format!(
+                "the {} and the {} lie over each other by {:.0}×{:.0} px",
+                self.said(a),
+                self.said(b),
+                x * k,
+                y * k
+            );
+            out.push(self.finding(Kind::Overlap, a, Some(b), false, what, x.min(y) * k));
         };
         // Line boxes are taller than letters, so lines may share a little height.
         let real = |x: f32, y: f32| x > SLACK + 0.5 && y > 3.0;
@@ -547,6 +534,7 @@ impl Page<'_> {
                 if real(x, y)
                     && self.layer(a) == self.layer(b)
                     && !family(a, b)
+                    && !self.painted_over(a, ra, b)
                     && !self.inline(a, b)
                     && !self.inline(b, a)
                 {
@@ -582,12 +570,7 @@ impl Page<'_> {
                 continue;
             }
             let mut add = |kind, what: String, px: f32| {
-                out.push(Finding {
-                    kind,
-                    cause: self.name(i),
-                    what,
-                    px: px * k,
-                })
+                out.push(self.finding(kind, i, None, false, what, px * k))
             };
             let text = format!("the {}", self.said(i));
             let lost = seen.lost[0].0.max(seen.lost[1].0);
@@ -610,7 +593,7 @@ impl Page<'_> {
             if w < 2.0 || h < 2.0 {
                 continue;
             }
-            let [_, _, tw, th] = e.target;
+            let [tw, th] = self.target(i);
             // Half a list row under a fold is a scroll position, not a small button.
             let whole = w >= e.rect[2] - SLACK && h >= e.rect[3] - SLACK;
             if whole && (tw < TARGET - 0.5 || th < TARGET - 0.5) {
@@ -620,38 +603,124 @@ impl Page<'_> {
                     TARGET - tw.min(th),
                 );
             }
-            let (dx, dy) = ((w / 2.0 - 3.0).max(0.0), (h / 2.0 - 3.0).max(0.0));
-            let (mx, my) = (now[0] + w / 2.0, now[1] + h / 2.0);
-            let spots = [(0.0, 0.0), (-dx, -dy), (dx, -dy), (-dx, dy), (dx, dy)];
-            let mut over: Vec<(usize, usize)> = vec![];
-            for (sx, sy) in spots {
-                let Some(j) = self.in_the_way(rt, i, mx + sx, my + sy) else {
-                    continue;
-                };
-                if self.meant_to_cover(i, j) {
-                    continue;
-                }
-                match over.iter_mut().find(|o| o.1 == j) {
-                    Some(o) => o.0 += 1,
-                    None => over.push((1, j)),
-                }
-            }
-            over.sort_by(|a, b| b.cmp(a));
-            if let Some(&(_, j)) = over.first() {
-                let spots: usize = over.iter().map(|o| o.0).sum();
-                let how = if spots >= 3 {
-                    "covered"
-                } else {
-                    "partly covered"
-                };
+            if let Some((how, j)) = self.covered(rt, i, now, false) {
                 add(
                     Kind::Covered,
                     format!("{text} is {how} by the {}", self.said(j)),
-                    spots as f32 * w.min(h) / 5.0,
+                    w.min(h),
                 );
             }
         }
     }
+
+    /// Who takes the clicks of control `i` at five spots of what is on screen.
+    fn covered<S: 'static>(
+        &self,
+        rt: &Runtime<S>,
+        i: usize,
+        now: Edges,
+        end: bool,
+    ) -> Option<(&'static str, usize)> {
+        let (w, h) = (now[2] - now[0], now[3] - now[1]);
+        let (dx, dy) = ((w / 2.0 - 3.0).max(0.0), (h / 2.0 - 3.0).max(0.0));
+        let (mx, my) = (now[0] + w / 2.0, now[1] + h / 2.0);
+        let spots = [(0.0, 0.0), (-dx, -dy), (dx, -dy), (-dx, dy), (dx, dy)];
+        let mut over: Vec<(usize, usize)> = vec![];
+        for (sx, sy) in spots {
+            let Some(j) = self.in_the_way(rt, i, mx + sx, my + sy) else {
+                continue;
+            };
+            if self.meant_to_cover(i, j, end) {
+                continue;
+            }
+            match over.iter_mut().find(|o| o.1 == j) {
+                Some(o) => o.0 += 1,
+                None => over.push((1, j)),
+            }
+        }
+        over.sort_by(|a, b| b.cmp(a));
+        let spots: usize = over.iter().map(|o| o.0).sum();
+        let how = if spots >= 3 {
+            "covered"
+        } else {
+            "partly covered"
+        };
+        over.first().map(|&(_, j)| (how, j))
+    }
+
+    /// With every list scrolled to its end, its last controls have to be on screen and free:
+    /// inside every box around the list, the window included, and under nothing.
+    fn ends<S: 'static>(&self, rt: &Runtime<S>, out: &mut Vec<Finding>) {
+        let k = self.w.zoom;
+        for list in 0..self.all.len() {
+            if self.gone(list) || !self.all[list].scroll_axes[1] {
+                continue;
+            }
+            let controls: Vec<usize> = self
+                .inside(list)
+                .filter(|&i| {
+                    let e = &self.all[i];
+                    !self.gone(i) && self.control(i) && !e.inert && !e.disabled
+                })
+                .collect();
+            let bottom = |i: usize| edges(self.all[i].rect)[3];
+            let last = controls.iter().map(|&i| bottom(i)).fold(0.0, f32::max);
+            for &i in controls.iter().filter(|&&i| bottom(i) >= last - SLACK) {
+                let rect = edges(self.all[i].rect);
+                // Where scrolling sideways brings it, and what every box around it leaves of that.
+                let mut r = rect;
+                for p in self.up(i) {
+                    let a = &self.all[p];
+                    if !(a.clips || a.scroll_axes[0] || a.scroll_axes[1]) {
+                        continue;
+                    }
+                    let b = edges(a.rect);
+                    if a.scroll_axes[0] {
+                        let by = (b[0] - r[0]).max(0.0) - (r[2] - b[2]).max(0.0);
+                        (r[0], r[2]) = (r[0] + by, r[2] + by);
+                    }
+                    r = [
+                        r[0].max(b[0]),
+                        r[1].max(b[1]),
+                        r[2].min(b[2]),
+                        r[3].min(b[3]),
+                    ];
+                }
+                let (w, h) = overlap(r, [0.0, 0.0, self.w.viewport.0, self.w.viewport.1]);
+                let lost = (rect[3] - rect[1] - h.max(0.0)).max(rect[2] - rect[0] - w.max(0.0));
+                let now = self.now(i, rect);
+                let on_screen = now[2] - now[0] >= 2.0 && now[3] - now[1] >= 2.0;
+                let text = format!("the {}", self.said(i));
+                let at = "at the end of the list";
+                if lost > SLACK {
+                    let what = format!("{at}, {text} is still {:.0} px out of reach", lost * k);
+                    out.push(self.finding(Kind::Outside, i, None, true, what, lost * k));
+                } else if let Some((how, j)) =
+                    on_screen.then(|| self.covered(rt, i, now, true)).flatten()
+                {
+                    let what = format!("{at}, {text} is {how} by the {}", self.said(j));
+                    out.push(self.finding(Kind::Covered, i, None, true, what, h * k));
+                }
+            }
+        }
+    }
+
+    /// `over` or a box around it is opaque and lies over all of `ink`, so nobody sees what is under.
+    fn painted_over(&self, under: usize, ink: Edges, over: usize) -> bool {
+        std::iter::once(over)
+            .chain(self.up(over))
+            .take_while(|&p| p != under && !self.up(under).any(|q| q == p))
+            .any(|p| {
+                let e = &self.all[p];
+                let b = edges(e.rect);
+                e.effective_fill.is_some_and(|c| c.a >= 0.99)
+                    && b[0] <= ink[0] + SLACK
+                    && b[1] <= ink[1] + SLACK
+                    && b[2] >= ink[2] - SLACK
+                    && b[3] >= ink[3] - SLACK
+            })
+    }
+
     /// A label of a drawing lies on the drawing.
     fn labels(&self, text: usize, drawing: usize) -> bool {
         let (t, d) = (&self.all[text], &self.all[drawing]);
@@ -664,7 +733,8 @@ impl Page<'_> {
     }
     /// The panel of an issue or a contact is a drawer that closes again, what belongs to a list scrolls out from under
     /// a bar that floats over it, and a link sits inside its own sentence.
-    fn meant_to_cover(&self, i: usize, over: usize) -> bool {
+    /// At the end of a list nothing is left to scroll, so a bar over its last row hides it for good.
+    fn meant_to_cover(&self, i: usize, over: usize, end: bool) -> bool {
         let (mine, theirs) = (self.layer(i), self.layer(over));
         let listed = || {
             std::iter::once(i).chain(self.up(i)).any(|j| {
@@ -673,7 +743,7 @@ impl Page<'_> {
             })
         };
         mine != theirs && matches!(theirs, Some("inspector" | "contact"))
-            || matches!(theirs, Some("toast" | "capsule")) && listed()
+            || !end && matches!(theirs, Some("toast" | "capsule")) && listed()
             || self.inline(i, over)
     }
     /// `part` is a stretch of words inside the paragraph `of`.
@@ -732,18 +802,15 @@ impl Page<'_> {
                 .map(|j| self.all[j].rect[3])
                 .sum();
             if has_words && high < 40.0 && content > high + 8.0 {
-                out.push(Finding {
-                    kind: Kind::NoRoom,
-                    cause: self.name(i),
-                    what: format!(
-                        "the {} has only {:.0} px of height for its content",
-                        e.key
-                            .as_deref()
-                            .map_or("list".into(), |k| format!("list “{}”", key_of(k))),
-                        high * self.w.zoom
-                    ),
-                    px: (40.0 - high) * self.w.zoom,
-                });
+                let what = format!(
+                    "the {} has only {:.0} px of height for its content",
+                    e.key
+                        .as_deref()
+                        .map_or("list".into(), |k| format!("list “{k}”")),
+                    high * self.w.zoom
+                );
+                let px = (40.0 - high) * self.w.zoom;
+                out.push(self.finding(Kind::NoRoom, i, None, false, what, px));
             }
         }
     }
@@ -760,35 +827,61 @@ impl Page<'_> {
                 .map_or_else(|| edges(self.all[i].rect), |l| l.0);
             let (x, y) = overlap(self.now(i, ink), b);
             if x > 0.5 && y > 0.5 {
-                out.push(Finding {
-                    kind: Kind::WindowButtons,
-                    cause: self.name(i),
-                    what: format!(
-                        "the {} lies under the window's own buttons by {:.0}×{:.0} px",
-                        self.said(i),
-                        x * self.w.zoom,
-                        y * self.w.zoom
-                    ),
-                    px: x.min(y) * self.w.zoom,
-                });
+                let what = format!(
+                    "the {} lies under the window's own buttons by {:.0}×{:.0} px",
+                    self.said(i),
+                    x * self.w.zoom,
+                    y * self.w.zoom
+                );
+                let px = x.min(y) * self.w.zoom;
+                out.push(self.finding(Kind::WindowButtons, i, None, false, what, px));
             }
         }
     }
 }
 
-pub fn check<S: 'static>(rt: &Runtime<S>, w: Window) -> Vec<Finding> {
+fn page<'a, S: 'static>(rt: &Runtime<S>, w: Window<'a>) -> Page<'a> {
     let all = rt.elements();
     let mut paths = HashMap::new();
     for (i, e) in all.iter().enumerate() {
         paths.entry(e.path.clone()).or_insert(i);
     }
-    let page = Page { all, paths, w };
+    Page { all, paths, w }
+}
+
+/// Checks the window as it opens, then once more with every list scrolled to its end.
+pub fn check<S: 'static>(rt: &mut Runtime<S>, w: Window) -> Vec<Finding> {
+    let first = page(rt, w);
     let mut out = vec![];
-    page.texts(&mut out);
-    page.boxes(&mut out);
-    page.overlaps(&mut out);
-    page.controls(rt, &mut out);
-    page.lists(&mut out);
-    page.window_buttons(&mut out);
+    first.texts(&mut out);
+    first.boxes(&mut out);
+    first.overlaps(&mut out);
+    first.controls(rt, &mut out);
+    first.lists(&mut out);
+    first.window_buttons(&mut out);
+    // Only a list that holds more than it shows moves when it is scrolled to its end.
+    let lists: Vec<String> = (0..first.all.len())
+        .filter(|&i| first.all[i].scroll_axes[1])
+        .filter(|&i| {
+            let end = edges(first.all[i].rect)[3] + SLACK;
+            first.inside(i).any(|j| edges(first.all[j].rect)[3] > end)
+        })
+        .filter_map(|i| first.all[i].key.clone())
+        .collect();
+    if lists.is_empty() {
+        first.ends(rt, &mut out);
+        return out;
+    }
+    // A list inside a list moves the outer one's end, so twice.
+    for _ in 0..2 {
+        rt.update(|_, tx| {
+            for k in &lists {
+                tx.scroll_to_bottom_instant(k.as_str());
+            }
+        });
+        rt.frame(0.0);
+        rt.frame(0.0);
+    }
+    page(rt, first.w).ends(rt, &mut out);
     out
 }

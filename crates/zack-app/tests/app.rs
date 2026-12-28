@@ -1,6 +1,7 @@
 //! The app driven like a person drives it: real key events through a headless Rune runtime.
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use zack_app::model::*;
+use zack_app::signin::Step;
 use zack_app::state::{Act, Overlay, Screen, State, ToastAct};
 use zack_app::theme::{Accent, Theme};
 use zack_app::{keys, scenes, views};
@@ -18,8 +19,14 @@ impl Ui {
         rt.hooks.on_key_capture = Some(keys::capture);
         rt.enable_key_warnings();
         rt.frame(0.0);
-        rt.frame(0.0);
-        Self(rt)
+        let mut ui = Self(rt);
+        ui.rest();
+        ui
+    }
+    /// The question has been in sight for a moment. The first frame reports that it came into sight.
+    fn rest(&mut self) {
+        self.0.frame(0.0);
+        self.0.frame(0.5);
     }
     fn press(&mut self, key: Key, mods: Mods) {
         self.0.key(KeyEvent { key, mods });
@@ -108,6 +115,86 @@ fn enter_releases_z42_in_the_next_frame() {
     assert_eq!(ui.s().db.leases.len(), before + 1);
 }
 
+/// Which questions are still open.
+fn open(ui: &Ui) -> Vec<&str> {
+    ui.s().db.inbox.iter().map(|a| a.id.as_str()).collect()
+}
+
+#[test]
+fn a_question_takes_no_answer_meant_for_the_one_before() {
+    // Typed ahead: the second Enter arrives while the next question has barely appeared.
+    let mut ui = Ui::new();
+    ui.key(Key::Enter);
+    ui.key(Key::Enter);
+    ui.keys("1e");
+    assert_eq!(open(&ui), ["i2", "i3", "i4"]);
+    ui.rest();
+    ui.key(Key::Enter);
+    assert_eq!(open(&ui), ["i3", "i4"]);
+
+    // The next one hands out three keys. A double click must not reach it.
+    ui.click("option-1");
+    assert_eq!(open(&ui), ["i3", "i4"]);
+    assert!(!ui.s().db.leases.iter().any(|l| l.who == "hermes-fra"));
+    ui.rest();
+    ui.click("option-1");
+    assert_eq!(open(&ui), ["i4"]);
+
+    // Out of a dialog: Enter runs the command, the second Enter stays without effect.
+    let mut ui = Ui::new();
+    ui.rest();
+    ui.press(
+        Key::Command('k'),
+        Mods {
+            cmd: true,
+            ..Mods::default()
+        },
+    );
+    ui.keys("inbox");
+    ui.key(Key::Enter);
+    ui.key(Key::Enter);
+    assert!(ui.s().ov.is_none());
+    assert_eq!(open(&ui).len(), 4);
+
+    // Whoever walks there has chosen the question and need not wait.
+    let mut ui = Ui::new();
+    ui.keys("j2");
+    assert_eq!(open(&ui), ["i1", "i3", "i4"]);
+}
+
+#[test]
+fn a_held_key_moves_but_never_acts() {
+    let hold = |ui: &mut Ui, code: PhysicalKeyCode, key: Key| {
+        for n in 0..90 {
+            let mods = Mods::default();
+            ui.0.physical_key_input(
+                PhysicalInput::Key {
+                    key: code,
+                    mods,
+                    pressed: true,
+                    repeat: n > 0,
+                    text: None,
+                    consumed_mods: mods,
+                },
+                KeyEvent {
+                    key: key.clone(),
+                    mods,
+                },
+                None,
+            );
+            ui.0.frame(1.0 / 30.0);
+        }
+    };
+    // Three seconds on Enter, then on E: one question each.
+    let mut ui = Ui::new();
+    hold(&mut ui, PhysicalKeyCode::Enter, Key::Enter);
+    assert_eq!(open(&ui), ["i2", "i3", "i4"]);
+    hold(&mut ui, PhysicalKeyCode::KeyE, Key::Text("e".into()));
+    assert_eq!(open(&ui), ["i3", "i4"]);
+    hold(&mut ui, PhysicalKeyCode::KeyJ, Key::Text("j".into()));
+    assert_ne!(ui.s().item.as_deref(), Some("i3"), "J keeps walking");
+}
+
 #[test]
 fn a_plain_answer_can_be_undone() {
     let mut ui = Ui::new();
@@ -116,6 +203,12 @@ fn a_plain_answer_can_be_undone() {
     assert_eq!((ui.st("Z-38"), ui.s().db.inbox.len()), (St::Working, 3));
     ui.keys("z");
     assert_eq!((ui.st("Z-38"), ui.s().db.inbox.len()), (St::Needs, 4));
+    // The question is back, and it takes a new answer after a moment like any other.
+    ui.keys("1");
+    assert_eq!(ui.s().db.inbox.len(), 4);
+    ui.rest();
+    ui.keys("1");
+    assert_eq!(ui.s().db.inbox.len(), 3);
 }
 
 #[test]
@@ -248,7 +341,7 @@ fn a_new_issue_is_typed_and_created() {
 }
 
 #[test]
-fn revoking_asks_once_and_the_secret_never_stays() {
+fn revoking_asks_once_and_a_key_is_added_elsewhere() {
     let mut ui = Ui::new();
     ui.keys("gk");
     ui.0.update(|s, tx| s.run(Act::VaultTab(true), tx));
@@ -259,24 +352,20 @@ fn revoking_asks_once_and_the_secret_never_stays() {
     ui.click("revoke-now");
     assert_eq!(ui.s().db.leases.len(), n - 1);
 
+    // The app takes no key value. It says where the page is.
     ui.click("add-key");
-    ui.0.frame(0.0);
-    ui.keys("mail key");
-    ui.key(Key::Enter);
-    ui.0.frame(0.0);
-    ui.keys("hunter2");
-    assert!(!ui.s().key_value.is_empty());
-    assert!(!ui.0.accessibility_json().to_string().contains("hunter2"));
-    ui.key(Key::Escape);
-    assert!(
-        ui.s().key_value.is_empty(),
-        "closing the sheet forgets the value"
+    assert!(ui.s().ov.is_none());
+    assert_eq!(
+        ui.s().toast.as_ref().unwrap().text,
+        "Add it in your browser"
     );
 }
 
 #[test]
 fn every_scene_renders_named_and_without_warnings() {
-    assert_eq!(scenes::SCENES.len(), 29);
+    let names: std::collections::BTreeSet<_> = scenes::SCENES.iter().map(|s| s.0).collect();
+    assert!(!names.is_empty());
+    assert_eq!(names.len(), scenes::SCENES.len(), "two scenes share a name");
     for (name, scene) in scenes::SCENES {
         let mut ui = Ui::new();
         ui.0.update(|s, _| scene(s));
@@ -440,30 +529,134 @@ fn views_hold_no_raw_colors() {
 }
 
 #[test]
-fn sample_data_says_so_and_leads_to_a_real_workspace() {
-    assert!(!Ui::new().has("demo"), "--mock looks as before");
-
-    let mut ui = Ui::of(State::demo(None), 1440.0, 900.0);
-    ui.words("Demo data · Connect");
-    ui.click("demo");
-    ui.0.frame(0.0);
-    assert!(matches!(ui.s().ov, Some(Overlay::Connect)));
-    ui.words("zack connect --url https://zack.artesiana.de");
-    ui.keys("zack.example/");
-    ui.0.frame(0.0);
-    ui.words("zack connect --url https://zack.example");
-    ui.key(Key::Enter);
-    assert_eq!(ui.label("toast"), "Command copied");
-    ui.key(Key::Escape);
+fn the_first_screen_has_one_button_and_no_invented_data() {
+    let server = || Some("https://zack.example".to_string());
+    let mut ui = Ui::of(State::welcome(server(), None), 1440.0, 900.0);
+    ui.words("Welcome to Zack");
+    assert!(!ui.has("server"));
+    assert!(ui.has("sign-in") && !ui.has("sidebar") && !ui.has("demo"));
+    // Shortcuts of the workspace do nothing yet.
+    ui.keys("c");
     assert!(ui.s().ov.is_none());
+    ui.0.update(|s, tx| s.run(Act::Connect, tx));
+    ui.0.frame(0.0);
+    ui.words("Use another server");
+    ui.key(Key::Escape);
+    assert!(ui.s().ov.is_none() && ui.s().welcome.is_some());
+
+    // Looking around is a choice, and every sample screen says what it is.
+    ui.0.update(|s, tx| s.run(Act::Sample, tx));
+    ui.0.frame(0.0);
+    ui.words("Sample data · Sign in");
     ui.0.update(|s, tx| s.run(Act::ResetDemo, tx));
     ui.0.frame(0.0);
     assert!(ui.has("demo"), "fresh sample data is still sample data");
-
-    let ui = Ui::of(State::demo(Some("work.json: broken".into())), 1440.0, 900.0);
-    assert_eq!(ui.label("toast"), "work.json: broken");
+    assert!(!Ui::new().has("demo"), "--mock looks as before");
 }
 
+/// A build that knows no server asks for the address at once, and asks nobody before.
+#[test]
+fn without_a_known_server_the_first_screen_has_the_address_field() {
+    let mut ui = Ui::of(State::welcome(None, None), 960.0, 600.0);
+    ui.words("Welcome to Zack");
+    assert!(ui.has("server") && ui.has("sign-in"));
+    // It has the focus, so nobody has to find it first.
+    ui.keys("zack.example");
+    assert_eq!(ui.s().server.text, "zack.example");
+    ui.0.update(|s, _| s.server.text.clear());
+    // The whole field takes a click, also the part beside the text.
+    let all = ui.0.elements();
+    let input = all.iter().find(|e| e.key.as_deref() == Some("server"));
+    let [x, y, w, h] = input.unwrap().rect;
+    for (x, y) in [(x - 5.0, y + h / 2.0), (x + w + 4.0, y + h / 2.0)] {
+        ui.0.update(|_, tx| tx.blur());
+        ui.0.frame(1.0 / 60.0);
+        assert!(!ui.s().server.focused);
+        ui.0.pointer_down(x, y);
+        ui.0.pointer_up(x, y);
+        ui.0.frame(1.0 / 60.0);
+        assert!(ui.s().server.focused);
+    }
+    ui.0.update(|s, tx| s.run(Act::SignIn, tx));
+    ui.0.frame(0.0);
+    let w = ui.s().welcome.as_ref().unwrap();
+    assert!(w.origin.is_none() && w.ask);
+    // The press did something: it says what is missing.
+    ui.words("Type the address of your team's server first.");
+    // An address that cannot be one is explained next to the field, before any request.
+    ui.0.update(|s, tx| {
+        s.server.text = "http://zack.example".into();
+        s.run(Act::SignIn, tx);
+    });
+    ui.0.frame(0.0);
+    ui.words("Not signed in yet");
+    ui.words("Cannot use http://zack.example as the Zack URL. Use https outside this machine.");
+    assert!(ui.has("server"));
+    assert_eq!(ui.s().server.text, "http://zack.example");
+}
+
+#[test]
+fn every_step_of_the_sign_in_names_the_way_on() {
+    let show = |step: Step, problem: Option<&str>| {
+        let server = Some("https://zack.example".to_string());
+        let mut s = State::welcome(server, problem.map(String::from));
+        s.welcome.as_mut().unwrap().step = step;
+        Ui::of(s, 960.0, 600.0)
+    };
+    let link = "https://zack.example/connect/BCDF-1234".to_string();
+    let code = "BCDF-1234".to_string();
+    let mut ui = show(Step::Approve { link, code }, None);
+    ui.words("Approve in your browser");
+    ui.words("BCDF-1234");
+    ui.words("Open the page again");
+    ui.key(Key::Escape);
+    assert_eq!(ui.s().welcome.as_ref().unwrap().step, Step::Ready);
+    ui.words("Sign in");
+
+    let ui = show(
+        Step::Failed("The code expired before it was approved.".into()),
+        None,
+    );
+    ui.words("The code expired before it was approved.");
+    ui.words("Try again");
+    ui.words("Use another server");
+
+    // Agents that acted for somebody else change hands in sight.
+    let note = "Your agents act for you now, no longer for Mara.";
+    let ui = show(Step::Agents(vec![], Some(note.into())), None);
+    ui.words("Connecting your agents");
+    ui.words(note);
+
+    // Somebody who had a workspace here gets no sample.
+    let ui = show(Step::Ready, Some("profile.json: broken"));
+    ui.words("Sign in again");
+    ui.words("profile.json: broken");
+    let all = ui.0.elements();
+    let sample = |t: &str| t.contains("sample");
+    assert!(!all.iter().any(|e| e.text.as_deref().is_some_and(sample)));
+}
+
+/// Nobody can say for whom the agents act, so the app says that, and does not stop saying it.
+#[test]
+fn what_is_open_about_the_agents_stays_in_sight() {
+    let text = "The agents on this computer may still belong to somebody else.";
+    let mut s = State::mock();
+    s.agents_open = Some(text.into());
+    let mut ui = Ui::of(s, 960.0, 600.0);
+    ui.words(text);
+    ui.words("Try again");
+    // Another message comes and goes. This one stays, on every screen.
+    ui.0.update(|s, _| s.say("Saved", zack_app::state::ToastAct::None));
+    for _ in 0..20 {
+        ui.0.frame(1.0);
+    }
+    for screen in [Screen::Issues, Screen::Agents, Screen::Inbox] {
+        ui.0.update(|s, tx| s.run(Act::Go(screen), tx));
+        ui.0.frame(0.0);
+        assert_eq!(ui.label("agents-open"), text);
+    }
+    assert!(!Ui::new().has("agents-open"));
+}
 #[test]
 fn an_older_cache_with_unsent_edits_stays_in_sight_until_hidden() {
     let mut s = State::mock();

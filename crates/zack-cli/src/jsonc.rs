@@ -40,6 +40,13 @@ pub fn parse(text: &str) -> Parsed<Node> {
 pub fn check_unique(text: &str) -> Parsed<()> {
     parse(text)?.unique()
 }
+/// What the document says. It has to say every name once: of two, a client reads only one, and
+/// nobody could tell what became of the other.
+pub fn read(text: &str) -> Parsed<Value> {
+    let root = parse(text)?;
+    root.unique()?;
+    Ok(root.to_value())
+}
 
 impl Parser<'_> {
     fn error(&self, what: &str) -> String {
@@ -289,6 +296,187 @@ fn insert(text: &str, object: &Node, members: &[Member], key: &str, value: &Valu
         &text[close..]
     )
 }
+/// Removes every value that `gone` names by its path and content, and what is left empty by
+/// that. Items of a list have the key `[]`. Everything else keeps its bytes. Returns the new
+/// text and how many values went.
+pub fn prune(text: &str, gone: &dyn Fn(&[&str], &Value) -> bool) -> Parsed<(String, usize)> {
+    if text.trim().is_empty() {
+        return Ok((text.into(), 0));
+    }
+    let root = parse(text)?;
+    let mut cut = Cut {
+        text,
+        gone,
+        emptied: true,
+        edits: vec![],
+        count: 0,
+    };
+    cut.inside(&root, &mut vec![]);
+    let count = cut.count;
+    Ok((cut.done(), count))
+}
+/// A group of hooks without a hook is only a matcher that matches nothing.
+fn is_group<'a>(keys: impl IntoIterator<Item = &'a String>) -> bool {
+    let keys: Vec<&str> = keys.into_iter().map(String::as_str).collect();
+    keys.contains(&"hooks") && keys.iter().all(|key| ["hooks", "matcher"].contains(key))
+}
+/// The same on what a document says. Whether the value itself goes.
+pub fn prune_value(
+    value: &mut Value,
+    path: &mut Vec<String>,
+    gone: &dyn Fn(&[&str], &Value) -> bool,
+) -> bool {
+    let at: Vec<&str> = path.iter().map(String::as_str).collect();
+    if gone(&at, value) {
+        return true;
+    }
+    let listed = path.last().is_some_and(|key| key == "[]");
+    let mut inside = |key: &str, value: &mut Value| {
+        path.push(key.into());
+        let goes = prune_value(value, path, gone);
+        path.pop();
+        !goes
+    };
+    match value {
+        Value::Object(members) => {
+            let before = members.len();
+            let group = listed && is_group(members.keys());
+            members.retain(|key, value| inside(key, value));
+            before > 0 && (members.is_empty() || group && !members.contains_key("hooks"))
+        }
+        Value::Array(items) => {
+            let before = items.len();
+            items.retain_mut(|value| inside("[]", value));
+            items.is_empty() && before > 0
+        }
+        _ => false,
+    }
+}
+/// Removes `section.key` and nothing else. With `made`, the section goes too once not even a
+/// comment is in it.
+pub fn remove(text: &str, section: &str, key: &str, made: bool) -> Parsed<String> {
+    let one = |text: &str, path: &[&str]| -> Parsed<String> {
+        let mut cut = Cut {
+            text,
+            gone: &|at, _| at == path,
+            emptied: false,
+            edits: vec![],
+            count: 0,
+        };
+        cut.inside(&parse(text)?, &mut vec![]);
+        Ok(cut.done())
+    };
+    let out = one(text, &[section, key])?;
+    let root = parse(&out)?;
+    let Kind::Object(members) = &root.kind else {
+        return Ok(out);
+    };
+    let bare = members.iter().any(|m| {
+        let object = matches!(m.value.kind, Kind::Object(_));
+        let inside = out[m.value.start..m.value.end].trim_matches(['{', '}']);
+        m.key == section && object && inside.trim().is_empty()
+    });
+    if made && bare {
+        one(&out, &[section])
+    } else {
+        Ok(out)
+    }
+}
+struct Cut<'a> {
+    text: &'a str,
+    gone: &'a dyn Fn(&[&str], &Value) -> bool,
+    /// Whether an object or a list goes too once nothing is left in it.
+    emptied: bool,
+    edits: Vec<std::ops::Range<usize>>,
+    count: usize,
+}
+impl Cut<'_> {
+    fn done(mut self) -> String {
+        self.edits.sort_by_key(|e| std::cmp::Reverse(e.start));
+        let mut out = self.text.to_owned();
+        for edit in self.edits {
+            out.replace_range(edit, "");
+        }
+        out
+    }
+    /// Whether this value goes as a whole.
+    fn all<'n>(&mut self, node: &'n Node, path: &mut Vec<&'n str>) -> bool {
+        if (self.gone)(path, &node.to_value()) {
+            self.count += 1;
+            return true;
+        }
+        let kept = self.edits.len();
+        let whole = self.inside(node, path);
+        if whole {
+            self.edits.truncate(kept);
+        }
+        whole
+    }
+    /// Plans the cuts below this value. True once nothing of it is left.
+    fn inside<'n>(&mut self, node: &'n Node, path: &mut Vec<&'n str>) -> bool {
+        let listed = path.last() == Some(&"[]");
+        let mut children = vec![];
+        let mut handlers = false;
+        match &node.kind {
+            Kind::Scalar(_) => return false,
+            Kind::Array(items) => {
+                for item in items {
+                    path.push("[]");
+                    children.push((item.start, item.end, self.all(item, path)));
+                    path.pop();
+                }
+            }
+            Kind::Object(members) => {
+                let group = listed && is_group(members.iter().map(|m| &m.key));
+                for m in members {
+                    path.push(&m.key);
+                    let all = self.all(&m.value, path);
+                    path.pop();
+                    handlers |= all && group && m.key == "hooks";
+                    children.push((m.key_start, m.value.end, all));
+                }
+            }
+        }
+        let last = children.iter().rposition(|c| !c.2);
+        // The document itself stays, even with nothing in it.
+        let nothing = last.is_none() && !children.is_empty();
+        if self.emptied && !path.is_empty() && (handlers || nothing) {
+            return true;
+        }
+        let comma = |end: usize| {
+            let mut p = Parser {
+                text: self.text,
+                at: end,
+            };
+            let _ = p.space();
+            (p.peek() == Some(b',')).then_some(p.at)
+        };
+        for (start, end, _) in children.iter().filter(|c| c.2) {
+            let line = self.text[..*start].trim_end();
+            // A comment in front would swallow what follows on the same line.
+            let noted = line.rfind('\n').map_or(line, |n| &line[n..]).contains("//");
+            let after = comma(*end).map_or(*end, |c| c + 1);
+            let breaks = self.text[after..].trim_start_matches([' ', '\t', '\r']);
+            let from = if noted && !breaks.starts_with('\n') {
+                *start
+            } else {
+                line.len()
+            };
+            self.edits.push(from..*end);
+            if let Some(c) = comma(*end) {
+                self.edits.push(c..c + 1);
+            }
+        }
+        // JSON allows no comma after the last item, so it goes unless there was one before.
+        if let Some(end) = children.last().filter(|c| c.2).map(|c| c.1)
+            && comma(end).is_none()
+            && let Some(c) = last.and_then(|n| comma(children[n].1))
+        {
+            self.edits.push(c..c + 1);
+        }
+        false
+    }
+}
 fn has_comma(tail: &str) -> bool {
     let mut p = Parser { text: tail, at: 0 };
     p.space().is_ok() && p.peek() == Some(b',')
@@ -353,5 +541,42 @@ mod tests {
         }
         assert!(check_unique(r#"{"a":[{"b":1,"b":2}]}"#).is_err());
         assert!(check_unique(r#"{"a":[{"b":1},{"b":2}]}"#).is_ok());
+    }
+    #[test]
+    fn prunes_and_leaves_every_other_byte() {
+        let ours = |path: &[&str], v: &Value| v == "z" || path == ["m", "zack"];
+        for (before, after, count) in [
+            (
+                "{\n  \"a\": 1,\n  \"m\": {\n    \"zack\": {}\n  }\n}\n",
+                "{\n  \"a\": 1\n}\n",
+                1,
+            ),
+            (
+                "{\n  \"m\": {\n    \"zack\": {}, // old\n    \"x\": 1 // keep\n  },\n}\n",
+                "{\n  \"m\": { // old\n    \"x\": 1 // keep\n  },\n}\n",
+                1,
+            ),
+            (r#"{"l":["a","z","b"]}"#, r#"{"l":["a","b"]}"#, 1),
+            (r#"{"l":["a","z"],"k":2}"#, r#"{"l":["a"],"k":2}"#, 1),
+            (r#"{"l":["z","z"],"k":2}"#, r#"{"k":2}"#, 2),
+            (
+                "{\"l\":[\"a\", // why\n\"z\"]}",
+                "{\"l\":[\"a\" // why\n]}",
+                1,
+            ),
+            // The group goes with its last hook, its neighbour stays.
+            (
+                r#"{"hooks":{"Stop":[{"matcher":"*","hooks":["z"]},{"matcher":"b","hooks":["z","k"]}]}}"#,
+                r#"{"hooks":{"Stop":[{"matcher":"b","hooks":["k"]}]}}"#,
+                2,
+            ),
+            (r#"{"hooks":["z"]}"#, "{}", 1),
+            (r#"{"empty":{},"l":[]}"#, r#"{"empty":{},"l":[]}"#, 0),
+            ("", "", 0),
+        ] {
+            let (text, n) = prune(before, &ours).unwrap();
+            assert_eq!((text.as_str(), n), (after, count), "{before}");
+            assert!(text.is_empty() || parse(&text).is_ok(), "{text}");
+        }
     }
 }

@@ -32,19 +32,28 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
             .child(header(t, "Wiki", vec![], vec![]))
             .child(none);
     };
+    let slash = || txt("/", BODY, t.ink3).test_id("crumb-slash");
     let mut top = head(t)
-        .child(txt("Wiki", BODY, t.ink3))
-        .child(txt("/", BODY, t.ink3));
+        .child(txt("Wiki", BODY, t.ink3).test_id("wiki-crumb"))
+        .child(slash());
     if let Some(q) = p.parent.as_ref().and_then(|q| s.db.page(q)) {
         top = top
-            .child(link(t, &q.name, t.ink2, Act::OpenPage(q.id.clone())))
-            .child(txt("/", BODY, t.ink3));
+            .child(link(t, &q.name, t.ink2, Act::OpenPage(q.id.clone())).test_id("wiki-parent"))
+            .child(slash());
     }
     top = top
-        .child(cut(&p.name, BOLD, t.ink).role("heading"))
+        .child(
+            cut(&p.name, BOLD, t.ink)
+                .role("heading")
+                .test_id("wiki-name"),
+        )
         .child(gap())
-        .child(txt(format!("Edited by {}", p.editor), BODY, t.ink3).mr(6.0))
-        .child(ghost(t, "History", t.ink2, Act::Jump("facts")));
+        .child(
+            txt(format!("Edited by {}", p.editor), BODY, t.ink3)
+                .mr(6.0)
+                .test_id("wiki-editor"),
+        )
+        .child(ghost(t, "History", t.ink2, Act::Jump("facts")).test_id("wiki-history"));
     let n = p.back.len();
     if n > 0 {
         let l = if n == 1 {
@@ -52,7 +61,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
         } else {
             format!("{n} backlinks")
         };
-        top = top.child(ghost(t, &l, t.ink2, Act::Jump("back")));
+        top = top.child(ghost(t, &l, t.ink2, Act::Jump("back")).test_id("wiki-backlinks"));
     }
     col().grow(1.0).min_h(0.0).child(top).child(
         row().grow(1.0).min_h(0.0).child(tree(s)).child(
@@ -85,6 +94,7 @@ fn tree(s: &State) -> El {
             .child(ic(&icons::PAGE, 14.0, if cur { t.ink } else { t.ink3 }))
             .child(cut(&p.name, BODY, c).grow(1.0));
         let e = e
+            .test_id("tree-page")
             .key(format!("page-{}", p.id))
             .role("treeitem")
             .label(&*p.name)
@@ -110,7 +120,8 @@ fn tree(s: &State) -> El {
         .hover_fill(t.hover);
     let new = new
         .child(ic(&icons::PLUS, 14.0, t.ink3))
-        .child(txt("New page", BODY, t.ink3));
+        .child(txt("New page", BODY, t.ink3))
+        .test_id("tree-new");
     pane("tree")
         .w(220.0)
         .padding(8.0)
@@ -203,6 +214,7 @@ fn editor(s: &State, style: TextStyle, multi: bool, label: &str) -> El {
     let t = &s.t;
     text_input(&s.block_edit, style)
         .key("block-edit")
+        .test_id("block-edit")
         .label(label)
         .color(t.ink)
         .placeholder("Write something, or type [[ to link a page", t.ink3)
@@ -219,6 +231,7 @@ fn editable(s: &State, e: El, n: usize, label: &str) -> El {
     e.cursor(rune::Cursor::Text)
         .radius(4.0)
         .role("button")
+        .test_id(&format!("block-{}", label.replace(' ', "-")))
         .label(format!("Edit {label}"))
         .key(format!("block-{}-{n}", s.page))
         .on_press(on(Act::Edit(n)))
@@ -250,6 +263,7 @@ fn doc(s: &State, p: &Page) -> El {
         .cursor(rune::Cursor::Pointer)
         .on_press(on(Act::Jump("facts")))
     };
+    let note = note.test_id("page-note");
     let mut e = col()
         .w_full()
         .max_w(680.0)
@@ -286,13 +300,14 @@ fn doc(s: &State, p: &Page) -> El {
                 14.0,
                 t.ink3,
             ))
-            .child(txt("Timeline and facts", MEDIUM, t.ink2));
+            .child(txt("Timeline and facts", MEDIUM, t.ink2).test_id(".name"))
+            .test_id("facts-head");
         let count = if old > 0 {
             format!("{valid} current, {old} superseded")
         } else {
             format!("{valid} current")
         };
-        head = head.child(txt(&count, num(BODY), t.ink3));
+        head = head.child(txt(&count, num(BODY), t.ink3).test_id(".count"));
         let head = head
             .role("button")
             .label(format!("Timeline and facts, {count}"))
@@ -318,7 +333,8 @@ fn doc(s: &State, p: &Page) -> El {
                 .hover_fill(t.hover);
             let x = x
                 .child(ic(&icons::PAGE, 14.0, t.ink3))
-                .child(cut(&b.name, BODY, t.ink));
+                .child(cut(&b.name, BODY, t.ink))
+                .test_id("backlink");
             focusable(
                 x.role("button")
                     .label(&*b.name)
@@ -332,7 +348,12 @@ fn doc(s: &State, p: &Page) -> El {
                 .mt(20.0)
                 .pt(16.0)
                 .border_sides([1.0, 0.0, 0.0, 0.0], t.line)
-                .child(txt("Linked from", BOLD, t.ink).mb(8.0).role("heading"))
+                .child(
+                    txt("Linked from", BOLD, t.ink)
+                        .mb(8.0)
+                        .role("heading")
+                        .test_id("linked-from"),
+                )
                 .children(list),
         );
     }
@@ -346,17 +367,24 @@ fn fact(s: &State, f: &Fact) -> El {
     if old {
         words = words.strike(0, f.text.len(), None);
     }
-    let mut middle = row().grow(1.0).w(0.0).min_w(0.0).gap(6.0).child(words);
+    let mut middle = row()
+        .grow(1.0)
+        .w(0.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .child(words.test_id(".text"));
     if let Some(d) = &f.superseded {
-        middle = middle.child(txt(format!("· Superseded {d}"), META.lh(20.0), t.ink2));
+        let since = txt(format!("· Superseded {d}"), META.lh(20.0), t.ink2);
+        middle = middle.child(since.test_id(".superseded"));
     }
     row()
         .py(9.0)
         .gap(12.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.line)
-        .child(txt(&f.date, num(BODY), t.ink3).w(56.0))
+        .child(txt(&f.date, num(BODY), t.ink3).w(56.0).test_id(".date"))
         .child(middle)
-        .child(txt(&f.source, META.lh(20.0), t.ink3))
+        .child(txt(&f.source, META.lh(20.0), t.ink3).test_id(".source"))
+        .test_id("fact")
 }
 
 fn block(s: &State, b: &Block, n: usize) -> El {
@@ -389,7 +417,13 @@ fn block(s: &State, b: &Block, n: usize) -> El {
                             .items_center()
                             .child(dot(5.0, t.ink3).ml(5.0)),
                     )
-                    .child(inline(s, x, READ, t.ink).grow(1.0).w(0.0).min_w(0.0))
+                    .child(
+                        inline(s, x, READ, t.ink)
+                            .grow(1.0)
+                            .w(0.0)
+                            .min_w(0.0)
+                            .test_id("list-item"),
+                    )
             };
             editable(s, col().children(l.iter().map(line)), n, "list").mb(12.0)
         }
@@ -406,11 +440,13 @@ fn block(s: &State, b: &Block, n: usize) -> El {
 fn figure(s: &State, src: &str, n: usize) -> El {
     let t = &s.t;
     let part = |v: bool, l: &str| (None, l.to_string(), s.source == v, Act::Source(v));
-    let tabs = row().px(8.0).pt(8.0).justify_end().raise().child(segment(
-        t,
-        "Diagram view",
-        vec![part(false, "Diagram"), part(true, "Source")],
-    ));
+    let views = vec![part(false, "Diagram"), part(true, "Source")];
+    let tabs = row()
+        .px(8.0)
+        .pt(8.0)
+        .justify_end()
+        .raise()
+        .child(segment(t, "Diagram view", views).test_id("diagram-view"));
     let source = || {
         editable(s, para(src, MONO.lh(20.0), t.ink2), n, "diagram source")
             .px(16.0)
@@ -447,7 +483,7 @@ fn figure(s: &State, src: &str, n: usize) -> El {
                 col()
                     .items_center()
                     .mt(-6.0)
-                    .child(d.role("image").label("Flow diagram"))
+                    .child(d.role("image").label("Flow diagram").test_id("diagram"))
             })
             .unwrap_or_else(source)
     };

@@ -37,14 +37,19 @@ fn revoke(s: &State, id: String, what: &str, act: Act) -> Vec<El> {
     let t = &s.t;
     if s.sure.as_ref() == Some(&id) {
         vec![
-            ghost(t, "Revoke now", t.needs.ink, act).key("revoke-now"),
-            ghost(t, "Keep", t.ink2, Act::Sure(None)).key("keep"),
+            ghost(t, "Revoke now", t.needs.ink, act)
+                .key("revoke-now")
+                .test_id(".revoke-now"),
+            ghost(t, "Keep", t.ink2, Act::Sure(None))
+                .key("keep")
+                .test_id(".keep"),
         ]
     } else {
         vec![
             ghost(t, "Revoke", t.ink2, Act::Sure(Some(id.clone())))
                 .label(format!("Revoke {what}"))
-                .key(format!("revoke-{id}")),
+                .key(format!("revoke-{id}"))
+                .test_id(".revoke"),
         ]
     }
 }
@@ -62,13 +67,16 @@ fn agents(s: &State) -> El {
         }
         _ => "claude-studio connected in 14 seconds.",
     };
-    let copy =
-        |k, l: &str| button(t, k, Some(&icons::COPY), l, "", Act::CopyPrompt).key("copy-prompt");
+    let copy = |k, l: &str| {
+        button(t, k, Some(&icons::COPY), l, "", Act::CopyPrompt)
+            .key("copy-prompt")
+            .test_id("copy-prompt")
+    };
     // One line above the roster, not a panel: the agents below are the page.
     let connect = table_title(t, "Connect an agent")
         .key("connect")
         .h(44.0)
-        .child(cut(note, BODY, t.ink2))
+        .child(cut(note, BODY, t.ink2).test_id("connect-note"))
         .child(gap())
         .child(if s.conn == 1 {
             copy(Kind::Secondary, "Copy again")
@@ -86,9 +94,9 @@ fn agents(s: &State) -> El {
     let rows = s.db.agents.iter().map(|a| {
         let mut state = row()
             .child(state_dot(s, a.state))
-            .child(txt(a.state.name(), BODY, t.ink));
+            .child(txt(a.state.name(), BODY, t.ink).test_id(".state"));
         if !a.on.is_empty() {
-            state = state.child(link(t, &a.on, t.ink2, Act::Open(a.on.clone())));
+            state = state.child(link(t, &a.on, t.ink2, Act::Open(a.on.clone())).test_id(".on"));
         }
         let what = if live {
             format!("all key access of {}", a.id)
@@ -97,16 +105,26 @@ fn agents(s: &State) -> El {
         };
         table_row(t)
             .key(format!("agent-{}", a.id))
+            .test_id("agent")
             .child(cell(
                 0.25,
                 row()
                     .child(badge(s, &a.id))
-                    .child(cut(&a.id, MEDIUM, t.ink)),
+                    .child(cut(&a.id, MEDIUM, t.ink).test_id(".name")),
             ))
             .child(cell(0.23, state))
-            .child(cell(0.15, row().child(cut(&a.machine, BODY, t.ink2))))
-            .child(cell(0.18, row().child(cut(&a.wake, BODY, t.ink2))))
-            .child(cell(0.19, row().child(cut(&a.access, BODY, t.ink3))))
+            .child(cell(
+                0.15,
+                row().child(cut(&a.machine, BODY, t.ink2).test_id(".machine")),
+            ))
+            .child(cell(
+                0.18,
+                row().child(cut(&a.wake, BODY, t.ink2).test_id(".wake")),
+            ))
+            .child(cell(
+                0.19,
+                row().child(cut(&a.access, BODY, t.ink3).test_id(".access")),
+            ))
             .child(row().w(126.0).gap(8.0).justify_end().children(revoke(
                 s,
                 format!("a:{}", a.id),
@@ -122,6 +140,7 @@ fn agents(s: &State) -> El {
     if s.db.agents.is_empty() {
         inner = inner.child(
             txt("No agent is connected yet.", BODY, t.ink3)
+                .test_id("no-agents")
                 .px(8.0)
                 .py(12.0),
         );
@@ -155,7 +174,7 @@ fn about(t: &Tokens, words: &str) -> [El; 2] {
             .w(0.0)
             .min_w(0.0)
             .pr(12.0)
-            .child(txt(words, BODY, t.ink3)),
+            .child(txt(words, BODY, t.ink3).test_id(".about")),
         el().w(ENDS_W + ACTS_W),
     ]
 }
@@ -177,27 +196,28 @@ fn vault(s: &State) -> El {
             l.machine.clone()
         };
         let ends = if l.min < 10 { t.needs.ink } else { t.ink };
-        let mut acts = row().w(ACTS_W).items_center().gap(8.0).justify_end();
-        if !l.all && s.sure.as_ref() != Some(&id) {
-            let e = ghost(t, "Grant machine access", t.ink2, Act::Extend(l.id.clone()));
-            acts = acts
-                .child(
-                    e.label(format!("Grant {} to every agent on {}", l.key, l.machine))
-                        .key(format!("extend-{}", l.id)),
-                )
-                .child(el().size(1.0, 14.0).mx(2.0).fill(t.line2));
-        }
+        let acts = row().w(ACTS_W).items_center().gap(8.0).justify_end();
         table_row(t)
             .key(format!("lease-{}", l.id))
-            .child(cell(KEY_W, row().child(cut(&l.key, MONO, t.ink))))
+            .test_id("lease")
+            .child(cell(
+                KEY_W,
+                row().child(cut(&l.key, MONO, t.ink).test_id(".name")),
+            ))
             .child(cell(
                 AGENT_W,
                 row()
                     .child(badge(s, &l.who))
-                    .child(cut(&l.who, BODY, t.ink)),
+                    .child(cut(&l.who, BODY, t.ink).test_id(".who")),
             ))
-            .child(cell(WHERE_W, row().child(cut(place, BODY, t.ink2))))
-            .child(cell(ENDS_W, row().child(txt(left(l.min), num(BODY), ends))))
+            .child(cell(
+                WHERE_W,
+                row().child(cut(place, BODY, t.ink2).test_id(".where")),
+            ))
+            .child(cell(
+                ENDS_W,
+                row().child(txt(left(l.min), num(BODY), ends).test_id(".ends")),
+            ))
             .child(acts.children(revoke(
                 s,
                 id,
@@ -210,15 +230,12 @@ fn vault(s: &State) -> El {
         .child(table_head(t, &heads))
         .children(rows);
     if s.db.leases.is_empty() {
-        access = access.child(table_row(t).child(txt(
-            if s.vault_unavailable {
-                "Access unavailable. Reopen the Vault to retry."
-            } else {
-                "No agent can read a key right now."
-            },
-            BODY,
-            t.ink3,
-        )));
+        let why = if s.vault_unavailable {
+            "Access unavailable. Reopen the Vault to retry."
+        } else {
+            "No agent can read a key right now."
+        };
+        access = access.child(table_row(t).child(txt(why, BODY, t.ink3).test_id("no-access")));
     }
     let cols = s.db.vault.iter().map(|c| {
         let open = s.cols.contains(&c.name);
@@ -234,16 +251,19 @@ fn vault(s: &State) -> El {
                 14.0,
                 t.ink3,
             ))
-            .child(txt(&c.name, MEDIUM, t.ink))
-            .child(txt(
-                if n == 1 {
-                    "1 key".into()
-                } else {
-                    format!("{n} keys")
-                },
-                num(BODY),
-                t.ink3,
-            ));
+            .child(txt(&c.name, MEDIUM, t.ink).test_id(".name"))
+            .child(
+                txt(
+                    if n == 1 {
+                        "1 key".into()
+                    } else {
+                        format!("{n} keys")
+                    },
+                    num(BODY),
+                    t.ink3,
+                )
+                .test_id(".count"),
+            );
         let mut head = row()
             .h(44.0)
             .px(8.0)
@@ -254,6 +274,7 @@ fn vault(s: &State) -> El {
             head = head.children(about(t, &used));
         }
         let head = head
+            .test_id("collection")
             .role("button")
             .label(format!("{}, {n} keys", c.name))
             .expanded(open);
@@ -276,9 +297,10 @@ fn vault(s: &State) -> El {
                                 named()
                                     .child(el().w(14.0))
                                     .child(ic(&icons::LOCK, 12.0, t.ink3))
-                                    .child(cut(k, MONO, t.ink)),
+                                    .child(cut(k, MONO, t.ink).test_id(".name")),
                             )
                             .children(about(t, right))
+                            .test_id("collection-key")
                     })),
             );
         }
@@ -292,11 +314,12 @@ fn vault(s: &State) -> El {
                     t,
                     Kind::Secondary,
                     Some(&icons::PLUS),
-                    "Add key",
+                    "Add key in browser",
                     "",
                     Act::AddKey,
                 )
-                .key("add-key"),
+                .key("add-key")
+                .test_id("add-key"),
             ),
         )
         .child(

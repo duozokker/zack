@@ -77,6 +77,25 @@ jobs:
         run: cargo test --locked --workspace --no-fail-fast -- --test-threads=4
         env:
           DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
+      # The programs just built, in the schema the tests left: two agents work through every case.
+      - name: Two agents in the lab
+        timeout-minutes: 3
+        env:
+          DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
+        run: |
+          lab=$RUNNER_TEMP/lab
+          trap 'scripts/lab-env.sh stop "$lab"' EXIT
+          for step in start probe verify; do
+            scripts/lab-env.sh $step "$lab" > "$RUNNER_TEMP/$step.txt" 2>&1 || {
+              cat "$RUNNER_TEMP/$step.txt"
+              echo "::error title=lab-env.sh $step::$(grep -A1 -E '^(FAIL|lab-env:)' "$RUNNER_TEMP/$step.txt" | tr -s '\n ' ' ')"
+              exit 1
+            }
+          done
+          cat "$RUNNER_TEMP/verify.txt"
+      - run: cargo test --locked -p zack-cli --features migration
+        env:
+          DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
       # Whoever tries out a branch takes the programs this job tested instead of building them again.
       # That is a service, so its failure never decides about the pull request.
       - name: Collect the programs
@@ -149,6 +168,23 @@ jobs:
           path: ${{ runner.temp }}/zack-app.png
           if-no-files-found: ignore
 
+  # Every screen in every size, once. It has a job and a cache of its own, because it alone is built
+  # optimized; `cargo test` in the other jobs leaves the windows out.
+  layout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - name: Install libraries Rune links to
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
+      - run: cargo test --locked --profile layout -p zack-app --test layout -- --include-ignored --nocapture
+
   # The image builds from a filtered context (.dockerignore), so a file the
   # build reads can be present in the other jobs and missing in production.
   image:
@@ -172,7 +208,7 @@ jobs:
   # cancelled, because GitHub counts a skipped required check as passed. A draft
   # leaves out the image, so this fails on a draft until a full run has passed.
   check:
-    needs: [lint, test, image]
+    needs: [lint, test, layout, image]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -180,7 +216,7 @@ jobs:
     steps:
       - name: Every part passed
         env:
-          RESULTS: lint=${{ needs.lint.result }} test=${{ needs.test.result }} image=${{ needs.image.result }}
+          RESULTS: lint=${{ needs.lint.result }} test=${{ needs.test.result }} layout=${{ needs.layout.result }} image=${{ needs.image.result }}
         run: |
           echo "$RESULTS"
-          [ "$RESULTS" = "lint=success test=success image=success" ]
+          [ "$RESULTS" = "lint=success test=success layout=success image=success" ]

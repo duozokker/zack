@@ -165,6 +165,17 @@ fn rename(db: &mut Db, wide: bool) {
     for (n, l) in db.leases.iter_mut().enumerate() {
         l.machine = label(n);
     }
+    for (n, c) in db.contacts.iter_mut().enumerate() {
+        (c.name, c.company) = (name(n), project(n));
+        c.email = if wide {
+            "maximiliane.von-hohenstein-lichtenberg@subsidiary.example".into()
+        } else {
+            letter('e')
+        };
+        for (k, note) in c.notes.iter_mut().enumerate() {
+            note.text = words(n + k);
+        }
+    }
     for (n, p) in db.pages.iter_mut().enumerate() {
         p.name = label(n);
         for (k, b) in p.body.iter_mut().enumerate() {
@@ -183,88 +194,4 @@ fn rename(db: &mut Db, wide: bool) {
             (f.text, f.source) = (words(n + k), label(n + k));
         }
     }
-}
-
-/// Everything in the workspace a view may print, with what kind of thing it is. A finding names
-/// the kind, so the same cause reads the same with every data set.
-pub fn names(db: &Db) -> Vec<(String, &'static str)> {
-    let mut out: Vec<(String, &'static str)> = vec![];
-    let mut add = |s: &str, kind: &'static str| {
-        if !s.is_empty() {
-            out.push((s.to_string(), kind));
-        }
-    };
-    for w in &db.who {
-        add(&w.name, "«name»");
-        add(&w.id, "«name»");
-    }
-    for i in &db.issues {
-        add(&i.title, "«title»");
-        add(&i.desc, "«text»");
-        i.labels.iter().for_each(|l| add(l, "«label»"));
-        i.act.iter().for_each(|a| add(&a.text, "«text»"));
-        if let Some(s) = &i.stand {
-            for x in [&s.done, &s.next, &s.needs, &s.goal, &s.at_place] {
-                add(x, "«text»");
-            }
-        }
-    }
-    for p in &db.projects {
-        add(&p.name, "«project»");
-        add(&p.goal, "«text»");
-        p.ms.iter().for_each(|m| add(&m.name, "«milestone»"));
-    }
-    for a in &db.agents {
-        add(&a.id, "«name»");
-        add(&a.machine, "«machine»");
-        add(&a.wake, "«text»");
-        add(&a.access, "«text»");
-    }
-    for a in db.inbox.iter().chain(&db.snoozed) {
-        add(&a.q, "«question»");
-        add(&a.cx, "«text»");
-        for o in &a.opts {
-            add(&o.label, "«option»");
-            add(&o.note, "«text»");
-        }
-        for k in &a.keys {
-            add(&k.name, "«key»");
-            add(&k.right, "«text»");
-        }
-    }
-    for q in &db.quiet {
-        add(&q.q, "«question»");
-        add(&q.text, "«text»");
-    }
-    for v in &db.views {
-        add(&v.name, "«view»");
-        add(&v.caption, "«text»");
-    }
-    for c in &db.vault {
-        add(&c.name, "«collection»");
-        add(&c.last, "«text»");
-        for (key, use_) in &c.keys {
-            add(key, "«key»");
-            add(use_, "«text»");
-        }
-    }
-    for p in &db.pages {
-        add(&p.name, "«page»");
-        for b in &p.body {
-            match b {
-                Block::P(s) => add(s, "«text»"),
-                Block::H(s) => add(s, "«heading»"),
-                Block::Ul(l) => l.iter().for_each(|s| add(s, "«text»")),
-                Block::Issues(_) | Block::Mermaid(_) => {}
-            }
-        }
-        for f in &p.facts {
-            add(&f.text, "«text»");
-            add(&f.source, "«source»");
-        }
-    }
-    // The longest first, so a name never cuts a longer one apart.
-    out.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.cmp(b)));
-    out.dedup_by(|a, b| a.0 == b.0);
-    out
 }

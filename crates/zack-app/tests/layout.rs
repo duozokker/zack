@@ -1,8 +1,15 @@
 //! Nobody has to look for cut words and overlaps by eye: this draws every screen in every size,
 //! zoom, text length and kind of data, and names what a person would see wrong, one sentence each.
 //!
-//! `layout-known.txt` lists the causes that are there today. A new one fails the test, and so does
-//! one that is listed but fixed, so the list only gets shorter.
+//! `layout-known.txt` lists what is wrong today, one `kind | part > field | window` a line. The field
+//! is the name a view gives it (`test_id`). `window` says where it was seen: `ordinary` is 1280×800
+//! or larger at 100 % with English words and demo data, `ordinary-long` the same sizes with longer
+//! words, `stress` anything smaller or zoomed. A new line fails the test, and so does one that is
+//! listed but fixed, so the list only gets shorter. A finding about a field without a name and a
+//! crash can never be listed.
+//!
+//! A plain `cargo test` leaves the windows out. CI draws them in a job of their own:
+//! `cargo test --profile layout -p zack-app --test layout -- --include-ignored`
 //!
 //! - `ZACK_LAYOUT_UPDATE=1` writes the list anew.
 //! - `ZACK_LAYOUT_REPORT=<file>` writes every finding as sentences, the worst first.
@@ -13,6 +20,8 @@ mod check;
 mod data;
 #[path = "layout/fonts.rs"]
 mod fonts;
+#[path = "layout/planted.rs"]
+mod planted;
 
 use check::{Finding, Kind, Window, check};
 use data::Data;
@@ -20,7 +29,6 @@ use rune::{ChromeInsets, Env, Runtime};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
 use zack_app::state::{Act, Screen, State, ToastAct};
 use zack_app::{keys, scenes, views};
 
@@ -34,6 +42,12 @@ const SIZES: [(f32, f32); 5] = [
 ];
 const ZOOMS: [f32; 3] = [0.8, 1.0, 1.6];
 const KNOWN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/layout-known.txt");
+/// Whether the app draws its own title bar, under the window's buttons. Set it in the change that
+/// does: the test fails while this and the app disagree, on any of the three platforms.
+const OWN_TITLE_BAR: bool = false;
+const PLATFORMS: [&str; 3] = ["macOS", "Windows", "GNOME"];
+/// What every platform is drawn with: the demo workspace, and the longest words.
+const PLATFORM_DATA: [(Data, bool); 2] = [(Data::Normal, false), (Data::Long, true)];
 
 type Scene = (&'static str, fn(&mut State));
 
@@ -47,10 +61,6 @@ const MORE: &[Scene] = &[
     ("new-project", |s| s.apply(Act::NewProject)),
     ("shortcuts", |s| s.apply(Act::Shortcuts)),
     ("connect", |s| s.apply(Act::Connect)),
-    ("add-key", |s| {
-        s.apply(Act::OpenVault);
-        s.apply(Act::AddKey);
-    }),
     ("filter-menu", |s| {
         s.apply(Act::Go(Screen::Issues));
         s.apply(Act::FilterMenu);
@@ -86,6 +96,8 @@ fn all_scenes() -> Vec<Scene> {
 #[derive(Clone, Copy)]
 struct Case {
     scene: Scene,
+    /// Where the scene stands among all of them.
+    at: usize,
     size: (f32, f32),
     zoom: f32,
     stretched: bool,
@@ -94,6 +106,28 @@ struct Case {
     platform: Option<&'static str>,
 }
 impl Case {
+    fn new(scene: Scene) -> Self {
+        Case {
+            scene,
+            at: 0,
+            size: (1280.0, 800.0),
+            zoom: 1.0,
+            stretched: false,
+            data: Data::Normal,
+            platform: None,
+        }
+    }
+    /// Which line of the list an exemption goes on. One given for a small or zoomed window, or for
+    /// long words, never covers the ordinary window.
+    fn window(&self) -> &'static str {
+        if self.size.0 < 1280.0 || self.size.1 < 800.0 || self.zoom != 1.0 {
+            "stress"
+        } else if !self.stretched && matches!(self.data, Data::Normal | Data::Empty) {
+            "ordinary"
+        } else {
+            "ordinary-long"
+        }
+    }
     /// Lower is what more people see. It picks the example a finding is told with.
     fn rarity(&self) -> (usize, bool, usize, usize, usize) {
         let data = [Data::Normal, Data::Empty, Data::Long, Data::Short];
@@ -109,10 +143,7 @@ impl Case {
             self.stretched,
             zoom.iter().position(|z| *z == self.zoom).unwrap_or(9),
             size.iter().position(|z| *z == self.size).unwrap_or(9),
-            all_scenes()
-                .iter()
-                .position(|s| s.0 == self.scene.0)
-                .unwrap_or(usize::MAX),
+            self.at,
         )
     }
     fn sentence(&self, what: &str) -> String {
@@ -161,6 +192,13 @@ fn view_of(case: &Case) -> (f32, f32) {
 fn open(case: &Case) -> Runtime<State> {
     let mut s = State::mock();
     data::apply(&mut s.db, case.data);
+    // Which key collection is open was picked by name, before the names changed.
+    s.cols =
+        s.db.vault
+            .first()
+            .map(|c| c.name.clone())
+            .into_iter()
+            .collect();
     (case.scene.1)(&mut s);
     s.pointer = false;
     s.freeze();
@@ -189,8 +227,7 @@ fn open(case: &Case) -> Runtime<State> {
 
 fn findings(case: &Case) -> Vec<Finding> {
     let drawn = std::panic::catch_unwind(|| {
-        let rt = open(case);
-        let s = &rt.state;
+        let mut rt = open(case);
         let word = |x: String| {
             x.chars()
                 .take_while(char::is_ascii_alphanumeric)
@@ -198,24 +235,25 @@ fn findings(case: &Case) -> Vec<Finding> {
                 .to_lowercase()
         };
         // My Issues is the issue list with a filter.
-        let screen = match s.screen {
+        let screen = match rt.state.screen {
             Screen::My => "issues".into(),
             x => word(format!("{x:?}")),
         };
-        let overlay =
-            s.ov.as_ref()
-                .map_or_else(String::new, |o| word(format!("{o:?}")));
-        let names = data::names(&s.db);
+        let overlay = rt
+            .state
+            .ov
+            .as_ref()
+            .map_or_else(String::new, |o| word(format!("{o:?}")));
         check(
-            &rt,
+            &mut rt,
             Window {
                 zoom: case.zoom,
                 viewport: view_of(case),
                 screen: &screen,
                 overlay: &overlay,
-                names: &names,
                 buttons: case
                     .platform
+                    .filter(|_| OWN_TITLE_BAR)
                     .map(|p| chrome(p, case.size.0).1.map(|v| v / case.zoom)),
             },
         )
@@ -229,23 +267,19 @@ fn findings(case: &Case) -> Vec<Finding> {
         vec![Finding {
             kind: Kind::Crash,
             cause: format!("{} with {}", case.scene.0, case.data.name()),
+            named: true,
             what: format!("the app stops with “{why}”"),
             px: 0.0,
         }]
     })
 }
 
-/// The app draws its own title bar only if it moves out of the way of the window buttons. A window
-/// with the system's title bar above it has nothing to avoid.
-fn draws_its_own_frame() -> bool {
+/// The app moves out of the way of the window buttons on every platform, or on none.
+fn title_bar_agrees(scene: Scene) {
     let rects = |platform| {
         let case = Case {
-            scene: all_scenes()[0],
-            size: SIZES[2],
-            zoom: 1.0,
-            stretched: false,
-            data: Data::Normal,
             platform,
+            ..Case::new(scene)
         };
         open(&case)
             .elements()
@@ -253,26 +287,31 @@ fn draws_its_own_frame() -> bool {
             .map(|e| e.rect)
             .collect::<Vec<_>>()
     };
-    rects(None) != rects(Some("macOS"))
+    let plain = rects(None);
+    for p in PLATFORMS {
+        assert_eq!(
+            rects(Some(p)) != plain,
+            OWN_TITLE_BAR,
+            "OWN_TITLE_BAR says {OWN_TITLE_BAR}, but the app draws otherwise on {p}"
+        );
+    }
 }
 
 /// Everything the checks look at. Themes and accents change none of it.
 fn shape(scene: Scene) -> String {
     let mut out = String::new();
-    for (data, stretched) in [(Data::Normal, false), (Data::Long, true)] {
+    for (data, stretched) in PLATFORM_DATA {
         let case = Case {
-            scene,
-            size: SIZES[2],
-            zoom: 1.0,
-            stretched,
             data,
-            platform: None,
+            stretched,
+            ..Case::new(scene)
         };
         for e in open(&case).elements() {
             out += &format!(
-                "{:?}{}{:?}{:?}{:?}{:?}{}{}{}{};",
+                "{:?}{}{:?}{:?}{:?}{:?}{:?}{}{}{}{}{:?}{}{};",
                 e.key,
                 e.role,
+                e.test_id,
                 e.text,
                 e.label,
                 e.rect,
@@ -281,6 +320,9 @@ fn shape(scene: Scene) -> String {
                 e.effective_fill.is_some(),
                 e.border_color.is_some(),
                 e.clips,
+                e.scroll_axes,
+                e.disabled,
+                e.truncate,
             );
         }
     }
@@ -301,45 +343,33 @@ fn distinct_scenes() -> (Vec<Scene>, Vec<String>) {
     (kept.into_iter().map(|k| k.0).collect(), same)
 }
 
-fn cases() -> Vec<Case> {
-    let only = std::env::var("ZACK_LAYOUT_SCENE").ok();
-    let own_frame = draws_its_own_frame();
-    let scenes = match &only {
-        Some(o) => all_scenes()
-            .into_iter()
-            .filter(|s| s.0 == o.as_str())
-            .collect(),
-        None => {
-            let (scenes, same) = distinct_scenes();
-            println!("drawn once: {}", same.join(", "));
-            scenes
-        }
-    };
+fn cases(scenes: &[Scene]) -> Vec<Case> {
     let mut out = vec![];
-    for scene in scenes {
+    for (at, &scene) in scenes.iter().enumerate() {
         for size in SIZES {
             for zoom in ZOOMS {
+                let case = Case {
+                    at,
+                    size,
+                    zoom,
+                    ..Case::new(scene)
+                };
                 for stretched in [false, true] {
                     for data in Data::ALL {
                         out.push(Case {
-                            scene,
-                            size,
-                            zoom,
                             stretched,
                             data,
-                            platform: None,
+                            ..case
                         });
                     }
                 }
-                if own_frame {
-                    for platform in ["macOS", "Windows", "GNOME"] {
+                for platform in PLATFORMS {
+                    for (data, stretched) in PLATFORM_DATA {
                         out.push(Case {
-                            scene,
-                            size,
-                            zoom,
-                            stretched: false,
-                            data: Data::Normal,
+                            stretched,
+                            data,
                             platform: Some(platform),
+                            ..case
                         });
                     }
                 }
@@ -355,17 +385,22 @@ struct Cause {
     rank: (usize, bool, usize, usize, usize),
     px: f32,
     sentence: String,
+    named: bool,
 }
-type Causes = BTreeMap<(Kind, String), Cause>;
+/// What is wrong, in which field, in which kind of window.
+type Causes = BTreeMap<(Kind, String, &'static str), Cause>;
 
 fn add(causes: &mut Causes, case: &Case, f: Finding) {
     let rank = case.rarity();
-    let c = causes.entry((f.kind, f.cause)).or_insert(Cause {
-        cases: 0,
-        rank: (usize::MAX, true, 0, 0, 0),
-        px: 0.0,
-        sentence: String::new(),
-    });
+    let c = causes
+        .entry((f.kind, f.cause, case.window()))
+        .or_insert(Cause {
+            cases: 0,
+            rank: (usize::MAX, true, 0, 0, 0),
+            px: 0.0,
+            sentence: String::new(),
+            named: f.named,
+        });
     c.cases += 1;
     // The most common case, and of those the worst, however the threads finish.
     let sentence = case.sentence(&f.what);
@@ -374,9 +409,10 @@ fn add(causes: &mut Causes, case: &Case, f: Finding) {
     }
 }
 
-/// Draws all cases, side by side.
-fn run(cases: &[Case]) -> Causes {
+/// Draws all cases, side by side, and counts the windows drawn for each platform.
+fn run(cases: &[Case]) -> (Causes, [usize; 3]) {
     let next = AtomicUsize::new(0);
+    let drawn: [AtomicUsize; 3] = Default::default();
     let causes = Mutex::new(Causes::new());
     let hands = std::thread::available_parallelism().map_or(4, |n| n.get().min(16));
     std::thread::scope(|scope| {
@@ -384,6 +420,9 @@ fn run(cases: &[Case]) -> Causes {
             scope.spawn(|| {
                 while let Some(case) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let found = findings(case);
+                    if let Some(n) = PLATFORMS.iter().position(|p| case.platform == Some(*p)) {
+                        drawn[n].fetch_add(1, Ordering::Relaxed);
+                    }
                     let mut all = causes.lock().unwrap();
                     for f in found {
                         add(&mut all, case, f);
@@ -392,14 +431,21 @@ fn run(cases: &[Case]) -> Causes {
             });
         }
     });
-    causes.into_inner().unwrap()
+    (causes.into_inner().unwrap(), drawn.map(|n| n.into_inner()))
 }
 
-fn line(kind: Kind, cause: &str) -> String {
-    format!("{} | {cause}", kind.tag())
+fn line((kind, cause, window): &(Kind, String, &str)) -> String {
+    format!("{} | {cause} | {window}", kind.tag())
 }
 
-fn report(causes: &BTreeMap<&(Kind, String), &Cause>, cases: usize) -> String {
+/// A field without a name has no line to stand on, and a crash is never accepted.
+fn listable((key, cause): (&(Kind, String, &str), &Cause)) -> bool {
+    cause.named && key.0 != Kind::Crash
+}
+
+type Picked<'a> = BTreeMap<&'a (Kind, String, &'static str), &'a Cause>;
+
+fn report(causes: &Picked, cases: usize) -> String {
     let mut out = format!(
         "# Layout findings\n\n{} causes in {cases} drawn windows. Worst first: first by what it does to a person, then by how\nmany people would meet it.\n",
         causes.len()
@@ -415,42 +461,82 @@ fn report(causes: &BTreeMap<&(Kind, String), &Cause>, cases: usize) -> String {
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
         out += &format!("\n## {} ({})\n\n", kind.title(), of.len());
-        for ((_, cause), c) in of {
+        for (key, c) in of {
             let more = match c.cases - 1 {
                 0 => String::new(),
                 n => format!(" Also in {n} more."),
             };
-            out += &format!("- {}{more}\n  `{}`\n", c.sentence, line(kind, cause));
+            out += &format!("- {}{more}\n  `{}`\n", c.sentence, line(key));
         }
     }
     out
 }
 
+/// The variable's value, if it is set to something this test understands.
+fn setting(name: &str) -> Option<String> {
+    let value = std::env::var(name).ok()?;
+    assert!(!value.is_empty(), "{name} is set but empty");
+    Some(value)
+}
+
 #[test]
+#[ignore = "draws every window: CI's layout job runs it, see the top of this file"]
 fn no_new_layout_findings() {
-    let started = Instant::now();
-    let cases = cases();
-    let causes = run(&cases);
+    let started = std::time::Instant::now();
+    let only = setting("ZACK_LAYOUT_SCENE");
+    let update = setting("ZACK_LAYOUT_UPDATE");
+    assert!(
+        update.as_deref().is_none_or(|v| v == "1"),
+        "ZACK_LAYOUT_UPDATE takes 1 or is not set"
+    );
+    title_bar_agrees(all_scenes()[0]);
+    let scenes = match &only {
+        Some(o) => all_scenes().into_iter().filter(|s| s.0 == o).collect(),
+        None => {
+            let (scenes, same) = distinct_scenes();
+            println!("drawn once: {}", same.join(", "));
+            scenes
+        }
+    };
+    assert!(!scenes.is_empty(), "no screen is called {only:?}");
+    let cases = cases(&scenes);
+    let (causes, platforms) = run(&cases);
+    let each = scenes.len() * SIZES.len() * ZOOMS.len() * PLATFORM_DATA.len();
+    assert_eq!(
+        platforms, [each; 3],
+        "windows drawn for {PLATFORMS:?}, expected {each} each"
+    );
     println!(
-        "{} windows, {} causes, {:.1} s",
+        "{} windows, {platforms:?} of them per platform, {} causes, {:.1} s",
         cases.len(),
         causes.len(),
         started.elapsed().as_secs_f32()
     );
-    let all: BTreeMap<_, _> = causes.iter().collect();
-    if let Ok(path) = std::env::var("ZACK_LAYOUT_REPORT") {
+    let all: Picked = causes.iter().collect();
+    if let Some(path) = setting("ZACK_LAYOUT_REPORT") {
         std::fs::write(path, report(&all, cases.len())).unwrap();
     }
-    if std::env::var_os("ZACK_LAYOUT_SCENE").is_some() {
+    if only.is_some() {
         println!("{}", report(&all, cases.len()));
         return;
     }
-    let found: BTreeSet<String> = causes.keys().map(|(k, c)| line(*k, c)).collect();
-    if std::env::var_os("ZACK_LAYOUT_UPDATE").is_some() {
+    let found: BTreeSet<String> = causes
+        .iter()
+        .filter(|&c| listable(c))
+        .map(|(k, _)| line(k))
+        .collect();
+    let refused: Picked = causes.iter().filter(|&c| !listable(c)).collect();
+    let cannot = format!(
+        "{} findings cannot be listed. Give the field a name where it is drawn (`.test_id(\"…\")`), or fix the crash:\n{}",
+        refused.len(),
+        report(&refused, cases.len())
+    );
+    if update.is_some() {
         let head = "# What tests/layout.rs finds today. Fix one, then delete its line.\n\
                     # Never add a line by hand to make a new finding pass.\n";
         let body: String = found.iter().map(|l| format!("{l}\n")).collect();
         std::fs::write(KNOWN, format!("{head}{body}")).unwrap();
+        assert!(refused.is_empty(), "{cannot}");
         return;
     }
     let text = std::fs::read_to_string(KNOWN).unwrap_or_default();
@@ -459,14 +545,14 @@ fn no_new_layout_findings() {
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .map(str::to_string)
         .collect();
-    let new: BTreeMap<_, _> = causes
+    let new: Picked = causes
         .iter()
-        .filter(|((k, c), _)| !known.contains(&line(*k, c)))
+        .filter(|&c| listable(c) && !known.contains(&line(c.0)))
         .collect();
     let fixed: Vec<&String> = known.difference(&found).collect();
     assert!(
-        new.is_empty() && fixed.is_empty(),
-        "\n{} new layout findings:\n{}\n{} listed in tests/layout-known.txt but gone, delete these lines:\n{}\n",
+        refused.is_empty() && new.is_empty() && fixed.is_empty(),
+        "\n{cannot}\n{} new layout findings:\n{}\n{} listed in tests/layout-known.txt but gone, delete these lines:\n{}\n",
         new.len(),
         report(&new, cases.len()),
         fixed.len(),
@@ -474,5 +560,45 @@ fn no_new_layout_findings() {
     );
 }
 
-#[path = "layout/planted.rs"]
-mod planted;
+/// The long data is no use if the screens go on showing the demo words.
+#[test]
+fn long_data_is_on_screen() {
+    for (name, words) in [
+        ("vault-dark", "_FOR_THE_PRODUCTION_BILLING_WEBHOOK"),
+        ("contacts-open", "subsidiary.example"),
+    ] {
+        let scene = all_scenes().into_iter().find(|s| s.0 == name).unwrap();
+        let rt = open(&Case {
+            data: Data::Long,
+            ..Case::new(scene)
+        });
+        let shown = rt
+            .elements()
+            .iter()
+            .any(|e| e.text.as_deref().is_some_and(|t| t.contains(words)));
+        assert!(shown, "{name} does not show the long data");
+    }
+}
+
+/// A line given for a small or zoomed window, or for long words, is not one for the ordinary window.
+#[test]
+fn an_exemption_is_only_for_its_kind_of_window() {
+    let ordinary = Case::new(all_scenes()[0]);
+    assert_eq!(ordinary.window(), "ordinary");
+    let small = Case {
+        size: (960.0, 600.0),
+        ..ordinary
+    };
+    let zoomed = Case {
+        zoom: 1.6,
+        ..ordinary
+    };
+    let long = Case {
+        data: Data::Long,
+        ..ordinary
+    };
+    assert_eq!(
+        [small.window(), zoomed.window(), long.window()],
+        ["stress", "stress", "ordinary-long"]
+    );
+}

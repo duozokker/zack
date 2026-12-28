@@ -3,7 +3,7 @@ use super::widgets::*;
 use crate::icons;
 use crate::model::*;
 use crate::state::{ACCESS, Act, State, access_label};
-use rune::{El, TextEdit, col, el, row, text_input};
+use rune::{El, TextEdit, Tx, col, el, row, text_input};
 
 /// Below this a line of the card no longer holds a label and its note side by side.
 const TIGHT: f32 = 490.0;
@@ -26,7 +26,8 @@ pub fn view(s: &State, width: f32) -> El {
         list = list.child(entry(s, &a.id, &a.from, &a.q, &a.issue, &a.at, false));
     }
     if d.inbox.is_empty() {
-        list = list.child(txt("All answered.", BODY, t.ink3).px(16.0).pt(6.0).pb(14.0));
+        let none = txt("All answered.", BODY, t.ink3);
+        list = list.child(none.px(16.0).pt(6.0).pb(14.0).test_id("inbox-empty"));
     }
     list = list.child(group(s, "Handled", d.quiet.len(), Some(s.fold_quiet)).mt(8.0));
     if !s.fold_quiet {
@@ -51,11 +52,13 @@ pub fn view(s: &State, width: f32) -> El {
                     "{n} agents are working. A question shows up here the moment one of them stops."
                 ),
             };
-            empty(t, "Nobody is waiting for you", &body, None)
+            let line = interrupted_alone(s);
+            empty(t, "Nobody is waiting for you", &body, line)
         }
     };
     let key = s.item.clone().unwrap_or_default();
-    row().grow(1.0).min_h(0.0).child(list).child(
+    let page = row().grow(1.0).min_h(0.0);
+    page.child(list).child(
         scroll(&format!("card-{key}"))
             .fill(t.recess)
             .px(32.0)
@@ -73,9 +76,10 @@ fn group(s: &State, name: &str, n: usize, folded: Option<bool>) -> El {
         .px(16.0)
         .gap(10.0)
         .items_center()
-        .child(txt(name, MEDIUM, t.ink2))
-        .child(txt(n.to_string(), num(BODY), t.ink3))
-        .child(gap());
+        .child(txt(name, MEDIUM, t.ink2).test_id(".name"))
+        .child(txt(n.to_string(), num(BODY), t.ink3).test_id(".count"))
+        .child(gap())
+        .test_id("group");
     if let Some(f) = folded {
         let e2 = e.child(ic(
             if f { &icons::CHEV } else { &icons::DOWN },
@@ -125,10 +129,11 @@ fn entry(s: &State, id: &str, from: &str, q: &str, issue: &str, at: &str, quiet:
                 .grow(1.0)
                 .min_w(0.0)
                 .w(0.0)
-                .child(para(whole(s, q), style, ink))
-                .child(cut(who, META.lh(20.0), t.ink3)),
+                .child(para(whole(s, q), style, ink).test_id(".question"))
+                .child(cut(who, META.lh(20.0), t.ink3).test_id(".who")),
         )
-        .child(txt(at, num(META).lh(20.0), t.ink3))
+        .child(txt(at, num(META).lh(20.0), t.ink3).test_id(".at"))
+        .test_id(if quiet { "handled" } else { "entry" })
         .key(format!("item-{id}"))
         .role("option")
         .label(q)
@@ -175,20 +180,35 @@ fn receipt(s: &State, q: &Quiet) -> El {
                 .gap(8.0)
                 .items_center()
                 .child(badge(s, &q.from))
-                .child(txt(s.db.name(&q.from), MEDIUM, t.ink))
-                .child(txt(at, num(BODY), t.ink3)),
+                .child(txt(s.db.name(&q.from), MEDIUM, t.ink).test_id(".name"))
+                .child(txt(at, num(BODY), t.ink3).test_id(".at"))
+                .test_id("receipt-from"),
         )
-        .child(para(&q.q, QUESTION, t.ink).mt(14.0).mb(6.0))
-        .child(para(&q.text, CONTEXT, t.ink2))
-        .child(row().mt(16.0).child(issue_chip(s, &q.issue, true)));
+        .child(
+            para(&q.q, QUESTION, t.ink)
+                .mt(14.0)
+                .mb(6.0)
+                .test_id("receipt-question"),
+        )
+        .child(para(&q.text, CONTEXT, t.ink2).test_id("receipt-text"))
+        .child(
+            row()
+                .mt(16.0)
+                .child(issue_chip(s, &q.issue, true).test_id("receipt-issue")),
+        );
     let b = |i, l: &str, k: &str, a| button(t, Kind::Quiet, Some(i), l, k, a);
-    surface(s)
-        .child(body)
-        .child(footer(s).child(match q.receipt {
-            Receipt::Key => b(&icons::KEY, "Open Vault", "", Act::OpenVault),
-            Receipt::Undo if s.can_undo() => b(&icons::UNDO, "Undo", "Z", Act::Undo { sure: true }),
-            _ => b(&icons::X, "Dismiss", "E", Act::Dismiss(q.id.clone())),
-        }))
+    surface(s).child(body).child(
+        footer(s).child(
+            match q.receipt {
+                Receipt::Key => b(&icons::KEY, "Open Vault", "", Act::OpenVault),
+                Receipt::Undo if s.can_undo() => {
+                    b(&icons::UNDO, "Undo", "Z", Act::Undo { sure: true })
+                }
+                _ => b(&icons::X, "Dismiss", "E", Act::Dismiss(q.id.clone())),
+            }
+            .test_id("receipt-action"),
+        ),
+    )
 }
 
 fn decision(s: &State, a: &Ask, tight: bool) -> El {
@@ -212,18 +232,20 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
                 .gap(8.0)
                 .items_center()
                 .child(badge(s, &a.from))
-                .child(txt(s.db.name(&a.from), MEDIUM, t.ink))
-                .child(txt(ago, num(BODY), t.ink3))
+                .child(txt(s.db.name(&a.from), MEDIUM, t.ink).test_id(".name"))
+                .child(txt(ago, num(BODY), t.ink3).test_id(".ago"))
                 .child(gap())
-                .child(issue_chip(s, &a.issue, false)),
+                .child(issue_chip(s, &a.issue, false).test_id("ask-issue"))
+                .test_id("ask-from"),
         )
         .child(
-            para(whole(s, &a.q), QUESTION, t.ink)
+            s.watch(a, para(whole(s, &a.q), QUESTION, t.ink))
                 .mt(14.0)
                 .mb(6.0)
-                .role("heading"),
+                .role("heading")
+                .test_id("ask-question"),
         )
-        .child(para(whole(s, &a.cx), CONTEXT, t.ink2));
+        .child(para(whole(s, &a.cx), CONTEXT, t.ink2).test_id("ask-context"));
     body = match a.kind {
         AskKind::Handoff => body
             .child(route(s, a))
@@ -238,25 +260,35 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
     };
     let none = TextEdit::default();
     let edit = s.reply.get(&a.id).unwrap_or(&none);
-    let (id, sent) = (a.id.clone(), a.id.clone());
+    let (card, sent) = (s.card(a), a.id.clone());
     let input = text_input(edit, BODY)
         .key("reply")
+        .test_id("reply")
         .label("Answer in your own words")
         .placeholder("Or answer in your own words", t.ink3)
         .color(t.ink)
-        .on_edit(move |s: &mut State| s.reply.entry(id.clone()).or_default())
+        .on_edit(move |s: &mut State| s.write(&card))
         .on_submit(move |s: &mut State, tx| {
             tx.instant();
             s.pointer = false;
             s.run(Act::Reply(sent.clone()), tx);
-            tx.blur();
+            // What did not go out stays under the cursor.
+            if s.reply.get(&sent).is_none_or(|t| t.text.trim().is_empty()) {
+                tx.blur();
+            }
         });
     let focused = edit.focused;
-    body = body.child(
+    let line = interrupted(s, tight).map(|e| {
+        e.key("interrupted").on_press(|s: &mut State, tx: &mut Tx| {
+            s.go_on();
+            tx.focus_when_shown("reply", false);
+        })
+    });
+    let input = line.unwrap_or_else(|| {
         field(t, input, focused)
-            .child(cap(t, Cap::T(if focused { "Enter" } else { "R" }), false))
-            .mt(12.0),
-    );
+            .child(cap(t, Cap::T(if focused { "Enter" } else { "R" }), false).test_id("reply-key"))
+    });
+    body = body.child(input.mt(12.0));
     let mut foot = footer(s)
         .child(
             button(
@@ -267,19 +299,24 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
                 "H",
                 Act::SnoozeMenu(a.id.clone()),
             )
-            .key("snooze"),
+            .key("snooze")
+            .test_id("snooze"),
         )
-        .child(button(
-            t,
-            Kind::Quiet,
-            Some(&icons::X),
-            "Dismiss",
-            "E",
-            Act::Dismiss(a.id.clone()),
-        ))
+        .child(
+            button(
+                t,
+                Kind::Quiet,
+                Some(&icons::X),
+                "Dismiss",
+                "E",
+                Act::Dismiss(a.id.clone()),
+            )
+            .test_id("dismiss"),
+        )
         .child(gap());
     if let Some(i) = s.db.issue(&a.issue).filter(|i| !i.blocks.is_empty()) {
-        foot = foot.child(txt(format!("Unblocks {}", i.blocks.join(", ")), META, t.ink3).pr(10.0));
+        let unblocks = txt(format!("Unblocks {}", i.blocks.join(", ")), META, t.ink3);
+        foot = foot.child(unblocks.pr(10.0).test_id("unblocks"));
     }
     sheen(
         t,
@@ -291,10 +328,57 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
     )
 }
 
+/// Where the person was typing when news took the question away: the keyboard is still there.
+fn interrupted(s: &State, tight: bool) -> Option<El> {
+    let t = &s.t;
+    let (b, gone) = s.broken()?;
+    let what = if gone {
+        "The question you were on is closed."
+    } else {
+        "Your reply was interrupted."
+    };
+    let hint = |keys, what: &str| {
+        let caps = row().gap(6.0).items_center().children(caps(t, keys));
+        caps.child(txt(what, META, t.ink3).test_id(".label"))
+    };
+    let mut keys = row().gap(12.0).pr(4.0).child(hint("Esc", "Go on"));
+    let mut words = what.to_string();
+    if !b.text.is_empty() {
+        words += if gone {
+            " Copy your text before you go on."
+        } else {
+            " Your text is kept."
+        };
+        let copy = hint("copy", "Copy").key("copy-reply").test_id(".copy");
+        let copy = copy.role("button");
+        keys = keys.child(
+            copy.label("Copy")
+                .on_press(|s: &mut State, tx: &mut Tx| s.held_back(true, tx)),
+        );
+    }
+    let label = words.clone();
+    let words = para(words, BODY, t.ink).test_id(".words");
+    let e = if tight || !b.text.is_empty() {
+        field(t, col().gap(6.0).child(words).child(keys), true).py(8.0)
+    } else {
+        field(t, words, true).child(keys)
+    };
+    Some(e.role("status").label(label).test_id("interrupted"))
+}
+
+/// The same line where no other question took the place.
+pub fn interrupted_alone(s: &State) -> Option<El> {
+    let line = interrupted(s, true)?;
+    let line = line
+        .key("interrupted")
+        .on_press(|s: &mut State, _: &mut Tx| s.go_on());
+    Some(col().pt(14.0).child(line.w(300.0)))
+}
+
 /// From → to, with the machines.
 fn route(s: &State, a: &Ask) -> El {
     let t = &s.t;
-    let side = |who: &str, more: &str| {
+    let side = |name: &str, who: &str, more: &str| {
         let machine =
             s.db.agent(who)
                 .map(|a| a.machine.as_str())
@@ -304,24 +388,31 @@ fn route(s: &State, a: &Ask) -> El {
             .items_center()
             .min_w(0.0)
             .child(badge_sized(s, who, 28.0))
-            .child(col().min_w(0.0).child(cut(who, MEDIUM, t.ink)).child(cut(
-                format!("{machine}{more}"),
-                META,
-                t.ink3,
-            )))
+            .child(
+                col()
+                    .min_w(0.0)
+                    .child(cut(who, MEDIUM, t.ink).test_id(".who"))
+                    .child(cut(format!("{machine}{more}"), META, t.ink3).test_id(".machine")),
+            )
+            .test_id(name)
     };
     row()
         .mt(16.0)
         .gap(14.0)
         .items_center()
-        .child(side(&a.from, ""))
+        .child(side("route-from", &a.from, ""))
         .child(ic(&icons::RIGHT, 16.0, t.ink3))
-        .child(side(&a.to, ", waiting"))
+        .child(side("route-to", &a.to, ", waiting"))
 }
 
 fn access(s: &State, a: &Ask, standalone: bool, tight: bool) -> El {
     let t = &s.t;
     let now = s.access_of(a);
+    if s.in_browser(a) {
+        let time = format!("{} asked for, then it ends by itself", access_label(now));
+        let e = txt(time, BODY, t.ink).test_id("access-note");
+        return if standalone { e.mt(12.0) } else { e };
+    }
     let parts = ACCESS
         .map(|m| {
             (
@@ -347,8 +438,8 @@ fn access(s: &State, a: &Ask, standalone: bool, tight: bool) -> El {
         row().gap(8.0).items_center()
     };
     let e = e
-        .child(segment(t, "Access time", parts))
-        .child(txt(note, META, t.ink3));
+        .child(segment(t, "Access time", parts).test_id("access-time"))
+        .child(txt(note, META, t.ink3).test_id("access-note"));
     if standalone { e.mt(12.0) } else { e }
 }
 
@@ -374,16 +465,16 @@ fn facts(s: &State, a: &Ask, tight: bool) -> El {
             row().gap(10.0).items_center()
         };
         let key = col()
-            .child(first.child(txt(&a.key, MONO.lh(20.0), t.ink)).child(cut(
-                scope,
-                META_M.lh(20.0),
-                t.ink2,
-            )))
-            .child(txt("Value stays in the vault", META, t.ink3));
+            .child(
+                first
+                    .child(txt(&a.key, MONO.lh(20.0), t.ink).test_id(".name"))
+                    .child(cut(scope, META_M.lh(20.0), t.ink2).test_id(".scope")),
+            )
+            .child(txt("Value stays in the vault", META, t.ink3).test_id(".note"));
         rows.push(("Key", key));
         rows.push(("Access", access(s, a, false, tight)));
     }
-    let line = |x: &str| para(x, BODY, t.ink);
+    let line = |x: &str| para(x, BODY, t.ink).test_id(".text");
     if !stand.done.is_empty() {
         rows.push(("Done", line(&stand.done)));
     }
@@ -400,9 +491,10 @@ fn facts(s: &State, a: &Ask, tight: bool) -> El {
                     .w(76.0)
                     .h(if k == "Access" { 28.0 } else { 20.0 })
                     .items_center()
-                    .child(txt(k, BODY, t.ink3)),
+                    .child(txt(k, BODY, t.ink3).test_id(".label")),
             );
             let e = e.child(v.grow(1.0).min_w(0.0));
+            let e = e.test_id(&format!("facts-{}", k.to_lowercase()));
             if n > 0 {
                 e.border_sides([1.0, 0.0, 0.0, 0.0], t.line)
             } else {
@@ -451,15 +543,15 @@ fn option(
         e.fill(t.control).border(1.0, t.line2).hover_fill(t.hover)
     };
     e = e
-        .child(cap(t, Cap::T(&(n + 1).to_string()), filled))
+        .child(cap(t, Cap::T(&(n + 1).to_string()), filled).test_id(".number"))
         .child(if note.is_empty() {
-            cut(label, MEDIUM, ink).grow(1.0)
+            cut(label, MEDIUM, ink).grow(1.0).test_id(".label")
         } else {
-            let note = txt(note, if filled { META_M } else { META }, sub);
-            pair(cut(label, MEDIUM, ink), note, tight)
+            let note = txt(note, if filled { META_M } else { META }, sub).test_id(".note");
+            pair(cut(label, MEDIUM, ink).test_id(".label"), note, tight)
         });
     if filled {
-        e = e.child(cap(t, Cap::I(&icons::REPLY), true));
+        e = e.child(cap(t, Cap::I(&icons::REPLY), true).test_id(".enter"));
     }
     let name = if note.is_empty() {
         label.to_string()
@@ -470,6 +562,7 @@ fn option(
         e.key(format!("option-{}", n + 1))
             .role("button")
             .label(name)
+            .test_id(if filled { "recommended" } else { "answer" })
             .on_press(on(act)),
         t,
     )
@@ -482,6 +575,10 @@ fn options(s: &State, a: &Ask, tight: bool) -> El {
         .gap(6.0)
         .children(a.opts.iter().enumerate().map(|(n, o)| {
             let act = Act::Choose(a.id.clone(), n);
+            if n == 0 && s.in_browser(a) {
+                let words = ["Release in browser", "Opens the decision page"];
+                return option(s, 0, words, true, tight, act);
+            }
             if a.kind == AskKind::Keys {
                 let blocked = format!("{} stays blocked", a.issue);
                 return match (n, picked) {
@@ -527,22 +624,28 @@ fn keys(s: &State, a: &Ask) -> El {
         .radius(8.0)
         .border(1.0, t.line)
         .children(a.keys.iter().enumerate().map(|(n, k)| {
-            let mut e = row()
-                .h(40.0)
-                .px(12.0)
-                .gap(10.0)
-                .items_center()
-                .hover_fill(t.hover);
+            let mut e = row().h(40.0).px(12.0).gap(10.0).items_center();
             if n > 0 {
                 e = e.border_sides([1.0, 0.0, 0.0, 0.0], t.line);
             }
+            // All keys of a request are released together, so there is nothing to tick.
+            let whole = s.in_browser(a);
+            let e = if whole {
+                e
+            } else {
+                e.child(checkbox(t, k.on).test_id(".check"))
+            };
             let e = e
-                .child(checkbox(t, k.on))
-                .child(cut(&k.name, MONO, t.ink))
+                .child(cut(&k.name, MONO, t.ink).test_id(".name"))
                 .child(gap())
-                .child(txt(&k.right, META, t.ink3));
+                .child(txt(&k.right, META, t.ink3).test_id(".right"))
+                .test_id("asked-key");
+            if whole {
+                return e;
+            }
             focusable(
-                e.role("checkbox")
+                e.hover_fill(t.hover)
+                    .role("checkbox")
                     .checked(k.on)
                     .label(format!("{}, {}", k.name, k.right))
                     .on_press(on(Act::TickKey(a.id.clone(), n))),
@@ -571,13 +674,14 @@ fn ticks(s: &State, a: &Ask, tight: bool) -> El {
                 e.fill(t.control).border(1.0, t.line2).hover_fill(t.hover)
             };
             let e = e
-                .child(cap(t, Cap::T(&(n + 1).to_string()), false))
-                .child(checkbox(t, o.on))
+                .child(cap(t, Cap::T(&(n + 1).to_string()), false).test_id(".number"))
+                .child(checkbox(t, o.on).test_id(".check"))
                 .child(pair(
-                    cut(&o.label, MEDIUM, t.ink),
-                    txt(&o.note, META, t.ink3),
+                    cut(&o.label, MEDIUM, t.ink).test_id(".label"),
+                    txt(&o.note, META, t.ink3).test_id(".note"),
                     tight,
-                ));
+                ))
+                .test_id("choice");
             let e = e
                 .key(format!("option-{}", n + 1))
                 .role("checkbox")
@@ -609,7 +713,8 @@ fn confirm(s: &State, a: &Ask) -> El {
     )
     .h(36.0)
     .px(14.0)
-    .radius(8.0);
+    .radius(8.0)
+    .test_id("confirm");
     row()
         .mt(12.0)
         .child(if on_.is_empty() { b.opacity(0.45) } else { b })

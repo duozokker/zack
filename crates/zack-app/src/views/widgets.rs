@@ -270,6 +270,7 @@ pub fn badge_sized(s: &State, who: &str, size: f32) -> El {
         .fill(t.plate)
         .border(1.0, t.line2)
         .child(txt(short, font, t.ink2))
+        .test_id(".badge")
         .role("image")
         .label(if human {
             name.to_string()
@@ -286,6 +287,7 @@ pub fn draft_badge(t: &Tokens) -> El {
         .radius(4.0)
         .border(1.0, t.line2)
         .child(txt("Draft", KEY, t.ink2))
+        .test_id("draft-badge")
 }
 pub fn number(t: &Tokens, i: &Issue, style: TextStyle, c: Color) -> El {
     if i.draft {
@@ -313,7 +315,8 @@ pub fn cap(t: &Tokens, c: Cap, on_solid: bool) -> El {
         .items_center()
         .justify_center()
         .radius(4.0)
-        .border(1.0, line);
+        .border(1.0, line)
+        .test_id(".key");
     match c {
         Cap::T(s) => e.child(txt(s, KEY, ink)),
         Cap::I(i) => e.child(ic(i, 10.0, ink)),
@@ -331,11 +334,14 @@ pub fn caps(t: &Tokens, keys: &str) -> Vec<El> {
             .border(1.0, t.line2)
             .child(ic(i, 10.0, t.ink3))
             .child(txt(k, KEY, t.ink3))
+            .test_id(".key")
     };
     match keys {
         "" => vec![],
         "cmd" if cfg!(target_os = "macos") => vec![pair(&icons::CMD, "K")],
         "cmd" => vec![cap(t, Cap::T("Ctrl K"), false)],
+        "copy" if cfg!(target_os = "macos") => vec![pair(&icons::CMD, "C")],
+        "copy" => vec![cap(t, Cap::T("Ctrl C"), false)],
         "Shift V" if cfg!(target_os = "macos") => vec![pair(&icons::SHIFT, "V")],
         "Shift V" => vec![cap(t, Cap::T("Shift V"), false)],
         "ret" => vec![cap(t, Cap::I(&icons::REPLY), false)],
@@ -380,7 +386,7 @@ pub fn button(
     if let Some(i) = icon_ {
         e = e.child(ic(i, 14.0, glyph));
     }
-    e = e.child(txt(label, MEDIUM, ink));
+    e = e.child(txt(label, MEDIUM, ink).test_id(".label"));
     if kind == Kind::Primary && keys == "ret" {
         e = e.child(cap(t, Cap::I(&icons::REPLY), true));
     } else {
@@ -466,6 +472,7 @@ pub fn segment(t: &Tokens, name: &str, parts: Vec<(Option<El>, String, bool, Act
                     .on_press(on(act)),
                 t,
             )
+            .test_id(".choice")
         }))
 }
 pub fn checkbox(t: &Tokens, checked: bool) -> El {
@@ -489,6 +496,7 @@ pub fn tag(t: &Tokens, s: &str) -> El {
         .radius(4.0)
         .border(1.0, t.line)
         .child(txt(s, META, t.ink3))
+        .test_id(".tag")
 }
 pub fn pr_chip(t: &Tokens, n: u32, st: PrState, words: bool) -> El {
     let i = if st == PrState::Merged {
@@ -508,7 +516,7 @@ pub fn pr_chip(t: &Tokens, n: u32, st: PrState, words: bool) -> El {
     if words {
         e = e.child(txt(st.name(), META, t.ink2));
     }
-    e
+    e.test_id(".pr")
 }
 /// Ring, ID, title. Shows the live status wherever it stands.
 pub fn issue_chip(s: &State, id: &str, title: bool) -> El {
@@ -524,9 +532,10 @@ pub fn issue_chip(s: &State, id: &str, title: bool) -> El {
         .hover_fill(t.hover)
         .max_w_full()
         .child(issue_ring(t, i))
-        .child(number(t, i, MEDIUM, t.ink));
+        .child(number(t, i, MEDIUM, t.ink).test_id(".number"));
     if title {
-        e = e.child(cut(&i.title, MEDIUM, t.ink)).min_w(0.0).shrink();
+        let words = cut(&i.title, MEDIUM, t.ink).test_id(".title");
+        e = e.child(words).min_w(0.0).shrink();
     }
     focusable(
         e.role("button")
@@ -534,10 +543,13 @@ pub fn issue_chip(s: &State, id: &str, title: bool) -> El {
             .on_press(on(Act::Open(id.into()))),
         t,
     )
+    .test_id("issue-chip")
 }
 /// Border, focus halo and padding around a text input.
 pub fn field(t: &Tokens, input: El, focused: bool) -> El {
     let e = row()
+        // A click beside the text goes into the text too.
+        .role("textbox")
         .min_h(36.0)
         .pl(12.0)
         .pr(8.0)
@@ -580,7 +592,8 @@ pub fn overlay(t: &Tokens, e: El) -> El {
 }
 /// 44 high header: title, divider and tabs, tools on the right.
 pub fn header(t: &Tokens, title: &str, tabs: Vec<(String, bool, Act)>, tools: Vec<El>) -> El {
-    let mut e = head(t).child(txt(title, BOLD, t.ink).role("heading"));
+    let title = txt(title, BOLD, t.ink).role("heading").test_id("title");
+    let mut e = head(t).child(title);
     if !tabs.is_empty() {
         e = e.children(tab_strip(t, tabs));
     }
@@ -596,6 +609,7 @@ pub fn tab_strip(t: &Tokens, tabs: Vec<(String, bool, Act)>) -> [El; 2] {
             .shrink()
             .clip_x()
             .py(4.0)
+            .test_id("tabs")
             .children(tabs.into_iter().map(|(l, active, act)| {
                 let x = row().h(26.0).px(9.0).items_center().radius(6.0);
                 let x = if active {
@@ -612,6 +626,7 @@ pub fn tab_strip(t: &Tokens, tabs: Vec<(String, bool, Act)>) -> [El; 2] {
                         .on_press(on(act)),
                     t,
                 )
+                .test_id(".tab")
             })),
     ]
 }
@@ -642,23 +657,23 @@ pub fn tables(key: &str) -> (El, El) {
 }
 /// Title line above a table, on the same left edge as its cells.
 pub fn table_title(t: &Tokens, title: &str) -> El {
-    row()
-        .h(40.0)
-        .px(8.0)
-        .gap(8.0)
-        .items_center()
-        .child(txt(title, BOLD, t.ink).role("heading"))
+    row().h(40.0).px(8.0).gap(8.0).items_center().child(
+        txt(title, BOLD, t.ink)
+            .role("heading")
+            .test_id("table-title"),
+    )
 }
 pub fn empty(t: &Tokens, title: &str, body: &str, more: Option<El>) -> El {
     col()
         .w_full()
         .py(96.0)
         .items_center()
-        .child(txt(title, LEAD, t.ink))
+        .child(txt(title, LEAD, t.ink).test_id("empty-title"))
         .child(
             para(body, BODY, t.ink3)
                 .align(rune::Align::Center)
-                .max_w(320.0),
+                .max_w(320.0)
+                .test_id("empty-body"),
         )
         .children(more.map(|m| m.mt(6.0)))
 }
@@ -670,7 +685,7 @@ pub fn table_head(t: &Tokens, cells: &[(&str, f32)]) -> El {
         .px(8.0)
         .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
         .children(cells.iter().enumerate().map(|(n, (c, w))| {
-            let e = cell(*w, row().child(txt(*c, META, t.ink3)));
+            let e = cell(*w, row().child(txt(*c, META, t.ink3))).test_id(&format!("head-{n}"));
             // The last column is right-aligned, like its values.
             if n + 1 == cells.len() {
                 e.pr(0.0).justify_end()

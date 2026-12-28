@@ -10,25 +10,24 @@ pub fn view(s: &State) -> El {
     let Some(i) = s.open.as_ref().and_then(|id| s.db.issue(id)) else {
         return el();
     };
-    let mut head = head(t).child(number(t, i, BODY, t.ink3));
+    let mut head = head(t).child(number(t, i, BODY, t.ink3).test_id("inspector-number"));
     if let Some((n, st)) = i.pr {
-        head = head.child(pr_chip(t, n, st, true));
+        head = head.child(pr_chip(t, n, st, true).test_id("inspector-pr"));
     }
     let head = head
         .child(gap())
-        .child(icon_button(
-            t,
-            &icons::LINK,
-            "Copy link",
-            Act::CopyLink(i.id.clone()),
-        ))
-        .child(icon_button(t, &icons::X, "Close, Esc", Act::Close));
+        .child(
+            icon_button(t, &icons::LINK, "Copy link", Act::CopyLink(i.id.clone()))
+                .test_id("copy-link"),
+        )
+        .child(icon_button(t, &icons::X, "Close, Esc", Act::Close).test_id("inspector-close"));
     let commit = |s: &mut State, tx: &mut rune::Tx| {
         s.commit_inspector();
         tx.blur();
     };
     let title = text_input(&s.title_edit, QUESTION)
         .key("issue-title")
+        .test_id("issue-title")
         .label("Title")
         .placeholder("Title", t.ink3)
         .color(t.ink)
@@ -52,23 +51,34 @@ pub fn view(s: &State) -> El {
                 .radius(8.0)
                 .border(1.0, t.idle)
                 .border_dash(3.0, 3.0)
-                .child(cut(format!("Draft by {}", s.db.name(&i.who)), BODY, t.ink).grow(1.0))
-                .child(button(
-                    t,
-                    Kind::Quiet,
-                    None,
-                    "Discard",
-                    "",
-                    Act::Discard(i.id.clone()),
-                ))
-                .child(button(
-                    t,
-                    Kind::Primary,
-                    None,
-                    "Approve",
-                    "",
-                    Act::Approve(i.id.clone()),
-                )),
+                .child(
+                    cut(format!("Draft by {}", s.db.name(&i.who)), BODY, t.ink)
+                        .grow(1.0)
+                        .test_id(".by"),
+                )
+                .child(
+                    button(
+                        t,
+                        Kind::Quiet,
+                        None,
+                        "Discard",
+                        "",
+                        Act::Discard(i.id.clone()),
+                    )
+                    .test_id(".discard"),
+                )
+                .child(
+                    button(
+                        t,
+                        Kind::Primary,
+                        None,
+                        "Approve",
+                        "",
+                        Act::Approve(i.id.clone()),
+                    )
+                    .test_id(".approve"),
+                )
+                .test_id("draft"),
         );
     }
     body = body.child(props(s, i));
@@ -78,6 +88,7 @@ pub fn view(s: &State) -> El {
     body = body.child(
         text_input(&s.desc_edit, CONTEXT)
             .key("issue-desc")
+            .test_id("issue-desc")
             .label("Description")
             .placeholder("Add details", t.ink3)
             .color(t.ink)
@@ -94,10 +105,11 @@ pub fn view(s: &State) -> El {
                 subs.iter().map(|x| {
                     line(s, &x.id)
                         .child(issue_ring(t, x))
-                        .child(number(t, x, BODY, t.ink3))
-                        .child(cut(&x.title, BODY, t.ink))
+                        .child(number(t, x, BODY, t.ink3).test_id(".number"))
+                        .child(cut(&x.title, BODY, t.ink).test_id(".title"))
                         .child(gap())
                         .child(badge(s, &x.who))
+                        .test_id("sub-issue")
                 }),
             ),
         );
@@ -112,11 +124,12 @@ pub fn view(s: &State) -> El {
                         .gap(6.0)
                         .items_center()
                         .child(ic(g, 14.0, t.ink3))
-                        .child(txt(l, BODY, t.ink3)),
+                        .child(txt(l, BODY, t.ink3).test_id(".kind")),
                 )
                 .child(issue_ring(t, x))
-                .child(number(t, x, BODY, t.ink3))
-                .child(cut(&x.title, BODY, t.ink))
+                .child(number(t, x, BODY, t.ink3).test_id(".number"))
+                .child(cut(&x.title, BODY, t.ink).test_id(".title"))
+                .test_id("relation")
         };
         body = body.child(
             section(s, "Relations", "")
@@ -132,6 +145,7 @@ pub fn view(s: &State) -> El {
     body = body.child(activity(s, i));
     let input = text_input(&s.comment, BODY)
         .key("comment")
+        .test_id("comment")
         .label("Comment")
         .placeholder("Comment, or @ an agent to wake it", t.ink3)
         .color(t.ink)
@@ -181,15 +195,15 @@ pub(super) fn drawer(s: &State, key: &'static str, label: String, parts: [El; 3]
 
 pub(super) fn section(s: &State, title: &str, note: &str) -> El {
     let t = &s.t;
-    let head = row()
-        .mb(8.0)
-        .gap(6.0)
-        .items_center()
-        .child(txt(title, BOLD, t.ink).role("heading"));
+    let head = row().mb(8.0).gap(6.0).items_center().child(
+        txt(title, BOLD, t.ink)
+            .role("heading")
+            .test_id("section-title"),
+    );
     let head = if note.is_empty() {
         head
     } else {
-        head.child(txt(note, num(BODY), t.ink3))
+        head.child(txt(note, num(BODY), t.ink3).test_id("section-note"))
     };
     col().mt(24.0).child(head)
 }
@@ -228,7 +242,8 @@ pub(super) fn prop_chip(s: &State, key: String, name: String, g: El, l: &str, ac
         .border(1.0, t.line)
         .hover_fill(t.hover)
         .child(g)
-        .child(txt(l, META_M, t.ink2));
+        .child(txt(l, META_M, t.ink2).test_id(".label"))
+        .test_id(&key.to_lowercase());
     focusable(e.key(key).role("button").label(name).on_press(on(act)), t)
 }
 
@@ -263,7 +278,7 @@ fn props(s: &State, i: &Issue) -> El {
     e.children(
         i.labels
             .iter()
-            .map(|l| tag(t, l).h(26.0).px(9.0).radius(6.0)),
+            .map(|l| tag(t, l).h(26.0).px(9.0).radius(6.0).test_id("issue-label")),
     )
 }
 
@@ -299,13 +314,15 @@ pub fn stand(s: &State, x: &Stand, full: bool) -> El {
         .children(rows.into_iter().map(|(k, v, c)| {
             row()
                 .gap(8.0)
-                .child(txt(k, META.lh(20.0), t.ink3).w(52.0))
+                .child(txt(k, META.lh(20.0), t.ink3).w(52.0).test_id(".label"))
                 .child(
                     para(v, if k == "Needs" { MEDIUM } else { BODY }, c)
                         .grow(1.0)
                         .w(0.0)
-                        .min_w(0.0),
+                        .min_w(0.0)
+                        .test_id(".text"),
                 )
+                .test_id(&format!("stand-{}", k.to_lowercase()))
         }))
 }
 
@@ -325,8 +342,8 @@ fn activity(s: &State, i: &Issue) -> El {
         let ink = if a.undone { t.ink3 } else { t.ink2 };
         let words = if a.say {
             col()
-                .child(txt(&name, MEDIUM, t.ink))
-                .child(para(&a.text, BODY, t.ink).selectable(true))
+                .child(txt(&name, MEDIUM, t.ink).test_id(".name"))
+                .child(para(&a.text, BODY, t.ink).selectable(true).test_id(".text"))
         } else {
             let all = format!("{name} {}", a.text);
             let who = rune::Span::new(0, name.len())
@@ -339,7 +356,7 @@ fn activity(s: &State, i: &Issue) -> El {
             if a.undone {
                 e = e.strike(0, all.len(), None);
             }
-            e
+            e.test_id(".text")
         };
         let mut e = row()
             .py(6.0)
@@ -359,10 +376,12 @@ fn activity(s: &State, i: &Issue) -> El {
             let u = u.role("button").label(format!("Undo: {name} {}", a.text));
             e = e.child(focusable(
                 u.key(format!("undo-{n}"))
+                    .test_id(".undo")
                     .on_press(on(Act::UndoActivity(i.id.clone(), n))),
                 t,
             ));
         }
-        e.child(txt(&a.at, num(META).lh(20.0), t.ink3))
+        e.child(txt(&a.at, num(META).lh(20.0), t.ink3).test_id(".at"))
+            .test_id("activity")
     }))
 }

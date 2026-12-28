@@ -1,330 +1,401 @@
 # What tests/layout.rs finds today. Fix one, then delete its line.
 # Never add a line by hand to make a new finding pass.
-covered | agents > agent-* > button “Z-#”
-covered | inbox > decision > button “Dismiss”
-covered | inbox > inbox-list > button “Handled, #”
-covered | inbox > option-1 > button “«…». «…»”
-covered | inbox > option-2 > button “«…». «…»”
-covered | inbox > option-3 > button “«…». «…»”
-covered | inbox > reply > textbox “Answer in your own words”
-covered | inbox > snooze > button “Snooze”
-covered | sidebar > nav-Views > button “Views”
-covered | sidebar > nav-project-* > button “«…», At risk”
-covered | sidebar > nav-project-* > button “«…», Off track”
-covered | sidebar > nav-project-* > button “«…», On track”
-cut | addkey > dialog > text “Cancel”
-cut | addkey > dialog > text “Copy”
-cut | addkey > dialog > text “Save key”
-cut | addkey > dialog > text “zack keys set payments/NAME”
-cut | addkey > dialog > text “zack keys set steuerberatungsgesellschaftsschnit…”
-cut | addkey > dialog > text “zack keys set «…»/NAME”
-cut | addkey > dialog > text “«…»”
-cut | agents > agent-* > text “«…»”
-cut | agents > connect > text “Paste one prompt into Claude Code, Codex, OpenCo…”
-cut | agents > connect > text “«…» connected in # seconds.”
-cut | agents > copy-prompt > text “Copy connect prompt”
-cut | agents > lease-l1 > text “GITHUB_APP_KEY”
-cut | agents > lease-l1 > text “«…»”
-cut | agents > lease-l2 > text “STRIPE_TEST_KEY”
-cut | agents > lease-l2 > text “«…»”
-cut | agents > revoke-* > text “Revoke”
-cut | agents > vault > text “# keys”
-cut | agents > vault > text “# key”
-cut | agents > vault > text “Last used by «…»”
-cut | agents > vault > text “«…»”
-cut | capsule > text “# selected”
-cut | contact > contact-body-lena > text “«…»”
-cut | contact > contact-owner > text “«…»”
-cut | inbox > card-i1 > text “A question shows up here the moment an agent nee…”
-cut | inbox > card-i1 > text “Nobody is waiting for you”
-cut | inbox > decision > text “# h”
-cut | inbox > decision > text “# m”
-cut | inbox > decision > text “Access”
-cut | inbox > decision > text “Dismiss”
-cut | inbox > decision > text “Done”
-cut | inbox > decision > text “E”
-cut | inbox > decision > text “Key”
-cut | inbox > decision > text “Payments”
-cut | inbox > decision > text “STRIPE_RESTRICTED_KEY”
-cut | inbox > decision > text “Unblocks Z-#”
-cut | inbox > decision > text “Value stays in the vault”
-cut | inbox > decision > text “Z-#”
-cut | inbox > decision > text “asks, #m ago”
-cut | inbox > decision > text “cl”
-cut | inbox > decision > text “cx”
-cut | inbox > decision > text “hands over, #m ago”
-cut | inbox > decision > text “mi”
-cut | inbox > decision > text “then it ends by itself”
-cut | inbox > decision > text “«…», waiting”
-cut | inbox > decision > text “«…»”
-cut | inbox > item-i2 > text “«…»”
-cut | inbox > option-1 > text “#”
-cut | inbox > option-1 > text “«…» for # h”
-cut | inbox > option-1 > text “«…»”
-cut | inbox > option-2 > text “#”
-cut | inbox > option-2 > text “«…»”
-cut | inbox > option-3 > text “#”
-cut | inbox > option-3 > text “«…»”
-cut | inspector > inspector-Z-42 > text “«…» «…»”
-cut | inspector > inspector-Z-42 > text “«…»”
-cut | inspector > prop-Project > text “«…»”
-cut | inspector > prop-Who > text “«…»”
-cut | issues > row-* > text “#d”
-cut | issues > row-* > text “#h”
-cut | issues > row-* > text “#m”
-cut | issues > row-* > text “#”
-cut | issues > row-* > text “J”
-cut | issues > row-* > text “L”
-cut | issues > row-* > text “M”
-cut | issues > row-* > text “cx”
-cut | issues > row-* > text “he”
-cut | issues > row-* > text “ma”
-cut | issues > row-* > text “mi”
-cut | issues > row-* > text “oc”
-cut | issues > row-* > text “«…»”
-cut | issues > text “Active”
-cut | issues > text “All”
-cut | issues > text “«…»”
-cut | newissue > new-Priority > text “Medium”
-cut | newissue > new-Who > text “L”
-cut | newissue > new-Who > text “«…»”
-cut | peek > peek > text “cx”
-cut | peek > peek > text “«…»”
-cut | projects > chart > text “Dec #”
-cut | projects > chart > text “Dec”
-cut | projects > chart > text “Feb”
-cut | projects > chart > text “Jan”
-cut | projects > chart > text “Mar”
-cut | projects > chart > text “Nov”
-cut | projects > contact-lena > text “Dec #”
-cut | projects > contact-lena > text “«…»”
-cut | projects > contact-tom > text “«…»”
-cut | projects > project-* > text “Dec #”
-cut | projects > project-* > text “Jan #”
-cut | projects > project-* > text “«…»”
-cut | projects > roadmap > text “# days late”
-cut | projects > roadmap > text “Share of issues done”
-cut | projects > roadmap > text “Share of «…» done”
-cut | projects > roadmap > text “«…»”
-cut | projects > row-* > text “#m”
-cut | projects > row-* > text “«…»”
-cut | projects > text “Contacts”
-cut | projects > text “Cycles”
-cut | projects > text “Issues”
-cut | projects > text “Roadmap”
-cut | projects > text “«…»”
-cut | sidebar > demo > text “Demo data · Connect”
-cut | sidebar > demo > text “Demo «…» · Connect”
-cut | sidebar > nav-Agents & Vault > text “Agents & Vault”
-cut | sidebar > nav-Theme > text “Shift V”
-cut | sidebar > nav-Theme > text “Theme”
-cut | sidebar > nav-Views > text “Views”
-cut | sidebar > nav-Wiki & Memory > text “Wiki & Memory”
-cut | sidebar > nav-project-* > text “At risk”
-cut | sidebar > nav-project-* > text “Off track”
-cut | sidebar > nav-project-* > text “«…»”
-cut | sidebar > presence > text “# waiting · # active”
-cut | sidebar > presence > text “All quiet”
-cut | sidebar > presence > text “L”
-cut | sidebar > presence > text “cx”
-cut | sidebar > presence > text “he”
-cut | sidebar > presence > text “mi”
-cut | sidebar > text “Offline, # changes queued”
-cut | team > text “Waiting for you”
-cut | team > text “Z-# «…»”
-cut | team > text “cx”
-cut | team > text “he”
-cut | team > text “mi”
-cut | team > text “«…»”
-cut | wiki > block-payments-0 > button “Edit text”
-cut | wiki > block-payments-18446744073709551615 > button “Edit title”
-cut | wiki > doc-payments > text “Based on # current facts · Linked to timeline”
-cut | wiki > doc-payments > text “Diagram”
-cut | wiki > e:Verify>Reject.t0 > text “invalid”
-cut | wiki > e:Verify>Store.t0 > text “valid”
-cut | wiki > facts > text “# current, # superseded”
-cut | wiki > facts > text “Timeline and facts”
-cut | wiki > facts > text “«…»”
-cut | wiki > facts > text “· Superseded Dec #”
-cut | wiki > n:Checkout.t0 > text “Checkout”
-cut | wiki > n:Checkout.t0 > text “«…»”
-cut | wiki > n:Ledger.t0 > text “Ledger”
-cut | wiki > n:Reject.t0 > text “Reject”
-cut | wiki > n:Store.t0 > text “Store event”
-cut | wiki > n:Stripe.t0 > text “Stripe”
-cut | wiki > n:Verify.t0 > text “Check signature”
-cut | wiki > text “# backlinks”
-cut | wiki > text “History”
-cut | wiki > text “«…»”
-outside | addkey > dialog > button “Cancel”
-outside | addkey > dialog > button “Copy”
-outside | addkey > dialog > button “Save key”
-outside | addkey > dialog > radio “«…»”
-outside | agents > copy-prompt > button “Copy connect prompt”
-outside | agents > revoke-* > button “Revoke GITHUB_APP_KEY for «…»”
-outside | agents > revoke-* > button “Revoke STRIPE_TEST_KEY for «…»”
-outside | agents > revoke-* > button “Revoke «…» for «…»”
-outside | capsule > bulk-Project > button “Project”
-outside | capsule > button “Clear selection, Esc”
-outside | contact > contact-owner > button “Owner: «…»”
-outside | inbox > decision > button “Dismiss”
-outside | inbox > decision > button “Z-# «…»”
-outside | inbox > decision > radio “# h”
-outside | inbox > decision > radio “# m”
-outside | inbox > option-1 > button “«…». «…»”
-outside | inbox > option-2 > button “«…». «…»”
-outside | inbox > option-3 > button “«…». «…»”
-outside | inbox > reply > textbox “Answer in your own words”
-outside | inspector > prop-Project > button “Project: «…»”
-outside | inspector > prop-Who > button “Who: «…»”
-outside | issues > radio “Board”
-outside | issues > tab “Active”
-outside | issues > tab “All”
-outside | issues > tab “«…»”
-outside | newissue > new-Priority > button “Priority: Medium”
-outside | newissue > new-Who > button “Who: «…»”
-outside | projects > chart > button “«…», # of # done”
-outside | projects > roadmap > button “«…», At risk”
-outside | projects > roadmap > button “«…», Off track”
-outside | projects > roadmap > button “«…», On track”
-outside | projects > tab “Contacts”
-outside | projects > tab “Cycles”
-outside | projects > tab “Issues”
-outside | projects > tab “Roadmap”
-outside | sidebar > demo > button “Demo data. Connect a workspace”
-outside | sidebar > demo > button “Demo «…». Connect a workspace”
-outside | sidebar > nav-Agents & Vault > button “Agents & Vault”
-outside | sidebar > nav-Theme > button “Theme”
-outside | sidebar > nav-Views > button “Views”
-outside | sidebar > nav-Wiki & Memory > button “Wiki & Memory”
-outside | sidebar > nav-project-* > button “«…», At risk”
-outside | sidebar > nav-project-* > button “«…», Off track”
-outside | sidebar > nav-project-* > button “«…», On track”
-outside | sidebar > presence > button “# working, # waiting for you. Open team.”
-outside | team > button “«…», Z-# «…»”
-outside | wiki > button “# backlinks”
-outside | wiki > button “History”
-outside | wiki > doc-payments > radio “Diagram”
-overlap | agents > agent-* > text “Handing off” × text “«…»”
-overlap | agents > agent-* > text “Waiting” × text “«…»”
-overlap | agents > agent-* > text “Working” × text “«…»”
-overlap | agents > agent-* > text “Z-#” × text “«…»”
-overlap | agents > agents > text “Machine” × text “Wake”
-overlap | agents > vault > text “# keys” × text “Last used by «…»”
-overlap | agents > vault > text “# key” × text “Last used by «…»”
-overlap | agents > vault > text “Agent” × text “Ends in”
-overlap | agents > vault > text “Agent” × text “Where”
-overlap | agents > vault > text “Key” × text “Agent”
-overlap | agents > vault > text “Key” × text “Where”
-overlap | agents > vault > text “Where” × text “Ends in”
-overlap | agents > vault > text “«…»” × text “Last used by «…»”
-overlap | contact > contact-body-lena > text “«…»” × text “Dec #”
-overlap | projects > chart > text “Dec” × text “Dec #”
-overlap | projects > contact-lena > text “Dec #” × text “#d”
-overlap | projects > contact-lena > text “Dec #” × text “M”
-overlap | projects > contact-lena > text “«…»” × text “#d”
-overlap | projects > contact-lena > text “«…»” × text “M”
-overlap | projects > contact-tom > text “«…»” × text “#d”
-overlap | projects > contact-tom > text “«…»” × text “J”
-overlap | projects > project-* > text “# of #” × text “Dec #”
-overlap | projects > project-* > text “# of #” × text “Jan #”
-overlap | projects > project-* > text “# of #” × text “J”
-overlap | projects > project-* > text “# of #” × text “«…»”
-overlap | projects > project-* > text “At risk” × text “# of #”
-overlap | projects > project-* > text “At risk” × text “Dec #”
-overlap | projects > project-* > text “Dec #” × text “J”
-overlap | projects > project-* > text “Dec #” × text “L”
-overlap | projects > project-* > text “Jan #” × text “A”
-overlap | projects > project-* > text “Jan #” × text “M”
-overlap | projects > project-* > text “Off track” × text “# of #”
-overlap | projects > project-* > text “Off track” × text “Dec #”
-overlap | projects > project-* > text “On track” × text “# of #”
-overlap | projects > project-* > text “On track” × text “Jan #”
-overlap | projects > projects > text “Health” × text “Progress”
-overlap | projects > projects > text “Next milestone” × text “Lead”
-overlap | projects > projects > text “Progress” × text “Next milestone”
-overlap | projects > projects > text “Progress” × text “«…» milestone”
-overlap | projects > projects > text “Project” × text “Health”
-overlap | projects > projects > text “«…» milestone” × text “Lead”
-overlap | wiki > facts > text “«…»” × text “«…»”
-overlap | wiki > facts > text “· Superseded Dec #” × text “«…»”
-overlap | wiki > n:Ledger.t0 > text “Ledger” × image
-overlap | wiki > n:Stripe.t0 > text “Stripe” × image
-small-target | addkey > dialog > radio “«…»”
-small-target | addkey > key-name > textbox “Name”
-small-target | addkey > key-value > textbox
-small-target | agents > agent-* > button “Z-#”
-small-target | connect > server > textbox “Server”
-small-target | contact > contact-company > textbox “Company”
-small-target | contact > contact-email > textbox “Email”
-small-target | contact > contact-note > textbox “Add a note”
-small-target | contact > contact-phone > textbox “Phone”
-small-target | contact > radio “Meeting”
-small-target | contact > radio “Note”
-small-target | inbox > decision > radio “# h”
-small-target | inbox > decision > radio “# m”
-small-target | inbox > reply > textbox “Answer in your own words”
-small-target | inspector > comment > textbox “Comment”
-small-target | inspector > issue-desc > textbox “Description”
-small-target | inspector > undo-* > button “Undo: «…» «…»”
-small-target | issues > approve-* > button “Approve: «…»”
-small-target | issues > approve-* > button “«…»: «…»”
-small-target | issues > issues > button “Clear filters”
-small-target | issues > radio “Board”
-small-target | issues > radio “List”
-small-target | issues > row-* > checkbox “Select Draft”
-small-target | issues > row-* > checkbox “Select Z-#”
-small-target | issues > tab “«…»”
-small-target | palette > palette-input > textbox “Search or run”
-small-target | projects > button “Projects”
-small-target | projects > contact-add > textbox “Add a contact”
-small-target | projects > project-* > radio “At risk”
-small-target | projects > project-* > radio “Off track”
-small-target | projects > project-* > radio “On track”
-small-target | projects > project-* > radio “Product”
-small-target | projects > project-* > radio “Sales”
-small-target | projects > radio “Board”
-small-target | projects > radio “List”
-small-target | projects > row-* > checkbox “Select Z-#”
-small-target | toast > button “Open Vault”
-small-target | wiki > doc-payments > radio “Diagram”
-small-target | wiki > doc-payments > radio “Source”
-spill | agents > revoke-* > button “Revoke GITHUB_APP_KEY for «…»”
-spill | agents > revoke-* > button “Revoke STRIPE_TEST_KEY for «…»”
-spill | agents > revoke-* > button “Revoke «…» for «…»”
-spill | agents > vault > text “# keys”
-spill | agents > vault > text “Last used by «…»”
-spill | inbox > decision > button “Z-# «…»”
-spill | inbox > decision > group around “E”
-spill | inbox > decision > group around “R”
-spill | inbox > decision > image “«…» (agent)”
-spill | inbox > decision > radiogroup “Access time”
-spill | inbox > decision > text “STRIPE_RESTRICTED_KEY”
-spill | inbox > decision > text “Unblocks Z-#”
-spill | inbox > decision > text “asks, #m ago”
-spill | inbox > decision > text “hands over, #m ago”
-spill | inbox > decision > text “«…», waiting”
-spill | inbox > decision > text “«…»”
-spill | inbox > option-1 > group
-spill | inbox > option-1 > group around “#”
-spill | inbox > option-1 > text “«…»”
-spill | inbox > option-2 > group around “#”
-spill | inbox > option-2 > text “«…»”
-spill | inbox > option-3 > group around “#”
-spill | inbox > option-3 > text “«…»”
-spill | inbox > snooze > group around “H”
-spill | issues > radiogroup “Layout”
-spill | issues > row-* > group around “#”
-spill | issues > row-* > group around “«…»”
-spill | issues > row-* > image “«…» (agent)”
-spill | issues > row-* > text “«…»”
-spill | peek > peek > text “«…»”
-spill | projects > row-* > group around “#”
-spill | projects > row-* > group around “«…»”
-spill | projects > row-* > image “«…» (agent)”
-spill | wiki > back > text “Linked from”
-spill | wiki > button “# backlinks”
-spill | wiki > button “History”
-spill | wiki > facts > text “# current, # superseded”
-spill | wiki > facts > text “«…»”
-spill | wiki > facts > text “· Superseded Dec #”
+covered | agents > agent.on | stress
+covered | inbox > answer | stress
+covered | inbox > dismiss at the end | stress
+covered | inbox > dismiss | stress
+covered | inbox > group at the end | stress
+covered | inbox > group | stress
+covered | inbox > recommended | stress
+covered | inbox > reply | stress
+covered | inbox > snooze at the end | stress
+covered | inbox > snooze | stress
+covered | sidebar > nav-project | stress
+covered | sidebar > nav-views | stress
+cut | agents > collection-key.about | ordinary-long
+cut | agents > collection-key.about | stress
+cut | agents > collection-key.name | stress
+cut | agents > collection.about | ordinary-long
+cut | agents > collection.about | stress
+cut | agents > collection.count | stress
+cut | agents > collection.name | stress
+cut | agents > connect-note | stress
+cut | agents > copy-prompt.label | stress
+cut | agents > lease.name | stress
+cut | agents > lease.revoke:text | stress
+cut | agents > lease.where | stress
+cut | agents > lease.who | stress
+cut | capsule > selected-count | stress
+cut | contact > contact-owner.label | ordinary-long
+cut | contact > contact-owner.label | stress
+cut | contact > note.text | ordinary-long
+cut | contact > note.text | stress
+cut | contact > note.who | ordinary-long
+cut | contact > note.who | stress
+cut | inbox > access-note | stress
+cut | inbox > access-time.choice:text | stress
+cut | inbox > answer.label | ordinary-long
+cut | inbox > answer.label | stress
+cut | inbox > answer.note | ordinary-long
+cut | inbox > answer.note | stress
+cut | inbox > answer.number:text | stress
+cut | inbox > ask-context | stress
+cut | inbox > ask-from.ago | stress
+cut | inbox > ask-from.badge:text | stress
+cut | inbox > ask-from.name | stress
+cut | inbox > ask-issue.number | ordinary-long
+cut | inbox > ask-issue.number | stress
+cut | inbox > ask-question | ordinary-long
+cut | inbox > ask-question | stress
+cut | inbox > dismiss.key:text | stress
+cut | inbox > dismiss.label | stress
+cut | inbox > empty-body | stress
+cut | inbox > empty-title | stress
+cut | inbox > entry.question | ordinary-long
+cut | inbox > entry.question | stress
+cut | inbox > facts-access.label | stress
+cut | inbox > facts-done.label | stress
+cut | inbox > facts-done.text | stress
+cut | inbox > facts-key.label | stress
+cut | inbox > facts-key.name | stress
+cut | inbox > facts-key.note | stress
+cut | inbox > facts-key.scope | stress
+cut | inbox > facts-next.text | ordinary-long
+cut | inbox > facts-next.text | stress
+cut | inbox > interrupted.key:text | stress
+cut | inbox > interrupted.words | stress
+cut | inbox > recommended.label | ordinary-long
+cut | inbox > recommended.label | stress
+cut | inbox > recommended.note | ordinary-long
+cut | inbox > recommended.note | stress
+cut | inbox > recommended.number:text | stress
+cut | inbox > route-from.badge:text | stress
+cut | inbox > route-from.machine | stress
+cut | inbox > route-from.who | stress
+cut | inbox > route-to.badge:text | stress
+cut | inbox > route-to.machine | ordinary-long
+cut | inbox > route-to.machine | stress
+cut | inbox > route-to.who | ordinary-long
+cut | inbox > route-to.who | stress
+cut | inbox > unblocks | stress
+cut | inbox > welcome-sample.label | stress
+cut | inspector > activity.name | stress
+cut | inspector > activity.text | stress
+cut | inspector > prop-project.label | ordinary-long
+cut | inspector > prop-project.label | stress
+cut | inspector > prop-who.label | stress
+cut | inspector > stand-next.text | ordinary-long
+cut | inspector > stand-next.text | stress
+cut | inspector > stand-where.text | ordinary-long
+cut | inspector > stand-where.text | stress
+cut | issues > issue.badge:text | stress
+cut | issues > issue.pr:text | stress
+cut | issues > issue.project:text | stress
+cut | issues > issue.tag:text | stress
+cut | issues > issue.title | stress
+cut | issues > issue.up:text | stress
+cut | issues > tabs.tab:text | ordinary-long
+cut | issues > tabs.tab:text | stress
+cut | newissue > new-priority.label | ordinary-long
+cut | newissue > new-priority.label | stress
+cut | newissue > new-who.badge:text | ordinary-long
+cut | newissue > new-who.badge:text | stress
+cut | newissue > new-who.label | ordinary-long
+cut | newissue > new-who.label | stress
+cut | peek > peek-top.badge:text | ordinary-long
+cut | peek > peek-top.badge:text | stress
+cut | peek > peek-top.project | ordinary-long
+cut | peek > peek-top.project | stress
+cut | peek > stand-next.text | ordinary-long
+cut | peek > stand-next.text | stress
+cut | projects > contact-row.step.due | ordinary-long
+cut | projects > contact-row.step.due | stress
+cut | projects > contact-row.step.title | ordinary-long
+cut | projects > contact-row.step.title | stress
+cut | projects > issue.title | stress
+cut | projects > issue.up:text | stress
+cut | projects > legend:text | stress
+cut | projects > milestone.date | stress
+cut | projects > month | stress
+cut | projects > project-lead.name | stress
+cut | projects > project-name | stress
+cut | projects > project-title | stress
+cut | projects > project.milestone | stress
+cut | projects > project.name | stress
+cut | projects > roadmap-row.late | stress
+cut | projects > roadmap-row.milestone | stress
+cut | projects > tabs.tab:text | stress
+cut | projects > today:text | stress
+cut | sidebar > demo-button:text | ordinary-long
+cut | sidebar > demo-button:text | stress
+cut | sidebar > nav-agents-&-vault.label | ordinary-long
+cut | sidebar > nav-agents-&-vault.label | stress
+cut | sidebar > nav-project.health | ordinary-long
+cut | sidebar > nav-project.health | stress
+cut | sidebar > nav-project.name | ordinary-long
+cut | sidebar > nav-project.name | stress
+cut | sidebar > nav-theme.key:text | ordinary-long
+cut | sidebar > nav-theme.key:text | stress
+cut | sidebar > nav-theme.label | ordinary-long
+cut | sidebar > nav-theme.label | stress
+cut | sidebar > nav-views.label | ordinary-long
+cut | sidebar > nav-views.label | stress
+cut | sidebar > nav-wiki-&-memory.label | ordinary-long
+cut | sidebar > nav-wiki-&-memory.label | stress
+cut | sidebar > offline:text | ordinary-long
+cut | sidebar > offline:text | stress
+cut | sidebar > presence.badge:text | ordinary-long
+cut | sidebar > presence.badge:text | stress
+cut | sidebar > presence.words | ordinary-long
+cut | sidebar > presence.words | stress
+cut | team > team-group | stress
+cut | team > team-line.badge:text | stress
+cut | team > team-line.name | ordinary-long
+cut | team > team-line.name | stress
+cut | team > team-line.what | ordinary-long
+cut | team > team-line.what | stress
+cut | wiki > block-text | stress
+cut | wiki > block-title | ordinary-long
+cut | wiki > block-title | stress
+cut | wiki > diagram-view.choice:text | stress
+cut | wiki > diagram/e:Verify>Reject | stress
+cut | wiki > diagram/e:Verify>Store | stress
+cut | wiki > diagram/n:Checkout | stress
+cut | wiki > diagram/n:Ledger | stress
+cut | wiki > diagram/n:Reject | stress
+cut | wiki > diagram/n:Store | stress
+cut | wiki > diagram/n:Stripe | stress
+cut | wiki > diagram/n:Verify | stress
+cut | wiki > fact.source | stress
+cut | wiki > fact.superseded | ordinary-long
+cut | wiki > fact.superseded | stress
+cut | wiki > fact.text | ordinary-long
+cut | wiki > fact.text | stress
+cut | wiki > facts-head.count | stress
+cut | wiki > facts-head.name | stress
+cut | wiki > page-note | stress
+cut | wiki > wiki-backlinks:text | stress
+cut | wiki > wiki-history:text | stress
+cut | wiki > wiki-name | stress
+outside | agents > copy-prompt at the end | stress
+outside | agents > copy-prompt | stress
+outside | agents > lease.revoke | stress
+outside | capsule > bulk-project | stress
+outside | capsule > clear-selection | stress
+outside | contact > contact-owner | ordinary-long
+outside | contact > contact-owner | stress
+outside | contact > next-step at the end | stress
+outside | inbox > access-time.choice | stress
+outside | inbox > answer | stress
+outside | inbox > ask-issue | ordinary-long
+outside | inbox > ask-issue | stress
+outside | inbox > dismiss at the end | stress
+outside | inbox > dismiss | stress
+outside | inbox > interrupted.copy at the end | stress
+outside | inbox > recommended | stress
+outside | inbox > reply | stress
+outside | inbox > snooze at the end | stress
+outside | inbox > welcome-sample | stress
+outside | inspector > activity.undo at the end | stress
+outside | inspector > prop-project | ordinary-long
+outside | inspector > prop-project | stress
+outside | inspector > prop-who | stress
+outside | issues > layout-switch.choice | stress
+outside | issues > tabs.tab | ordinary-long
+outside | issues > tabs.tab | stress
+outside | newissue > new-priority | ordinary-long
+outside | newissue > new-priority | stress
+outside | newissue > new-who | ordinary-long
+outside | newissue > new-who | stress
+outside | projects > roadmap-bar | stress
+outside | projects > roadmap-row at the end | stress
+outside | projects > roadmap-row | stress
+outside | projects > tabs.tab | stress
+outside | sidebar > demo-button | ordinary-long
+outside | sidebar > demo-button | stress
+outside | sidebar > nav-agents-&-vault | ordinary-long
+outside | sidebar > nav-agents-&-vault | stress
+outside | sidebar > nav-project | ordinary-long
+outside | sidebar > nav-project | stress
+outside | sidebar > nav-theme | ordinary-long
+outside | sidebar > nav-theme | stress
+outside | sidebar > nav-views | ordinary-long
+outside | sidebar > nav-views | stress
+outside | sidebar > nav-wiki-&-memory | ordinary-long
+outside | sidebar > nav-wiki-&-memory | stress
+outside | sidebar > presence | ordinary-long
+outside | sidebar > presence | stress
+outside | team > team-line | stress
+outside | wiki > diagram-view.choice | stress
+outside | wiki > wiki-backlinks | stress
+outside | wiki > wiki-history | stress
+overlap | agents > agent.on:text × agent.access | stress
+overlap | agents > agent.on:text × agent.machine | stress
+overlap | agents > agent.on:text × agent.wake | stress
+overlap | agents > agent.state × agent.machine | stress
+overlap | agents > agent.state × agent.wake | stress
+overlap | agents > collection.count × collection.about | ordinary-long
+overlap | agents > collection.count × collection.about | stress
+overlap | agents > collection.name × collection.about | ordinary-long
+overlap | agents > collection.name × collection.about | stress
+overlap | agents > head-0:text × head-1:text | stress
+overlap | agents > head-0:text × head-2:text | stress
+overlap | agents > head-1:text × head-2:text | stress
+overlap | agents > head-1:text × head-3:text | stress
+overlap | agents > head-2:text × head-3:text | stress
+overlap | contact > note.who × note.at | ordinary-long
+overlap | contact > note.who × note.at | stress
+overlap | projects > contact-row.step.due × contact-row.badge:text | stress
+overlap | projects > contact-row.step.due × contact-row.up:text | stress
+overlap | projects > contact-row.step.title × contact-row.badge:text | ordinary-long
+overlap | projects > contact-row.step.title × contact-row.badge:text | stress
+overlap | projects > contact-row.step.title × contact-row.up:text | ordinary-long
+overlap | projects > contact-row.step.title × contact-row.up:text | stress
+overlap | projects > head-0:text × head-1:text | stress
+overlap | projects > head-1:text × head-2:text | stress
+overlap | projects > head-2:text × head-3:text | stress
+overlap | projects > head-3:text × head-4:text | stress
+overlap | projects > project.date × project.badge:text | stress
+overlap | projects > project.health × project.date | stress
+overlap | projects > project.health × project.progress | stress
+overlap | projects > project.progress × project.badge:text | stress
+overlap | projects > project.progress × project.date | stress
+overlap | projects > project.progress × project.milestone | stress
+overlap | wiki > diagram/n:Ledger × diagram/e:Verify>Store | ordinary-long
+overlap | wiki > diagram/n:Ledger × diagram/e:Verify>Store | stress
+overlap | wiki > diagram/n:Stripe × diagram/e:Verify>Reject | ordinary-long
+overlap | wiki > diagram/n:Stripe × diagram/e:Verify>Reject | stress
+overlap | wiki > diagram/n:Stripe × diagram/e:Verify>Store | ordinary-long
+overlap | wiki > diagram/n:Stripe × diagram/e:Verify>Store | stress
+overlap | wiki > fact.superseded × fact.source | stress
+overlap | wiki > fact.text × fact.source | ordinary-long
+overlap | wiki > fact.text × fact.source | stress
+small-target | agents > agent.on | ordinary
+small-target | agents > agent.on | ordinary-long
+small-target | agents > agent.on | stress
+small-target | contact > contact-company | ordinary
+small-target | contact > contact-company | ordinary-long
+small-target | contact > contact-company | stress
+small-target | contact > contact-email | ordinary
+small-target | contact > contact-email | ordinary-long
+small-target | contact > contact-email | stress
+small-target | contact > contact-phone | ordinary
+small-target | contact > contact-phone | ordinary-long
+small-target | contact > contact-phone | stress
+small-target | contact > note-kind.choice | ordinary
+small-target | contact > note-kind.choice | ordinary-long
+small-target | contact > note-kind.choice | stress
+small-target | inbox > access-time.choice | ordinary
+small-target | inbox > access-time.choice | ordinary-long
+small-target | inbox > access-time.choice | stress
+small-target | inbox > interrupted.copy | ordinary
+small-target | inbox > interrupted.copy | ordinary-long
+small-target | inbox > interrupted.copy | stress
+small-target | inspector > activity.undo | ordinary
+small-target | inspector > activity.undo | ordinary-long
+small-target | inspector > activity.undo | stress
+small-target | inspector > issue-desc | ordinary-long
+small-target | inspector > issue-desc | stress
+small-target | issues > clear-filters | ordinary
+small-target | issues > clear-filters | ordinary-long
+small-target | issues > clear-filters | stress
+small-target | issues > issue-card.approve | ordinary
+small-target | issues > issue-card.approve | ordinary-long
+small-target | issues > issue-card.approve | stress
+small-target | issues > issue.approve | ordinary
+small-target | issues > issue.approve | ordinary-long
+small-target | issues > issue.approve | stress
+small-target | issues > issue.select | ordinary
+small-target | issues > issue.select | ordinary-long
+small-target | issues > issue.select | stress
+small-target | issues > layout-switch.choice | ordinary
+small-target | issues > layout-switch.choice | ordinary-long
+small-target | issues > layout-switch.choice | stress
+small-target | issues > tabs.tab | ordinary-long
+small-target | issues > tabs.tab | stress
+small-target | palette > palette-input | ordinary
+small-target | palette > palette-input | ordinary-long
+small-target | palette > palette-input | stress
+small-target | projects > contact-add | ordinary
+small-target | projects > contact-add | ordinary-long
+small-target | projects > contact-add | stress
+small-target | projects > contacts-layout.choice | ordinary
+small-target | projects > contacts-layout.choice | ordinary-long
+small-target | projects > contacts-layout.choice | stress
+small-target | projects > health-switch.choice | ordinary
+small-target | projects > health-switch.choice | ordinary-long
+small-target | projects > health-switch.choice | stress
+small-target | projects > issue.select | ordinary
+small-target | projects > issue.select | ordinary-long
+small-target | projects > issue.select | stress
+small-target | projects > project-crumb | ordinary
+small-target | projects > project-crumb | ordinary-long
+small-target | projects > project-crumb | stress
+small-target | projects > side-switch.choice | ordinary
+small-target | projects > side-switch.choice | ordinary-long
+small-target | projects > side-switch.choice | stress
+small-target | toast > toast.action | ordinary
+small-target | toast > toast.action | ordinary-long
+small-target | toast > toast.action | stress
+small-target | wiki > diagram-view.choice | ordinary
+small-target | wiki > diagram-view.choice | ordinary-long
+small-target | wiki > diagram-view.choice | stress
+spill | agents > collection-key.about | ordinary-long
+spill | agents > collection-key.about | stress
+spill | agents > collection.about | ordinary-long
+spill | agents > collection.about | stress
+spill | agents > collection.count | stress
+spill | agents > lease.revoke | stress
+spill | inbox > access-time | stress
+spill | inbox > answer.note | ordinary-long
+spill | inbox > answer.note | stress
+spill | inbox > answer.number | stress
+spill | inbox > ask-context | ordinary-long
+spill | inbox > ask-context | stress
+spill | inbox > ask-from.ago | ordinary-long
+spill | inbox > ask-from.ago | stress
+spill | inbox > ask-from.badge | stress
+spill | inbox > ask-from.name | stress
+spill | inbox > ask-issue | ordinary-long
+spill | inbox > ask-issue | stress
+spill | inbox > ask-question | ordinary-long
+spill | inbox > ask-question | stress
+spill | inbox > dismiss.key | stress
+spill | inbox > facts-key.name | stress
+spill | inbox > facts-next.text | ordinary-long
+spill | inbox > facts-next.text | stress
+spill | inbox > interrupted.copy.key | stress
+spill | inbox > interrupted.copy.label | stress
+spill | inbox > interrupted.key | stress
+spill | inbox > recommended.enter | stress
+spill | inbox > recommended.note | ordinary-long
+spill | inbox > recommended.note | stress
+spill | inbox > recommended.number | stress
+spill | inbox > reply-key | stress
+spill | inbox > route-from.badge | stress
+spill | inbox > route-from.who | stress
+spill | inbox > route-to.badge | stress
+spill | inbox > route-to.machine | ordinary-long
+spill | inbox > route-to.machine | stress
+spill | inbox > route-to.who | ordinary-long
+spill | inbox > route-to.who | stress
+spill | inbox > snooze.key | stress
+spill | inbox > unblocks | stress
+spill | issues > issue.badge | stress
+spill | issues > issue.pr | stress
+spill | issues > issue.project:text | stress
+spill | issues > issue.tag | stress
+spill | issues > layout-switch | stress
+spill | peek > stand-where.text | ordinary-long
+spill | peek > stand-where.text | stress
+spill | projects > issue.badge | stress
+spill | projects > issue.pr | stress
+spill | projects > issue.tag | stress
+spill | wiki > fact.superseded | ordinary-long
+spill | wiki > fact.superseded | stress
+spill | wiki > fact.text | ordinary-long
+spill | wiki > fact.text | stress
+spill | wiki > facts-head.count | stress
+spill | wiki > linked-from | stress
+spill | wiki > wiki-backlinks | stress
+spill | wiki > wiki-history | stress

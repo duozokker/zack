@@ -6,6 +6,7 @@ pub mod inspector;
 pub mod issues;
 pub mod overlays;
 pub mod projects;
+pub mod welcome;
 pub mod widgets;
 pub mod wiki;
 
@@ -66,12 +67,27 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Some([top, bottom]) => root.gradient(top, bottom),
         None => root.fill(t.canvas),
     };
+    if s.welcome.is_some() {
+        return root
+            .child(welcome::view(s, size))
+            .children(overlays::view(s, size))
+            .children(overlays::toast(s));
+    }
     let content = match s.screen {
         _ if s.locked.is_some() => empty(
             t,
             "Workspace closed",
             s.locked.as_deref().unwrap_or_default(),
-            None,
+            Some(
+                col()
+                    .items_center()
+                    .gap(14.0)
+                    .children(inbox::interrupted_alone(s))
+                    .child(
+                        button(t, Kind::Primary, None, "Sign in again", "", Act::SignIn)
+                            .test_id("sign-in-again"),
+                    ),
+            ),
         )
         .role("status"),
         // Every workspace has at least you in it. Until then nothing can be said about it.
@@ -115,6 +131,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .mt(8.0)
             .mr(8.0)
             .mb(8.0)
+            .children(s.agents_open.as_deref().map(|text| agents_open(t, text)))
             .children(s.legacy.iter().enumerate().map(|(n, l)| legacy(t, n, l)))
             .child(panel),
     ));
@@ -130,12 +147,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     root
 }
 
-/// Edits an older version left behind. Nothing sends them, so this says where they are.
-fn legacy(t: &Tokens, n: usize, l: &Legacy) -> El {
-    let text = l.notice();
-    let read = format!("Read them with zack-app --unsent \"{}\"", l.path.display());
+/// A line above the panel that stays until the person did something about it.
+fn notice(t: &Tokens, key: String, text: &str, more: Option<String>, action: El) -> El {
+    let more = more.map(|more| para(more, META, t.ink2).test_id(".more"));
     row()
-        .key(format!("legacy-{n}"))
+        .key(key)
         .mb(8.0)
         .pl(14.0)
         .pr(8.0)
@@ -146,21 +162,34 @@ fn legacy(t: &Tokens, n: usize, l: &Legacy) -> El {
         .fill(t.panel)
         .border(1.0, t.line)
         .role("status")
-        .label(&*text)
+        .label(text)
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(para(&*text, MEDIUM, t.ink))
-                .child(para(read, META, t.ink2)),
+                .child(para(text, MEDIUM, t.ink).test_id(".text"))
+                .children(more),
         )
-        .child(icon_button(
-            t,
-            &icons::X,
-            "Hide until the next start",
-            Act::HideLegacy(n),
-        ))
+        .child(action)
+}
+/// Edits an older version left behind. Nothing sends them, so this says where they are.
+fn legacy(t: &Tokens, n: usize, l: &Legacy) -> El {
+    let read = format!("Read them with zack-app --unsent \"{}\"", l.path.display());
+    let hide = icon_button(
+        t,
+        &icons::X,
+        "Hide until the next start",
+        Act::HideLegacy(n),
+    )
+    .test_id(".hide");
+    notice(t, format!("legacy-{n}"), &l.notice(), Some(read), hide).test_id("legacy")
+}
+/// The sign-in ended without a clear answer about the agents.
+fn agents_open(t: &Tokens, text: &str) -> El {
+    let again = button(t, Kind::Secondary, None, "Try again", "", Act::SignIn).test_id(".again");
+    let more = "You approve once more in your browser.".to_string();
+    notice(t, "agents-open".into(), text, Some(more), again).test_id("agents-open")
 }
 
 fn nav(s: &State, i: &'static Icon, name: &str, keys: &str, active: bool, act: Act) -> El {
@@ -181,7 +210,8 @@ fn nav(s: &State, i: &'static Icon, name: &str, keys: &str, active: bool, act: A
     }
     e = e.child(ic(i, 16.0, if active { t.ink } else { t.ink3 }));
     if !s.mini {
-        e = e.child(cut(name, MEDIUM, if active { t.ink } else { t.ink2 }).grow(1.0));
+        let words = cut(name, MEDIUM, if active { t.ink } else { t.ink2 });
+        e = e.child(words.grow(1.0).test_id(".label"));
     }
     let help = if keys.is_empty() {
         name.to_string()
@@ -197,6 +227,7 @@ fn nav(s: &State, i: &'static Icon, name: &str, keys: &str, active: bool, act: A
             .on_press(on(act)),
         t,
     )
+    .test_id(&format!("nav-{}", name.to_lowercase().replace(' ', "-")))
 }
 
 fn sidebar(s: &State) -> El {
@@ -274,11 +305,16 @@ fn sidebar(s: &State) -> El {
         find.radius(16.0)
             .pl(12.0)
             .pr(7.0)
-            .child(txt("Search or run", BODY, t.ink3).grow(1.0))
+            .child(
+                txt("Search or run", BODY, t.ink3)
+                    .grow(1.0)
+                    .test_id(".label"),
+            )
             .children(caps(t, "cmd"))
     };
     let find = find
         .key("search")
+        .test_id("search")
         .role("button")
         .label("Search or run a command")
         .on_press(on(Act::Palette));
@@ -289,6 +325,7 @@ fn sidebar(s: &State) -> El {
         let n = d.inbox.len();
         let count = row()
             .key("inbox-count")
+            .test_id("inbox-count")
             .items_center()
             .justify_center()
             .fill(t.needs.solid)
@@ -336,15 +373,19 @@ fn sidebar(s: &State) -> El {
             if active {
                 k = k.fill(t.selected).hover_fill(t.selected);
             }
-            k = k
-                .child(bead16(t, p.bead))
-                .child(cut(&p.name, BODY, if active { t.ink } else { t.ink2 }).grow(1.0));
+            k = k.child(bead16(t, p.bead)).child(
+                cut(&p.name, BODY, if active { t.ink } else { t.ink2 })
+                    .grow(1.0)
+                    .test_id(".name"),
+            );
             // Only a slipping project speaks up, and in words.
             if matches!(p.health, Health::Risk | Health::Off) {
-                k = k.child(txt(p.health.name(), META, health_ink(t, p.health)));
+                let ink = health_ink(t, p.health);
+                k = k.child(txt(p.health.name(), META, ink).test_id(".health"));
             }
             let k = k
                 .key(format!("nav-project-{}", p.id))
+                .test_id("nav-project")
                 .role("button")
                 .label(format!("{}, {}", p.name, p.health.name()))
                 .checked(active)
@@ -361,6 +402,7 @@ fn sidebar(s: &State) -> El {
     if s.demo {
         let mut o = row()
             .key("demo")
+            .test_id("demo-button")
             .h(28.0)
             .mb(6.0)
             .px(10.0)
@@ -373,13 +415,13 @@ fn sidebar(s: &State) -> El {
         o = if s.mini {
             o.px(0.0).justify_center()
         } else {
-            o.child(cut("Demo data · Connect", META, t.ink2))
+            o.child(cut("Sample data · Sign in", META, t.ink2))
         };
         let o = o
             .role("button")
-            .label("Demo data. Connect a workspace")
-            .help("Connect a workspace")
-            .on_press(on(Act::Connect));
+            .label("Sample data. Sign in")
+            .help("Everything here is invented. Sign in to see your own workspace")
+            .on_press(on(Act::SignIn));
         e = e.child(focusable(o, t));
     }
     if s.offline {
@@ -389,6 +431,7 @@ fn sidebar(s: &State) -> El {
             .gap(7.0)
             .items_center()
             .role("status")
+            .test_id("offline")
             .child(ic(&icons::OFF, 14.0, t.ink2));
         if !s.mini {
             let n = s.queued;
@@ -398,7 +441,9 @@ fn sidebar(s: &State) -> El {
                 format!("{n} changes queued")
             };
             o = o.child(cut(
-                if n == 0 {
+                if s.unconfirmed && n > 0 {
+                    format!("{n} unconfirmed · retrying")
+                } else if n == 0 {
                     "Offline".into()
                 } else {
                     format!("Offline, {queue}")
@@ -445,7 +490,8 @@ fn presence(s: &State) -> El {
             .size(9.0, 9.0)
             .radius(4.5)
             .fill(t.av_side)
-            .child(dot(6.0, c).absolute(1.5, 1.5));
+            .child(dot(6.0, c).absolute(1.5, 1.5))
+            .test_id(".dot");
         // The box holds the badge and its dot, so 3 between boxes keeps every dot off its neighbor.
         badges = badges.child(
             el().size(21.0, 24.0)
@@ -464,6 +510,7 @@ fn presence(s: &State) -> El {
     };
     let mut e = row()
         .key("presence")
+        .test_id("presence")
         .h(42.0)
         .mt(6.0)
         .px(8.0)
@@ -476,7 +523,8 @@ fn presence(s: &State) -> El {
     if s.mini {
         e = e.px(0.0).justify_center();
     } else {
-        e = e.child(cut(words, num(META), t.ink2).grow(1.0));
+        let words = cut(words, num(META), t.ink2).grow(1.0);
+        e = e.child(words.test_id(".words"));
     }
     let label = format!("{work} working, {wait} waiting for you. Open team.");
     focusable(

@@ -1,0 +1,45 @@
+{
+  "security": {
+    "auth": {
+      "selectedType": "oauth-personal"
+    }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "name": "zack-session-start",
+            "type": "command",
+            "command": "'/home/ada/.nvm/versions/node/v22.11.0/bin/node' '/home/ada/.nvm/versions/node/v22.11.0/bin/zack' 'hook' 'session-start' 'gemini' '--profile' 'default'",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "name": "zack-prompt",
+            "type": "command",
+            "command": "'/home/ada/.nvm/versions/node/v22.11.0/bin/node' '/home/ada/.nvm/versions/node/v22.11.0/bin/zack' 'hook' 'prompt' 'gemini' '--profile' 'default'",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  },
+  "mcpServers": {
+    "zack": {
+      "command": "/home/ada/.nvm/versions/node/v22.11.0/bin/node",
+      "args": [
+        "/home/ada/.nvm/versions/node/v22.11.0/bin/zack",
+        "mcp",
+        "--code",
+        "--profile",
+        "default"
+      ]
+    }
+  }
+}

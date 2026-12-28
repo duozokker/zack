@@ -30,7 +30,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 "",
                 Act::FilterMenu,
             )
-            .key("filter"),
+            .key("filter")
+            .test_id("filter"),
         );
     }
     let part = |i, name: &str, board| {
@@ -42,14 +43,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             Act::Board(board),
         )
     };
-    tools.push(segment(
+    let layout = segment(
         t,
         "Layout",
         vec![
             part(&icons::LIST, "List", false),
             part(&icons::BOARD, "Board", true),
         ],
-    ));
+    );
+    tools.push(layout.test_id("layout-switch"));
     let mut e = col().grow(1.0).min_h(0.0).child(header(
         t,
         if my { "My Issues" } else { "All Issues" },
@@ -76,15 +78,17 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                         .border(1.0, t.line2)
                         .hover_fill(t.hover)
                         .child(txt(&name, META, t.ink2))
-                        .child(ic(&icons::X, 12.0, t.ink2));
+                        .child(ic(&icons::X, 12.0, t.ink2))
+                        .test_id("filter-chip");
                     let chip = chip.role("button").label(format!("Remove filter {name}"));
                     focusable(chip.on_press(on(Act::SetFilter(rest))), t)
                 }))
                 .child(gap())
                 .child(if s.can_save_view() {
                     button(t, Kind::Quiet, None, "Save view", "", Act::SaveView)
+                        .test_id("save-view")
                 } else {
-                    txt("This filter can’t be saved", META, t.ink3)
+                    txt("This filter can’t be saved", META, t.ink3).test_id("unsaved-filter")
                 }),
         );
     }
@@ -111,7 +115,7 @@ pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
     let t = &s.t;
     let pool = s.pool();
     if pool.is_empty() {
-        let clear = link(t, "Clear filters", t.ink2, Act::ClearFilter);
+        let clear = link(t, "Clear filters", t.ink2, Act::ClearFilter).test_id("clear-filters");
         return match (s.screen, &s.proj) {
             (Screen::My, _) => empty(t, "Nothing assigned to you", "Press C to add one.", None),
             (Screen::Projects, _) => empty(t, "No issues yet", "Press C to add one.", None),
@@ -160,9 +164,10 @@ impl Head {
             .items_center()
             .fill(t.group)
             .child(self.mark)
-            .child(txt(self.name, MEDIUM, t.ink2))
-            .child(txt(self.count.to_string(), num(BODY), t.ink3))
-            .child(gap());
+            .child(txt(self.name, MEDIUM, t.ink2).test_id(".name"))
+            .child(txt(self.count.to_string(), num(BODY), t.ink3).test_id(".count"))
+            .child(gap())
+            .test_id("group-head");
         if folded {
             head = head.child(ic(&icons::CHEV, 12.0, t.ink3));
         }
@@ -193,9 +198,10 @@ impl Head {
             .border(1.0, t.line)
             .hover_fill(t.hover)
             .child(self.mark)
-            .child(txt(self.name, META_M, t.ink2))
-            .child(txt(self.count.to_string(), num(BODY), t.ink3))
+            .child(txt(self.name, META_M, t.ink2).test_id(".name"))
+            .child(txt(self.count.to_string(), num(BODY), t.ink3).test_id(".count"))
             .child(ic(&icons::CHEV, 12.0, t.ink3))
+            .test_id("column-rail")
             .self_start()
             .role("button")
             .label(format!("{}, {}. Show column", self.name, self.count))
@@ -211,8 +217,9 @@ impl Head {
             .gap(10.0)
             .items_center()
             .child(self.mark)
-            .child(txt(self.name, MEDIUM, t.ink2))
-            .child(txt(self.count.to_string(), num(BODY), t.ink3));
+            .child(txt(self.name, MEDIUM, t.ink2).test_id(".name"))
+            .child(txt(self.count.to_string(), num(BODY), t.ink3).test_id(".count"))
+            .test_id("column-head");
         if folds {
             head = head.child(gap()).child(ic(&icons::CHEV, 12.0, t.ink3));
             head = head
@@ -276,7 +283,8 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
                 .label(format!("Select {}", i.number()))
                 .on_press(on(Act::Pick(i.id.clone()))),
             t,
-        );
+        )
+        .test_id(".select");
     }
     if cur {
         // Keyboard focus. The fill alone is too faint on some themes.
@@ -294,15 +302,17 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
             row()
                 .w(38.0)
                 .items_center()
-                .child(number(t, i, META, t.ink3)),
+                .child(number(t, i, META, t.ink3))
+                .test_id(".number"),
         )
-        .child(cut(&i.title, style, ink));
+        .child(cut(&i.title, style, ink).test_id(".title"));
     if i.draft {
-        e = e.child(txt(format!("by {}", s.db.name(&i.who)), META, t.ink3));
+        let by = txt(format!("by {}", s.db.name(&i.who)), META, t.ink3);
+        e = e.child(by.test_id(".by"));
     }
     e = e.child(gap());
     if i.draft {
-        e = e.child(approve(s, i));
+        e = e.child(approve(s, i).test_id(".approve"));
     } else {
         e = e.children(i.labels.iter().map(|l| tag(t, l)));
     }
@@ -315,13 +325,14 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
         if let Some(p) = p {
             c = c.child(bead(t, p.bead)).child(cut(&p.name, META, t.ink3));
         }
-        e = e.child(c);
+        e = e.child(c.test_id(".project"));
     }
     e = e.child(prio(t, i.prio)).child(badge(s, &i.who)).child(
         row()
             .w(34.0)
             .justify_end()
-            .child(txt(&i.up, num(META), t.ink3)),
+            .child(txt(&i.up, num(META), t.ink3))
+            .test_id(".up"),
     );
     if i.draft {
         e = e.child(
@@ -331,6 +342,7 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
         );
     }
     e.key(format!("row-{}", i.id))
+        .test_id("issue")
         .role("option")
         .label(format!("{} {}, {}", i.number(), i.title, i.st.name()))
         .checked(sel)
@@ -453,11 +465,11 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
     if let Some(p) = s.db.project(&i.project) {
         foot = foot
             .child(bead(t, p.bead))
-            .child(cut(&p.name, META, t.ink3));
+            .child(cut(&p.name, META, t.ink3).test_id(".project"));
     }
     foot = foot.child(gap());
     if i.draft {
-        foot = foot.child(approve(s, i));
+        foot = foot.child(approve(s, i).test_id(".approve"));
     } else if let Some((n, st)) = i.pr {
         foot = foot.child(pr_chip(t, n, st, false));
     }
@@ -466,7 +478,7 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
             row()
                 .gap(8.0)
                 .items_center()
-                .child(number(t, i, META, t.ink3))
+                .child(number(t, i, META, t.ink3).test_id(".number"))
                 .child(gap())
                 .child(badge(s, &i.who)),
         )
@@ -474,7 +486,8 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
             para(clamp(&i.title, line, 3.0), MEDIUM, t.ink)
                 .max_lines(3)
                 .mt(4.0)
-                .mb(8.0),
+                .mb(8.0)
+                .test_id(".title"),
         )
         .child(foot);
     let edge = if s.cur == i.id { t.accent.mark } else { t.line };
@@ -487,6 +500,7 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
         e = e.drag_payload(i.id.clone());
     }
     e.key(format!("row-{}", i.id))
+        .test_id("issue-card")
         .role("option")
         .label(format!("{} {}, {}", i.number(), i.title, i.st.name()))
         .on_hover_change(hover_cursor(i.id.clone()))
@@ -497,7 +511,9 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
 fn capsule(s: &State) -> El {
     let t = &s.t;
     let b = |l: &str, p: Prop| {
-        button(t, Kind::Quiet, None, l, "", Act::BulkMenu(p)).key(format!("bulk-{p:?}"))
+        button(t, Kind::Quiet, None, l, "", Act::BulkMenu(p))
+            .key(format!("bulk-{p:?}"))
+            .test_id(&format!("bulk-{}", format!("{p:?}").to_lowercase()))
     };
     let bar = row()
         .key("capsule")
@@ -508,17 +524,19 @@ fn capsule(s: &State) -> El {
         .items_center()
         .role("toolbar")
         .label("Selection")
-        .child(txt(format!("{} selected", s.sel.len()), num(BOLD), t.ink).mr(6.0))
+        .child(
+            txt(format!("{} selected", s.sel.len()), num(BOLD), t.ink)
+                .mr(6.0)
+                .test_id("selected-count"),
+        )
         .child(b("Status", Prop::Status))
         .child(b("Assign", Prop::Who))
         .child(b("Priority", Prop::Priority))
         .child(b("Project", Prop::Project))
-        .child(icon_button(
-            t,
-            &icons::X,
-            "Clear selection, Esc",
-            Act::Unselect,
-        ));
+        .child(
+            icon_button(t, &icons::X, "Clear selection, Esc", Act::Unselect)
+                .test_id("clear-selection"),
+        );
     row()
         .pin(Some(0.0), None, Some(0.0), Some(16.0))
         .justify_center()
