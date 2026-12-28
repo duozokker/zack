@@ -5,8 +5,6 @@ use crate::state::{Act, Screen, State, capture, history, lists, palette, plan, p
 use rune::El;
 
 /// What an action is about. The strings are the `id` of the thing in [`crate::model::Db`].
-/// Milestones, cycles and views get theirs with the fields of the next commits, and their rows a
-/// menu with it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum On {
     Issues(Vec<String>),

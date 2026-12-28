@@ -20,6 +20,8 @@ fn who(id: &str, name: &str, human: bool, short: &str) -> Who {
 }
 fn ms(name: &str, date: &str, day: i32) -> Milestone {
     Milestone {
+        id: format!("m-{}", name.to_lowercase().replace(' ', "-")),
+        remote: None,
         name: s(name),
         date: s(date),
         day,
@@ -209,6 +211,9 @@ pub fn db() -> Db {
         label_ids: Default::default(),
         views: vec![
             SavedView {
+                id: s("view-1"),
+                private: false,
+                remote: None,
                 board: false,
                 name: s("Agent drafts"),
                 filter: Filter {
@@ -218,6 +223,9 @@ pub fn db() -> Db {
                 caption: s("Drafts waiting for approval"),
             },
             SavedView {
+                id: s("view-2"),
+                private: false,
+                remote: None,
                 board: false,
                 name: s("Checkout agents"),
                 filter: Filter {
@@ -228,6 +236,9 @@ pub fn db() -> Db {
                 caption: s("Checkout, assigned to agents"),
             },
             SavedView {
+                id: s("view-3"),
+                private: false,
+                remote: None,
                 board: false,
                 name: s("High and urgent"),
                 filter: Filter {
@@ -253,12 +264,23 @@ pub fn db() -> Db {
             today: 56,
             today_label: s("Dec 27"),
         },
+        cycles: vec![],
         cycle: Some(Cycle {
+            id: s("cycle-27"),
+            project: s(""),
+            from: 50,
+            to: 63,
+            remote: None,
             name: s("Cycle 27"),
             dates: s("Dec 21 to Jan 3"),
             note: s("7 days left"),
         }),
         earlier: vec![Cycle {
+            id: s("cycle-26"),
+            project: s(""),
+            from: 36,
+            to: 49,
+            remote: None,
             name: s("Cycle 26"),
             dates: s("Dec 7 to Dec 20"),
             note: s("18 of 20 done"),
@@ -276,6 +298,22 @@ pub fn db() -> Db {
             label: s("Dec 30"),
             day: 59,
         });
+    }
+    db.cycles = db.earlier.iter().chain(&db.cycle).cloned().collect();
+    for i in &mut db.issues {
+        if db.in_cycle.contains(&i.id) {
+            i.cycle = s("cycle-27");
+        }
+    }
+    let above: Vec<(String, String)> = db
+        .issues
+        .iter()
+        .flat_map(|i| i.subs.iter().map(|x| (x.clone(), i.id.clone())))
+        .collect();
+    for (child, parent) in above {
+        if let Some(i) = db.issue_mut(&child) {
+            i.parent = parent;
+        }
     }
     db.derive();
     db
@@ -404,14 +442,12 @@ fn people() -> Vec<Who> {
 fn projects() -> Vec<Project> {
     vec![
         Project {
-            id: s("checkout"),
-            name: s("Checkout"),
-            bead: Bead::Tide,
             health: Health::Risk,
             lead: s("jonas"),
             target: s("Jan 30"),
             goal: s("Take card payments in Germany and Austria without a third-party page."),
             product: true,
+            tier: s("produkt"),
             from: 9,
             to: 90,
             ms: vec![
@@ -419,12 +455,9 @@ fn projects() -> Vec<Project> {
                 ms("Pilot with 3 shops", "Jan 14", 74),
                 ms("Launch", "Jan 30", 90),
             ],
-            remote: None,
+            ..Project::new("checkout", "Checkout", Bead::Tide)
         },
         Project {
-            id: s("importer"),
-            name: s("Importer"),
-            bead: Bead::Moss,
             health: Health::On,
             lead: s("aylin"),
             target: s("Jan 9"),
@@ -436,12 +469,9 @@ fn projects() -> Vec<Project> {
                 ms("50,000 rows", "Dec 18", 47),
                 ms("Undo an import", "Jan 9", 69),
             ],
-            remote: None,
+            ..Project::new("importer", "Importer", Bead::Moss)
         },
         Project {
-            id: s("mobile"),
-            name: s("Mobile app"),
-            bead: Bead::Plum,
             health: Health::On,
             lead: s("mara"),
             target: s("Mar 13"),
@@ -453,12 +483,9 @@ fn projects() -> Vec<Project> {
                 ms("Offline edits", "Jan 23", 83),
                 ms("TestFlight", "Feb 20", 111),
             ],
-            remote: None,
+            ..Project::new("mobile", "Mobile app", Bead::Plum)
         },
         Project {
-            id: s("infra"),
-            name: s("Infra"),
-            bead: Bead::Slate,
             health: Health::Off,
             lead: s("leo"),
             target: s("Dec 19"),
@@ -467,7 +494,7 @@ fn projects() -> Vec<Project> {
             from: 14,
             to: 48,
             ms: vec![ms("Previews", "Dec 19", 48)],
-            remote: None,
+            ..Project::new("infra", "Infra", Bead::Slate)
         },
     ]
 }

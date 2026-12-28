@@ -900,8 +900,7 @@ impl State {
             ),
             Prop::Project => (
                 "Project",
-                d.projects
-                    .iter()
+                d.active()
                     .map(|p| item(Glyph::Bead(p.bead), &p.name, &p.id))
                     .collect(),
             ),

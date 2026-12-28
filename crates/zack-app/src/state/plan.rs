@@ -31,7 +31,7 @@ impl State {
             return;
         }
         let id = self.id("project-");
-        let used: Vec<Bead> = self.db.projects.iter().map(|p| p.bead).collect();
+        let used: Vec<Bead> = self.db.active().map(|p| p.bead).collect();
         let target = chrono::NaiveDate::parse_from_str(&d.target, "%b %d %Y").ok();
         let day = match d.target.as_str() {
             "Jan 30" => 90,
@@ -43,22 +43,17 @@ impl State {
             }),
         };
         let goal = d.desc.text.trim().to_string();
+        let bead = Bead::ALL
+            .into_iter()
+            .find(|b| !used.contains(b))
+            .unwrap_or(Bead::Slate);
         let project = Project {
-            id: id.clone(),
-            name: name.clone(),
-            bead: Bead::ALL
-                .into_iter()
-                .find(|b| !used.contains(b))
-                .unwrap_or(Bead::Slate),
-            health: Health::Unknown,
             lead: d.lead.clone(),
             target: d.target,
             goal: goal.clone(),
-            product: false,
             from: self.db.timeline.today,
             to: day,
-            ms: vec![],
-            remote: None,
+            ..Project::new(&id, &name, bead)
         };
         self.ov = None;
         self.change(format!("{name} created"), |db| db.projects.push(project));

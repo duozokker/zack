@@ -1,5 +1,6 @@
 //! Tools of the issue lists, and the list of saved views.
 use super::widgets::*;
+use crate::actions::{self, On};
 use crate::state::{Act, State};
 use rune::{El, col, row};
 
@@ -29,12 +30,14 @@ pub fn saved_views(s: &State) -> El {
                 )
                 .pr(0.0),
             );
-        focusable(
+        let id = v.id.clone();
+        let e = focusable(
             e.role("button")
                 .label(&*v.name)
                 .on_press(on(Act::View(v.name.clone()))),
             t,
-        )
+        );
+        actions::menu(e, move |_| On::View(id.clone()))
     });
     let (outer, inner) = tables("views");
     let head = table_head(t, &[("View", 240.0), ("Shows", 0.0), ("Issues", 60.0)]);
