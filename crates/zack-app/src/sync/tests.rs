@@ -3182,3 +3182,33 @@ fn renaming_a_view_keeps_the_filter_the_app_does_not_know() {
         "layout": "board", "visibility": "private"});
     assert_eq!(p.input, all);
 }
+
+/// The window drew a version from before our own undo. A window that drew a later one has seen it, and
+/// if it shows the old value again, that is somebody's choice.
+#[test]
+fn an_edit_stands_on_what_our_own_undo_put_back() {
+    let subject = format!("issue:{I1}");
+    let event = json!({"changes": [
+        {"subject": subject, "field": "status", "before": "in_progress", "after": "todo"},
+        {"subject": subject, "field": "assignee", "before": A1},
+    ]});
+    let mut all = put_backs(&event);
+    let back: Vec<_> = all
+        .remove(I1)
+        .unwrap()
+        .into_iter()
+        .map(|f| (2, f))
+        .collect();
+    assert!(all.is_empty());
+    let data = json!({"status": "in_progress", "assignee": A1, "title": "One"});
+    for (rev, status, who) in [
+        ("1", "todo", Value::Null),
+        ("2", "todo", Value::Null),
+        ("3", "in_progress", json!(A1)),
+    ] {
+        let mut shown = Arc::new(row("issue", I1, rev, data.clone()));
+        put_back(&mut shown, &back);
+        let now = json!({"status": status, "assignee": who, "title": "One"});
+        assert_eq!(shown.data, now, "{rev}");
+    }
+}
