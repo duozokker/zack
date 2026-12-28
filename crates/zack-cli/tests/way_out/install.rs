@@ -51,7 +51,7 @@ fn an_install_is_an_update_in_place_and_leaves_nothing_behind() {
             let program = fs::read_link(life.home.join(VIEWER)).unwrap();
             let target = program.with_file_name("zack");
             assert_eq!(fs::read_link(&command).unwrap(), target);
-            assert_eq!(mode(&command), 0o755);
+            assert_eq!(mode(&fs::canonicalize(&command).unwrap()), 0o755);
             assert!(life.home.join(VIEWER).is_file(), "{said}");
         }
         let root = life.home.join(".config/zack");

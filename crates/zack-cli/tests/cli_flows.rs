@@ -2547,9 +2547,9 @@ async fn connect_runs_the_whole_device_flow_and_reuses_the_profile() {
         847
     );
     let homes = Homes::at(&bench.home.0);
-    let unit = &os::service::service_files(&bench.store, &id, &homes)[0];
+    let unit = os::service::service_file(&bench.store, &id, Path::new(BIN), &homes);
     assert!(
-        fs::read_to_string(unit)
+        fs::read_to_string(unit.unwrap().0)
             .unwrap()
             .contains(&format!("--profile {id} daemon --foreground"))
     );

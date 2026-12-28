@@ -169,9 +169,43 @@ impl Seat {
             Host::Codex | Host::Opencode => above.first().copied(),
         };
         self.terms = Some(match client.and_then(of) {
-            Some((args, env)) => Terms::new(self.host, &self.dir, terms::own_args(&args), &env),
+            Some((args, env)) => {
+                let env = match os::SHOWS_CHANGES && self.host == Host::Claude {
+                    true => self.without_settings(env),
+                    false => env,
+                };
+                Terms::new(self.host, &self.dir, terms::own_args(&args), &env)
+            }
             None => Terms::unknown("how it was started"),
         });
+    }
+    /// Claude Code adds the variables in its settings to its own, and does the same at its next
+    /// start. What has another value than there came from somewhere else.
+    fn without_settings(&self, mut env: os::Env) -> os::Env {
+        let own = self.config_dir().map(|dir| dir.join("settings.json"));
+        let project = self.dir.join(".claude");
+        // The first one that has a variable counts.
+        let files = [
+            Some(project.join("settings.local.json")),
+            Some(project.join("settings.json")),
+            own,
+        ];
+        let read = |file: PathBuf| serde_json::from_slice::<Value>(&fs::read(file).ok()?).ok();
+        let files: Vec<Value> = files.into_iter().flatten().filter_map(read).collect();
+        let set = |name: &str| {
+            let of = |file: &Value| {
+                let mut all = file["env"].as_object()?.iter();
+                let value = all.find(|(n, _)| os::same_name(n, name))?.1;
+                Some(
+                    value
+                        .as_str()
+                        .map_or_else(|| value.to_string(), str::to_owned),
+                )
+            };
+            files.iter().find_map(of)
+        };
+        env.retain(|(name, value)| set(name).as_ref() != Some(value));
+        env
     }
     /// The mode in which this session was at last. `None` if its record does not say so, and then
     /// nobody can start it with the same limits.
@@ -906,6 +940,42 @@ mod tests {
     fn seat_in(config: &Path) -> Seat {
         let seat = json!({"host":"claude","session":"one","dir":"/","config":config});
         serde_json::from_value(seat).unwrap()
+    }
+    #[test]
+    fn what_the_settings_add_is_no_word_of_the_person() {
+        let dir = std::env::temp_dir().join(format!("zack-settings-{}", Id::new_v4()));
+        let mut seat = seat_in(&dir.join("own"));
+        seat.dir = dir.join("project");
+        fs::create_dir_all(dir.join("own")).unwrap();
+        fs::create_dir_all(dir.join("project/.claude")).unwrap();
+        let write = |file: &str, env: Value| {
+            fs::write(dir.join(file), json!({"env":env}).to_string()).unwrap();
+        };
+        write(
+            "own/settings.json",
+            json!({"KEY":"a","URL":"own","TURNS":5}),
+        );
+        write("project/.claude/settings.json", json!({"URL":"project"}));
+        let left = |env: &[(&str, &str)]| {
+            let env = env
+                .iter()
+                .map(|(n, v)| ((*n).into(), (*v).into()))
+                .collect();
+            let left = seat.without_settings(env).into_iter();
+            left.map(|(name, _)| name).collect::<Vec<_>>()
+        };
+        let theirs = [
+            ("KEY", "a"),
+            ("URL", "project"),
+            ("TURNS", "5"),
+            ("HOME", "/h"),
+        ];
+        assert_eq!(left(&theirs), ["HOME"]);
+        assert_eq!(
+            left(&[("KEY", "b"), ("URL", "own"), ("NEW", "a")]),
+            ["KEY", "URL", "NEW"]
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
     /// One of the two below, as a process of its own. No shell, so it is the same on every system.
     fn helper(name: &str) -> Command {

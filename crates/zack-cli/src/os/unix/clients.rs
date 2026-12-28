@@ -5,6 +5,10 @@ use std::{ffi::OsStr, fs, path::PathBuf, process::Command, time::Duration};
 /// How many shells and wrappers can be between a client and this process, and the client itself.
 pub const WRAPPERS: usize = 4;
 
+/// Whether `process` shows an environment as the process has changed it. Here it is the one from its
+/// start.
+pub const SHOWS_CHANGES: bool = false;
+
 /// What this computer calls itself for good.
 pub fn machine_id() -> Option<String> {
     match cfg!(target_os = "macos") {

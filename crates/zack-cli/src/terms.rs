@@ -322,8 +322,11 @@ impl Terms {
     }
     /// Its sandbox and its approvals are in the session's own record.
     fn codex_env(&mut self, env: &[(String, String)]) {
-        /// Where it lives, and what it says about itself to its children.
+        /// Where it lives, and what it says about itself to its children. On Windows it tells its own
+        /// background server with the two `SHUTDOWN` ones how it will be asked to end.
         const FINE: &[&str] = &[
+            "CODEX_DAEMON_SHUTDOWN_FILE",
+            "CODEX_DAEMON_SHUTDOWN_SOCKET",
             "CODEX_HOME",
             "CODEX_INTERNAL_APP_SERVER_REMOTE_CONTROL_DISABLED",
             "CODEX_MANAGED_BY_BUN",
@@ -624,7 +627,12 @@ mod tests {
             "resume --last --sandbox=read-only --no-daemon",
             "app-server --listen unix:// --analytics-default-enabled --managed-daemon",
         ] {
-            let env = [("CODEX_HOME", "/x"), ("CODEX_MANAGED_BY_NPM", "1")];
+            let env = [
+                ("CODEX_HOME", "/x"),
+                ("CODEX_MANAGED_BY_NPM", "1"),
+                ("CODEX_DAEMON_SHUTDOWN_SOCKET", "1"),
+                ("CODEX_DAEMON_SHUTDOWN_FILE", "/x/server.shutdown"),
+            ];
             assert_eq!(codex(line, &env), None, "{line}");
         }
         for line in [

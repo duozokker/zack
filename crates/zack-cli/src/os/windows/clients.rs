@@ -11,6 +11,10 @@ use std::{
 /// One command in Git Bash is three of them already.
 pub const WRAPPERS: usize = 8;
 
+/// Whether `process` shows an environment as the process has changed it. The one from its start is
+/// nowhere here.
+pub const SHOWS_CHANGES: bool = true;
+
 /// What this computer calls itself for good.
 pub fn machine_id() -> Option<String> {
     let mut reg = Command::new(Path::new(&super::var("SYSTEMROOT")?).join(r"System32\reg.exe"));

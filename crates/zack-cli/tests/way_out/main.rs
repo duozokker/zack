@@ -1009,9 +1009,9 @@ fn a_file_that_was_invalid_before_stays_byte_for_byte() {
     for (file, text) in broken {
         let path = home.at(file);
         let report = reports.iter().find(|r| r.path == path).unwrap();
-        let line = report.to_string();
+        let line = slashes(&report.to_string());
         assert!(!report.ok(), "{line}");
-        let place = format!("left unchanged. {}: ", path.display());
+        let place = slashes(&format!("left unchanged. {}: ", path.display()));
         assert!(
             line.contains(&place) && line.contains("duplicate"),
             "{line}"

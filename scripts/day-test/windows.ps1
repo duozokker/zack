@@ -13,9 +13,11 @@ if ($Who -eq 'person') {
     $secret = ConvertTo-SecureString $password -AsPlainText -Force
     New-LocalUser -Name $name -Password $secret | Out-Null
     Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $name
-    icacls C:\day /grant "${name}:(OI)(CI)F" /T /Q | Out-Null
     $more = @{ Credential = New-Object pscredential $name, $secret; LoadUserProfile = $true }
 }
+# As in the folder of a person: the system, administrators and nobody else. Zack refuses any other place.
+icacls C:\day /inheritance:r /grant '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${name}:(OI)(CI)F" /Q | Out-Null
+icacls C:\day\* /reset /T /Q | Out-Null
 $running = foreach ($client in 'claude', 'codex', 'opencode') {
     # Another user does not get the variables of this step, or gets those of this user.
     $file = "C:\day\$client.cmd"
