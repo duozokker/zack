@@ -1001,12 +1001,10 @@ impl State {
         self.commit_inspector();
         let view = self
             .saved(&name)
-            .or_else(|| self.db.views.iter().find(|v| v.name == name));
-        if let Some(v) = view {
-            self.board = v.board;
-        }
-        self.filter = view.map(|v| v.filter.clone()).unwrap_or_default();
-        self.view = view.map_or(name, |v| v.id.clone());
+            .or_else(|| self.db.views.iter().find(|v| v.name == name))
+            .map(|v| (v.id.clone(), v.board, v.filter.clone()));
+        (self.view, self.board, self.filter) =
+            view.unwrap_or_else(|| (name, self.board, Filter::default()));
         self.lists.soon = None;
         self.lists.naming = None;
         self.leave_archived();
@@ -1053,30 +1051,27 @@ impl State {
             out.push(row("view.update", "Update view", 1, update));
         }
         let who = if v.private { "Everyone" } else { "Only me" };
-        out.extend([
-            Row {
-                words: &["name"],
-                ..row(
-                    "view.rename",
-                    "Rename",
-                    1,
-                    act(Do::Name(Some(v.id.clone()))),
-                )
-            },
-            Row {
+        out.extend([Row {
+            words: &["name"],
+            ..row(
+                "view.rename",
+                "Rename",
+                1,
+                act(Do::Name(Some(v.id.clone()))),
+            )
+        }]);
+        // Who sees it is up to the one who made it.
+        if v.mine {
+            let on = act(Do::Private(v.id.clone(), !v.private));
+            out.push(Row {
                 words: &["private", "share", "teilen", "privat"],
-                ..row(
-                    "view.private",
-                    who,
-                    1,
-                    act(Do::Private(v.id.clone(), !v.private)),
-                )
-            },
-            Row {
-                words: &["delete", "remove", "löschen"],
-                ..row("view.archive", "Archive", 9, act(Do::Archive(v.id.clone())))
-            },
-        ]);
+                ..row("view.private", who, 1, on)
+            });
+        }
+        out.push(Row {
+            words: &["delete", "remove", "löschen"],
+            ..row("view.archive", "Archive", 9, act(Do::Archive(v.id.clone())))
+        });
         out
     }
     fn list_rows(&self) -> Vec<Row> {
@@ -1155,7 +1150,8 @@ impl State {
     pub fn is_archived(&self) -> bool {
         self.screen == Screen::Issues && self.lists.archived.is_some()
     }
-    fn leave_archived(&mut self) {
+    /// Another screen or a project opens: what was put away is no longer looked at.
+    pub(super) fn leave_archived(&mut self) {
         self.lists.archived = None;
     }
     /// The archived issues, newest first. `None` as long as the server has not answered.
@@ -1466,6 +1462,7 @@ impl State {
         let view = SavedView {
             id: id.clone(),
             private: false,
+            mine: true,
             remote: None,
             board: self.board,
             name: name.clone(),

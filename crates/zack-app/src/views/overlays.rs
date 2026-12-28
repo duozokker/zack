@@ -65,14 +65,6 @@ pub(super) fn close(s: &mut State, tx: &mut rune::Tx) {
     tx.instant();
     s.apply(Act::CloseOverlay);
 }
-/// Popovers opened by pointer grow in 120 ms. Keyboard opens are instant.
-pub(super) fn grow(s: &State, e: El) -> El {
-    let small = Transition::asymmetric(
-        Transition::scale(0.97).combined(Transition::opacity()),
-        Transition::none(),
-    );
-    e.transition(if s.pointer { small } else { Transition::none() })
-}
 fn layer(size: (f32, f32), e: El) -> El {
     el().key("layer")
         .absolute(0.0, 0.0)
@@ -213,7 +205,7 @@ fn menu(s: &State, m: &Menu) -> El {
         .min_w(200.0)
         .max_w(300.0)
         .padding(4.0)
-        .max_h(360.0)
+        .max_h(440.0)
         .scroll(ScrollSpec::default());
     if !m.title.is_empty() {
         e = e.child(txt(&m.title, META, t.ink3).px(8.0).pt(6.0).pb(4.0));

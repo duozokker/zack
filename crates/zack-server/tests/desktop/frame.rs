@@ -119,6 +119,18 @@ async fn edits_of_one_project_do_not_take_each_other_back() {
     })
     .await;
     assert_eq!(ui.state.db.project("shop").unwrap().goal, "Sell");
+
+    // A window that has not drawn our own receipts yet is nobody else.
+    let old = ui.state.db.project("shop").unwrap().remote.clone().unwrap();
+    for name in ["Once", "Twice", "Thrice"] {
+        let live = ui.state.live.as_mut().unwrap();
+        let input = json!({"id": old.id, "expected": old.rev, "name": name});
+        live.send("project.save", old.rev.clone(), input);
+        until(&mut ui, name, async |s| {
+            s.queued == 0 && s.db.project("shop").is_some_and(|p| p.name == name)
+        })
+        .await;
+    }
 }
 
 /// The receipt of a relation names no revision, so the second one always starts from an old one.

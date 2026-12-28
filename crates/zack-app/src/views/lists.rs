@@ -73,26 +73,26 @@ pub(super) fn takes(e: El, at: impl Fn(bool) -> Over + Clone + 'static) -> El {
         tx.instant();
         if h.left() {
             s.unhover(&over(false));
-        } else {
-            let p = h.point();
+        } else if let Some(p) = h.point() {
             s.hover(over(p.y > p.h / 2.0));
         }
     })
     .on_payload_drop_as::<State, Held>(move |s, _, p, tx| s.drop_here(&at(p.y > p.h / 2.0), tx))
 }
-/// Makes `e` a place outside the list where issues can land.
-pub fn place(e: El, to: Place) -> El {
-    takes(e, move |_| Over::Place(to.clone()))
+/// Makes `e` a place outside the list where issues can land. It fills while they would.
+pub fn place(s: &State, e: El, to: Place) -> El {
+    let over = Over::Place(to);
+    let aimed = s.lists.aim.as_ref().is_some_and(|a| a.over == over);
+    let e = if aimed { e.fill(s.t.selected) } else { e };
+    takes(e, move |_| over.clone())
 }
 /// Sales or Product: which side the project page shows, and where a dragged issue changes sides.
 pub fn sides(s: &State) -> El {
     let t = &s.t;
     let side = |side: Side, name: &str| {
         let active = s.side == side;
-        let over = Over::Place(Place::Side(side));
-        let aimed = s.lists.aim.as_ref().is_some_and(|a| a.over == over);
         let e = row().h(22.0).px(9.0).items_center().radius(3.0);
-        let e = if active || aimed {
+        let e = if active {
             e.fill(t.selected)
         } else {
             e.hover_fill(t.hover).press_fill(t.pressed)
@@ -105,7 +105,7 @@ pub fn sides(s: &State) -> El {
             .checked(active)
             .label(name)
             .on_press(on(Act::Side(side)));
-        place(focusable(e, t), Place::Side(side))
+        place(s, focusable(e, t), Place::Side(side))
     };
     row()
         .h(28.0)

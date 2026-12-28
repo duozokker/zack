@@ -639,6 +639,13 @@ fn a_view_is_renamed_updated_hidden_and_archived_each_with_a_way_back() {
     assert_eq!(name(&s), "Everyone");
     undo(&mut s);
     assert!(!view(&s).unwrap().private);
+    let mine = |s: &mut State, on: bool| {
+        let v = s.db.views.iter_mut().find(|v| v.id == id);
+        v.unwrap().mine = on;
+    };
+    mine(&mut s, false);
+    assert!(act(&s, &on, "view.private").is_none(), "not mine to share");
+    mine(&mut s, true);
 
     s.apply(act(&s, &on, "view.archive").unwrap());
     assert!(view(&s).is_none());

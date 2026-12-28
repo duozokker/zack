@@ -1725,6 +1725,7 @@ impl State {
         match act {
             Act::Go(v) => {
                 self.commit_inspector();
+                self.leave_archived();
                 self.screen = v;
                 self.proj = None;
                 self.contacts.leave();
@@ -1736,6 +1737,7 @@ impl State {
             }
             Act::OpenProject(p) => {
                 self.commit_inspector();
+                self.leave_archived();
                 self.screen = Screen::Projects;
                 self.proj = Some(p);
                 self.contacts.leave();

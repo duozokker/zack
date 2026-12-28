@@ -437,6 +437,7 @@ fn every_part_of_a_filter_survives_the_server() {
     rows.push(row("saved_view", "v2", input));
     let d = db(rows);
     let v = d.views.iter().find(|v| v.id == "v2").unwrap();
+    assert!(v.mine, "a new one is yours");
     assert_eq!(v.filter, filter);
     // Z-2 has everything but the person.
     let i = d.issue("Z-2").unwrap();
