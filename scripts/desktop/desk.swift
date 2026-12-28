@@ -24,6 +24,8 @@ func walk(_ e: AXUIElement, _ depth: Int = 0, _ visit: (AXUIElement, Int, String
     }
     return false
 }
+// A call into macOS can wait for ever, for example when its icon service has crashed. Give up instead.
+if args.first != "mode" { alarm(args.first == "icon" ? 20 : 60) }
 switch args.first {
 case "icon":
     // icon <app> <out>: the icon as macOS shows it at 16, 32 and 64 points, 1x and 2x, side by side.

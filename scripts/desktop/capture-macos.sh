@@ -65,8 +65,13 @@ for picture in "/System/Library/Desktop Pictures"/*.heic "/System/Library/CoreSe
 done
 sleep 1
 
-said=$(desk icon "$app" "$out/icon.png" 2>&1)
-check "macOS shows the icon without a plate of its own" test $? = 0
+said=$(desk icon "$app" "$out/icon.png" 2>&1); drew=$?
+# 142: no answer in time. If the icon service of macOS itself crashes, that is about this machine and not about Zack.
+if [ $drew = 142 ] && [ -n "$(find ~/Library/Logs/DiagnosticReports -name 'iconservicesagent-*.ips' -mmin -10 2>/dev/null)" ]; then
+  note "skip  the icon: the icon service of macOS crashes on this machine"
+else
+  check "macOS shows the icon without a plate of its own" test $drew = 0
+fi
 [ -z "$said" ] || note "$said"
 
 # Looks -----------------------------------------------------------------------------------------
