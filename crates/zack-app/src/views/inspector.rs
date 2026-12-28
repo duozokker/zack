@@ -23,7 +23,8 @@ pub fn view(s: &State) -> El {
             "Copy link",
             Act::CopyLink(i.id.clone()),
         ))
-        .child(icon_button(t, &icons::X, "Close, Esc", Act::Close));
+        .child(icon_button(t, &icons::X, "Close, Esc", Act::Close))
+        .children(history::load(s, i));
     let commit = |s: &mut State, tx: &mut rune::Tx| {
         s.commit_inspector();
         tx.blur();
@@ -37,6 +38,8 @@ pub fn view(s: &State) -> El {
         .on_edit(|s: &mut State| &mut s.title_edit)
         .on_submit(commit);
     let mut body = scroll(&format!("inspector-{}", i.id))
+        // Lines that arrive above what is being read do not move it.
+        .scroll_anchor()
         .px(24.0)
         .pt(20.0)
         .pb(24.0)
@@ -121,17 +124,26 @@ pub fn view(s: &State) -> El {
         .label("Comment")
         .placeholder("Comment, or @ an agent to wake it", t.ink3)
         .color(t.ink)
+        .wrap()
+        .return_inserts_newline(true)
         .on_edit(|s: &mut State| &mut s.comment)
+        .on_key_preview(|s: &mut State, e, tx| s.mention_key(e, tx))
         .on_submit(|s: &mut State, tx| {
             tx.instant();
             s.run(Act::Comment, tx);
         });
+    let send = if cfg!(target_os = "macos") {
+        "⌘↵ to send"
+    } else {
+        "Ctrl ↵ to send"
+    };
     let foot = col()
         .px(16.0)
         .pt(10.0)
         .pb(12.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.line)
-        .child(field(t, input, s.comment.focused).children(caps(t, "ret")));
+        .children(history::mentions(s))
+        .child(field(t, input, s.comment.focused).child(txt(send, META, t.ink3)));
     let label = format!("{} {}", i.number(), i.title);
     drawer(s, "inspector", label, [head, body, foot])
 }
