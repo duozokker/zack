@@ -135,9 +135,16 @@ async fn overdue(pool: &PgPool, workspace: Id) -> Result<(SweepReport, Option<Hi
     report.leases = leases(&mut tx, workspace, time).await?;
     report.credentials = credentials(&mut tx, workspace, time).await?;
     // Last, so that a question which just ran out holds nothing up any more.
-    (report.projects, report.asked) = crate::quiet::sweep(&mut tx, workspace, time).await?;
+    let quiet = crate::quiet::sweep(&mut tx, workspace, time).await?;
+    (report.projects, report.asked) = (quiet.archived, quiet.asked);
+    report.requests += quiet.closed;
     if !report.changed() {
-        tx.rollback().await.map_err(db)?;
+        // A yes that nothing is left of is used up all the same. Nobody has to hear of it.
+        if quiet.settled {
+            tx.commit().await.map_err(db)?;
+        } else {
+            tx.rollback().await.map_err(db)?;
+        }
         return Ok((report, None));
     }
     let through = next_seq(&mut tx, workspace).await?;

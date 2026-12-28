@@ -553,6 +553,8 @@ pub struct Outline {
     /// Once the record moved on, nobody can accept the older suggestion, so it blocks nothing.
     base: Rev,
     title: String,
+    /// A change without a title is known by itself.
+    patch: Option<Patch>,
     source: Ref,
 }
 impl Outline {
@@ -573,20 +575,13 @@ pub fn outline(input: &Input) -> Option<Outline> {
             plain(&v.fields.title),
             &v.evidence,
         ),
-        Input::IssueUpdate(v) => {
-            // Without a title the change itself has to be the same.
-            let title = match &v.patch.title {
-                Some(title) => plain(title),
-                None => json(&v.patch).ok()?.to_string(),
-            };
-            (
-                ProposalOp::IssueUpdate,
-                Some(v.id),
-                v.expected,
-                title,
-                &v.evidence,
-            )
-        }
+        Input::IssueUpdate(v) => (
+            ProposalOp::IssueUpdate,
+            Some(v.id),
+            v.expected,
+            v.patch.title.as_deref().map(plain).unwrap_or_default(),
+            &v.evidence,
+        ),
         Input::IssueTransition(v) => (
             ProposalOp::IssueTransition,
             Some(v.id),
@@ -622,6 +617,10 @@ pub fn outline(input: &Input) -> Option<Outline> {
         target,
         base,
         title,
+        patch: match input {
+            Input::IssueUpdate(v) if v.patch.title.is_none() => Some(v.patch.clone()),
+            _ => None,
+        },
         source: proof.as_ref()?.source_ref.clone(),
     })
 }
@@ -636,6 +635,14 @@ pub async fn twin(
         Ok(found) => found,
         Err(NotFound) => return Ok(None),
         Err(e) => return Err(e),
+    };
+    let wanted_title = match (&wanted.patch, wanted.target) {
+        (Some(patch), Some(id)) => {
+            let mut patch = patch.clone();
+            crate::issues::known_place(tx, viewer.workspace, id, &mut patch).await?;
+            json(&patch)?.to_string()
+        }
+        _ => wanted.title.clone(),
     };
     // The page text can be long and decides nothing here, so it stays in the database.
     let rows = sqlx::query(
@@ -667,7 +674,7 @@ pub async fn twin(
         let Some(cited) = row.get::<Option<&str>, _>("source") else {
             continue;
         };
-        if title == wanted.title
+        if title == wanted_title
             && canonical(tx, &viewer, &cited.parse()?).await.ok() == Some(source.clone())
         {
             return Ok(Some(row.get("id")));

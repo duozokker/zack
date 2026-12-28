@@ -210,6 +210,7 @@ struct Entry {
     changes: Vec<Change>,
     undoable: bool,
     audience: Audience,
+    came_from: Option<Id>,
 }
 
 /// The author of a frame. Sweeps act for the accountable person without a connection.
@@ -261,8 +262,15 @@ impl Frame {
             changes,
             undoable,
             audience,
+            came_from: None,
         });
         id
+    }
+    /// The issue that stood before the one this event moved, whoever may see it. Only the undo reads it.
+    pub(crate) fn came_from(&mut self, event: Id, behind: Option<Id>) {
+        for entry in self.events.iter_mut().filter(|e| e.id == event) {
+            entry.came_from = behind;
+        }
     }
     pub fn upsert(&mut self, kind: &str, id: Id, rev: Rev) {
         self.touches.push(Touch {
@@ -353,8 +361,8 @@ impl Frame {
             // `event.undo` replays ordinary domain writes. Audit rows are append-only, so the
             // transaction says up front which event it inverts.
             sqlx::query(
-                "INSERT INTO audit_events(workspace_id,id,created_at,actor_id,connection_id,sync_seq,op,subjects,safe_changes,undoable,inverse_of)
-                 SELECT $1,$2,clock_timestamp(),$3,$4,$5,CASE WHEN u.id IS NULL THEN $6 ELSE 'event.undo' END,$7,$8,$9 AND u.id IS NULL,u.id
+                "INSERT INTO audit_events(workspace_id,id,created_at,actor_id,connection_id,sync_seq,op,subjects,safe_changes,undoable,inverse_of,came_from)
+                 SELECT $1,$2,clock_timestamp(),$3,$4,$5,CASE WHEN u.id IS NULL THEN $6 ELSE 'event.undo' END,$7,$8,$9 AND u.id IS NULL,u.id,$10
                  FROM (SELECT NULLIF(current_setting('zack.undo',true),'')::uuid AS id) u",
             )
             .bind(origin.workspace)
@@ -366,6 +374,7 @@ impl Frame {
             .bind(event.subjects.iter().map(Ref::to_string).collect::<Vec<_>>())
             .bind(json(&event.changes)?)
             .bind(event.undoable)
+            .bind(event.came_from)
             .execute(&mut **tx)
             .await
             .map_err(db)?;
@@ -2562,8 +2571,9 @@ pub async fn prime(
         "SELECT i.id FROM issues i WHERE i.workspace_id=$1 AND i.assignee_id=$2 AND i.archived_at IS NULL
            AND i.status NOT IN ('done','canceled') AND ($5::uuid IS NULL OR i.project_id=$5) AND ",
         issue_visible!(),
-        " ORDER BY array_position(ARRAY['in_progress','in_review','todo','triage','backlog'],i.status),
-            array_position(ARRAY['urgent','high','medium','low','none'],i.priority),i.position,i.number LIMIT $6"
+        " ORDER BY array_position(ARRAY['in_progress','in_review','todo','triage','backlog'],i.status),",
+        crate::issue_order!("i"),
+        " LIMIT $6"
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)

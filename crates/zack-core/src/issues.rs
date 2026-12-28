@@ -2,14 +2,16 @@
 
 use crate::access::{
     Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, cited, concealed, db, json,
-    now, object, page_size, person, redact, resolve, taken, total, unjson, visible, wire, wrong,
+    now, object, page_size, person, redact, resolve, taken, total, unjson, visible, wire, withheld,
+    wrong,
 };
 use crate::access::{Why, because};
 use crate::backlinks::{Around, refresh};
 use crate::rights::{self, Saved};
 use crate::sync::{Audience, Frame, Origin, bump_epoch, diff};
 use crate::{
-    Call, Tx, human_of, index, issue_asked, issue_blocked, issue_ready, issue_visible, ready,
+    Call, Tx, human_of, index, issue_asked, issue_blocked, issue_order, issue_ready, issue_visible,
+    ready,
 };
 use sqlx::{Row, postgres::PgRow};
 use zack_proto::{ErrorCode::*, fsm, *};
@@ -62,8 +64,16 @@ pub(crate) struct Loaded {
     /// The human accountable for the creator, who owns a private issue.
     pub owner: Id,
     assignee_owner: Option<Id>,
-    /// Set by a move: the issue that stood right before this one, and the one that does now.
-    ahead: Option<(Option<Id>, Option<Id>)>,
+    /// Set by a move.
+    moved: Option<Moved>,
+}
+/// How a move changed what stands right before an issue.
+struct Moved {
+    /// What stood there until now, whoever may see it. The undo needs it, and nobody reads it.
+    from: Option<Id>,
+    /// The same as everybody with access to the issue may hear it, and what stands there now. Where that
+    /// sees no difference, the history says that the issue moved and names none.
+    named: (Option<Id>, Option<Id>),
 }
 impl Loaded {
     /// The audited projection. It includes the proof, which the public record leaves out.
@@ -186,7 +196,7 @@ async fn held(
         review_required: row.get("review_required"),
         owner: row.get("owner"),
         assignee_owner: row.get("assignee_owner"),
-        ahead: None,
+        moved: None,
     })
 }
 
@@ -527,18 +537,37 @@ macro_rules! filter_matches {
 // Only materialize the body, stand and ordered labels for the requested page.
 // The exact filtered total still needs all matching IDs.
 macro_rules! issue_page {
-    ($archived:literal) => { concat!(
-    "WITH candidates AS (
-       SELECT ",issue_columns!()," FROM issues i WHERE i.workspace_id=$1 AND i.archived_at ",$archived," AND NOT $7 AND ",issue_visible!(),"
+    ($archived:literal) => {
+        concat!(
+            "WITH candidates AS (
+       SELECT ",
+            issue_columns!(),
+            " FROM issues i WHERE i.workspace_id=$1 AND i.archived_at ",
+            $archived,
+            " AND NOT $7 AND ",
+            issue_visible!(),
+            "
      ), found AS (
-       SELECT id,position,number,array_position(ARRAY['urgent','high','medium','low','none'],priority) AS rank,count(*) OVER () AS total
-       FROM candidates WHERE ",filter_matches!("$5")," AND ",filter_matches!("$6"),"
+       SELECT id,priority,position,number,count(*) OVER () AS total
+       FROM candidates WHERE ",
+            filter_matches!("$5"),
+            " AND ",
+            filter_matches!("$6"),
+            "
      ), page AS (
-       SELECT * FROM found WHERE $8::integer IS NULL OR (rank,position,number,id)>($8,$9,$10,$11) ORDER BY rank,position,number,id LIMIT $12
+       SELECT * FROM found WHERE $8::integer IS NULL OR (",
+            issue_order!("found"),
+            ")>($8,$9,$10,$11) ORDER BY ",
+            issue_order!("found"),
+            " LIMIT $12
      )
-     SELECT ",issue_columns!(),",page.rank,page.total FROM page JOIN issues i ON i.workspace_id=$1 AND i.id=page.id
-     ORDER BY page.rank,page.position,page.number,page.id"
-    ) };
+     SELECT ",
+            issue_columns!(),
+            ",page.total FROM page JOIN issues i ON i.workspace_id=$1 AND i.id=page.id
+     ORDER BY ",
+            issue_order!("i")
+        )
+    };
 }
 const ISSUE_PAGE: &str = issue_page!("IS NULL");
 const ARCHIVED_PAGE: &str = issue_page!("IS NOT NULL");
@@ -557,11 +586,9 @@ const LIST: &str = concat!(
        WHERE $7 AND p.workspace_id=$1 AND p.kind='draft' AND p.op='issue.create' AND p.state='pending' AND p.expires_at>clock_timestamp()
          AND ($2 IN (p.author_id,p.reviewer_id) OR ($4 AND $3 IN (p.reviewer_id,", human_of!("p.workspace_id", "p.author_id"), ")))
      ), found AS (
-       -- A draft has no place yet and comes before all that do.
-       SELECT *,array_position(ARRAY['urgent','high','medium','low','none'],priority) AS rank,COALESCE(position,'-Infinity') AS place,count(*) OVER () AS total
-       FROM everything WHERE ", filter_matches!("$5"), " AND ", filter_matches!("$6"), "
+       SELECT *,count(*) OVER () AS total FROM everything WHERE ", filter_matches!("$5"), " AND ", filter_matches!("$6"), "
      )
-     SELECT * FROM found WHERE $8::integer IS NULL OR (rank,place,number,id)>($8,$9,$10,$11) ORDER BY rank,place,number,id LIMIT $12"
+     SELECT * FROM found WHERE $8::integer IS NULL OR (", issue_order!("found"), ")>($8,$9,$10,$11) ORDER BY ", issue_order!("found"), " LIMIT $12"
 );
 
 pub async fn issue_list(
@@ -593,23 +620,25 @@ pub async fn issue_list(
     let filter = |f: &Option<Filter>| f.as_ref().map_or(Ok(serde_json::json!({})), json);
     let (own, view) = (filter(&input.filter)?, filter(&saved)?);
     let cursors = Cursor::new(call.auth, &("issue.list", &own, &view, archived))?;
-    // The cursor names the last issue and not its place, so the list goes on behind it wherever it
-    // is by now. A draft stays before every place.
-    let last: Option<(i32, Id, bool)> = cursors.read(input.cursor.as_deref())?;
-    let after = match last {
+    // The cursor names the last issue and neither its priority nor its place, so the list goes on
+    // behind it wherever it is by now. Nobody can change either of a draft.
+    let last: Option<Id> = cursors.read(input.cursor.as_deref())?;
+    let after: Option<(i32, f64, i64, Id)> = match last {
         None => None,
-        Some((rank, id, true)) => Some((rank, f64::NEG_INFINITY, 0, id)),
-        Some((rank, id, false)) => {
-            let (place, number): (f64, i64) = sqlx::query_as(
-                "SELECT position,number FROM issues WHERE workspace_id=$1 AND id=$2",
-            )
-            .bind(viewer.workspace)
-            .bind(id)
-            .fetch_one(&mut **tx)
-            .await
-            .map_err(db)?;
-            Some((rank, place, number, id))
-        }
+        Some(id) => sqlx::query_as(concat!(
+            "SELECT ",
+            issue_order!("i"),
+            " FROM (SELECT id,priority,position,number FROM issues WHERE workspace_id=$1 AND id=$2
+               UNION ALL SELECT target_id,COALESCE(frozen_input->'fields'->>'priority','none'),NULL,0 FROM proposals
+                 WHERE workspace_id=$1 AND target_id=$2 AND op='issue.create') i ORDER BY i.number DESC LIMIT 1"
+        ))
+        .bind(viewer.workspace)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(db)?
+        .map(Some)
+        .ok_or(Unavailable)?,
     };
     let page = if archived {
         ARCHIVED_PAGE
@@ -636,16 +665,23 @@ pub async fn issue_list(
         .map_err(db)?;
     let more = rows.len() as i64 > limit;
     let shown = &rows[..rows.len().min(limit as usize)];
+    let mut items: Vec<Issue> = shown.iter().map(issue).collect::<Result<_, _>>()?;
+    // The parent of an issue that is here cannot turn private. The one of an archived issue or of a
+    // draft can, because neither of them holds it.
+    for i in &mut items {
+        if (i.archived.is_some() || i.number == 0)
+            && let Some(parent) = i.parent
+            && withheld(tx, &viewer, "issue", parent).await?
+        {
+            i.parent = None;
+        }
+    }
     Ok(List {
         cursor: match shown.last() {
-            Some(r) if more => Some(cursors.write(&(
-                r.get::<i32, _>("rank"),
-                r.get::<Id, _>("id"),
-                r.get::<i64, _>("number") == 0,
-            ))?),
+            Some(r) if more => Some(cursors.write(&r.get::<Id, _>("id"))?),
             _ => None,
         },
-        items: shown.iter().map(issue).collect::<Result<_, _>>()?,
+        items,
         total_count: total(&rows)?,
     })
 }
@@ -694,7 +730,8 @@ pub async fn issue_get(
     let children = sqlx::query_scalar(concat!(
         "SELECT i.id FROM issues i WHERE i.workspace_id=$1 AND i.parent_id=$5 AND i.archived_at IS NULL AND ",
         issue_visible!(),
-        " ORDER BY i.position,i.number"
+        " ORDER BY ",
+        issue_order!("i")
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
@@ -978,22 +1015,27 @@ async fn settle(
     evidence: Option<&serde_json::Value>,
     to: Option<Behind>,
 ) -> Result<Loaded, ErrorCode> {
-    let mut ahead = None;
+    let mut moved = None;
     if let Some(behind) = to {
         let private = [&old.issue, &i]
             .iter()
             .any(|i| i.scope == Some(Scope::Private));
-        let owner = private.then_some(old.owner);
-        let before = neighbor(tx, viewer.workspace, &old.issue, owner).await?;
+        let (ws, known) = (viewer.workspace, Some(private.then_some(old.owner)));
+        let from = neighbor(tx, ws, &old.issue, None).await?;
+        let was = neighbor(tx, ws, &old.issue, known).await?;
         place(tx, viewer, &mut i, behind).await?;
-        ahead = Some((before, neighbor(tx, viewer.workspace, &i, owner).await?));
+        if neighbor(tx, ws, &i, None).await? != from {
+            let is = neighbor(tx, ws, &i, known).await?;
+            let named = if was == is { (None, None) } else { (was, is) };
+            moved = Some(Moved { from, named });
+        }
     }
     let mut saved = if i.archived == old.issue.archived {
         store(tx, viewer, &i, evidence).await?
     } else {
         shelve(tx, viewer, &i, evidence).await?
     };
-    saved.ahead = ahead;
+    saved.moved = moved;
     Ok(saved)
 }
 /// Write an issue that goes away or comes back, with everything that finds it.
@@ -1045,17 +1087,17 @@ pub async fn question(tx: &mut Tx<'_>, workspace: Id, issue: Id) -> Result<Optio
     .map_err(db)
 }
 
-/// The issue right before this one in the list, as far as this history may name it: shared ones, and
-/// with `owner` also the private ones of that person.
+/// The issue right before this one in the list. With `known` only one that everybody who reads this
+/// issue may hear of: a shared one, or one of the person whose private issue this is.
 async fn neighbor(
     tx: &mut Tx<'_>,
     workspace: Id,
     i: &Issue,
-    owner: Option<Id>,
+    known: Option<Option<Id>>,
 ) -> Result<Option<Id>, ErrorCode> {
     sqlx::query_scalar(concat!(
         "SELECT i.id FROM issues i WHERE i.workspace_id=$1 AND i.id<>$2 AND i.priority=$3 AND i.position<$4 AND i.archived_at IS NULL
-           AND (i.scope='workspace' OR ",
+           AND ($6 OR i.scope='workspace' OR ",
         human_of!("i.workspace_id", "i.creator_id"),
         "=$5) ORDER BY i.position DESC,i.number DESC LIMIT 1"
     ))
@@ -1063,10 +1105,46 @@ async fn neighbor(
     .bind(i.id)
     .bind(wire(&i.priority.unwrap_or(Priority::None)))
     .bind(i.position)
-    .bind(owner)
+    .bind(known.flatten())
+    .bind(known.is_none())
     .fetch_optional(&mut **tx)
     .await
     .map_err(db)
+}
+/// The same for what a suggestion says about a move, which others read: the neighbor it names, or the
+/// nearest one before that which everybody who reads the issue may hear of. Without any, the issue goes
+/// to the top. This is asked again whenever somebody reads the suggestion and when it is carried out,
+/// because an issue can turn private in between.
+pub(crate) async fn known_place(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    issue: Id,
+    p: &mut Patch,
+) -> Result<(), ErrorCode> {
+    let Some(behind) = p.after else {
+        return Ok(());
+    };
+    p.after = sqlx::query_scalar(concat!(
+        "SELECT i.id FROM issues t JOIN issues a ON a.workspace_id=t.workspace_id AND a.id=$3
+           JOIN issues i ON i.workspace_id=t.workspace_id AND i.id<>t.id AND (i.id=a.id
+             OR i.archived_at IS NULL AND i.priority=COALESCE($4,t.priority) AND (i.position,i.number)<(a.position,a.number))
+         WHERE t.workspace_id=$1 AND t.id=$2 AND (i.scope='workspace' OR t.scope='private' AND ",
+        human_of!("i.workspace_id", "i.creator_id"),
+        "=",
+        human_of!("t.workspace_id", "t.creator_id"),
+        ") ORDER BY i.id=a.id DESC,i.position DESC,i.number DESC LIMIT 1"
+    ))
+    .bind(workspace)
+    .bind(issue)
+    .bind(behind)
+    .bind(p.priority.as_ref().map(wire))
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)?;
+    if p.after.is_none() {
+        p.first = Some(true);
+    }
+    Ok(())
 }
 /// Put an issue where a move wants it. All issues of a workspace stand in one line, archived ones
 /// included. So a neighbor that is away or has another priority by now still says where: behind
@@ -1348,14 +1426,12 @@ async fn record_with(
     let subject = object("issue", after.issue.id);
     let old = before.map(Loaded::snapshot).transpose()?;
     let mut changes = diff(&subject, old.as_ref(), Some(&after.snapshot()?));
-    if let Some((was, is)) = after.ahead
-        && was != is
-    {
+    if let Some(Moved { named, .. }) = &after.moved {
         changes.push(Change {
             subject: subject.clone(),
             field: "after".into(),
-            before: was.map(|id| json(&id)).transpose()?,
-            after: is.map(|id| json(&id)).transpose()?,
+            before: named.0.map(|id| json(&id)).transpose()?,
+            after: named.1.map(|id| json(&id)).transpose()?,
         });
     }
     if cited && !changes.iter().any(|c| c.field == "evidence") {
@@ -1376,6 +1452,7 @@ async fn record_with(
     }
     let mut frame = Frame::default();
     let event = frame.event(op, vec![subject.clone()], changes, true, audience.clone());
+    frame.came_from(event, after.moved.as_ref().and_then(|m| m.from));
     let was = before.is_some_and(|b| b.issue.archived.is_some());
     let gone = after.issue.archived.is_some();
     if gone {
@@ -1817,6 +1894,7 @@ pub async fn issue_update(
     if let Some(who) = decides.or(call.waits.then_some(viewer.owner)) {
         let who = rights::reviewer(tx, &viewer, who).await?;
         candidate(tx, &viewer, &viewer.as_person(who), &old, &input.patch).await?;
+        known_place(tx, viewer.workspace, input.id, &mut input.patch).await?;
         let evidence = input.evidence.clone();
         let proposal = propose(
             tx,
@@ -2062,26 +2140,23 @@ pub async fn issue_relate(
     Ok(edge)
 }
 
-/// Put audited fields back. Every one of them must still hold what the event wrote.
+/// Put audited fields back. Every one of them must still hold what the event wrote. A move goes back
+/// behind the neighbor of then, wherever that one is by now.
 pub(crate) async fn restore(
     tx: &mut Tx<'_>,
     call: Call<'_>,
     viewer: &Viewer,
     id: Id,
     changes: &[Change],
+    to: Option<Behind>,
 ) -> Result<(), ErrorCode> {
     let shelved = changes.iter().any(|c| c.field == "archived");
     let old = held(tx, viewer, id, shelved).await?;
     if !old.editable(viewer) || shelved && !viewer.human {
         return Err(Forbidden);
     }
-    // A move goes back behind the neighbor of then, wherever that one is by now.
-    let (moves, changes): (Vec<_>, Vec<_>) =
-        changes.iter().cloned().partition(|c| c.field == "after");
-    let to: Option<Behind> = match moves.into_iter().next() {
-        Some(c) => Some(c.before.map(unjson).transpose()?),
-        None => None,
-    };
+    let fields = changes.iter().filter(|c| c.field != "after");
+    let changes: Vec<_> = fields.cloned().collect();
     let mut value = crate::audit::reverted(old.snapshot()?, &changes)?;
     let evidence = value
         .as_object_mut()
@@ -2441,14 +2516,31 @@ fn frozen_proof(input: &mut TypedInput) -> &mut Option<Proof> {
         TypedInput::LabelSave(v) => &mut v.evidence,
     }
 }
-/// A proposal as its readers see it, without a proof they may not read.
+/// A proposal as its readers see it: without a proof they may not read, and without naming an issue
+/// that is not for them. One that turned private reads as an id of nothing. So whoever shows the
+/// suggestion can tell that there is something it cannot say, and offers no approval.
 pub(crate) async fn redact_proposal(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
     p: &mut Proposal,
 ) -> Result<(), ErrorCode> {
     redact(tx, viewer, &mut p.evidence).await?;
-    redact(tx, viewer, frozen_proof(&mut p.input)).await
+    redact(tx, viewer, frozen_proof(&mut p.input)).await?;
+    let named = match &mut *p.input {
+        TypedInput::IssueCreate(v) => [v.fields.parent.as_mut(), None],
+        TypedInput::IssueUpdate(v) => {
+            known_place(tx, viewer.workspace, v.id, &mut v.patch).await?;
+            let parent = v.patch.parent.as_mut().and_then(Option::as_mut);
+            [parent, v.patch.after.as_mut()]
+        }
+        _ => [None, None],
+    };
+    for id in named.into_iter().flatten() {
+        if withheld(tx, viewer, "issue", *id).await? {
+            *id = Id::nil();
+        }
+    }
+    Ok(())
 }
 async fn reviewed(
     tx: &mut Tx<'_>,
@@ -2472,7 +2564,8 @@ macro_rules! proposal_visible {
         )
     };
 }
-pub(crate) async fn proposals(
+/// Those of the given proposals that are for this viewer. Every reader of one comes through here.
+pub async fn proposals(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
     ids: &[Id],
@@ -2671,7 +2764,9 @@ pub async fn proposal_resolve(
                 rev: saved.issue.rev,
             }
         }
-        TypedInput::IssueUpdate(v) => {
+        TypedInput::IssueUpdate(mut v) => {
+            // It goes where the card said.
+            known_place(tx, viewer.workspace, v.id, &mut v.patch).await?;
             let old = lock(tx, &viewer, v.id).await?;
             let saved = patched(tx, &viewer, &old, &v.patch).await?;
             record(tx, call, "issue.update", Some(&old), &saved).await?;

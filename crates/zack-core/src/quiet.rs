@@ -53,79 +53,66 @@ macro_rules! touched {
 
 /// A project with its name and the person who leads it, if there is one.
 type Still = (Id, String, Option<Id>);
-const ARCHIVE: &str = "Archive them";
-const KEEP: &str = "Keep them";
+/// What the options of the question mean, and what they say.
+const ARCHIVE: (&str, &str) = ("archive", "Archive them");
+const KEEP: (&str, &str) = ("keep", "Keep them");
 /// How many names a question holds. The project list has the rest.
 const NAMED: usize = 8;
+
+/// What a sweep did.
+#[derive(Default)]
+pub(crate) struct Swept {
+    pub archived: u32,
+    /// Questions asked, and questions taken back.
+    pub asked: u32,
+    pub closed: u32,
+    /// An answer was used up, and nothing else has to have happened.
+    pub settled: bool,
+}
 
 /// Archive every project without an entry for two weeks and tell its lead, or the owners of the
 /// workspace if it has none. Whatever still waits for somebody, or for a day to come, keeps a project
 /// here. More than half of all projects at once is no quiet project any more, so an owner decides that.
 ///
-/// Returns how many were archived and how many questions were asked.
-pub(crate) async fn sweep(
-    tx: &mut Tx<'_>,
-    workspace: Id,
-    time: Time,
-) -> Result<(u32, u32), ErrorCode> {
+/// The yes counts for the projects that the question named, one time, and only from somebody who is an
+/// owner now. All others are a new question.
+pub(crate) async fn sweep(tx: &mut Tx<'_>, workspace: Id, time: Time) -> Result<Swept, ErrorCode> {
     let since = time - chrono::Duration::days(QUIET_DAYS);
-    let asked: Option<(bool, bool, Time)> = sqlx::query_as(
-        "SELECT q.state='pending',coalesce(q.outcome->>'text'=$2,false),q.updated_at
-         FROM workspaces w JOIN requests q ON q.workspace_id=w.id AND q.id=w.quiet_ask WHERE w.id=$1",
-    )
-    .bind(workspace)
-    .bind(ARCHIVE)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(db)?;
-    // Nothing happens while the owner thinks about it. A no gives all of them two more weeks.
-    if asked.is_some_and(|(open, yes, at)| open || !yes && at > since) {
-        return Ok((0, 0));
-    }
-    let still: Vec<Still> = sqlx::query_as(concat!(
-        "SELECT p.id,p.name,(SELECT l.id FROM actors l WHERE l.workspace_id=$1 AND l.enabled AND l.archived_at IS NULL AND l.id=",
-        human_of!("p.workspace_id", "p.lead_id"),
-        ") FROM projects p
-         WHERE p.workspace_id=$1 AND p.archived_at IS NULL AND p.quiet_from<=$2
-           AND (p.target_date IS NULL OR p.target_date<$3)
-           AND NOT EXISTS(SELECT FROM milestones m WHERE m.workspace_id=$1 AND m.project_id=p.id AND m.archived_at IS NULL AND m.due_on>=$3)
-           -- The end of a cycle is the first day after it.
-           AND NOT EXISTS(SELECT FROM cycles c WHERE c.workspace_id=$1 AND c.project_id=p.id AND c.archived_at IS NULL AND c.end_date>$3)
-           AND NOT EXISTS(SELECT FROM contacts k JOIN issues n ON n.workspace_id=$1 AND n.id=k.next_id
-             WHERE k.workspace_id=$1 AND k.project_id=p.id AND k.archived_at IS NULL
-               AND n.archived_at IS NULL AND n.status NOT IN ('done','canceled'))
-           AND NOT EXISTS(SELECT FROM issues i WHERE i.workspace_id=$1 AND i.project_id=p.id AND i.archived_at IS NULL AND (
-             i.status IN ('in_progress','in_review')
-             OR i.due_on>=$3 AND i.status NOT IN ('done','canceled')
-             OR ",
-        issue_asked!(),
-        "    OR EXISTS(SELECT FROM agent_sessions s WHERE s.workspace_id=$1 AND s.issue_id=i.id AND s.archived_at IS NULL
-                  AND s.state<>'idle' AND s.last_seen>clock_timestamp()-make_interval(secs=>$4))))
-         ORDER BY p.name,p.id"
-    ))
-    .bind(workspace)
-    .bind(since)
-    .bind(time.date_naive())
-    .bind(crate::auth::STALE_SECONDS as f64)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(db)?;
-    if still.is_empty() {
-        return Ok((0, 0));
-    }
-    let busy: Vec<Option<Id>> = sqlx::query_scalar(touched!("e.created_at>$2"))
+    let mut done = Swept::default();
+    let owners = owners(tx, workspace).await?;
+    let mut agreed: Option<Vec<Id>> = None;
+    let mut refused = false;
+    let question: Option<Id> = sqlx::query_scalar("SELECT quiet_ask FROM workspaces WHERE id=$1")
         .bind(workspace)
-        .bind(since)
-        .fetch_all(&mut **tx)
+        .fetch_one(&mut **tx)
         .await
         .map_err(db)?;
-    let quiet: Vec<_> = still
-        .into_iter()
-        .filter(|(id, ..)| !busy.contains(&Some(*id)))
-        .collect();
-    let owners = owners(tx, workspace).await?;
-    let Some(owner) = owners.first() else {
-        return Ok((0, 0));
+    if let Some(id) = question {
+        let q = crate::requests::asked(tx, workspace, id).await?;
+        let owner = q.to.is_some_and(|to| owners.contains(&to));
+        let yes = q.choice.as_deref() == Some(ARCHIVE.0);
+        // Nothing happens while the owner thinks about it. A no gives all of them two more weeks.
+        if q.open && owner || !q.open && !yes && q.at > since {
+            return Ok(done);
+        }
+        refused = !q.open && !yes;
+        if q.open {
+            crate::requests::unask(tx, workspace, id).await?;
+            done.closed = 1;
+        } else if yes {
+            done.settled = true;
+            agreed = owner.then_some(q.names);
+        }
+        if !refused {
+            set_question(tx, workspace, None).await?;
+        }
+    }
+    let mut quiet = candidates(tx, workspace, time, since).await?;
+    if let Some(names) = &agreed {
+        quiet.retain(|q| names.contains(&q.0));
+    }
+    let Some(owner) = owners.first().filter(|_| !quiet.is_empty()) else {
+        return Ok(done);
     };
     let by = |actor: Id| Origin {
         workspace,
@@ -139,11 +126,10 @@ pub(crate) async fn sweep(
     .fetch_one(&mut **tx)
     .await
     .map_err(db)?;
-    let agreed = asked.is_some_and(|(_, yes, _)| yes);
-    if quiet.len() as i64 * 2 > all && !agreed {
+    if quiet.len() as i64 * 2 > all && agreed.is_none() {
         // Once is enough. Whoever said no does not have to say it again.
-        if asked.is_some() {
-            return Ok((0, 0));
+        if refused {
+            return Ok(done);
         }
         let names: Vec<&str> = quiet.iter().take(NAMED).map(|q| q.1.as_str()).collect();
         let more = match quiet.len().saturating_sub(NAMED) {
@@ -156,14 +142,13 @@ pub(crate) async fn sweep(
             names.join(", ")
         );
         let deadline = time + chrono::Duration::days(QUIET_DAYS);
+        let ids: Vec<Id> = quiet.iter().map(|q| q.0).collect();
         let options = [ARCHIVE, KEEP];
         let ask =
-            crate::requests::ask_owner(tx, by(*owner), question, options, KEEP, deadline).await?;
+            crate::requests::ask_owner(tx, by(*owner), question, options, &ids, deadline).await?;
         set_question(tx, workspace, Some(ask)).await?;
-        return Ok((0, 1));
-    }
-    if quiet.is_empty() {
-        return Ok((0, 0));
+        done.asked = 1;
+        return Ok(done);
     }
     // Everybody hears of their projects in one notice, however many there are.
     let mut news: BTreeMap<Id, Vec<(Id, &Still)>> = BTreeMap::new();
@@ -199,10 +184,60 @@ pub(crate) async fn sweep(
         frame.signal(event, SignalKind::Outcome, subject, Some(text), to, None);
         frame.stage(tx, by(person)).await?;
     }
-    if asked.is_some() {
+    if refused {
         set_question(tx, workspace, None).await?;
     }
-    Ok((u32::try_from(quiet.len()).unwrap_or(u32::MAX), 0))
+    done.archived = u32::try_from(quiet.len()).unwrap_or(u32::MAX);
+    Ok(done)
+}
+/// The projects in which nothing happened since then, and nothing waits either.
+async fn candidates(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    time: Time,
+    since: Time,
+) -> Result<Vec<Still>, ErrorCode> {
+    let still: Vec<Still> = sqlx::query_as(concat!(
+        "SELECT p.id,p.name,(SELECT l.id FROM actors l WHERE l.workspace_id=$1 AND l.enabled AND l.archived_at IS NULL AND l.id=",
+        human_of!("p.workspace_id", "p.lead_id"),
+        ") FROM projects p
+         WHERE p.workspace_id=$1 AND p.archived_at IS NULL AND p.quiet_from<=$2
+           AND (p.target_date IS NULL OR p.target_date<$3)
+           AND NOT EXISTS(SELECT FROM milestones m WHERE m.workspace_id=$1 AND m.project_id=p.id AND m.archived_at IS NULL AND m.due_on>=$3)
+           -- The end of a cycle is the first day after it.
+           AND NOT EXISTS(SELECT FROM cycles c WHERE c.workspace_id=$1 AND c.project_id=p.id AND c.archived_at IS NULL AND c.end_date>$3)
+           AND NOT EXISTS(SELECT FROM contacts k JOIN issues n ON n.workspace_id=$1 AND n.id=k.next_id
+             WHERE k.workspace_id=$1 AND k.project_id=p.id AND k.archived_at IS NULL
+               AND n.archived_at IS NULL AND n.status NOT IN ('done','canceled'))
+           AND NOT EXISTS(SELECT FROM issues i WHERE i.workspace_id=$1 AND i.project_id=p.id AND i.archived_at IS NULL AND (
+             i.status IN ('in_progress','in_review')
+             OR i.due_on>=$3 AND i.status NOT IN ('done','canceled')
+             OR ",
+        issue_asked!(),
+        "    OR EXISTS(SELECT FROM agent_sessions s WHERE s.workspace_id=$1 AND s.issue_id=i.id AND s.archived_at IS NULL
+                  AND s.state<>'idle' AND s.last_seen>clock_timestamp()-make_interval(secs=>$4))))
+         ORDER BY p.name,p.id"
+    ))
+    .bind(workspace)
+    .bind(since)
+    .bind(time.date_naive())
+    .bind(crate::auth::STALE_SECONDS as f64)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    if still.is_empty() {
+        return Ok(vec![]);
+    }
+    let busy: Vec<Option<Id>> = sqlx::query_scalar(touched!("e.created_at>$2"))
+        .bind(workspace)
+        .bind(since)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(db)?;
+    Ok(still
+        .into_iter()
+        .filter(|(id, ..)| !busy.contains(&Some(*id)))
+        .collect())
 }
 async fn set_question(
     tx: &mut Tx<'_>,

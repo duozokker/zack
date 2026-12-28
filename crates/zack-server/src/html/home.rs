@@ -3,7 +3,7 @@
 use super::*;
 use sqlx::postgres::PgRow;
 use zack_core::access::{open_sql, standing_sql};
-use zack_core::{issue_acceptor, rights};
+use zack_core::{issue_acceptor, issue_order, rights};
 use zack_proto::{
     Fact, FactListInput, IssueTransitionInput, List, Page, Status, Vouched, VouchedBy,
 };
@@ -422,8 +422,8 @@ async fn open_issues(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCo
         "SELECT i.id,i.number,i.title,i.status,p.name AS project,count(*) OVER () AS total FROM issues i
          LEFT JOIN projects p ON p.workspace_id=i.workspace_id AND p.id=i.project_id
          WHERE i.workspace_id=$1 AND i.status NOT IN ('done','canceled') AND i.archived_at IS NULL AND {open}
-         ORDER BY array_position(ARRAY['in_progress','in_review','todo','triage','backlog'],i.status),
-           i.updated_at DESC,i.number DESC LIMIT $5",
+         ORDER BY array_position(ARRAY['in_progress','in_review','todo','triage','backlog'],i.status),{order} LIMIT $5",
+        order = issue_order!("i"),
         open = open_sql("'issue'", "i.id")
     ))
     .bind(viewer.workspace)

@@ -16,6 +16,10 @@ use zack_proto::{ErrorCode::*, fsm::request as machine, *};
 
 /// Private keys inside the stored body. The public body never carries them.
 const WANTED: &str = "_key_batch";
+/// What the options of a question by the server mean, in their order. People read the words.
+const MEANS: &str = "_means";
+/// The records such a question names. A yes counts for them alone.
+const NAMES: &str = "_names";
 const RELEASED: &str = "_released";
 /// The question was asked on an issue that everybody could read, so its answer may stand there too.
 const SHARED: &str = "_shared";
@@ -116,6 +120,8 @@ impl Record {
             fields.remove(WANTED);
             fields.remove(RELEASED);
             fields.remove(SHARED);
+            fields.remove(MEANS);
+            fields.remove(NAMES);
         }
         unjson(body)
     }
@@ -1393,33 +1399,84 @@ pub async fn request_ask(
     project(tx, &viewer, &r).await
 }
 /// A question that the server has itself. It stands under the person who answers it, because nobody
-/// else asked. Without an answer the fallback holds.
+/// else asked. `options` are what each one means and what it says. Without an answer the last holds.
+/// `names` are the records it is about.
 pub(crate) async fn ask_owner(
     tx: &mut Tx<'_>,
     by: Origin,
     question: String,
-    options: [&str; 2],
-    fallback: &str,
+    options: [(&str, &str); 2],
+    names: &[Id],
     deadline: Time,
 ) -> Result<Id, ErrorCode> {
     let body = RequestBody::Ask {
         question,
-        options: Some(options.map(str::to_owned).to_vec()),
+        options: Some(options.map(|o| o.1.to_owned()).to_vec()),
         recommended: None,
-        fallback: Some(fallback.into()),
+        fallback: Some(options[1].1.into()),
     };
+    let mut body = json(&body)?;
+    body[MEANS] = json(&options.map(|o| o.0))?;
+    body[NAMES] = json(&names)?;
     let new = New {
         id: Id::new_v4(),
         kind: RequestKind::Ask,
         target: Some(by.actor),
         issue: None,
         parent: None,
-        body: json(&body)?,
+        body,
         deadline: Some(deadline),
     };
     let r = insert(tx, by, new, RequestState::Pending).await?;
     opened(tx, by, "sweep.ask", &r, by.actor).await?;
     Ok(r.id)
+}
+/// Where a question of the server stands.
+pub(crate) struct Asked {
+    pub open: bool,
+    /// The person it went to. Nobody else can answer it.
+    pub to: Option<Id>,
+    /// What the chosen option means. None while it is open, and for an answer in other words.
+    pub choice: Option<String>,
+    pub names: Vec<Id>,
+    pub at: Time,
+}
+pub(crate) async fn asked(tx: &mut Tx<'_>, workspace: Id, id: Id) -> Result<Asked, ErrorCode> {
+    let r = one(tx, workspace, id).await?;
+    let list = |field: &str| r.body[field].as_array().cloned().unwrap_or_default();
+    let said = r.outcome.as_ref().map(|o| &o["text"]);
+    let chosen = list("options").iter().position(|o| Some(o) == said);
+    let at = "SELECT updated_at FROM requests WHERE workspace_id=$1 AND id=$2";
+    Ok(Asked {
+        open: r.stored == RequestState::Pending,
+        to: r.target,
+        choice: chosen.and_then(|n| Some(list(MEANS).get(n)?.as_str()?.to_owned())),
+        names: list(NAMES)
+            .into_iter()
+            .map(unjson)
+            .collect::<Result<_, _>>()?,
+        at: sqlx::query_scalar(at)
+            .bind(workspace)
+            .bind(id)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(db)?,
+    })
+}
+/// Take back an open question of the server.
+pub(crate) async fn unask(tx: &mut Tx<'_>, workspace: Id, id: Id) -> Result<(), ErrorCode> {
+    let mut r = one(tx, workspace, id).await?;
+    let before = r.stored;
+    r.state = RequestState::Withdrawn;
+    let r = save(tx, workspace, &r).await?;
+    let mut frame = Frame::default();
+    moved(&mut frame, "sweep.request", Some(before), &r, vec![])?;
+    let origin = Origin {
+        workspace,
+        actor: r.requester,
+        connection: None,
+    };
+    frame.stage(tx, origin).await
 }
 /// Address a fresh card to one person.
 async fn opened(

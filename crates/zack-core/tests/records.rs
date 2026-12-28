@@ -960,6 +960,24 @@ async fn a_move_from_offline_and_a_half_read_list_survive_a_spread() {
     assert_eq!(w.get(&c).await["rev"], "1");
 }
 
+/// The priority and the place of the last one that was read count as they are now.
+#[tokio::test]
+async fn a_list_goes_on_where_its_last_issue_is_now() {
+    let w = World::new().await;
+    let mut made = vec![];
+    for (title, priority) in [("A", "high"), ("B", "high"), ("C", "low"), ("D", "low")] {
+        made.push(w.issue(json!({"title":title,"priority":priority})).await);
+    }
+    let page = w.ok(w.ada, "issue.list", json!({"limit":1})).await;
+    let down = json!({"priority":"low","after":made[2]["id"]});
+    w.patch(&made[0], down).await.unwrap();
+    assert_eq!(line(&w).await, "BCAD");
+    let rest = json!({"limit":50,"cursor":page["cursor"]});
+    let rest = w.ok(w.ada, "issue.list", rest).await;
+    let rest = rest["items"].as_array().unwrap().iter();
+    assert_eq!(rest.map(|i| s(&i["title"])).collect::<String>(), "D");
+}
+
 /// A move shows whose neighbor it is only to people who may see that one.
 #[tokio::test]
 async fn the_history_of_a_move_names_no_private_neighbor() {
@@ -967,13 +985,185 @@ async fn the_history_of_a_move_names_no_private_neighbor() {
     let [_, _, c] = three(&w).await;
     let secret = w.issue(json!({"title":"Mine","scope":"private"})).await;
     let c = w.patch(&c, json!({"after":secret["id"]})).await.unwrap();
+    // It moved, and nothing that Bob knows of stands somewhere else now.
     let shared = w.event("issue", &c).await;
-    assert!(!shared.to_string().contains(s(&secret["id"])), "{shared}");
+    let moved = json!([{"subject":format!("issue:{}", s(&c["id"])),"field":"after"}]);
+    assert_eq!(shared["changes"], moved);
     // Her own private issue may stand between her other ones.
     let more = w.issue(json!({"title":"More","scope":"private"})).await;
     let more = w.patch(&more, json!({"after":secret["id"]})).await.unwrap();
     let own = w.event("issue", &more).await;
     assert_eq!(own["changes"][0]["after"], secret["id"], "{own}");
+}
+
+/// Only the person who owns it knows that something stands there. The move across it is still a move.
+#[tokio::test]
+async fn a_move_across_an_issue_of_somebody_else_can_be_undone() {
+    let w = World::new().await;
+    let hers = json!({"id":id(),"fields":{"title":"X","scope":"private"},"mode":"commit"});
+    w.ok(w.bob, "issue.create", hers.clone()).await;
+    let a = w.issue(json!({"title":"A"})).await;
+    let order = async || {
+        let page = w.ok(w.bob, "issue.list", json!({})).await;
+        let all = page["items"].as_array().unwrap().iter();
+        all.map(|i| s(&i["title"])).collect::<String>()
+    };
+    assert_eq!(order().await, "XA");
+    let a = w.patch(&a, json!({"first":true})).await.unwrap();
+    assert_eq!(order().await, "AX");
+    let moved = w.event("issue", &a).await;
+    assert_eq!(moved["changes"][0]["field"], "after", "{moved}");
+    let undone = w.undo(w.ada, &moved).await.unwrap();
+    assert_eq!(order().await, "XA");
+    for event in [moved, undone] {
+        assert!(!event.to_string().contains(s(&hers["id"])), "{event}");
+    }
+}
+
+/// Everything that is sent to this person about proposals, issues and their history, as one text.
+async fn told(w: &World, who: Principal, issue: &Value) -> String {
+    let subject = json!({"subject":format!("issue:{}", s(&issue["id"]))});
+    let mut all = Client::load(w, who).await.rows;
+    // The private issue itself is there for its owner.
+    all.retain(|(kind, _), _| kind == "proposal");
+    let mut text = format!("{:?}", all.values().collect::<Vec<_>>());
+    for (op, input) in [
+        ("proposal.list", json!({})),
+        ("inbox.list", json!({})),
+        ("event.list", subject),
+        ("issue.list", json!({"archived":true})),
+    ] {
+        text += &w.ok(who, op, input).await.to_string();
+    }
+    let drafts = json!({"filter":{"include_drafts":true}});
+    let mut drafts = w.ok(who, "issue.list", drafts).await;
+    let items = drafts["items"].as_array_mut().unwrap();
+    items.retain(|i| i["number"] == 0);
+    text + &drafts.to_string()
+}
+
+/// Ada suggests, Bob decides, and their agents work. What Bob may not see is not named to him, neither
+/// when the suggestion is made nor when the neighbor turns private while it waits.
+#[tokio::test]
+async fn a_suggested_move_names_nothing_its_reader_cannot_see() {
+    let w = World::new().await;
+    let helper = w.actor("bob-agent", Some(w.bob.actor)).await;
+    let [a, b, c] = three(&w).await;
+    let suggest = async |issue: &Value, after: &Value| {
+        let issue = w.get(issue).await;
+        let input = json!({"id":issue["id"],"expected":issue["rev"],
+            "patch":{"assignee":helper.actor,"after":after["id"]}});
+        let done = w.ok(w.ada, "issue.update", input).await;
+        assert_eq!(done["type"], "proposal", "{done}");
+        done["value"].clone()
+    };
+    let approve = async |proposal: &Value| {
+        let input = json!({"id":proposal["id"],"expected":"1","decision":"approve"});
+        w.ok(w.bob, "proposal.resolve", input).await
+    };
+    // The secret stands behind B, so that is what everybody hears.
+    let secret = w.issue(json!({"title":"S","scope":"private"})).await;
+    let secret = w.patch(&secret, json!({"after":b["id"]})).await.unwrap();
+    let open = suggest(&a, &secret).await;
+    assert_eq!(open["input"]["patch"]["after"], b["id"], "{open}");
+    for who in [w.bob, helper] {
+        assert!(!told(&w, who, &a).await.contains(s(&secret["id"])));
+    }
+    // It turns private while the card waits. Then the one before it is named.
+    let b = w
+        .patch(&w.get(&b).await, json!({"scope":"private"}))
+        .await
+        .unwrap();
+    for who in [w.bob, w.ada, helper] {
+        assert!(!told(&w, who, &a).await.contains(s(&b["id"])));
+    }
+    let card = w.ok(w.bob, "proposal.list", json!({})).await["items"][0].clone();
+    assert_eq!(card["input"]["patch"]["first"], true, "{card}");
+    // The yes does what the card said.
+    let c = w
+        .patch(&w.get(&c).await, json!({"first":true}))
+        .await
+        .unwrap();
+    assert_eq!(line(&w).await, "CABS");
+    approve(&open).await;
+    assert_eq!(line(&w).await, "ACBS");
+    // The next one is told where it went, and the history says the same.
+    let open = suggest(&c, &b).await;
+    assert_eq!(open["input"]["patch"]["after"], a["id"], "{open}");
+    approve(&open).await;
+    assert_eq!(line(&w).await, "ACBS");
+    for (issue, hidden) in [(&a, &b), (&a, &secret), (&c, &b), (&c, &secret)] {
+        for who in [w.bob, helper] {
+            assert!(!told(&w, who, issue).await.contains(s(&hidden["id"])));
+        }
+    }
+
+    // Both turn private while a card about them waits. It was never decided.
+    let one = w.issue(json!({"title":"One"})).await;
+    let two = w.issue(json!({"title":"Two"})).await;
+    suggest(&one, &two).await;
+    assert!(told(&w, w.bob, &one).await.contains(s(&two["id"])));
+    for issue in [&two, &one] {
+        w.patch(issue, json!({"scope":"private"})).await.unwrap();
+    }
+    for who in [w.bob, helper] {
+        assert!(!told(&w, who, &one).await.contains(s(&two["id"])));
+    }
+
+    // Her agent says it twice. That is one suggestion, also where it named something else.
+    let his = json!({"id":id(),"fields":{"title":"His"},"mode":"commit"});
+    w.ok(w.bob, "issue.create", his.clone()).await;
+    let again = json!({"id":his["id"],"expected":"1","patch":{"after":b["id"]},
+        "evidence":{"note":"It belongs there","source_ref":format!("issue:{}", s(&his["id"]))}});
+    let first = w.ok(w.agent, "issue.update", again.clone()).await;
+    assert_eq!(first["type"], "proposal", "{first}");
+    assert!(!first.to_string().contains(s(&b["id"])), "{first}");
+    assert_eq!(
+        w.err(w.agent, "issue.update", again).await,
+        InvalidTransition
+    );
+}
+
+/// The other way one issue carries the id of another: its parent.
+#[tokio::test]
+async fn a_parent_that_turned_private_is_named_nowhere() {
+    let w = World::new().await;
+    let helper = w.actor("bob-agent", Some(w.bob.actor)).await;
+    let parent = w.issue(json!({"title":"Plan"})).await;
+    let fields = |title: &str| json!({"title":title,"parent":parent["id"]});
+    // One left it, one was put away with it, one is only suggested, and one should come under it.
+    let left = w.issue(fields("Left")).await;
+    w.patch(&left, json!({"parent":null})).await.unwrap();
+    let away = w.issue(fields("Away")).await;
+    w.patch(&away, json!({"archived":true})).await.unwrap();
+    let mut draft = json!({"id":id(),"fields":fields("Draft"),"mode":"commit"});
+    draft["fields"]["assignee"] = json!(helper.actor);
+    let draft = w.ok(w.ada, "issue.create", draft).await;
+    assert_eq!(draft["type"], "proposal", "{draft}");
+    let free = w.issue(json!({"title":"Free"})).await;
+    let under = json!({"id":free["id"],"expected":"1","patch":{"assignee":helper.actor,"parent":parent["id"]}});
+    let under = w.ok(w.ada, "issue.update", under).await;
+    assert_eq!(under["type"], "proposal", "{under}");
+
+    let issues = [&left, &away, &free];
+    for issue in issues {
+        assert!(told(&w, w.bob, issue).await.contains(s(&parent["id"])));
+    }
+    let now = w.get(&parent).await;
+    w.patch(&now, json!({"scope":"private"})).await.unwrap();
+    for issue in issues {
+        for who in [w.bob, helper] {
+            assert!(!told(&w, who, issue).await.contains(s(&parent["id"])));
+        }
+        assert!(told(&w, w.ada, issue).await.contains(s(&parent["id"])));
+    }
+    // Bob sees that there is something he cannot be shown, and his yes changes nothing.
+    let cards = w.ok(w.bob, "proposal.list", json!({})).await;
+    for card in cards["items"].as_array().unwrap() {
+        assert!(card.to_string().contains(&Id::nil().to_string()), "{card}");
+        let yes = json!({"id":card["id"],"expected":"1","decision":"approve"});
+        assert_eq!(w.err(w.bob, "proposal.resolve", yes).await, NotFound);
+    }
 }
 
 #[tokio::test]
@@ -1376,6 +1566,115 @@ async fn more_than_half_of_all_projects_need_a_yes() {
         let approvals = approvals.iter().filter(|s| s["kind"] == "approval");
         assert_eq!(approvals.count(), 1);
         w.busy(1).await;
+        assert_eq!(w.sweep().await, 3);
+    }
+}
+
+/// The open question about quiet projects, with the person who has it.
+async fn question(w: &World) -> (String, Id) {
+    let found = "SELECT id::text,target_id FROM requests WHERE workspace_id=$1 AND state='pending'";
+    let all: Vec<(String, Id)> = sqlx::query_as(found)
+        .bind(w.ws)
+        .fetch_all(&w.admin)
+        .await
+        .unwrap();
+    assert_eq!(all.len(), 1, "{all:?}");
+    all[0].clone()
+}
+fn say(question: &str, text: &str) -> Value {
+    json!({"id":question,"expected":"1","reply":{"type":"answer","text":text}})
+}
+
+#[tokio::test]
+async fn a_yes_counts_once_for_the_projects_it_named() {
+    let w = World::new().await;
+    for _ in 0..3 {
+        w.project(json!({})).await;
+    }
+    w.age(TWO_WEEKS + 1).await;
+    w.sweep().await;
+    let (asked, _) = question(&w).await;
+    // Nobody else can answer. The words may change, what the option means does not.
+    for who in [w.bob, w.agent] {
+        let refused = w.err(who, "request.answer", say(&asked, "Archive them"));
+        assert!(matches!(refused.await, NotFound | Forbidden));
+    }
+    w.sql(
+        "UPDATE requests SET body=jsonb_set(body,'{options}','[\"Ablegen\",\"Behalten\"]')
+           WHERE workspace_id=$1",
+    )
+    .await;
+    // While she thinks about it, the other two go quiet as well.
+    w.sql("UPDATE projects SET target_date=NULL WHERE workspace_id=$1")
+        .await;
+    w.ok(w.ada, "request.answer", say(&asked, "Ablegen")).await;
+    assert_eq!(w.sweep().await, 3);
+    assert_eq!(w.projects(true).await.len(), 3, "the ones it named");
+    // Those two are a question of their own.
+    assert_eq!(w.sweep().await, 0);
+    let (next, _) = question(&w).await;
+    assert_ne!(next, asked);
+
+    // Work begins in all of them before the yes is used. It is used up, and does not wait for later.
+    let w = World::new().await;
+    let mut made = vec![];
+    for _ in 0..3 {
+        made.push(w.project(json!({})).await);
+    }
+    w.age(TWO_WEEKS + 1).await;
+    w.sweep().await;
+    let (asked, _) = question(&w).await;
+    w.ok(w.ada, "request.answer", say(&asked, "Archive them"))
+        .await;
+    for project in &made {
+        let fields = json!({"title":"Go on","project":project["id"]});
+        let input = json!({"id":id(),"fields":fields,"mode":"commit"});
+        w.ok(w.agent, "issue.create", input).await;
+    }
+    assert_eq!(w.sweep().await, 0);
+    w.age(TWO_WEEKS + 1).await;
+    assert_eq!(w.sweep().await, 0);
+    assert_ne!(question(&w).await.0, asked);
+}
+
+/// Bob takes over from Ada while a question is open, or after her answer.
+#[tokio::test]
+async fn only_somebody_who_is_an_owner_now_archives_most_projects() {
+    for answered in [false, true] {
+        let w = World::new().await;
+        for _ in 0..3 {
+            w.project(json!({})).await;
+        }
+        w.age(TWO_WEEKS + 1).await;
+        w.sweep().await;
+        let (hers, to) = question(&w).await;
+        assert_eq!(to, w.ada.actor);
+        if answered {
+            w.ok(w.ada, "request.answer", say(&hers, "Archive them"))
+                .await;
+        }
+        w.sql(&format!(
+            "UPDATE actors SET role=CASE WHEN id='{}' THEN 'owner' ELSE 'member' END WHERE workspace_id=$1",
+            w.bob.actor
+        ))
+        .await;
+        assert_eq!(w.sweep().await, 0);
+        let (his, to) = question(&w).await;
+        assert_eq!(to, w.bob.actor);
+        assert_ne!(his, hers);
+        let late = w
+            .err(w.ada, "request.answer", say(&hers, "Archive them"))
+            .await;
+        assert!(
+            matches!(late, InvalidTransition | StaleRevision),
+            "{late:?}"
+        );
+        for who in [w.ada, w.agent] {
+            let refused = w.err(who, "request.answer", say(&his, "Archive them"));
+            assert!(matches!(refused.await, NotFound | Forbidden));
+        }
+        w.ok(w.bob, "request.answer", say(&his, "Archive them"))
+            .await;
         assert_eq!(w.sweep().await, 3);
     }
 }
@@ -1799,6 +2098,16 @@ async fn an_archive_is_taken_back_only_while_nothing_happened_since() {
     let word = json!({"id":id(),"issue":i["id"],"body":"Good that it is back"});
     w.ok(w.bob, "issue.comment", word).await;
     assert_eq!(w.undo(w.ada, &back).await, Err(StaleRevision));
+
+    // A sub-issue says only in its own history that it came. Its parent has to stay all the same.
+    let i = w.issue(json!({"title":"Plan"})).await;
+    let gone = w.patch(&i, json!({"archived":true})).await.unwrap();
+    w.patch(&gone, json!({"archived":false})).await.unwrap();
+    let back = w.event("issue", &i).await;
+    let child = w.issue(json!({"title":"Step","parent":i["id"]})).await;
+    assert_eq!(w.undo(w.ada, &back).await, Err(StaleRevision));
+    w.patch(&child, json!({"parent":null})).await.unwrap();
+    w.undo(w.ada, &back).await.unwrap();
 }
 
 /// A relation between a shared and a private issue is known to one person, whichever end goes.
@@ -1873,12 +2182,15 @@ async fn sub_issues_come_in_the_order_of_the_list() {
     let w = World::new().await;
     let parent = w.issue(json!({"title":"Parent"})).await;
     let mut made = vec![];
-    for title in ["a", "b"] {
-        let child = json!({"title":title,"parent":parent["id"]});
+    for (title, priority) in [("a", "low"), ("b", "low"), ("c", "low"), ("d", "high")] {
+        let child = json!({"title":title,"priority":priority,"parent":parent["id"]});
         made.push(w.issue(child).await);
     }
     let b = w.patch(&made[1], json!({"first":true})).await.unwrap();
     let whole = w.get(&parent).await;
-    assert_eq!(whole["children"], json!([b["id"], made[0]["id"]]));
+    let order = [3, 1, 0, 2].map(|n| &made[n]["id"]);
+    assert_eq!(whole["children"], json!(order));
+    let list = json!({"filter":{"parent":parent["id"]}});
+    assert_eq!(w.listed(list).await, ["d", "b", "a", "c"]);
     assert_eq!(w.get(&b).await["position"], b["position"]);
 }

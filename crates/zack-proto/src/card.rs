@@ -696,7 +696,10 @@ mod tests {
         let now =
             json!({"id": "p", "rev": "2", "name": "A", "archived": true, "quiet": "2026-01-02"});
         let card = suggestion("project.save", &input, Some(&now), Base::Same, &[]);
-        assert_eq!(lines(&card), ["Project: p", "Name: A → B", "Archived: yes → no"]);
+        assert_eq!(
+            lines(&card),
+            ["Project: p", "Name: A → B", "Archived: yes → no"]
+        );
         assert_eq!(card.offer(false, 9_000), Offer::Approve);
     }
 

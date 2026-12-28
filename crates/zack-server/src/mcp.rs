@@ -1077,7 +1077,9 @@ async fn apply(app: &App, caller: &Caller, arguments: &str) -> Result<Answer, Ap
         let needs = auth::needs(&input);
         if !caller.permits(op) || !caller.meets(needs) {
             let code = ErrorCode::Forbidden;
-            return Err(at(api::failure(app, caller, (op, needs), code, id, None).await));
+            return Err(at(
+                api::failure(app, caller, (op, needs), code, id, None).await
+            ));
         }
         if total > 1 && alone(op, &input) {
             let mut error = at(invalid(format!("{} needs its own call.", op.name)));

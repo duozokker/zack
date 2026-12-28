@@ -1,7 +1,7 @@
 //! What happened in the workspace, for those who may know, and taking it back.
 
 use crate::access::{
-    Cursor, Get, Viewer, cited, concealed, db, json, object, page_size, resolve, unjson,
+    Cursor, Get, Viewer, cited, concealed, db, json, object, page_size, resolve, unjson, withheld,
 };
 use crate::backlinks::Around;
 use crate::sync::{Audience, Frame, after, before, bump_epoch};
@@ -36,20 +36,37 @@ fn event(row: &PgRow) -> Result<Event, ErrorCode> {
 async fn shown(tx: &mut Tx<'_>, viewer: &Viewer, row: &PgRow) -> Result<Event, ErrorCode> {
     let mut entry = event(row)?;
     let mut kept = Vec::with_capacity(entry.changes.len());
-    for change in entry.changes {
+    for mut change in entry.changes {
         let mut open = true;
-        // The next step of a contact is an issue, and so is the neighbor of a moved one. An issue
-        // has its own rights as well.
-        if let Ref::Object { kind, .. } = &change.subject
-            && matches!(
-                (kind.as_str(), change.field.as_str()),
-                ("contact", "next") | ("issue", "after")
-            )
-        {
-            for next in [&change.before, &change.after].into_iter().flatten() {
-                let next = object("issue", unjson(next.clone())?);
-                open &= !concealed(tx, viewer, &next).await?;
+        // The next step of a contact is an issue, and so are the parent and the neighbor of one. An
+        // issue has its own rights as well. The ends of a relation are subjects of their entry.
+        let names = match &change.subject {
+            Ref::Object { kind, .. } => (kind.as_str(), change.field.as_str()),
+            _ => ("", ""),
+        };
+        match names {
+            ("contact", "next") => {
+                for next in [&change.before, &change.after].into_iter().flatten() {
+                    let next = object("issue", unjson(next.clone())?);
+                    open &= !concealed(tx, viewer, &next).await?;
+                }
             }
+            ("issue", "parent") => {
+                for parent in [&change.before, &change.after].into_iter().flatten() {
+                    open &= !withheld(tx, viewer, "issue", unjson(parent.clone())?).await?;
+                }
+            }
+            // That the issue moved is no secret. Behind which one can be.
+            ("issue", "after") => {
+                for behind in [&mut change.before, &mut change.after] {
+                    if let Some(id) = behind
+                        && withheld(tx, viewer, "issue", unjson(id.clone())?).await?
+                    {
+                        *behind = None;
+                    }
+                }
+            }
+            _ => {}
         }
         if change.field == "evidence" {
             for proof in [&change.before, &change.after].into_iter().flatten() {
@@ -290,7 +307,9 @@ pub async fn event_undo(
     // chose it. So these two ask what happened since.
     let put_away = |v: &Option<serde_json::Value>| *v == Some(true.into());
     let shelves = |c: &Change| c.field == "archived" && (put_away(&c.before) || put_away(&c.after));
-    if changes.iter().any(shelves) && later(tx, viewer.workspace, &original, None).await?
+    if changes.iter().any(shelves)
+        && (later(tx, viewer.workspace, &original, None).await?
+            || kind == "issue" && adopted(tx, viewer.workspace, id, original.seq).await?)
         || changes.iter().any(|c| c.field == "after")
             && later(tx, viewer.workspace, &original, Some("after")).await?
     {
@@ -311,7 +330,11 @@ pub async fn event_undo(
         "issue" if created("title") => {
             crate::issues::withdraw(tx, call, &viewer, id).await?;
         }
-        "issue" => crate::issues::restore(tx, call, &viewer, id, changes).await?,
+        "issue" => {
+            let moved = changes.iter().any(|c| c.field == "after");
+            let to = moved.then(|| row.get("came_from"));
+            crate::issues::restore(tx, call, &viewer, id, changes, to).await?;
+        }
         "issue_relation" => {
             let Some(Ref::Object { id: source, .. }) = original.subjects.first() else {
                 return Err(Unavailable);
@@ -368,6 +391,27 @@ async fn later(
     .bind(subject)
     .bind(event.seq.get())
     .bind(field)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)
+}
+
+/// Whether an issue came under this one since. It says so in its own history only, and it would be left
+/// with a parent that nobody can open.
+async fn adopted(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    parent: Id,
+    since: Seq,
+) -> Result<bool, ErrorCode> {
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM issues i WHERE i.workspace_id=$1 AND i.parent_id=$2 AND i.archived_at IS NULL
+           AND EXISTS(SELECT FROM audit_events e WHERE e.workspace_id=$1 AND e.subjects @> ARRAY['issue:'||i.id] AND e.sync_seq>$3
+             AND e.safe_changes @> jsonb_build_array(jsonb_build_object('field','parent','after',$2))))",
+    )
+    .bind(workspace)
+    .bind(parent)
+    .bind(since.get())
     .fetch_one(&mut **tx)
     .await
     .map_err(db)

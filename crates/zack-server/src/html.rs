@@ -31,8 +31,8 @@ use std::{
     fmt::Write,
     sync::{Arc, LazyLock},
 };
-use zack_core::access::{Viewer, open_sql, redact, standing_sql};
-use zack_core::{Deadline, Output, Tx, projects, rights};
+use zack_core::access::{Viewer, open_sql, standing_sql};
+use zack_core::{Deadline, Output, Tx, issues, projects, rights};
 use zack_proto::{
     ErrorCode, Id, Input, IssueGetInput, KeyGrantInput, Minutes, PageGetInput, Proof,
     ProposalResolveInput, Ref, Reply, RequestAnswerInput, Rev, Review, Target, Time,
@@ -1261,7 +1261,11 @@ async fn proposal(
     .await
     .map_err(db)?;
     let Some(row) = row else { return Ok(None) };
-    let input: Value = row.get("frozen_input");
+    // Core decides what this person may read of it, as for every other reader.
+    let Some(known) = issues::proposals(tx, viewer, &[id]).await?.pop() else {
+        return Ok(None);
+    };
+    let input = serde_json::to_value(&known.input).map_err(|_| ErrorCode::Unavailable)?;
     let op: &str = row.get("op");
     let fields = match op {
         "issue.create" => &input["fields"],
@@ -1270,13 +1274,6 @@ async fn proposal(
     };
     let title = fields["title"].as_str().or(fields["name"].as_str());
     let title = title.unwrap_or_default().to_owned();
-    // Core decides about the reason as it does for every other reader of the proposal.
-    let evidence: Option<Value> = row.get("evidence");
-    let mut evidence: Option<Proof> = evidence
-        .map(serde_json::from_value)
-        .transpose()
-        .map_err(|_| ErrorCode::Unavailable)?;
-    redact(tx, viewer, &mut evidence).await?;
     let issue = if matches!(op, "issue.update" | "issue.transition") {
         visible_issue(tx, viewer, row.get("target_id")).await?
     } else {
@@ -1310,7 +1307,7 @@ async fn proposal(
     let draft = Draft {
         op: op.into(),
         input: input.clone(),
-        evidence,
+        evidence: known.evidence,
         target,
         outdated: rights::outdated(tx, viewer, id).await?,
     };

@@ -279,6 +279,25 @@ macro_rules! issue_visible {
     };
 }
 
+/// The one order of issues, for a table with this alias: priority, then the place a person gave them. A
+/// draft has no place yet and comes before all that do. The four values also say where a list goes on.
+#[macro_export]
+macro_rules! issue_order {
+    ($i:literal) => {
+        concat!(
+            "array_position(ARRAY['urgent','high','medium','low','none'],",
+            $i,
+            ".priority),COALESCE(",
+            $i,
+            ".position,'-Infinity'),",
+            $i,
+            ".number,",
+            $i,
+            ".id"
+        )
+    };
+}
+
 /// Row filter for page alias `p`, with the same binds.
 #[macro_export]
 macro_rules! page_visible {
