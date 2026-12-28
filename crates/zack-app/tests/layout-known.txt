@@ -8,17 +8,6 @@ covered | inbox > option-2 > button “«…». «…»”
 covered | inbox > option-3 > button “«…». «…»”
 covered | inbox > reply > textbox “Answer in your own words”
 covered | inbox > snooze > button “Snooze”
-covered | projects > contact-add > textbox “Add a contact”
-covered | projects > contact-lena > option “Lena Vogt, Vogt Flowers, Talking”
-covered | projects > contact-paul > option “Paul Ott, Ott Bikes, Won”
-covered | projects > contact-sofia > option “Sofia Marin, Marin Books, Lead”
-covered | projects > contact-studio > option “Studio Falk, Lead”
-covered | projects > contact-tom > option “Tom Keller, Keller Coffee GmbH, Offer”
-covered | projects > stage-Lead > button “Lead, #”
-covered | projects > stage-Lost > button “Lost, #”
-covered | projects > stage-Offer > button “Offer, #”
-covered | projects > stage-Talking > button “Talking, #”
-covered | projects > stage-Won > button “Won, #”
 covered | sidebar > nav-Views > button “Views”
 covered | sidebar > nav-project-* > button “«…», At risk”
 covered | sidebar > nav-project-* > button “«…», Off track”
@@ -44,6 +33,8 @@ cut | agents > vault > text “# key”
 cut | agents > vault > text “Last used by «…»”
 cut | agents > vault > text “«…»”
 cut | capsule > text “# selected”
+cut | contact > contact-body-lena > text “«…»”
+cut | contact > contact-owner > text “«…»”
 cut | inbox > card-i1 > text “A question shows up here the moment an agent nee…”
 cut | inbox > card-i1 > text “Nobody is waiting for you”
 cut | inbox > decision > text “# h”
@@ -105,10 +96,8 @@ cut | projects > chart > text “Feb”
 cut | projects > chart > text “Jan”
 cut | projects > chart > text “Mar”
 cut | projects > chart > text “Nov”
-cut | projects > contact-body-lena > text “«…»”
 cut | projects > contact-lena > text “Dec #”
 cut | projects > contact-lena > text “«…»”
-cut | projects > contact-owner > text “«…»”
 cut | projects > contact-tom > text “«…»”
 cut | projects > project-* > text “Dec #”
 cut | projects > project-* > text “Jan #”
@@ -177,6 +166,7 @@ outside | agents > revoke-* > button “Revoke STRIPE_TEST_KEY for «…»”
 outside | agents > revoke-* > button “Revoke «…» for «…»”
 outside | capsule > bulk-Project > button “Project”
 outside | capsule > button “Clear selection, Esc”
+outside | contact > contact-owner > button “Owner: «…»”
 outside | inbox > decision > button “Dismiss”
 outside | inbox > decision > button “Z-# «…»”
 outside | inbox > decision > radio “# h”
@@ -194,7 +184,6 @@ outside | issues > tab “«…»”
 outside | newissue > new-Priority > button “Priority: Medium”
 outside | newissue > new-Who > button “Who: «…»”
 outside | projects > chart > button “«…», # of # done”
-outside | projects > contact-owner > button “Owner: «…»”
 outside | projects > roadmap > button “«…», At risk”
 outside | projects > roadmap > button “«…», Off track”
 outside | projects > roadmap > button “«…», On track”
@@ -229,43 +218,14 @@ overlap | agents > vault > text “Key” × text “Agent”
 overlap | agents > vault > text “Key” × text “Where”
 overlap | agents > vault > text “Where” × text “Ends in”
 overlap | agents > vault > text “«…»” × text “Last used by «…»”
+overlap | contact > contact-body-lena > text “«…»” × text “Dec #”
 overlap | projects > chart > text “Dec” × text “Dec #”
-overlap | projects > contact-body-lena > text “«…»” × text “Dec #”
 overlap | projects > contact-lena > text “Dec #” × text “#d”
-overlap | projects > contact-lena > text “Dec #” × text “Email”
 overlap | projects > contact-lena > text “Dec #” × text “M”
-overlap | projects > contact-lena > text “Dec #” × textbox “Email”
-overlap | projects > contact-lena > text “Lena Vogt” × text “Company”
-overlap | projects > contact-lena > text “Lena Vogt” × text “Email”
-overlap | projects > contact-lena > text “Vogt Flowers” × text “Company”
-overlap | projects > contact-lena > text “Vogt Flowers” × text “Email”
-overlap | projects > contact-lena > text “Vogt Flowers” × textbox “Company”
-overlap | projects > contact-lena > text “Vogt Flowers” × textbox “Email”
 overlap | projects > contact-lena > text “«…»” × text “#d”
-overlap | projects > contact-lena > text “«…»” × text “Company”
-overlap | projects > contact-lena > text “«…»” × text “Email”
 overlap | projects > contact-lena > text “«…»” × text “M”
-overlap | projects > contact-lena > text “«…»” × textbox “Company”
-overlap | projects > contact-lena > text “«…»” × textbox “Email”
-overlap | projects > contact-paul > text “#d” × text “L”
-overlap | projects > contact-paul > text “L” × text “Dec #”
-overlap | projects > contact-paul > text “Ott Bikes” × text “#”
-overlap | projects > contact-paul > text “Ott Bikes” × text “Notes”
-overlap | projects > contact-paul > text “Ott Bikes” × text “Z-#”
-overlap | projects > contact-sofia > text “Marin Books” × textbox “Name”
-overlap | projects > contact-sofia > text “Sofia Marin” × textbox “Name”
-overlap | projects > contact-studio > text “Studio Falk” × text “Talking”
-overlap | projects > contact-tom > text “Keller Coffee GmbH” × text “Meeting”
-overlap | projects > contact-tom > text “Keller Coffee GmbH” × text “Next step”
-overlap | projects > contact-tom > text “Keller Coffee GmbH” × text “Phone”
-overlap | projects > contact-tom > text “Keller Coffee GmbH” × text “«…» step”
-overlap | projects > contact-tom > text “Keller Coffee GmbH” × textbox “Phone”
-overlap | projects > contact-tom > text “Tom Keller” × text “Note”
 overlap | projects > contact-tom > text “«…»” × text “#d”
 overlap | projects > contact-tom > text “«…»” × text “J”
-overlap | projects > contact-tom > text “«…»” × text “Phone”
-overlap | projects > contact-tom > text “«…»” × text “«…» step”
-overlap | projects > contact-tom > text “«…»” × textbox “Phone”
 overlap | projects > project-* > text “# of #” × text “Dec #”
 overlap | projects > project-* > text “# of #” × text “Jan #”
 overlap | projects > project-* > text “# of #” × text “J”
@@ -286,14 +246,6 @@ overlap | projects > projects > text “Progress” × text “Next milestone”
 overlap | projects > projects > text “Progress” × text “«…» milestone”
 overlap | projects > projects > text “Project” × text “Health”
 overlap | projects > projects > text “«…» milestone” × text “Lead”
-overlap | projects > stage-Offer > text “Offer” × text “Email”
-overlap | projects > stage-Offer > text “Offer” × text “Phone”
-overlap | projects > stage-Talking > text “#” × text “Company”
-overlap | projects > stage-Talking > text “#” × text “«…»”
-overlap | projects > stage-Talking > text “#” × textbox “Company”
-overlap | projects > stage-Talking > text “Talking” × text “Company”
-overlap | projects > stage-Talking > text “Talking” × text “M”
-overlap | projects > stage-Talking > text “Talking” × text “«…»”
 overlap | wiki > facts > text “«…»” × text “«…»”
 overlap | wiki > facts > text “· Superseded Dec #” × text “«…»”
 overlap | wiki > n:Ledger.t0 > text “Ledger” × image
@@ -303,6 +255,12 @@ small-target | addkey > key-name > textbox “Name”
 small-target | addkey > key-value > textbox
 small-target | agents > agent-* > button “Z-#”
 small-target | connect > server > textbox “Server”
+small-target | contact > contact-company > textbox “Company”
+small-target | contact > contact-email > textbox “Email”
+small-target | contact > contact-note > textbox “Add a note”
+small-target | contact > contact-phone > textbox “Phone”
+small-target | contact > radio “Meeting”
+small-target | contact > radio “Note”
 small-target | inbox > decision > radio “# h”
 small-target | inbox > decision > radio “# m”
 small-target | inbox > reply > textbox “Answer in your own words”
@@ -319,13 +277,7 @@ small-target | issues > row-* > checkbox “Select Z-#”
 small-target | issues > tab “«…»”
 small-target | palette > palette-input > textbox “Search or run”
 small-target | projects > button “Projects”
-small-target | projects > contact > radio “Meeting”
-small-target | projects > contact > radio “Note”
 small-target | projects > contact-add > textbox “Add a contact”
-small-target | projects > contact-company > textbox “Company”
-small-target | projects > contact-email > textbox “Email”
-small-target | projects > contact-note > textbox “Add a note”
-small-target | projects > contact-phone > textbox “Phone”
 small-target | projects > project-* > radio “At risk”
 small-target | projects > project-* > radio “Off track”
 small-target | projects > project-* > radio “On track”
@@ -337,20 +289,42 @@ small-target | projects > row-* > checkbox “Select Z-#”
 small-target | toast > button “Open Vault”
 small-target | wiki > doc-payments > radio “Diagram”
 small-target | wiki > doc-payments > radio “Source”
+spill | agents > revoke-* > button “Revoke GITHUB_APP_KEY for «…»”
+spill | agents > revoke-* > button “Revoke STRIPE_TEST_KEY for «…»”
+spill | agents > revoke-* > button “Revoke «…» for «…»”
 spill | agents > vault > text “# keys”
 spill | agents > vault > text “Last used by «…»”
+spill | inbox > decision > button “Z-# «…»”
+spill | inbox > decision > group around “E”
+spill | inbox > decision > group around “R”
+spill | inbox > decision > image “«…» (agent)”
+spill | inbox > decision > radiogroup “Access time”
 spill | inbox > decision > text “STRIPE_RESTRICTED_KEY”
 spill | inbox > decision > text “Unblocks Z-#”
 spill | inbox > decision > text “asks, #m ago”
 spill | inbox > decision > text “hands over, #m ago”
 spill | inbox > decision > text “«…», waiting”
 spill | inbox > decision > text “«…»”
+spill | inbox > option-1 > group
+spill | inbox > option-1 > group around “#”
 spill | inbox > option-1 > text “«…»”
+spill | inbox > option-2 > group around “#”
 spill | inbox > option-2 > text “«…»”
+spill | inbox > option-3 > group around “#”
 spill | inbox > option-3 > text “«…»”
+spill | inbox > snooze > group around “H”
+spill | issues > radiogroup “Layout”
+spill | issues > row-* > group around “#”
+spill | issues > row-* > group around “«…»”
+spill | issues > row-* > image “«…» (agent)”
 spill | issues > row-* > text “«…»”
 spill | peek > peek > text “«…»”
+spill | projects > row-* > group around “#”
+spill | projects > row-* > group around “«…»”
+spill | projects > row-* > image “«…» (agent)”
 spill | wiki > back > text “Linked from”
+spill | wiki > button “# backlinks”
+spill | wiki > button “History”
 spill | wiki > facts > text “# current, # superseded”
 spill | wiki > facts > text “«…»”
 spill | wiki > facts > text “· Superseded Dec #”
