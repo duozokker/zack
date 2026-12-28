@@ -452,7 +452,7 @@ fn a_menu_in_the_inspector_is_for_the_issue_it_shows() {
 }
 
 /// A contact is open, or an issue on the board, and a dialog about the contact closes by itself. With
-/// `note`, somebody was writing a note there.
+/// `note`, somebody was writing a note there, or had selected the title of the issue.
 fn dialog_closed(board: bool, note: bool) -> Desk {
     let frame = |s: &str| {
         let row = Row {
@@ -477,7 +477,10 @@ fn dialog_closed(board: bool, note: bool) -> Desk {
         d.act(Act::Contact(ContactAct::Open("c3".into())));
     }
     d.rest();
-    if note {
+    if note && board {
+        d.click("issue-title");
+        d.key(Key::Command('a'));
+    } else if note {
         d.click("contact-note");
         d.keys("be");
     }
@@ -581,6 +584,199 @@ fn a_key_still_held_is_not_the_one_that_was_meant() {
     assert_eq!(d.sent(), []);
     d.held(PhysicalKeyCode::Digit2, two(), false);
     d.answered("i3");
+}
+
+#[test]
+fn a_text_selected_before_a_dialog_is_still_replaced_after_it() {
+    let mut d = dialog_closed(true, true);
+    d.keys("p3");
+    assert_eq!(d.ui.state.title_edit.text, "p3");
+    assert_eq!(d.writes(), []);
+}
+
+type Field = (&'static str, fn(&mut Desk), fn(&mut Db), fn(&State) -> &str);
+/// Every field that shows a saved text: its key, how to get there, somebody else changing that very
+/// text, and what the field says.
+fn saved_texts() -> [Field; 8] {
+    fn contact(d: &mut Desk) {
+        d.act(Act::OpenProject("checkout".into()));
+        d.act(Act::Contact(ContactAct::Tab(true)));
+        d.act(Act::Contact(ContactAct::Open("c3".into())));
+    }
+    fn wiki(d: &mut Desk) {
+        d.act(Act::OpenPage("payments".into()));
+    }
+    let on_wiki = |d: &mut Desk| {
+        wiki(d);
+        d.act(Act::Open("Z-203".into()));
+    };
+    [
+        (
+            "issue-title",
+            |d| d.act(Act::Open("Z-203".into())),
+            |db| issue(db, "Z-203").title = "Renamed".into(),
+            |s| &s.title_edit.text,
+        ),
+        (
+            "issue-desc",
+            |d| d.act(Act::Open("Z-203".into())),
+            |db| issue(db, "Z-203").desc = "Said anew".into(),
+            |s| &s.desc_edit.text,
+        ),
+        (
+            "issue-title",
+            on_wiki,
+            |db| issue(db, "Z-203").title = "Renamed".into(),
+            |s| &s.title_edit.text,
+        ),
+        (
+            "issue-desc",
+            on_wiki,
+            |db| issue(db, "Z-203").desc = "Said anew".into(),
+            |s| &s.desc_edit.text,
+        ),
+        (
+            "contact-name",
+            contact,
+            |db| db.contact_mut("c3").unwrap().name = "Renamed".into(),
+            |s| &s.contacts.name.text,
+        ),
+        (
+            "contact-email",
+            contact,
+            |db| db.contact_mut("c3").unwrap().email = "new@example.com".into(),
+            |s| &s.contacts.email.text,
+        ),
+        (
+            "wiki-title",
+            wiki,
+            |db| db.page_mut("payments").unwrap().name = "Renamed".into(),
+            |s| &s.wiki.title.text,
+        ),
+        (
+            "first block",
+            wiki,
+            |db| {
+                let page = db.page_mut("payments").unwrap();
+                page.md = page
+                    .md
+                    .replacen("Shops take cards", "Everybody takes cards", 1);
+            },
+            |s| &s.wiki.ed.doc.blocks[0].text,
+        ),
+    ]
+}
+/// A colleague renames some other issue.
+fn elsewhere(db: &mut Db) {
+    issue(db, "Z-204").title = "Something else".into();
+}
+#[test]
+fn news_leave_the_caret_in_its_field() {
+    for (n, (key, open, this, text)) in saved_texts().into_iter().enumerate() {
+        for (news, what) in [
+            (elsewhere as fn(&mut Db), "another issue"),
+            (this, "this very text"),
+        ] {
+            let what = format!("{n}, {key}, news about {what}");
+            let mut d = Desk::issues(false);
+            d.sync(|db| issue(db, "Z-203").desc = "What it is about".into());
+            open(&mut d);
+            d.rest();
+            into(&mut d, key);
+            d.key(Key::Command('a'));
+            d.sent();
+            d.sync(news);
+            // One key before the next frame, one after it.
+            d.keys("p");
+            d.rest();
+            d.keys("3");
+            assert_eq!(text(&d.ui.state), "p3", "{what}");
+            assert_eq!(d.writes(), [], "{what}");
+            assert!(d.ui.state.ov.is_none(), "{what}");
+            // News while something is typed leave it alone as well.
+            d.sync(elsewhere);
+            d.rest();
+            d.keys("!");
+            assert_eq!(text(&d.ui.state), "p3!", "{what}");
+            // A page is saved by its own timer.
+            if n < 6 {
+                d.key(Key::Escape);
+                assert_eq!(d.writes().len(), 1, "{what}");
+            }
+        }
+    }
+}
+/// Blocks have numbers for names.
+fn into(d: &mut Desk, key: &str) {
+    let block = format!("text-{}", d.ui.state.wiki.ed.doc.blocks[0].id);
+    d.click(if key == "first block" { &block } else { key });
+}
+#[test]
+fn a_caret_in_a_block_moves_with_the_block() {
+    let mut d = Desk::issues(false);
+    d.act(Act::OpenPage("payments".into()));
+    d.rest();
+    into(&mut d, "first block");
+    d.key(Key::End);
+    d.sync(|db| {
+        let page = db.page_mut("payments").unwrap();
+        page.md.insert_str(0, "Read this first.\n\n");
+    });
+    d.keys("p");
+    d.rest();
+    d.keys("3");
+    let blocks = &d.ui.state.wiki.ed.doc.blocks;
+    assert_eq!(blocks[0].text, "Read this first.");
+    let text = &blocks[1].text;
+    assert!(text.starts_with("Shops take"), "{text}");
+    // End goes to the end of the line on screen, and both letters stand there together.
+    assert!(text.contains("p3"), "{text}");
+    assert_eq!(d.writes(), []);
+}
+#[test]
+fn what_is_typed_into_a_field_that_went_away_is_no_command() {
+    type News = fn(&mut Db);
+    let gone: [(usize, News); 4] = [
+        (0, |db| db.issues.retain(|i| i.id != "Z-203")),
+        (4, |db| db.contacts.retain(|c| c.id != "c3")),
+        (6, |db| db.pages.retain(|p| p.id != "payments")),
+        (7, |db| {
+            let page = db.page_mut("payments").unwrap();
+            page.md = page.md.split_once("\n\n").unwrap().1.into();
+        }),
+    ];
+    for (n, news) in gone {
+        let (key, open, ..) = saved_texts()[n];
+        let mut d = Desk::issues(false);
+        open(&mut d);
+        d.rest();
+        into(&mut d, key);
+        d.sent();
+        d.sync(news);
+        d.rest();
+        d.keys("p3cx 1");
+        d.enter();
+        assert_eq!(d.writes(), [], "{key}");
+        assert!(d.ui.state.ov.is_none(), "{key}");
+        assert!(d.ui.state.open.is_none(), "{key}");
+        assert!(d.toast().contains("Press Esc"), "{key}: {}", d.toast());
+        d.key(Key::Escape);
+        d.keys("c");
+        assert!(matches!(d.ui.state.ov, Some(Overlay::NewIssue)), "{key}");
+    }
+    // The line for the next step goes when somebody else writes one.
+    let (_, open, ..) = saved_texts()[4];
+    let mut d = Desk::issues(false);
+    d.sync(|db| db.contact_mut("c3").unwrap().next.clear());
+    open(&mut d);
+    d.rest();
+    d.click("contact-step");
+    d.sent();
+    d.sync(|db| db.contact_mut("c3").unwrap().next = "Z-203".into());
+    d.rest();
+    d.keys("s3");
+    assert_eq!(d.writes(), []);
+    assert!(d.ui.state.ov.is_none());
 }
 
 /// The pointer passes over the left part of a row, which nothing covers.

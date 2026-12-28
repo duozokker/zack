@@ -45,7 +45,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 25 | `proposal.list` | read | `subject?:Ref,state?:ProposalState,P` | `List<Proposal>` | zack_issue / execute |
 | 26 | `proposal.resolve` | write | `V,decision:Review` | `Resolution` | zack_issue / apply |
 | 27 | `page.get` | read | `ref:Ref,version?:Rev` | `Page` | zack_memory / execute |
-| 28 | `page.save` | write | `S,slug:str,title:str,markdown:str,project?:Id,purpose:Purpose,scope:Scope,evidence?:Proof` | `PageOrProposal` | zack_memory / apply |
+| 28 | `page.save` | write | `S,slug:str,title:str,markdown:str,project?:Id,purpose:Purpose,scope:Scope,evidence?:Proof,archived?:bool` | `PageOrProposal` | zack_memory / apply |
 | 29 | `page.history` | read | `page:Id,P` | `List<PageVersion>` | zack_memory / execute |
 | 30 | `fact.list` | read | `page:Id,as_of?:Time,history?:bool,P` | `List<Fact>` | zack_memory / execute |
 | 31 | `fact.record` | write | `id:Id,page:Id,kind:FactKind,text:str,source_ref:Ref,valid_from:Time,valid_until?:Time,supersedes?:VersionedRef` | `Fact` | zack_memory / apply |

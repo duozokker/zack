@@ -1,6 +1,6 @@
 use super::*;
 use zack_app::{
-    state::{Act, Overlay, Screen, State, ToastAct},
+    state::{Act, Overlay, Screen, State, ToastAct, wiki::Do},
     sync, views,
 };
 
@@ -287,18 +287,13 @@ async fn desktop_writes() {
     assert!(ui.state.board);
     assert_eq!(ui.state.filter, filter);
 
-    ui.state.apply(Act::NewPage);
-    ui.state.apply(Act::Edit(usize::MAX));
-    ui.state.block_edit.text = "Notes".into();
-    act!(Act::EndEdit);
+    act!(Act::Wiki(Do::New(None)));
+    title_page(&mut ui, "Notes");
+    act!(Act::Go(Screen::Wiki));
     ui.state.apply(Act::OpenPage("notes".into()));
-    ui.state.apply(Act::Edit(0));
-    ui.state.block_edit.text = "Check tax".into();
-    act!(Act::EndEdit);
-    assert_eq!(
-        ui.state.db.page("notes").unwrap().body[0].source(),
-        "Check tax"
-    );
+    type_page(&mut ui, "Check tax");
+    act!(Act::Go(Screen::Wiki));
+    assert_eq!(ui.state.db.page("notes").unwrap().md, "Check tax");
 
     ui.state.question.text = "Which invoice?".into();
     act!(Act::Ask(id.clone()));
@@ -474,11 +469,94 @@ async fn desktop_writes() {
         s.db.issue(&id).unwrap().prio == 1
     })
     .await;
+    // Only the title changes below. The proposal has the text as somebody wrote it.
+    let written = "# Invoices\n\nFirst line  \nsecond line\\\nthird line\nfourth line\n\n\
+        ```sql\nselect 1;\n\n  -- two\n```\n";
+    let page = stack.op("page.get", json!({"ref": "wiki:notes"})).await;
+    stack
+        .op(
+            "page.save",
+            json!({"id": page["id"], "expected": page["rev"], "slug": "notes", "title": "Notes",
+                "markdown": written, "purpose": page["purpose"], "scope": page["scope"]}),
+        )
+        .await;
+    until(&mut agent, "page", |s| {
+        s.db.page("notes").is_some_and(|p| p.md == written)
+    })
+    .await;
     agent.state.apply(Act::OpenPage("notes".into()));
-    agent.state.apply(Act::Edit(usize::MAX));
-    agent.state.block_edit.text = "Invoice notes".into();
-    agent.state.apply(Act::EndEdit);
+    title_page(&mut agent, "Invoice notes");
+    // Nobody is asked while they write. The edit waits here, and closing the question keeps it.
+    agent.state.apply(Act::Go(Screen::Wiki));
+    assert!(agent.state.ov.is_none());
+    let why = |s: &State| s.kept().and_then(|k| k.why.clone());
+    let reason = why(&agent.state);
+    assert!(reason.is_some());
+    agent.state.wiki_save();
+    agent.state.live.as_mut().unwrap().settle().unwrap();
+    agent = window(
+        &sync::Login::from_profile(&a.profile_path()).unwrap(),
+        &home.0.join("agent"),
+    );
+    until(&mut agent, "page", |s| s.db.page("notes").is_some()).await;
+    agent.state.apply(Act::OpenPage("notes".into()));
+    until(&mut agent, "words", |s| s.kept().is_some()).await;
+    assert_eq!(why(&agent.state), reason);
+    agent.state.apply(Act::Wiki(Do::Again));
+    assert!(matches!(agent.state.ov, Some(Overlay::Evidence)));
+    agent.state.apply(Act::CloseOverlay);
+    let mine = |s: &State| s.kept().map(|k| k.mine.title.clone());
+    assert_eq!(mine(&agent.state).as_deref(), Some("Invoice notes"));
+    // Putting the page away is another matter. The server says no, and the words are still here.
+    agent.state.apply(Act::Wiki(Do::Archive("notes".into())));
+    assert!(matches!(agent.state.ov, Some(Overlay::Evidence)));
+    agent.state.source_ref.text = "Z-1".into();
+    agent.state.evidence.text = "Check invoice details".into();
+    agent.state.apply(Act::SubmitEvidence);
+    until(&mut agent, "refused", |s| {
+        matches!(s.ov, Some(Overlay::Evidence))
+    })
+    .await;
+    agent.state.apply(Act::CloseOverlay);
+    until(&mut agent, "page", |s| s.db.page("notes").is_some()).await;
+    agent.state.apply(Act::OpenPage("notes".into()));
+    assert_eq!(mine(&agent.state).as_deref(), Some("Invoice notes"));
+    assert_eq!(agent.state.wiki.title.text, "Invoice notes");
+    // It leaves with a proof, and comes back when the server refuses that one.
+    agent.state.apply(Act::Wiki(Do::Again));
+    agent.state.source_ref.text = "Z-999".into();
+    agent.state.evidence.text = "Check invoice details".into();
+    agent.state.apply(Act::SubmitEvidence);
+    assert_eq!(mine(&agent.state), None);
+    until(&mut agent, "words", |s| s.kept().is_some()).await;
+    assert_eq!(mine(&agent.state).as_deref(), Some("Invoice notes"));
+    // The page is still there. What nobody found is the source.
+    let reason = why(&agent.state);
+    assert_eq!(reason.as_deref(), Some("Z-999 was not found"));
+    // They are in the editor too, so the next letter goes behind them and not in their place.
+    assert_eq!(agent.state.wiki.title.text, "Invoice notes");
+    type_page(&mut agent, "!");
+    agent.state.wiki_save();
+    agent.state.live.as_mut().unwrap().settle().unwrap();
+    let on_disk = Store::open(Some(&home.0.join("agent"))).unwrap();
+    let kept = on_disk.conflicts().unwrap().into_iter();
+    let on_disk = kept
+        .map(|c| c.1["input"].clone())
+        .rfind(|input| input["archived"].is_null())
+        .unwrap();
+    assert_eq!(on_disk["title"], "Invoice notes");
+    assert_eq!(
+        on_disk["markdown"],
+        written.replacen("Invoices", "Invoices!", 1)
+    );
+    let first = agent.state.wiki.ed.doc.blocks[0].id;
+    agent.update(|s, tx| {
+        s.wiki.ed.field(first.into()).unwrap().text.pop();
+        s.wiki_typed(first.into(), tx);
+    });
+    agent.state.apply(Act::Wiki(Do::Again));
     send_proof(&mut agent, "Sent for review").await;
+    assert_eq!(mine(&agent.state), None);
     assert_eq!(
         stack
             .count("SELECT count(*) FROM proposals WHERE workspace_id=$1 AND state='pending'")
@@ -486,6 +564,15 @@ async fn desktop_writes() {
         1
     );
     assert_eq!(agent.state.db.page("notes").unwrap().name, "Notes");
+    let (title, markdown): (String, String) = sqlx::query_as(
+        "SELECT frozen_input->>'title',frozen_input->>'markdown' FROM proposals
+         WHERE workspace_id=$1 AND state='pending'",
+    )
+    .bind(stack.ws)
+    .fetch_one(&stack.pool)
+    .await
+    .unwrap();
+    assert_eq!((&*title, &*markdown), ("Invoice notes", written));
     act!(Act::Block("Z-2".into(), id.clone()));
     assert_eq!(ui.state.db.issue("Z-2").unwrap().st, St::Blocked);
 
@@ -716,6 +803,22 @@ async fn relay(origin: &str, port: u16) -> (u16, tokio::task::JoinHandle<()>) {
     )
 }
 
+fn title_page(ui: &mut Window, title: &str) {
+    ui.update(|s, tx| {
+        s.wiki.title = rune::TextEdit::new(title);
+        s.wiki_titled(tx);
+    });
+}
+/// Type at the end of the first block.
+fn type_page(ui: &mut Window, words: &str) {
+    ui.update(|s, tx| {
+        let id = s.wiki.ed.doc.blocks[0].id;
+        let field = s.wiki.ed.field(id.into()).unwrap();
+        field.set_caret(field.text.len());
+        field.insert(words);
+        s.wiki_typed(id.into(), tx);
+    });
+}
 async fn send_proof(ui: &mut Window, outcome: &str) {
     assert!(matches!(ui.state.ov, Some(Overlay::Evidence)));
     ui.state.source_ref.text = "Z-1".into();

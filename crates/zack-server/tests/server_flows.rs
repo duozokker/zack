@@ -3748,6 +3748,8 @@ async fn pages_fit_a_phone_and_travel_compressed() {
         "(prefers-color-scheme:light)\" content=\"#FAFAFB\"",
         "(prefers-color-scheme:dark)\" content=\"#0B0C0F\"",
         "href=\"/apple-touch-icon.png\"",
+        // Drawn for these sizes. With an SVG beside it, a browser would take that one.
+        "<link rel=\"icon\" href=\"/favicon.ico\" sizes=\"16x16 32x32 48x48\">",
         "href=\"/manifest.webmanifest\"",
         "env(safe-area-inset-bottom)",
         // The wordmark leads home from everywhere.
@@ -3755,6 +3757,7 @@ async fn pages_fit_a_phone_and_travel_compressed() {
     ] {
         assert!(page.body.contains(text), "{text}");
     }
+    assert!(!page.body.contains("href=\"/icon.svg\""));
     let request = Request::get("/").header(header::ACCEPT_ENCODING, "gzip, br");
     let reply = lab.router.clone();
     let reply = reply.oneshot(request.body(Body::empty()).unwrap());

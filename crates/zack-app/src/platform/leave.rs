@@ -392,8 +392,8 @@ mod tests {
         assert_eq!(quit(&mut s, QuitReason::User, &mut tx), QuitResponse::Quit);
         assert_eq!(s.db.issue("Z-42").unwrap().title, "Renamed while leaving");
         s.run(Act::OpenPage("payments".into()), &mut tx);
-        s.run(Act::Edit(usize::MAX), &mut tx);
-        s.block_edit = TextEdit::new("Money");
+        s.wiki.title = TextEdit::new("Money");
+        s.wiki_titled(&mut tx);
         assert_eq!(hide(&mut s, &mut tx), CloseResponse::Close);
         assert_eq!(s.db.page("payments").unwrap().name, "Money");
     }

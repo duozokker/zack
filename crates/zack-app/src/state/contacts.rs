@@ -61,6 +61,8 @@ pub struct Contacts {
     /// The note whose words are being corrected, and those words.
     pub fix: Option<String>,
     pub words: TextEdit,
+    /// The note as it was before anybody typed in it.
+    words_was: String,
     /// The field to put the caret in after the current action.
     pub focus: Option<&'static str>,
     /// Half-typed text about contacts that are not open, until they are.
@@ -90,6 +92,7 @@ impl Default for Contacts {
             day: 0,
             fix: None,
             words: TextEdit::default(),
+            words_was: String::new(),
             focus: None,
             half: vec![],
         }
@@ -130,12 +133,20 @@ impl Contacts {
             return;
         };
         let v = self.half.remove(at);
-        let text = |v: &Value| TextEdit::new(v.as_str().unwrap_or_default());
-        [self.step, self.note, self.with] = ["step", "note", "with"].map(|k| text(&v[k]));
+        for (k, edit) in ["step", "note", "with"].into_iter().zip([
+            &mut self.step,
+            &mut self.note,
+            &mut self.with,
+        ]) {
+            caret::put(edit, v[k].as_str().unwrap_or_default());
+        }
         self.meeting = v["meeting"] == true;
         self.day = v["day"].as_u64().unwrap_or(0) as u32;
         if let Some(id) = v["fix"][0].as_str() {
-            (self.fix, self.words) = (Some(id.into()), text(&v["fix"][1]));
+            let words = v["fix"][1].as_str().unwrap_or_default();
+            (self.fix, self.words) = (Some(id.into()), TextEdit::new(words));
+            // Words that come back count as typed.
+            self.words_was.clear();
         }
     }
     pub fn leave(&mut self) {
@@ -165,7 +176,10 @@ impl Contacts {
     }
     /// The contact changed underneath. What is being typed stays, every other field shows the news.
     fn follow(&mut self, c: &Contact, latest: Option<sync::Seen>) {
-        let touched = self.touched();
+        let mut touched = self.touched();
+        for (on, edit) in touched.iter_mut().zip(self.edits()) {
+            *on |= edit.is_composing();
+        }
         if let Some(latest) = latest {
             self.seen
                 .get_or_insert_default()
@@ -175,7 +189,7 @@ impl Contacts {
             let new = fields(c)[n];
             if self.was[n] != new {
                 self.was[n] = new.into();
-                *self.edits()[n] = TextEdit::new(new);
+                caret::put(self.edits()[n], new);
             }
         }
     }
@@ -595,9 +609,7 @@ impl State {
                 typed[0].clone_from(&c.name);
             }
             // The field shows what was kept, or the next save would bring the rest back.
-            if self.contacts.edits()[n].text != typed[n] {
-                *self.contacts.edits()[n] = TextEdit::new(typed[n].clone());
-            }
+            caret::put(self.contacts.edits()[n], &typed[n]);
             self.contacts.was[n].clone_from(&typed[n]);
             if fields(&c)[n] != typed[n] {
                 patch[WIRE[n]] = if typed[n].is_empty() {
@@ -663,7 +675,22 @@ impl State {
                 if gone && self.contacts.fix.is_none() {
                     let new = [&self.contacts.note, &self.contacts.words].map(|e| e.text.trim());
                     let new = new.into_iter().filter(|t| !t.is_empty());
-                    self.contacts.note = TextEdit::new(new.collect::<Vec<_>>().join("\n"));
+                    let new = new.collect::<Vec<_>>().join("\n");
+                    let writing = std::mem::take(&mut self.contacts.words.focused);
+                    caret::put(&mut self.contacts.note, &new);
+                    self.contacts.note.focused |= writing;
+                    let end = self.contacts.note.text.len();
+                    (self.contacts.note.anchor, self.contacts.note.focus) = (end, end);
+                }
+                // Nobody typed in it yet: it shows what the note says now.
+                let on = self.contacts.fix.as_ref();
+                if let Some(n) = on.and_then(|id| c.notes.iter().find(|n| n.id == *id))
+                    && n.text != self.contacts.words_was
+                    && !caret::busy(&self.contacts.words, &self.contacts.words_was)
+                {
+                    caret::put(&mut self.contacts.words, &n.text);
+                    self.contacts.words_was.clone_from(&n.text);
+                    self.contacts.note_seen = self.live.as_ref().map(|h| h.seen(&n.id));
                 }
             }
             _ => self.contacts.shut(),
@@ -1171,7 +1198,8 @@ impl State {
                     return;
                 };
                 self.contacts.note_seen = self.live.as_ref().map(|h| h.seen(&id));
-                self.contacts.words = TextEdit::new(n.text);
+                self.contacts.words = TextEdit::new(n.text.clone());
+                self.contacts.words_was = n.text;
                 self.contacts.fix = Some(id);
                 self.contacts.focus = Some("contact-fix");
             }

@@ -106,7 +106,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/install.sh", routing::get(install))
         .layer(tower_http::compression::CompressionLayer::new())
 }
-/// Icons and the manifest. Browsers may keep them for a day.
+/// Icons and the manifest. Browsers may keep them for a day. scripts/desktop/icons.py makes the
+/// pictures. Pages name favicon.ico only: a tab would shrink the SVG into a blur.
 fn files() -> Router<Arc<App>> {
     const FILES: [(&str, &str, &[u8]); 6] = [
         ("/icon.svg", "image/svg+xml", ICON.as_bytes()),
@@ -230,7 +231,7 @@ fn layout(status: u16, title: &str, attributes: &str, main: &str) -> Response {
 /// `head` adds tags to the head, already escaped. Everything else uses `layout`.
 fn document(status: u16, title: &str, attributes: &str, head: &str, main: &str) -> Response {
     let mut html = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content\"><meta name=\"robots\" content=\"noindex\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:light)\" content=\"#FAFAFB\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:dark)\" content=\"#0B0C0F\"><link rel=\"icon\" href=\"/favicon.ico\" sizes=\"48x48\"><link rel=\"icon\" type=\"image/svg+xml\" href=\"/icon.svg\"><link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\"><link rel=\"manifest\" href=\"/manifest.webmanifest\">{head}<title>{} · Zack</title><style>{CSS}</style></head><body{attributes}><header><a href=\"/\" title=\"Home\">{WORDMARK}</a></header><main>{main}</main></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content\"><meta name=\"robots\" content=\"noindex\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:light)\" content=\"#FAFAFB\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:dark)\" content=\"#0B0C0F\"><link rel=\"icon\" href=\"/favicon.ico\" sizes=\"16x16 32x32 48x48\"><link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\"><link rel=\"manifest\" href=\"/manifest.webmanifest\">{head}<title>{} · Zack</title><style>{CSS}</style></head><body{attributes}><header><a href=\"/\" title=\"Home\">{WORDMARK}</a></header><main>{main}</main></body></html>",
         esc(title)
     );
     if html.len() >= PAGE_LIMIT {

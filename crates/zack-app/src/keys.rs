@@ -114,6 +114,16 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return true;
     }
+    // News took the field away in which somebody was writing. What they go on typing is no command.
+    let chord = e.mods.cmd || e.mods.ctrl || e.mods.alt;
+    let letter = matches!(k, K::Char(_));
+    if !matches!(k, K::Other)
+        && !chord
+        && !passes(e, tx)
+        && s.astray(letter, matches!(k, K::Esc), tx)
+    {
+        return true;
+    }
     // A menu went away under the finger: the key that was meant for it lands nowhere. A key that is
     // still held does not count as that one.
     if s.menu_lost && !matches!(k, K::Other) && !passes(e, tx) {
@@ -146,20 +156,23 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if let Some(ov) = s.ov.clone() {
         if matches!(k, K::Esc) {
+            // Let the drawn dialog handle Escape with the same guard as its buttons.
+            if matches!(ov, Overlay::Conflict(_)) {
+                return false;
+            }
             return go(s, Act::CloseOverlay);
         }
         return overlay(s, ov, &k, e, tx);
+    }
+    if s.screen == Screen::Wiki && s.open.is_none() && s.wiki_key(e, tx) {
+        return true;
     }
     if tx.text_focused() {
         // Enter is handled by the field itself. Everything else is typing.
         if matches!(k, K::Esc) {
             tx.instant();
             tx.blur();
-            if s.editing.is_some() {
-                s.run(Act::EndEdit, tx);
-            } else {
-                s.commit_inspector();
-            }
+            s.commit_inspector();
             return true;
         }
         return false;

@@ -718,6 +718,50 @@ async fn private_records_do_not_leak() {
 }
 
 #[tokio::test]
+async fn a_restored_page_brings_its_facts_back_to_everybody() {
+    let w = World::new().await;
+    let (page, bare, other) = (id(), id(), id());
+    let save = |page: &str, rev: &str, slug: &str, archived: bool| {
+        json!({"id":page,"expected":rev,"slug":slug,"title":slug,"markdown":slug,
+            "purpose":"knowledge","scope":"workspace","archived":archived})
+    };
+    for (id, slug) in [(&page, "terms"), (&bare, "bare"), (&other, "other")] {
+        w.ok(w.ada, "page.save", save(id, "0", slug, false)).await;
+    }
+    let fact = async |on: &str, text: &str, source: String| {
+        let v = json!({"id":id(),"page":on,"kind":"decision","text":text,"source_ref":source,"valid_from":soon(0)});
+        let made = w.ok(w.ada, "fact.record", v).await;
+        ("fact".to_string(), s(&made["id"]).parse::<Id>().unwrap())
+    };
+    // One stands on the page, the other one elsewhere and only rests on it.
+    let on = fact(&page, "Thirty days", "wiki:other".into()).await;
+    let from = fact(&other, "Terms apply", format!("page:{page}")).await;
+
+    let before = snapshot(&w, w.bob, 100).await;
+    assert!(before.rows.contains_key(&on) && before.rows.contains_key(&from));
+    w.ok(w.ada, "page.save", save(&page, "1", "terms", true))
+        .await;
+    assert_eq!(delta(&w, w.bob, &before).await.unwrap_err(), CursorExpired);
+    // This one starts while the page is away.
+    let away = snapshot(&w, w.bob, 100).await;
+    assert!(!away.rows.contains_key(&on));
+    w.ok(w.ada, "page.save", save(&page, "2", "terms", false))
+        .await;
+    assert_eq!(delta(&w, w.bob, &away).await.unwrap_err(), CursorExpired);
+    let back = snapshot(&w, w.bob, 100).await;
+    assert!(back.rows.contains_key(&on) && back.rows.contains_key(&from));
+
+    // Nothing rests on this one, so nobody loads everything again.
+    w.ok(w.ada, "page.save", save(&bare, "1", "bare", true))
+        .await;
+    let gone = delta(&w, w.bob, &back).await.unwrap();
+    w.ok(w.ada, "page.save", save(&bare, "2", "bare", false))
+        .await;
+    let again = delta(&w, w.bob, &gone).await.unwrap();
+    assert_eq!(again.rows, snapshot(&w, w.bob, 100).await.rows);
+}
+
+#[tokio::test]
 async fn withdrawn_pages_take_everything_along() {
     let w = World::new().await;
     let (source, topic) = (id(), id());
@@ -923,6 +967,45 @@ async fn undo_restores_and_refuses() {
     assert_eq!(
         (&restored["markdown"], &restored["rev"]),
         (&json!("one"), &json!("3"))
+    );
+
+    // Archiving is a save too. The page is gone for everybody until a person brings it back.
+    let with = |rev: &str, archived: bool| {
+        let mut v = save(rev, "one");
+        v["archived"] = json!(archived);
+        v
+    };
+    let agent = w.err(w.ada_agent, "page.save", with("3", true)).await;
+    assert_eq!(agent, Forbidden);
+    w.ok(w.ada, "page.save", with("3", true)).await;
+    for (op, input) in [
+        ("page.get", json!({"ref":"wiki:notes"})),
+        ("page.get", json!({"ref":format!("page:{page}")})),
+        ("page.save", save("4", "late")),
+    ] {
+        assert_eq!(w.err(w.ada, op, input).await, NotFound, "{op}");
+    }
+    let archived = w.last_event(w.ada, "page.save").await;
+    assert_eq!(archived["undoable"], false);
+    // Bringing it back changes nothing else, also when somebody still has an older version of it.
+    let mut old = with("4", false);
+    (old["title"], old["markdown"]) = (json!("Old"), json!("old"));
+    (old["slug"], old["scope"]) = (json!("old"), json!("private"));
+    let answer = w.ok(w.ada, "page.save", old).await;
+    let back = w.ok(w.ada, "page.get", json!({"ref":"wiki:notes"})).await;
+    for page in [&answer["value"], &back] {
+        assert_eq!(
+            (&page["title"], &page["markdown"], &page["slug"]),
+            (&json!("Notes"), &json!("one"), &json!("notes"))
+        );
+        assert_eq!(
+            (&page["scope"], &page["rev"]),
+            (&json!("workspace"), &json!("5"))
+        );
+    }
+    assert_eq!(
+        w.err(w.ada, "page.get", json!({"ref":"wiki:old"})).await,
+        NotFound
     );
 
     // Access changes are never undone.

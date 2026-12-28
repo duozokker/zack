@@ -747,8 +747,12 @@ pub async fn before(
     match input {
         Input::PageSave(v) => {
             seen.page = page_fields(tx, auth.workspace, v.id).await?;
-            seen.around =
-                Some(Around::page(tx, auth.workspace, v.id, &v.slug, v.project, v.scope).await?);
+            let ws = auth.workspace;
+            let mut around = Around::page(tx, ws, v.id, &v.slug, v.project, v.scope).await?;
+            if v.archived.is_some() {
+                around = around.whole(tx, ws, v.id, &v.slug).await?;
+            }
+            seen.around = Some(around);
         }
         Input::KeyRedeem(v) => {
             seen.refs.clone_from(&v.refs);
@@ -771,6 +775,19 @@ pub async fn before(
 
 async fn participants(tx: &mut Tx<'_>, workspace: Id, request: Id) -> Result<Audience, ErrorCode> {
     crate::requests::audience(tx, workspace, request).await
+}
+
+/// Whether facts stand on this page, or a text anywhere rests on it.
+async fn carries(tx: &mut Tx<'_>, workspace: Id, page: Id) -> Result<bool, ErrorCode> {
+    let facts: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM memory_facts WHERE workspace_id=$1 AND page_id=$2)",
+    )
+    .bind(workspace)
+    .bind(page)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)?;
+    Ok(facts || crate::access::cited(tx, workspace, "page", page).await?)
 }
 
 /// Record what a memory or vault operation did, from its typed safe output.
@@ -805,12 +822,21 @@ pub async fn after(
                     .page
                     .as_ref()
                     .is_some_and(|old| old["scope"] != after.as_ref().unwrap_or(old)["scope"]);
-                if moved {
+                // Facts go and come back with their page, and no revision of theirs tells a replica.
+                let fate = seen.page.is_some() != after.is_some();
+                if moved || fate && carries(tx, auth.workspace, page.id).await? {
                     bump_epoch(tx, auth.workspace).await?;
                 }
                 let changes = diff(&subject, seen.page.as_ref(), after.as_ref());
-                frame.event(op, vec![subject], changes, true, audience);
-                frame.upsert("page", page.id, page.rev);
+                // Bringing an archived page back is a save of its own, not an undo.
+                let gone = after.is_none();
+                frame.event(op, vec![subject], changes, !gone, audience.clone());
+                if gone {
+                    crate::index::forget(tx, auth.workspace, "page", page.id).await?;
+                    frame.remove("page", page.id, page.rev, audience);
+                } else {
+                    frame.upsert("page", page.id, page.rev);
+                }
                 // Another audience of this page is another audience of all its edges.
                 if let Some(around) = seen.around {
                     around.touch(tx, auth.workspace, &mut frame, moved).await?;

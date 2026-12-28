@@ -25,6 +25,40 @@ func walk(_ e: AXUIElement, _ depth: Int = 0, _ visit: (AXUIElement, Int, String
     return false
 }
 switch args.first {
+case "icon":
+    // icon <app> <out>: the icon as macOS shows it at 16, 32 and 64 points, 1x and 2x, side by side.
+    // Ends with 1 if one of them stands on the light plate macOS gives to an icon it does not trust.
+    let icon = NSWorkspace.shared.icon(forFile: args[1])
+    func bitmap(_ w: Int, _ h: Int) -> NSBitmapImageRep {
+        NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4,
+                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    }
+    func draw(into rep: NSBitmapImageRep, _ body: () -> Void) {
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        body()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+    let sheet = bitmap(364, 136)
+    var plates = 0
+    var x = 4
+    for (points, scale) in [(16, 1), (16, 2), (32, 1), (32, 2), (64, 1), (64, 2)] {
+        let px = points * scale
+        let one = bitmap(px, px)
+        one.size = NSSize(width: points, height: points)
+        draw(into: one) { icon.draw(in: NSRect(x: 0, y: 0, width: points, height: points)) }
+        // The left edge of the plate, half way down: no tile is near, so it is dark steel.
+        if let c = one.colorAt(x: px / 8, y: px / 2)?.usingColorSpace(.deviceRGB), c.alphaComponent > 0.5,
+           (c.redComponent + c.greenComponent + c.blueComponent) / 3 > 0.5 {
+            plates += 1
+            print("a plate at \(points) points, \(scale)x")
+        }
+        one.size = NSSize(width: px, height: px)
+        draw(into: sheet) { _ = one.draw(in: NSRect(x: x, y: 4, width: px, height: px)) }
+        x += px + 4
+    }
+    try! sheet.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
+    exit(plates == 0 ? 0 : 1)
 case "tree":
     _ = walk(AXUIElementCreateApplication(pid_t(args[1])!)) { _, depth, text, actions in
         print(String(repeating: "  ", count: depth) + text, actions.isEmpty ? "" : "\(actions)")

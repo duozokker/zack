@@ -189,7 +189,7 @@ fn matching_or_superseded_priority_does_not_confirm_a_backlog_renewal() {
     store.replace(MAIN, &[issue], "2", "1").unwrap();
     assert!(matches!(
         store.resolve(&p, Some("2")).unwrap(),
-        Resolution::Rebase
+        Resolution::Rebase { .. }
     ));
     store
         .push(&Pending {
@@ -229,4 +229,117 @@ fn legacy_retry_only_replaces_the_fields_shown_at_the_click() {
         s.pending().unwrap()[0].input,
         json!({"id":A,"expected":"3","name":"New","health":"on_track","goal":"New goal","lead_id":A})
     );
+}
+
+#[test]
+fn separate_changes_follow_two_new_revisions_without_asking() -> Result<()> {
+    for (op, field, mine) in [
+        ("contact.save", "owner", json!(A)),
+        ("contact.save", "stage", json!("offer")),
+        ("contact.save", "next", json!(A)),
+        ("contact.save", "archived", json!(true)),
+        ("contact.save", "scope", json!("private")),
+        ("note.save", "kind", json!("meeting")),
+        ("project.save", "health", json!("on_track")),
+    ] {
+        let mut s = Store::open(None)?;
+        let mut row = Row {
+            id: A.into(),
+            kind: replacement(op).unwrap().into(),
+            rev: "1".into(),
+            data: json!({"name":"Original","archived":false,"stage":"lead","scope":"workspace","kind":"note","health":"unknown"}),
+        };
+        s.replace(MAIN, std::slice::from_ref(&row), "1", "1")?;
+        let mut input = json!({"id":A,"expected":"1",field:mine});
+        if op == "project.save" {
+            input["name"] = json!("Original");
+        }
+        let mut p = Pending {
+            key: "mine".into(),
+            op: op.into(),
+            base_rev: "1".into(),
+            input,
+        };
+        s.push(&p)?;
+        for rev in ["2", "3"] {
+            row.rev = rev.into();
+            row.data["name"] = json!(format!("Changed {rev}"));
+            row.data["goal"] = json!(rev);
+            s.replace(MAIN, std::slice::from_ref(&row), rev, "1")?;
+            let Resolution::Rebase { input, before } = s.resolve(&p, Some(rev))? else {
+                panic!("{op} {field}")
+            };
+            s.rebase(&p, rev, &input, &before)?;
+            p = s.pending()?.pop().unwrap();
+            assert_eq!(p.input[field], mine);
+            assert_eq!(p.input["expected"], rev);
+            if op == "project.save" {
+                assert_eq!(p.input["goal"], rev);
+                assert_eq!(p.input["name"], row.data["name"]);
+            } else {
+                assert!(p.input.get("name").is_none());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn archived_rows_block_both_automatic_and_explicit_retries() -> Result<()> {
+    for op in ["contact.save", "project.save"] {
+        let mut s = Store::open(None)?;
+        let mut row = Row {
+            kind: replacement(op).unwrap().into(),
+            id: A.into(),
+            rev: "1".into(),
+            data: json!({"name":"Original","archived":false}),
+        };
+        s.replace(MAIN, std::slice::from_ref(&row), "1", "1")?;
+        let p = Pending {
+            key: "edit".into(),
+            op: op.into(),
+            base_rev: "1".into(),
+            input: json!({"id":A,"expected":"1","name":"Edited"}),
+        };
+        s.push(&p)?;
+        row.data["archived"] = json!(true);
+        row.rev = "2".into();
+        s.replace(MAIN, &[row], "2", "1")?;
+        assert!(matches!(s.resolve(&p, Some("2"))?, Resolution::Compare));
+        s.conflict(&p, &json!({"code":"stale_revision"}))?;
+        assert!(s.retry("edit", "again").is_err());
+        assert!(s.pending()?.is_empty());
+        assert_eq!(s.conflicts()?.len(), 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn only_a_restored_creation_can_be_recreated_and_only_while_absent() -> Result<()> {
+    let mut s = Store::open(None)?;
+    let p = Pending {
+        key: "new".into(),
+        op: "contact.save".into(),
+        base_rev: "0".into(),
+        input: json!({"id":A,"expected":"0","name":"Original","project":A}),
+    };
+    s.push(&p)?;
+    s.conflict(&p, &json!({"code":"forbidden"}))?;
+    assert!(s.retry("new", "blind").is_err());
+    s.push(&p)?;
+    s.conflict(&p, &json!({"code":"cursor_expired"}))?;
+    let row = Row {
+        kind: "contact".into(),
+        id: A.into(),
+        rev: "1".into(),
+        data: json!({"name":"Other"}),
+    };
+    s.replace(MAIN, &[row], "1", "1")?;
+    assert!(s.retry("new", "collision").is_err());
+    s.replace_from(MAIN, &[], "2", "2", Some("3"))?;
+    assert!(s.retry("new", "again")?);
+    let next = s.next_write(&Default::default())?.unwrap();
+    assert_eq!(next.write.input, p.input);
+    assert_eq!(next.restores.as_deref(), Some("3"));
+    Ok(())
 }

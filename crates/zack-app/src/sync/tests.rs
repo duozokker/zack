@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration as Wait, Instant};
+mod pages;
 
 mod shown;
 mod target;
@@ -351,12 +352,9 @@ fn rows_become_the_six_states() {
         (Health::Risk, "Jan 30 2027")
     );
     let page = db.page("payments").unwrap();
-    assert_eq!(
-        blocks(&crate::state::markdown(page)),
-        page.body,
-        "Markdown round-trips"
-    );
-    assert!(matches!(page.body[3], Block::Mermaid(_)));
+    let doc = crate::document::Doc::parse(&page.md);
+    assert_eq!(doc.markdown(), page.md);
+    assert_eq!(doc.blocks.iter().filter(|b| b.is_mermaid()).count(), 1);
 }
 
 /// The page in the browser cuts a long handoff and says that the rest is here.
@@ -427,6 +425,8 @@ struct Fake {
     gone: bool,
     /// Take every request to an address with this in it, and never answer.
     hang: Option<&'static str>,
+    /// The same, but answer once this is gone.
+    hold: Option<&'static str>,
     /// The ones that wait.
     hung: Vec<String>,
     /// Pulls bring nothing new.
@@ -604,6 +604,14 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
         drop(f);
         std::thread::sleep(Wait::from_secs(20));
         return;
+    }
+    if f.hold.is_some_and(|part| line.contains(part)) {
+        f.hung.push(line.clone());
+    }
+    while f.hold.is_some_and(|part| line.contains(part)) {
+        drop(f);
+        std::thread::sleep(Wait::from_millis(5));
+        f = fake.lock().unwrap();
     }
     let token = head
         .get("authorization")
@@ -884,7 +892,7 @@ fn queued_writes_never_reach_the_workspace_a_profile_switched_to() {
         device.sign_in_as(&origin, "foreign-token", ids);
         h.send("issue.update", "4".into(), edit("Typed afterwards"));
         until(&mut h, &mut rest, said);
-        // What was typed into this window belongs to the login whose workspace it showed.
+        // It waits with the other one, in the queue of the login it was typed under.
         until(&mut h, &mut rest, |n| queued(n, 2));
         // No round of the old login is under way any more. The server would take everything now.
         let foreign = |s: &&Seen| s.head["authorization"] != "Bearer old-token";
@@ -1263,6 +1271,42 @@ fn a_token_of_another_actor_under_the_same_ids_closes_the_open_window() {
             }
         }
     }
+}
+
+#[test]
+fn a_closed_window_does_not_go_back_to_the_login_it_gave_up() {
+    let (origin, fake) = serve();
+    let device = Device::new(&origin);
+    let mut h = device.start().unwrap();
+    let mut rest = VecDeque::new();
+    until(&mut h, &mut rest, |n| titled(n, "Verify webhooks"));
+    let who = ("foreign-token".to_string(), [1, 9, 3]);
+    fake.lock().unwrap().who.insert(who.0, who.1);
+    device.sign_in(&origin, "foreign-token");
+    let edit = json!({"id": I1, "expected": "4", "patch": {"title": "Mine"}});
+    h.send("issue.update", "4".into(), edit);
+    until(
+        &mut h,
+        &mut rest,
+        |n| matches!(n, News::Locked(t) if t.contains(MISMATCH)),
+    );
+    // Somebody is just signing in: the file is there, and only half written. The old token would
+    // still work, and must not open the window again.
+    std::fs::write(device.0.join("profile.json"), "{").unwrap();
+    fake.lock().unwrap().seen.clear();
+    h.undo(vec![]);
+    until(&mut h, &mut rest, |n| matches!(n, News::Locked(_)));
+    until(&mut h, &mut rest, |n| matches!(n, News::Link { .. }));
+    // The last question about the other login may still have been on its way.
+    let mut old = asked(&fake, "old-token");
+    old.retain(|line| line != "GET /api/v1/stream");
+    assert!(old.is_empty(), "{old:?}");
+    device.sign_in(&origin, "old-token-2");
+    h.undo(vec![]);
+    until(&mut h, &mut rest, |n| titled(n, "Mine"));
+    let sent = posts(&fake);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "Bearer old-token-2");
 }
 
 #[test]
@@ -2655,6 +2699,142 @@ fn unsent_edits_of_an_older_cache_are_shown_and_never_sent() {
 }
 
 #[test]
+fn a_saved_page_stays_while_the_next_pull_fails() {
+    let (fake, _device, mut ui) = open_window();
+    let page = uuid::Uuid::from_u128(9).to_string();
+    fake.lock().unwrap().then_denied = vec![("old-token".into(), SYNC, 503, "unavailable")];
+    let input = json!({"id": page, "expected": "0", "slug": "fresh", "title": "Fresh",
+        "markdown": "one", "purpose": "knowledge", "scope": "workspace"});
+    ui.update(|s, _| {
+        s.live
+            .as_mut()
+            .unwrap()
+            .send("page.save", "0".into(), input);
+    });
+    wait(&mut ui, "sent", |s| s.offline && s.queued == 0);
+    // Any other write shows the replica again.
+    write_to(&mut ui);
+    wait(&mut ui, "a newer look", |s| {
+        s.db.issue("Z-42").is_some_and(|i| i.title == "Mine")
+    });
+    assert_eq!(
+        ui.state.db.page("fresh").map(|p| p.md.as_str()),
+        Some("one")
+    );
+}
+
+/// Somebody edits, or takes an edit back, while a pull is on its way that then fails. No pull after it
+/// works either, and the window shows what was done all the same.
+#[test]
+fn what_is_done_during_a_failing_pull_is_on_screen() {
+    let titled = |s: &State, t: &str| s.db.issue("Z-42").is_some_and(|i| i.title == t);
+    for undone in [false, true] {
+        let (fake, device, mut ui) = open_window();
+        deny(&fake, SYNC, 503, "unavailable");
+        deny(&fake, UPDATE, 429, "rate_limited");
+        let mut key = None;
+        if undone {
+            ui.update(|s, _| {
+                let live = s.live.as_mut().unwrap();
+                key = Some(live.send("issue.update", "4".into(), edit("Mine")));
+            });
+            wait(&mut ui, "the edit", |s| titled(s, "Mine"));
+        }
+        fake.lock().unwrap().hold = Some(SYNC);
+        round_now(&mut ui);
+        wait(&mut ui, "a pull on its way", |_| {
+            !fake.lock().unwrap().hung.is_empty()
+        });
+        match key {
+            Some(key) => ui.update(|s, _| s.live.as_mut().unwrap().undo(vec![key])),
+            None => write_to(&mut ui),
+        }
+        let left = usize::from(!undone);
+        wait(&mut ui, "the disk", |_| kept(&device) == (left, 0));
+        fake.lock().unwrap().hold = None;
+        let now = if undone { "Verify webhooks" } else { "Mine" };
+        wait(&mut ui, now, |s| titled(s, now));
+    }
+}
+
+/// Two windows of one person share the disk, and the server knows nothing of what waits there.
+#[test]
+fn another_window_shows_an_edit_and_that_it_was_taken_back() {
+    let titled = |s: &State, t: &str| s.db.issue("Z-42").is_some_and(|i| i.title == t);
+    let (fake, device, mut one) = open_window();
+    let mut two = window(&device);
+    wait(&mut two, "rows", |s| titled(s, "Verify webhooks"));
+    deny(&fake, SYNC, 503, "unavailable");
+    deny(&fake, UPDATE, 429, "rate_limited");
+    let mut key = String::new();
+    one.update(|s, _| {
+        let live = s.live.as_mut().unwrap();
+        key = live.send("issue.update", "4".into(), edit("Mine"));
+    });
+    wait(&mut one, "the edit", |s| titled(s, "Mine"));
+    wait(&mut two, "the edit in the other window", |s| {
+        titled(s, "Mine")
+    });
+    // Both wait for a pull, so neither is sending the edit.
+    fake.lock().unwrap().hold = Some(SYNC);
+    round_now(&mut one);
+    round_now(&mut two);
+    wait(&mut one, "both pulls", |_| {
+        fake.lock().unwrap().hung.len() == 2
+    });
+    one.update(|s, _| s.live.as_mut().unwrap().undo(vec![key]));
+    wait(&mut one, "the disk", |_| kept(&device) == (0, 0));
+    fake.lock().unwrap().hold = None;
+    wait(&mut one, "the old title", |s| titled(s, "Verify webhooks"));
+    wait(&mut two, "the old title in the other window", |s| {
+        titled(s, "Verify webhooks") && s.queued == 0
+    });
+}
+
+/// Whichever window pulls first moves the place both pull from. The other one gets nothing new.
+#[test]
+fn another_window_shows_what_the_first_one_pulled() {
+    let (_fake, device, mut ui) = open_window();
+    let other = rusqlite::Connection::open(device.0.join("replica.sqlite3")).unwrap();
+    other.busy_timeout(Wait::from_secs(5)).unwrap();
+    // The round of the first hint is over.
+    std::thread::sleep(Wait::from_millis(500));
+    let sql = "UPDATE replica SET json=json_set(json,'$.title','Theirs') WHERE id=?1";
+    assert_eq!(other.execute(sql, [I1]).unwrap(), 1);
+    wait(&mut ui, "what is on the disk", |s| {
+        s.db.issue("Z-42").is_some_and(|i| i.title == "Theirs")
+    });
+}
+
+/// Work of an earlier connection arrives in a file that is in use, and the server no longer knows
+/// where that file stands. Both are repaired in one round, and not tried again for ever.
+#[test]
+fn work_of_an_earlier_connection_survives_an_old_place_in_the_history() {
+    let (origin, fake) = serve();
+    let device = Device::new(&origin);
+    let mut ui = window(&device);
+    wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
+    drop(ui);
+    let mut s = store::Store::open(Some(&device.0.join("replica.sqlite3"))).unwrap();
+    s.push(&Pending {
+        key: "late".into(),
+        op: "issue.update".into(),
+        input: edit("Mine"),
+        base_rev: "4".into(),
+    })
+    .unwrap();
+    drop(s);
+    let disk = rusqlite::Connection::open(device.0.join("replica.sqlite3")).unwrap();
+    disk.execute("UPDATE pending SET sent_on='earlier'", [])
+        .unwrap();
+    deny(&fake, "since=4", 410, "cursor_expired");
+    let mut ui = window(&device);
+    wait(&mut ui, "the late work", |s| {
+        fake.lock().unwrap().title == "Mine" && s.queued == 0 && !s.offline
+    });
+}
+
+#[test]
 fn a_closed_worker_never_reports_a_write_as_saved() {
     let (tx, cmds) = chan::unbounded_channel();
     let (_out, rx) = mpsc::channel();
@@ -2818,6 +2998,30 @@ fn a_new_sign_in_clears_nothing_the_disk_refuses() {
         .unwrap();
     ui.update(|s, _| s.signed_in(|| device.start(), &[], None));
     assert_eq!(ui.state.comment.text, "", "still the old workspace");
+    assert_everywhere(&mut ui);
+}
+
+/// The store says what it had right after the first rows. Somebody types in between and signs in again.
+#[test]
+fn a_new_sign_in_right_after_the_first_rows_keeps_every_typed_word() {
+    let (origin, _fake) = serve();
+    let device = Device::new(&origin);
+    let mut live = device.start().unwrap();
+    let (tx, rx) = mpsc::channel();
+    let news = std::mem::replace(&mut live.rx, rx);
+    let late = loop {
+        let n = news.recv_timeout(Wait::from_secs(10)).unwrap();
+        if matches!(n.1, News::Drafts(_)) {
+            break n;
+        }
+        tx.send(n).unwrap();
+    };
+    let mut ui = window_of(live);
+    wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
+    ui.update(|s, tx| s.run(Act::Open("Z-42".into()), tx));
+    type_everywhere(&mut ui);
+    tx.send(late).unwrap();
+    ui.update(|s, _| s.signed_in(|| device.start(), &[], None));
     assert_everywhere(&mut ui);
 }
 
@@ -3343,30 +3547,13 @@ fn a_second_try_keeps_what_a_colleague_changed_in_the_contact() {
         f.more = vec![lena("9", "Vogt & Sons")];
     }
     act(&mut ui, ContactAct::ToStage(C1.into(), Stage::Offer));
-    wait(
-        &mut ui,
-        "compare stages",
-        |s| matches!(&s.ov,Some(crate::state::Overlay::Conflict(p)) if p.op=="contact.save"),
-    );
-    wait(&mut ui, "theirs", |s| {
-        s.db.contact(C1)
-            .is_some_and(|c| c.stage == Stage::Lead && c.company == "Vogt & Sons")
-    });
-    let labels = words(&mut ui);
-    assert!(
-        labels
-            .iter()
-            .any(|label| label == "Stage: now Lead, yours Offer")
-    );
-    assert!(labels.iter().any(|label| label == "Retry"));
-    let Some(crate::state::Overlay::Conflict(p)) = &ui.state.ov else {
-        unreachable!()
-    };
-    let key = p.key.clone();
-    ui.update(|s, tx| s.run(Act::Retry(key), tx));
     wait(&mut ui, "sent again", |s| {
         s.queued == 0 && posts(&fake).len() == 2
     });
+    assert!(!matches!(
+        ui.state.ov,
+        Some(crate::state::Overlay::Conflict(_))
+    ));
     let saved: Vec<zack_proto::dto::ContactSaveInput> = sent(&fake, "contact.save");
     let last = saved.last().unwrap();
     assert_eq!(last.company, None, "theirs stays theirs");
@@ -3731,6 +3918,13 @@ fn comparisons_name_references_and_show_only_what_the_answer_changes() {
             .any(|s| s.starts_with("Owner:") || s.starts_with("Next step:")),
         "{phone:#?}"
     );
+    for (field, value, expected) in [
+        ("scope", json!("private"), "Make private"),
+        ("archived", json!(true), "Remove from project"),
+    ] {
+        let action = show("contact.save", json!({"id":C1,field:value}));
+        assert!(action.iter().any(|label| label == expected), "{action:?}");
+    }
     let lead = show(
         "project.save",
         json!({"id":P1,"lead_id":I9,"target_date":"2027-01-31"}),
@@ -3753,4 +3947,68 @@ fn comparisons_name_references_and_show_only_what_the_answer_changes() {
             .iter()
             .any(|s| s == "Current page" || s == "Your draft")
     );
+}
+
+/// A single round at a time, so automatic retries cannot hide a stuck queue.
+async fn recovery_worker() -> (Device, Arc<Mutex<Fake>>, Worker, Pending) {
+    let (origin, fake) = serve();
+    let device = Device::new(&origin);
+    let login = device.login();
+    let mut store = Store::open(Some(&device.0.join("replica.sqlite3"))).unwrap();
+    assert!(store.bind(&login.identity()).unwrap());
+    let mut worker = Worker::new(
+        login,
+        http_client(&origin).unwrap(),
+        store,
+        mpsc::channel().0,
+        Box::new(|| {}),
+        chan::unbounded_channel().1,
+        Arc::new(Notify::new()),
+    );
+    assert!(worker.round().await);
+    let write = Pending {
+        key: "offline-change".into(),
+        op: "issue.update".into(),
+        input: edit("Mine"),
+        base_rev: "4".into(),
+    };
+    worker.store.push(&write).unwrap();
+    (device, fake, worker, write)
+}
+
+#[tokio::test]
+async fn recovery_refreshes_an_expired_cursor_before_replaying() {
+    let (device, fake, mut worker, _) = recovery_worker().await;
+    // A previous connection's queue was found after this installation
+    // had already opened its replica. The server retired that cursor.
+    rusqlite::Connection::open(device.0.join("replica.sqlite3"))
+        .unwrap()
+        .execute("UPDATE pending SET sent_on='previous'", [])
+        .unwrap();
+    fake.lock().unwrap().seen.clear();
+    deny(&fake, "since=4", 410, "cursor_expired");
+    assert!(worker.round().await);
+    let calls = asked(&fake, "old-token");
+    assert!(
+        calls[0].contains("since=4") && calls[1].contains("since=0"),
+        "{calls:?}"
+    );
+    assert_eq!(fake.lock().unwrap().title, "Mine");
+    assert!(worker.store.pending().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn recovery_undo_cancels_a_write_that_never_reached_the_server() {
+    let (_device, fake, mut worker, write) = recovery_worker().await;
+    deny(&fake, UPDATE, 429, "rate_limited");
+    assert!(!worker.round().await);
+    assert_eq!(
+        worker.store.pending().unwrap().as_slice(),
+        std::slice::from_ref(&write)
+    );
+    worker.undo(vec![write.key]);
+    assert!(worker.store.pending().unwrap().is_empty());
+    fake.lock().unwrap().denied.clear();
+    assert!(worker.round().await);
+    assert_eq!(fake.lock().unwrap().title, "Verify webhooks");
 }

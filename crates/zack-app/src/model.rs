@@ -416,38 +416,6 @@ pub struct SavedView {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Block {
-    P(String),
-    H(String),
-    Ul(Vec<String>),
-    Issues(Vec<String>),
-    Mermaid(String),
-}
-impl Block {
-    /// Editable Markdown source of the block.
-    pub fn source(&self) -> String {
-        match self {
-            Block::P(s) | Block::H(s) | Block::Mermaid(s) => s.clone(),
-            Block::Ul(l) | Block::Issues(l) => l.join("\n"),
-        }
-    }
-    pub fn set_source(&mut self, s: &str) {
-        match self {
-            Block::P(x) => *x = s.trim_end().to_string(),
-            Block::H(x) => *x = s.trim().to_string(),
-            Block::Mermaid(x) => *x = s.to_string(),
-            Block::Ul(l) | Block::Issues(l) => {
-                *l = s
-                    .lines()
-                    .map(|x| x.trim().to_string())
-                    .filter(|x| !x.is_empty())
-                    .collect();
-            }
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct Fact {
     pub date: String,
     pub text: String,
@@ -461,10 +429,19 @@ pub struct Page {
     pub name: String,
     pub parent: Option<String>,
     pub editor: String,
-    pub body: Vec<Block>,
+    /// The exact Markdown. What nobody edits is saved back byte for byte.
+    pub md: String,
     pub facts: Vec<Fact>,
     pub back: Vec<String>,
     pub remote: Option<Remote>,
+}
+
+impl Page {
+    /// Names this page for good. Its address, `id`, changes when it moves, and another page can have
+    /// the same one later. Pages of the demo have nothing but their address.
+    pub fn key(&self) -> &str {
+        self.remote.as_ref().map_or(&self.id, |r| &r.id)
+    }
 }
 
 /// How far a contact is. The words are also the columns of the board.
@@ -659,6 +636,10 @@ impl Db {
     }
     pub fn page(&self, id: &str) -> Option<&Page> {
         self.pages.iter().find(|p| p.id == id)
+    }
+    /// By what never changes about a page, see [`Page::key`].
+    pub fn page_by(&self, key: &str) -> Option<&Page> {
+        self.pages.iter().find(|p| p.key() == key)
     }
     pub fn page_mut(&mut self, id: &str) -> Option<&mut Page> {
         self.pages.iter_mut().find(|p| p.id == id)

@@ -1160,3 +1160,173 @@ fn a_replaced_workspace_starts_unseen_and_works_again() {
     assert_eq!(d.sent().len(), 1);
     assert_eq!(d.ui.state.db.inbox[0].kind, AskKind::Single);
 }
+
+#[test]
+fn escape_only_closes_the_drawn_conflict() {
+    let mut d = Desk::new("i3");
+    let conflict = |key: &str| {
+        Overlay::Conflict(Box::new(
+            Pending {
+                key: key.into(),
+                op: "contact.save".into(),
+                base_rev: "1".into(),
+                input: json!({"id":C1,"expected":"1","company":key}),
+            }
+            .into(),
+        ))
+    };
+    d.ui.update(|s, _| s.ov = Some(conflict("first")));
+    d.wait(0.5);
+    d.down(Key::Escape);
+    d.ui.state.ov = Some(conflict("second"));
+    d.next(0.016);
+    assert!(matches!(&d.ui.state.ov,Some(Overlay::Conflict(p)) if p.key=="second"));
+    d.wait(0.5);
+    d.key(Key::Escape);
+    assert!(!matches!(d.ui.state.ov, Some(Overlay::Conflict(_))));
+}
+#[test]
+fn decision_review_names_the_action_and_stops_at_a_recorded_result() {
+    const LATE: &str = "On the second shelf, behind the blue box.\n\nThe key hangs next to the door, and \
+        whoever takes it writes the day into the list.\n\nAsk again if the box is gone.";
+    for (op, input, data, subject, action) in [
+        (
+            "proposal.resolve",
+            json!({"decision":"reject"}),
+            json!({"input":{"fields":{"title":"Make tea"}}}),
+            "Make tea",
+            "Reject proposal",
+        ),
+        (
+            "proposal.resolve",
+            json!({"decision":"approve"}),
+            json!({"input":{"fields":{"title":"Make tea"}}}),
+            "Make tea",
+            "Approve proposal",
+        ),
+        (
+            "request.stop",
+            json!({}),
+            json!({"body":{"question":"Where?"}}),
+            "Where?",
+            "Stop request",
+        ),
+        (
+            "request.answer",
+            json!({"reply":{"type":"answer","text":LATE}}),
+            json!({"body":{"question":"Where?"}}),
+            "Where?",
+            LATE,
+        ),
+        (
+            "request.answer",
+            json!({"reply":{"type":"approve"}}),
+            json!({"body":{"need":"Publish"}}),
+            "Publish",
+            "Approve handoff",
+        ),
+        (
+            "request.answer",
+            json!({"reply":{"type":"reject"}}),
+            json!({"body":{"need":"Publish"}}),
+            "Publish",
+            "Reject handoff",
+        ),
+        (
+            "request.answer",
+            json!({"reply":{"type":"release_without_key"}}),
+            json!({"body":{"need":"Publish"}}),
+            "Publish",
+            "Release handoff without a key",
+        ),
+    ] {
+        let mut d = Desk::new("i3");
+        let mut write = Pending {
+            op: op.into(),
+            key: "decision".into(),
+            input,
+            base_rev: "1".into(),
+        };
+        write.input["id"] = json!(Q1);
+        let kind = write.decision_kind().unwrap();
+        let mut current = row(kind, Q1, "2", data);
+        current.data["state"] = json!("pending");
+        current.data["rev"] = json!("2");
+        d.ui.state
+            .live
+            .as_mut()
+            .unwrap()
+            .frame
+            .rows
+            .insert(Q1.into(), Arc::new(current.clone()));
+        d.tell(News::Rejected {
+            write,
+            before: None,
+            text: CHANGED_DECISION.into(),
+            stale: true,
+            restored: false,
+        });
+        d.ui.update(|s, tx| {
+            s.poll(tx.clock(), tx);
+        });
+        d.wait(0.5);
+        let labels = words(&mut d.ui);
+        assert!(
+            labels.iter().any(|label| label.starts_with(subject)),
+            "{labels:?}"
+        );
+        assert!(labels.iter().any(|label| label == action), "{labels:?}");
+        assert!(labels.iter().any(|label| label == "Retry"));
+        if kind == "proposal" {
+            // Changing the target prevents approval of frozen changes, but
+            // the reviewer can still reject the proposal.
+            current.data["input"] = json!({"id":I1,"expected":"1","patch":{"title":"Make tea"}});
+            d.ui.update(|s, _| {
+                let frame = &mut s.live.as_mut().unwrap().frame;
+                frame.confirmed = true;
+                frame
+                    .rows
+                    .insert(I1.into(), Arc::new(row("issue", I1, "2", json!({}))));
+                frame.rows.insert(Q1.into(), Arc::new(current.clone()));
+            });
+            d.wait(0.5);
+            let labels = words(&mut d.ui);
+            assert_eq!(
+                labels.iter().any(|label| label == "Retry"),
+                matches!(&d.ui.state.ov,Some(Overlay::Conflict(p)) if p.input["decision"]=="reject")
+            );
+        }
+        current.data["rev"] = json!("3");
+        current.data["state"] = json!("rejected");
+        d.ui.update(|s, _| {
+            s.live
+                .as_mut()
+                .unwrap()
+                .frame
+                .rows
+                .insert(Q1.into(), Arc::new(current));
+        });
+        d.wait(0.5);
+        let labels = words(&mut d.ui);
+        assert!(labels.iter().any(|label| label == "Rejected"), "{labels:?}");
+        assert!(!labels.iter().any(|label| label == "Retry"));
+        // Somebody else was faster. The own answer can still be taken along, and nothing else is left
+        // to do than to close.
+        assert!(labels.iter().any(|label| label == "Close"));
+        assert!(d.ui.find("retry-decision").is_none());
+        let own = action == LATE;
+        assert_eq!(labels.iter().any(|label| label == "Copy draft"), own);
+        if own {
+            let clip = rune::clipboard::memory();
+            d.ui.use_clipboard(&clip);
+            d.click("copy-decision");
+            d.wait(0.0);
+            assert_eq!(clip.text().unwrap().as_str(), LATE);
+        }
+        d.ui.state.apply(Act::Retry("decision".into()));
+        assert!(matches!(d.ui.state.ov, Some(Overlay::Conflict(_))));
+        assert!(
+            !std::iter::from_fn(|| d.cmds.try_recv().ok()).any(|c| matches!(c, Cmd::Retry(..)))
+        );
+    }
+}

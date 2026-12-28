@@ -178,9 +178,9 @@ pub(crate) fn data_dir() -> Option<PathBuf> {
     };
     Some(base.join("zack-app"))
 }
-/// One replica per server, workspace, actor and connection, wherever the profile file is.
+/// One replica per server, workspace, and actor, wherever the profile file is.
 fn replica(login: &Login) -> Option<PathBuf> {
-    Some(data_dir()?.join(login.identity().file_name()))
+    Some(data_dir()?.join(login.identity().work_file()))
 }
 
 static WAKER: OnceLock<Waker> = OnceLock::new();
@@ -221,16 +221,11 @@ pub fn spec() -> AppSpec<State> {
     }
 }
 
-/// The queued writes of a cache file as JSON, for a person to read or keep.
+/// What a cache file holds that no server has, as JSON for a person to read or keep: the queued writes
+/// and those a server refused, with what it said.
 fn export(file: &Path) -> Result<String, String> {
     let broken = |e: &dyn std::fmt::Display| format!("{}: {e}", file.display());
-    let edits: Vec<_> = store::unsent(file)
-        .map_err(|e| broken(&e))?
-        .into_iter()
-        .map(|p| {
-            serde_json::json!({"key": p.key, "op": p.op, "input": p.input, "base_rev": p.base_rev})
-        })
-        .collect();
+    let edits = store::export(file).map_err(|e| broken(&e))?;
     serde_json::to_string_pretty(&edits).map_err(|e| broken(&e))
 }
 
@@ -244,7 +239,7 @@ fn window_name(start: &Start, own: Option<&Path>) -> Option<String> {
         Start::Live(login) => {
             let file = login.profile.as_ref().map(|p| p.path.as_path());
             let file = file.filter(|f| Some(*f) == own);
-            Some(file.map_or_else(|| login.identity().file_name(), of))
+            Some(file.map_or_else(|| login.identity().work_file(), of))
         }
     }
 }
@@ -423,11 +418,11 @@ mod tests {
         let mine = open(origin, [1, 2, 3]);
         // Another spelling of the same server in another home is still the same login.
         assert_eq!(mine, open("https://Z.example:443/", [1, 2, 3]));
+        assert_eq!(mine, open(origin, [1, 2, 9]));
         let mut files = vec![
             mine,
             open(origin, [9, 2, 3]),
             open(origin, [1, 9, 3]),
-            open(origin, [1, 2, 9]),
             // One lossy name before: every character but letters and digits became a dash.
             open("https://z-example", [1, 2, 3]),
         ];
@@ -437,7 +432,7 @@ mod tests {
         }
         files.sort();
         files.dedup();
-        assert_eq!(files.len(), 7);
+        assert_eq!(files.len(), 6);
 
         let home = Home::new();
         home.write(
@@ -492,9 +487,18 @@ mod tests {
             input: serde_json::json!({"id": "i1", "patch": {"title": "Kept"}}),
             base_rev: "4".into(),
         };
-        store::Store::open(Some(&file))
+        let mut cache = store::Store::open(Some(&file)).unwrap();
+        cache.push(&write).unwrap();
+        // Words of a page that waits for a decision, or is no longer there.
+        let page = serde_json::json!({"op": "page.save", "input": {"markdown": "My words"}});
+        let why = serde_json::json!({"code": "not_found"});
+        drop(cache);
+        rusqlite::Connection::open(&file)
             .unwrap()
-            .push(&write)
+            .execute(
+                "INSERT INTO conflicts(key,local,remote) VALUES('p',?1,?2)",
+                [page.to_string(), why.to_string()],
+            )
             .unwrap();
         let flags = ["--unsent".into(), file.display().to_string()];
         let asked = Args::parse(flags).unwrap().unsent.unwrap();
@@ -503,6 +507,10 @@ mod tests {
         assert_eq!(
             (&edits[0]["op"], &edits[0]["input"]),
             (&"issue.update".into(), &write.input)
+        );
+        assert_eq!(
+            (&edits[1]["op"], &edits[1]["input"], &edits[1]["refused"]),
+            (&page["op"], &page["input"], &why)
         );
         // A wrong name is an error, not a new empty file.
         let missing = home.0.join("missing.sqlite3");
