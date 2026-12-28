@@ -6,6 +6,7 @@
 <packages> holds Zack-windows-x64-setup.exe. Works in the real home of this user, with the real registry, and
 trusts a certificate of its own for as long as it runs. So it only runs on a computer made for it (CI=true).
 """
+import base64
 import html
 import importlib.util
 import json
@@ -144,6 +145,33 @@ def refusals(site, work, before):
     check(not changed, f"after all of these nothing is different{changed}")
 
 
+def somebody_else(site, work):
+    """An account without administrator rights, with a space and an umlaut in its name. The app stays closed:
+    this screen belongs to the first user."""
+    name, word = "J\u00f6rg Test", base64.b64encode(os.urandom(15)).decode() + "aA1!"
+    quoted = f"'{name}'"
+    said = pathlib.Path(os.environ["PUBLIC"]) / "zack-said.txt"
+    command = html.unescape(lines(site)[0][0])
+    # Its own profile, and no rights of the first user. The line gets a file for what it says.
+    inner = (f"$env:ZACK_NO_CONNECT = '1'; whoami /groups | findstr S-1-5-32-544; {command}; \"status $LASTEXITCODE\"; "
+             "$at = \"$env:LOCALAPPDATA\\Programs\\Zack\\app\"; \"there $(Test-Path $at\\zack-app.exe) $(Test-Path $at\\zack.exe)\"; "
+             f"& ([scriptblock]::Create((irm {site.origin}/install.ps1))) -Uninstall; \"left $(Test-Path $at)\"")
+    code = base64.b64encode(f"& {{ {inner} }} *> '{said}'".encode("utf-16-le")).decode()
+    script = (f"$word = ConvertTo-SecureString $env:WORD -AsPlainText -Force; New-LocalUser {quoted} -Password $word | Out-Null;"
+              f"Add-LocalGroupMember -SID S-1-5-32-545 -Member {quoted};"
+              f"$who = New-Object Management.Automation.PSCredential {quoted}, $word;"
+              f"Start-Process powershell -Credential $who -LoadUserProfile -WorkingDirectory C:\\ -Wait -ArgumentList '-NoProfile','-EncodedCommand','{code}';"
+              f"Remove-LocalUser {quoted}")
+    print(sh("powershell", "-NoProfile", "-Command", script, env={**person(), "WORD": word}, timeout=240))
+    data = said.read_bytes()
+    text = data.decode("utf-16") if data[:2] == b"\xff\xfe" else data.decode("utf-8", "replace")
+    said.unlink()
+    print(text)
+    check("S-1-5-32-544" not in text, "this account is no administrator")
+    check("there True True" in text, "the line installs Zack for an ordinary user with a space and an umlaut in the name")
+    check("Zack is removed" in text and "left False" in text, "and takes it away again")
+
+
 def from_a_new_terminal(*words):
     """With the search path that a terminal opened now would get."""
     def path(hive, key):
@@ -206,6 +234,7 @@ def prove(work, packages, server, cli, shots):
             left = soon_nothing(before)
             check(not left, f"after {way}, everything is as it was before{left}")
         line(site, work, "pwsh", command=remove, good=False, says="Zack is not installed for this user, so nothing was removed")
+        somebody_else(site, work)
     except BaseException:
         picture(shots, "at-the-end")
         print(f"\nThe server said last:\n{base.quiet(site.log.read_text())[-3000:]}")
