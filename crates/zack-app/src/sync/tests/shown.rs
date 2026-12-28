@@ -491,7 +491,7 @@ fn a_menu_goes_with_its_question() {
 fn a_held_key_types_and_moves_but_runs_nothing_twice() {
     // Out of the palette into a dialog that Enter would send off.
     let mut d = Desk::new("i1");
-    d.ui.update(|s, tx| s.run(Act::Palette, tx));
+    d.ui.update(|s, tx| s.run(Act::OpenPalette, tx));
     d.wait(0.0);
     d.keys("Buy milk");
     d.wait(0.0);
@@ -502,7 +502,7 @@ fn a_held_key_types_and_moves_but_runs_nothing_twice() {
 
     // A key held since before the palette opened does not run its selection.
     let mut d = Desk::new("i1");
-    d.ui.update(|s, tx| s.run(Act::Palette, tx));
+    d.ui.update(|s, tx| s.run(Act::OpenPalette, tx));
     d.wait(0.0);
     let mods = Mods::default();
     for _ in 0..5 {

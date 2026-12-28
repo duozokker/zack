@@ -160,7 +160,7 @@ impl State {
     }
     /// The card that stands in the Inbox under this id, as it is now. A new kind of card is named here.
     fn card_of(&self, id: &str) -> Option<Card> {
-        self.ask(id).map(|a| self.card(a))
+        self.asked(id).map(|a| self.card(a))
     }
     /// Something lies on the card, or it is not there at all.
     fn covered(&self) -> bool {
