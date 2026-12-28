@@ -219,6 +219,8 @@ def prove(work, packages, server, cli, shots):
         check(not asked and not changed, f"the second run, in PowerShell 7, changes nothing and asks nothing{changed}")
         soon("the app runs again", app)
 
+        # A list that nobody can read. Nothing may be gone, and the person hears of the other way.
+        remove = f"& ([scriptblock]::Create((irm {site.origin}/install.ps1))) -Uninstall"
         # What "Apps" in Settings starts.
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, ENTRY) as entry:
             apps = winreg.QueryValueEx(entry, "QuietUninstallString")[0]
@@ -228,7 +230,6 @@ def prove(work, packages, server, cli, shots):
                 subprocess.run(apps, env=person(), check=True)
                 soon("Apps removes the app", lambda: not APP.exists(), 60)
             else:
-                remove = f"& ([scriptblock]::Create((irm {site.origin}/install.ps1))) -Uninstall"
                 line(site, work, "powershell", command=remove, says="Zack is removed")
             soon("no program of Zack runs", lambda: not processes("zack") and not processes("zack-app"))
             left = soon_nothing(before)

@@ -28,10 +28,6 @@ jobs:
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@v2
         with: { cache-on-failure: true }
-      - run: cargo install $RUNE rune-cli
-      - run: cargo build --locked -p zack-app -p zack-server
-      - run: rustc --edition 2024 -o target/debug/zack.exe probe/zack.rs
-      - run: scripts/desktop/package.sh windows target/debug/zack-app.exe target/debug/zack.exe
       - name: A database
         run: |
           pg=$(cygpath "$PGBIN")
@@ -40,6 +36,10 @@ jobs:
           "$pg/initdb" -D "$RUNNER_TEMP/db" -U zack -A scram-sha-256 --pwfile "$RUNNER_TEMP/password" -E UTF8 --locale C > /dev/null
           "$pg/pg_ctl" -D "$RUNNER_TEMP/db" -l "$RUNNER_TEMP/db.log" -o "-c listen_addresses=127.0.0.1" -w start > /dev/null
           PGPASSWORD=zack "$pg/createdb" -h 127.0.0.1 -U zack zack
+      - run: cargo install $RUNE rune-cli
+      - run: cargo build --locked -p zack-app -p zack-cli -p zack-server
+      - run: rustc --edition 2024 -o target/debug/zack.exe probe/zack.rs
+      - run: scripts/desktop/package.sh windows target/debug/zack-app.exe target/debug/zack.exe
       - name: Install, start, install again, remove
         timeout-minutes: 12
         run: python scripts/desktop/prove-install-windows.py dist target/debug/zack-server.exe target/debug/zack.exe shots
