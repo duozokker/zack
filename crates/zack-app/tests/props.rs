@@ -137,6 +137,10 @@ fn only_what_is_set_is_shown_and_the_plus_has_the_rest() {
     for id in ["priority", "who", "project", "due", "labels", "cycle"] {
         assert!(offered.contains(&format!("choice-{id}")), "{offered:?}");
     }
+    // All of it is in sight, down to the last row.
+    let [_, y, _, h] = ui.el("props-sheet").rect;
+    let last = ui.el(offered.last().unwrap()).rect;
+    assert!(last[1] + last[3] <= y + h, "{last:?} {y} {h}");
     // Without a project there is no milestone, so nothing offers one.
     assert!(!offered.contains(&"choice-milestone".into()));
     // Not one of them leads nowhere.

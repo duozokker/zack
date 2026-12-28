@@ -355,8 +355,10 @@ fn relations(s: &State, i: &Issue) -> Option<El> {
 
 // ── The window ─────────────────────────────────────────────────────────────
 
-/// The rows without scrolling.
+/// The rows without scrolling, under a field.
 const ROWS: f32 = 332.0;
+/// And without one: enough for everything the `+` can offer.
+const ALL: f32 = 460.0;
 
 /// The most room a window with a field takes, however many rows are left after a letter.
 fn room(s: &State, x: &Sheet) -> f32 {
@@ -437,7 +439,7 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
         col()
             .key("choices")
             .padding(4.0)
-            .max_h(ROWS)
+            .max_h(if typing.is_some() { ROWS } else { ALL })
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .children(rows),
