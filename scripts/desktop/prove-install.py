@@ -98,7 +98,7 @@ def sign(work):
     release, key = work / "release", work / "release.pem"
     names = sorted(p.name for p in release.iterdir() if not p.name.startswith("SHA256SUMS"))
     sums = [f"{hashlib.sha256((release / n).read_bytes()).hexdigest()}  {n}\n" for n in names]
-    (release / "SHA256SUMS").write_text("".join(sums))
+    (release / "SHA256SUMS").write_bytes("".join(sums).encode())
     sh("openssl", "pkeyutl", "-sign", "-rawin", "-inkey", key, "-in", release / "SHA256SUMS",
        "-out", release / "SHA256SUMS.sig")
     sh("sh", REPO / "scripts/sshsig.sh", key, release / "SHA256SUMS")

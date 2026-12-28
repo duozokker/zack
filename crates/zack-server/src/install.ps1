@@ -22,7 +22,7 @@ param([switch]$Uninstall)
     catch { throw "$name could not be downloaded. Check your connection, then run this again" }
   }
   # Runs a program to its end. In the console of the person, or `-Quiet` and with what it said.
-  function Invoke-Program($program, $arguments, [byte[]]$bytes, [switch]$Quiet) {
+  function Invoke-Program($program, $arguments, [switch]$Quiet) {
     $start = New-Object Diagnostics.ProcessStartInfo $program, $arguments
     $start.WorkingDirectory = if ($Quiet) { $tmp } else { $env:USERPROFILE }
     $start.UseShellExecute = $false
@@ -39,8 +39,8 @@ param([switch]$Uninstall)
     }
     if ($Quiet) {
       $out, $err = $run.StandardOutput.ReadToEndAsync(), $run.StandardError.ReadToEndAsync()
-      # A program that does not want the bytes may be gone already.
-      try { if ($bytes) { $run.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length) }; $run.StandardInput.Close() } catch { }
+      # A program that reads nothing may be gone already.
+      try { $run.StandardInput.Close() } catch { }
     }
     $run.WaitForExit()
     # What it started may keep the pipes open.
@@ -57,8 +57,9 @@ param([switch]$Uninstall)
     }
     [IO.File]::WriteAllText("$tmp\signers", "zack $SshKey`n")
     foreach ($tool in $tools) {
-      # The list goes in byte by byte. A pipe of PowerShell would change it.
-      $check = Invoke-Program $tool '-Y verify -f signers -I zack -n file -s SHA256SUMS.sshsig' ([IO.File]::ReadAllBytes("$tmp\SHA256SUMS")) -Quiet
+      # cmd hands over the file as it is. Windows PowerShell can put a byte order mark in front of it.
+      $line = "`"$tool`" -Y verify -f signers -I zack -n file -s SHA256SUMS.sshsig < SHA256SUMS"
+      $check = Invoke-Program "$env:SystemRoot\System32\cmd.exe" "/d /s /c `"$line`"" -Quiet
       if (-not $check.Failed) { return $true }
     }
     return $false
