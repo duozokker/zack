@@ -1,5 +1,6 @@
 //! The normalized workspace the views read. Both the demo data and the live replica become a [`Db`].
 use crate::theme::Bead;
+use chrono::NaiveDate;
 use std::collections::{HashMap, HashSet};
 pub use std::sync::Arc;
 use zack_proto::card::{Base, Card, Offer};
@@ -312,8 +313,7 @@ pub struct Project {
     pub goal: String,
     pub product: bool,
     pub from: i32,
-    /// Zero means no target date.
-    pub to: i32,
+    pub to: Option<i32>,
     pub ms: Vec<Milestone>,
     pub remote: Option<Remote>,
 }
@@ -640,13 +640,40 @@ pub struct Contact {
     pub remote: Option<Remote>,
 }
 
-/// The visible window of the roadmap, in days from its first month.
+/// Every day is counted from `start`, the first of the month before this one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Timeline {
-    pub months: Vec<(String, i32)>,
-    pub span: i32,
+    pub start: NaiveDate,
     pub today: i32,
-    pub today_label: String,
+}
+impl Timeline {
+    pub fn date(&self, day: i32) -> NaiveDate {
+        self.start + chrono::Duration::days(day.into())
+    }
+}
+
+/// The part of the roadmap that is in view, in days.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Span {
+    pub from: f32,
+    pub days: f32,
+}
+impl Span {
+    /// Five months.
+    pub const OPENS: Self = Self {
+        from: 0.0,
+        days: 151.0,
+    };
+    /// From one week to eight quarters. What stands at `at`, a share of the width, stays there.
+    pub fn zoom(self, by: f32, at: f32) -> Self {
+        let days = (self.days / by.max(0.1)).clamp(7.0, 731.0);
+        let from = self.from + (self.days - days) * at;
+        Self { from, days }
+    }
+    pub fn pan(self, days: f32) -> Self {
+        let from = self.from + days;
+        Self { from, ..self }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -713,10 +740,8 @@ impl Db {
             pages: vec![],
             contacts: vec![],
             timeline: Timeline {
-                months: vec![],
-                span: 151,
+                start: NaiveDate::default(),
                 today: 0,
-                today_label: String::new(),
             },
             cycle: None,
             earlier: vec![],

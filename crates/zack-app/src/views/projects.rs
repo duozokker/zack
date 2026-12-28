@@ -5,7 +5,8 @@ use super::widgets::*;
 use crate::icons;
 use crate::model::*;
 use crate::state::{Act, PTab, Screen, State};
-use rune::{Cx, El, col, el, row};
+use chrono::{Datelike, NaiveDate, Weekday};
+use rune::{Cx, El, Phase, col, el, row};
 
 pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     if let Some(p) = s.proj.as_ref().and_then(|p| s.db.project(p)) {
@@ -130,8 +131,35 @@ const PROJECT_W: f32 = 136.0;
 const HEALTH_W: f32 = 84.0;
 const NEXT_W: f32 = 156.0;
 const CHART_W: f32 = 380.0;
-/// Day and month of today.
-const TODAY_W: f32 = 44.0;
+/// Day and month, of today or on the scale.
+const DATE_W: f32 = 44.0;
+/// Days ahead without a milestone, a due issue or the end before they count as a gap.
+const GAP: i32 = 21;
+
+/// What the scale says at this day, if anything: days, Mondays, months or quarters, as many as fit.
+/// The first of a year carries its number once the months are gone.
+fn mark(d: NaiveDate, day_w: f32) -> Option<String> {
+    let (here, name) = match day_w {
+        w if w >= DATE_W + 8.0 => (true, "%b %-d"),
+        w if w * 7.0 >= DATE_W + 20.0 => (d.weekday() == Weekday::Mon, "%b %-d"),
+        w if w * 30.0 >= 40.0 => (d.day() == 1, "%b"),
+        _ if d.month() == 1 => (d.day() == 1, "%Y"),
+        _ => (d.day() == 1 && d.month0().is_multiple_of(3), "Q%q"),
+    };
+    here.then(|| d.format(name).to_string())
+}
+
+/// Stretches of a project from today on in which nothing is due.
+fn gaps(p: &Project, end: i32, dues: &[&Issue], today: i32) -> Vec<(i32, i32)> {
+    let start = p.from.max(today);
+    let marks = p.ms.iter().map(|m| m.day);
+    let dues = dues.iter().filter_map(|i| Some(i.due.as_ref()?.day));
+    let mut days: Vec<i32> = marks.chain(dues).chain([start, end]).collect();
+    days.retain(|d| (start..=end).contains(d));
+    days.sort();
+    let pairs = days.windows(2).map(|w| (w[0], w[1]));
+    pairs.filter(|(a, b)| b - a > GAP).collect()
+}
 
 /// Name above date, always in the same column, so the axis carries marks and nothing else.
 fn next_milestone(s: &State, p: &Project, next: Option<&Milestone>) -> El {
@@ -156,8 +184,9 @@ fn next_milestone(s: &State, p: &Project, next: Option<&Milestone>) -> El {
 fn roadmap(s: &State, width: f32) -> El {
     let t = &s.t;
     let tl = &s.db.timeline;
-    let span = tl.span.max(1) as f32;
-    let x = move |d: i32| d as f32 / span;
+    let span = s.span;
+    let x = move |d: i32| (d as f32 - span.from) / span.days;
+    let short = |d: i32| tl.date(d).format("%b %-d").to_string();
     let hit = |p: &Project, m: &Milestone| m.day < tl.today && p.health != Health::Off;
 
     let title = |w: f32, l: &str| txt(l, META, t.ink3).w(w);
@@ -204,36 +233,69 @@ fn roadmap(s: &State, width: f32) -> El {
             )
         }));
 
+    // The border of the panel is drawn over its content and takes no room from it. In a small window
+    // the chart goes on behind the edge, where no name may stand.
+    let edge = width + 2.0 - 16.0 - PROJECT_W - HEALTH_W - NEXT_W;
+    let wide = (edge - 16.0).max(CHART_W);
+    let edge = edge.min(wide);
+    let day_w = wide / span.days;
     let mut chart = el()
         .key("chart")
         .grow(1.0)
         .min_w(CHART_W)
         .h(32.0 + ROW_H * s.db.projects.len() as f32)
-        .clip_x();
-    // Today stands left of its line, or right of it when the month has just begun, so it never
-    // covers the month before or after. It names its own month, whose name goes where it would touch.
-    let wide = (width - 32.0 - PROJECT_W - HEALTH_W - NEXT_W).max(CHART_W);
-    let month = tl.months.iter().map(|m| m.1).filter(|d| *d <= tl.today);
-    let month = month.max();
-    let since = x(tl.today - month.unwrap_or(0)) * wide;
-    let left = since >= TODAY_W - 8.0;
-    let room = left && since >= 2.0 * TODAY_W;
-    for (name, d) in &tl.months {
-        if room || Some(*d) != month {
+        .clip_x()
+        .on_magnify(move |s: &mut State, e, tx| {
+            s.show_span(s.span.zoom(1.0 + e.delta, e.x / wide));
+            tx.instant();
+            true
+        })
+        .on_wheel(move |s: &mut State, e, tx| {
+            if e.dx.abs() <= e.dy.abs() {
+                return false;
+            }
+            s.show_span(s.span.pan(-e.dx / day_w));
+            tx.instant();
+            true
+        });
+    let first = span.from.floor() as i32;
+    let scale = first..=first + span.days.ceil() as i32;
+    let scale = scale.filter_map(|d| Some((d, mark(tl.date(d), day_w)?)));
+    let scale: Vec<(i32, String)> = scale.collect();
+    // Today stands left of its line, or right of it when a stretch of the scale has just begun, so it
+    // covers as little of the scale as it can. A name it would touch gives way.
+    let now = x(tl.today) * wide;
+    let since = scale.iter().map(|m| m.0).filter(|d| *d <= tl.today).max();
+    let since = now - since.map_or(0.0, |d| x(d) * wide);
+    let left = now >= DATE_W + 4.0 && since >= DATE_W - 8.0 || now + DATE_W + 4.0 > edge;
+    let label = if left { now - 4.0 - DATE_W } else { now + 4.0 };
+    for (d, name) in &scale {
+        let at = x(*d) * wide + 8.0;
+        let end = at
+            + if day_w * 7.0 >= DATE_W + 20.0 {
+                DATE_W
+            } else {
+                28.0
+            };
+        if end <= edge && (end <= label || at >= label + DATE_W) {
             chart = chart.child(
-                txt(name, META, t.ink3)
+                txt(name, num(META), t.ink3)
+                    .key(format!("day-{d}"))
                     .pin(None, Some(6.0), None, None)
                     .left_frac(x(*d))
                     .ml(8.0),
             );
         }
         chart = chart.child(
-            el().pin(None, Some(32.0), None, Some(0.0))
+            el().key(format!("line-{d}"))
+                .pin(None, Some(32.0), None, Some(0.0))
                 .left_frac(x(*d))
                 .w(1.0)
                 .fill(t.line),
         );
     }
+    let back = t.ground.map_or(t.panel, |g| g[0]);
+    let seen = |d: i32| (0.0..=1.0).contains(&x(d));
     for (n, p) in s.db.projects.iter().enumerate() {
         let top = 32.0 + ROW_H * n as f32;
         chart = chart.child(
@@ -242,16 +304,23 @@ fn roadmap(s: &State, width: f32) -> El {
                 .fill(t.line),
         );
         let (d, total) = s.db.progress(&p.id);
-        if p.to > p.from {
+        let open = |i: &&Issue| i.project == p.id && !i.draft && i.st != St::Done;
+        let dues = s.db.issues.iter().filter(open);
+        let dues: Vec<&Issue> = dues.filter(|i| i.due.is_some()).collect();
+        let drag = s.drag.as_ref().filter(|d| d.0 == p.id).map(|d| d.1);
+        let to = drag.or(p.to).unwrap_or(p.from);
+        if to > p.from && (drag.is_some() || x(to) >= 0.0 && x(p.from) <= 1.0) {
+            let inside = move |d: i32| (d - p.from) as f32 / (to - p.from) as f32;
             let share = if total == 0 {
                 0.0
             } else {
                 d as f32 / total as f32
             };
             let bar = el()
+                .key(format!("bar-{}", p.id))
                 .pin(None, Some(top + 14.0), None, None)
                 .left_frac(x(p.from))
-                .w_frac(x(p.to - p.from))
+                .w_frac((to - p.from) as f32 / span.days)
                 .h(BAR_H)
                 .radius(6.0)
                 .fill(t.plate)
@@ -263,21 +332,50 @@ fn roadmap(s: &State, width: f32) -> El {
                         .w_frac(share)
                         .fill(t.progress),
                 );
+            // A gap is a hole in the bar.
+            let holes = gaps(p, to, &dues, tl.today).into_iter().map(|(a, b)| {
+                let words = format!("Nothing due, {} to {}", short(a), short(b));
+                el().key(format!("gap-{a}"))
+                    .pin(None, Some(1.0), None, Some(1.0))
+                    .left_frac(inside(a))
+                    .w_frac((b - a) as f32 / (to - p.from) as f32)
+                    .fill(back)
+                    .role("image")
+                    .label(&*words)
+                    .help(words)
+            });
             let bar = bar
+                .children(holes)
                 .role("button")
                 .label(format!("{}, {d} of {total} done", p.name));
             chart = chart.child(focusable(
                 bar.on_press(on(Act::OpenProject(p.id.clone()))),
                 t,
             ));
+            let (id, from, end) = (p.id.clone(), p.from, p.to.unwrap_or(to));
+            let grip = el()
+                .key(format!("end-{id}"))
+                .pin(None, Some(top + 14.0), None, None)
+                .left_frac(x(to))
+                .ml(-6.0)
+                .size(12.0, BAR_H)
+                .cursor(rune::Cursor::ResizeEw);
+            chart = chart.child(grip.on_drag(move |s: &mut State, d, tx| {
+                let day = (end + (d.dx / day_w).round() as i32).max(from + 1);
+                tx.instant();
+                s.drag = (d.phase != Phase::Up).then(|| (id.clone(), day));
+                if d.phase == Phase::Up && !d.cancelled && !d.escaped && day != end {
+                    s.run(Act::Target(id.clone(), day), tx);
+                }
+            }));
         }
         // Overdue is one calm line from the missed date to today. The words stand in the column.
-        if p.health == Health::Off && p.to > 0 && p.to < tl.today {
+        if p.health == Health::Off && p.to.is_some() && to < tl.today {
             chart = chart.child(
                 row()
                     .pin(None, Some(top + ROW_H / 2.0 - 1.0), None, None)
-                    .left_frac(x(p.to))
-                    .w_frac(x(tl.today - p.to))
+                    .left_frac(x(to))
+                    .w_frac((tl.today - to) as f32 / span.days)
                     .pl(MARK / 2.0 + 3.0)
                     .pr(4.0)
                     .child(el().h(2.0).grow(1.0).radius(1.0).fill(t.needs.glyph))
@@ -285,13 +383,58 @@ fn roadmap(s: &State, width: f32) -> El {
             );
         }
         // The middle of every mark is its date, also at the end of a bar.
-        for m in &p.ms {
+        for (n, m) in p.ms.iter().enumerate().filter(|m| seen(m.1.day)) {
             let e = diamond(t, hit(p, m), MARK)
+                .key(format!("milestone-{}-{n}", p.id))
                 .pin(None, Some(top + (ROW_H - MARK) / 2.0), None, None)
                 .left_frac(x(m.day))
                 .ml(-MARK / 2.0);
             let name = format!("{}, {}", m.name, m.date);
             chart = chart.child(e.role("image").label(&*name).help(name));
+        }
+        // Issues of one day stand side by side and stay within it.
+        for (n, i) in dues.iter().enumerate() {
+            let day = |i: &Issue| i.due.as_ref().map_or(0, |d| d.day);
+            let d = day(i);
+            if !seen(d) {
+                continue;
+            }
+            let of_day = dues.iter().filter(|o| day(o) == d).count();
+            let before = dues[..n].iter().filter(|o| day(o) == d).count();
+            let step = (day_w / of_day as f32).min(10.0);
+            let name = format!("{}, {}, {}", i.number(), i.title, short(d));
+            let late = d < tl.today;
+            let dot = el().size(6.0, 6.0).radius(3.0);
+            let e = row()
+                .key(format!("due-{}", i.id))
+                .pin(None, Some(top + 39.0), None, None)
+                .left_frac(x(d))
+                .ml(before as f32 * step - 5.0)
+                .size(10.0, 10.0)
+                .items_center()
+                .justify_center()
+                .child(dot.fill(if late { t.needs.glyph } else { t.ink2 }))
+                .role("button")
+                .label(&*name)
+                .help(name)
+                .on_press(on(Act::Open(i.id.clone())));
+            chart = chart.child(focusable(e, t));
+        }
+        if let Some(d) = drag {
+            let left = x(d) * wide + 12.0 + DATE_W > edge;
+            chart = chart.child(
+                row()
+                    .key("drag")
+                    .pin(None, Some(top + 17.0), None, None)
+                    .left_frac(x(d))
+                    .ml(if left { -12.0 - DATE_W } else { 12.0 })
+                    .size(DATE_W, 18.0)
+                    .items_center()
+                    .justify_center()
+                    .fill(back)
+                    .child(txt(short(d), num(META_M), t.ink))
+                    .inert(),
+            );
         }
     }
     chart = chart
@@ -307,12 +450,12 @@ fn roadmap(s: &State, width: f32) -> El {
             row()
                 .pin(None, Some(5.0), None, None)
                 .left_frac(x(tl.today))
-                .ml(if left { -4.0 - TODAY_W } else { 4.0 })
-                .w(TODAY_W)
+                .ml(if left { -4.0 - DATE_W } else { 4.0 })
+                .w(DATE_W)
                 .h(20.0)
                 .items_center()
                 .child(gap().grow(if left { 1.0 } else { 0.0 }))
-                .child(txt(&tl.today_label, num(META_M), t.ink)),
+                .child(txt(short(tl.today), num(META_M), t.ink)),
         );
     let key = |g: El, l: &str| {
         row()
@@ -328,6 +471,11 @@ fn roadmap(s: &State, width: f32) -> El {
         .border(1.0, t.line2)
         .clip_rounded(3.0);
     let share = share.child(el().absolute(0.0, 0.0).size(9.0, 10.0).fill(t.progress));
+    let hole = el()
+        .size(16.0, 10.0)
+        .radius(3.0)
+        .fill(back)
+        .border(1.0, t.line2);
     scroll("roadmap")
         .child(row().px(16.0).pt(12.0).pb(12.0).child(names).child(chart))
         .child(
@@ -337,7 +485,8 @@ fn roadmap(s: &State, width: f32) -> El {
                 .gap(16.0)
                 .child(key(diamond(t, true, 10.0), "Milestone reached"))
                 .child(key(diamond(t, false, 10.0), "Milestone ahead"))
-                .child(key(share, "Share of issues done")),
+                .child(key(share, "Share of issues done"))
+                .child(key(hole, "Nothing due")),
         )
 }
 

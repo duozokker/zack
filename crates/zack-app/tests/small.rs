@@ -277,7 +277,7 @@ fn every_month_of_the_roadmap_can_be_read() {
         for day in [30, 33, 41, 44, 45, 52, 56, 60] {
             let today = format!("Dec {}", day - 29);
             let rt = ui(size, |s| {
-                (s.db.timeline.today, s.db.timeline.today_label) = (day, today.clone());
+                s.db.timeline.today = day;
                 s.apply(Act::Go(Screen::Projects));
                 s.apply(Act::ProjectTab(PTab::Roadmap));
             });

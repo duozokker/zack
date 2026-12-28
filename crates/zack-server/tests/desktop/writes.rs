@@ -253,6 +253,25 @@ async fn desktop_writes() {
     ui.state.apply(Act::OpenProject("billing".into()));
     act!(Act::Health(Health::Risk));
     assert_eq!(ui.state.db.project("billing").unwrap().health, Health::Risk);
+    // As the end of its bar on the roadmap does it.
+    let ends = ui.state.db.project("billing").unwrap().to.unwrap();
+    for (act, day) in [
+        (
+            Act::Target("billing".into(), ends + 9),
+            date + chrono::Duration::days(9),
+        ),
+        (Act::Undo { sure: false }, date),
+    ] {
+        act!(act);
+        let stored: String = sqlx::query_scalar(
+            "SELECT target_date::text FROM projects WHERE workspace_id=$1 AND slug='billing'",
+        )
+        .bind(stack.ws)
+        .fetch_one(&stack.pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, day.to_string());
+    }
     act!(Act::Move(vec![id.clone()], "billing".into()));
     assert_eq!(ui.state.db.issue(&id).unwrap().project, "billing");
     for status in [St::Needs, St::Blocked] {
