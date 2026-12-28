@@ -246,14 +246,14 @@ impl Client {
                 Some(500),
                 None,
             )
-            .await
-            .unwrap();
-            // After a change of who sees what, the server sends everything anew.
-            let Some(frames) = page.frames else {
+            .await;
+            // After a change of what may be read, the server sends everything anew.
+            if page == Err(CursorExpired) {
                 *self = Self::load(w, self.who).await;
                 return;
-            };
-            for change in frames.into_iter().flat_map(|f| f.changes) {
+            }
+            let page = page.unwrap();
+            for change in page.frames.unwrap().into_iter().flat_map(|f| f.changes) {
                 match change {
                     Delta::Upsert { row } => {
                         let key = (row.kind.clone(), row.id.to_string());
