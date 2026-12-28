@@ -1,4 +1,0 @@
-{
-  "_comment": "Release 1 gate: all day-test stories run strict with zero expected failures.",
-  "expected_failures": {}
-}
