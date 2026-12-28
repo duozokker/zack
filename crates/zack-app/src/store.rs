@@ -255,6 +255,24 @@ pub(crate) struct Delivery {
     pub restores: Option<String>,
 }
 
+/// Parts of an `issue.update` that are no fields of the row: one changes expires_at, a move names a
+/// neighbour.
+const COMMANDS: [&str; 3] = ["renew_backlog", "after", "first"];
+
+/// What a write changed: each field with its value before and after.
+#[derive(Clone, Debug)]
+pub(crate) struct Was {
+    kind: &'static str,
+    id: String,
+    fields: Vec<(String, Value, Value)>,
+}
+impl Was {
+    /// Everything had that value before.
+    pub fn nothing(&self) -> bool {
+        self.fields.iter().all(|(_, before, after)| before == after)
+    }
+}
+
 /// A field that an own `event.undo` has put back.
 #[derive(Clone, Debug)]
 pub(crate) struct Restored {
@@ -310,10 +328,7 @@ impl Pending {
         match self.op.as_str() {
             "issue.transition" => fields.retain(|k, _| k == "status"),
             "issue.update" => {
-                // Commands, never row fields: one changes expires_at, a move names a neighbour.
-                for command in ["renew_backlog", "after", "first"] {
-                    fields.remove(command);
-                }
+                fields.retain(|k, _| !COMMANDS.contains(&k.as_str()));
                 if let Some(labels) = fields.get_mut("labels")
                     && labels.is_array()
                 {
@@ -947,6 +962,49 @@ impl Store {
             .query_row("SELECT rev FROM replica WHERE id=?1", [id], |r| r.get(0))
             .optional()?;
         Ok(rev.and_then(|r| r.parse().ok()))
+    }
+
+    /// What a queued write changes, as far as rows can tell. None if it does something else as well.
+    pub(crate) fn was(&self, p: &Pending) -> Result<Option<Was>> {
+        let (Some(kind), Some(after)) = (replacement(&p.op), p.stored()) else {
+            return Ok(None);
+        };
+        if COMMANDS.iter().any(|c| p.input["patch"].get(c).is_some()) {
+            return Ok(None);
+        }
+        let before = self
+            .db
+            .query_row(
+                "SELECT before_json FROM pending WHERE key=?1",
+                [&p.key],
+                |r| Ok(r.get::<_, Option<String>>(0)?.map(json)),
+            )
+            .optional()?
+            .flatten();
+        let Some(Value::Object(before)) = before else {
+            return Ok(None);
+        };
+        let fields = before.into_iter().map(|(field, old)| {
+            let new = after.get(&field).cloned().unwrap_or_default();
+            (field, old, new)
+        });
+        Ok(Some(Was {
+            kind,
+            id: p.subject().into(),
+            fields: fields.collect(),
+        }))
+    }
+    /// Whether every field of that write has its old value again.
+    pub(crate) fn is_back(&self, was: &Was) -> Result<bool> {
+        let row: Option<Value> = self
+            .db
+            .query_row(
+                "SELECT json FROM replica WHERE kind=?1 AND id=?2",
+                [was.kind, &was.id],
+                |r| r.get(0).map(json),
+            )
+            .optional()?;
+        Ok(row.is_some_and(|row| was.fields.iter().all(|(f, before, _)| row[f] == *before)))
     }
 
     /// The row an edit is about, if it is at `rev`.
@@ -1996,6 +2054,39 @@ mod tests {
                 Resolution::Rebase
             ));
         }
+    }
+
+    /// The server refuses to undo what changed nothing, and what somebody has already put back. Then
+    /// there is nothing left to do. A move changes a place that no row field tells.
+    #[test]
+    fn a_write_knows_whether_anything_is_left_to_undo() {
+        let mut s = Store::open(None).unwrap();
+        let at = |rev: &str, prio: &str| {
+            let mut r = row(A, rev);
+            r.data["priority"] = json!(prio);
+            r
+        };
+        s.replace(MAIN, &[at("1", "high")], "1", "1").unwrap();
+        let same = issue_edit("same", "1", json!({"priority": "high"}));
+        let raise = issue_edit("raise", "1", json!({"priority": "urgent"}));
+        let place = issue_edit("place", "1", json!({"priority": "high", "after": B}));
+        for p in [&same, &raise, &place] {
+            s.push(p).unwrap();
+        }
+        assert!(s.was(&same).unwrap().unwrap().nothing());
+        assert!(s.was(&place).unwrap().is_none());
+        let was = s.was(&raise).unwrap().unwrap();
+        assert!(!was.nothing());
+        for (rev, now, back) in [
+            ("2", "urgent", false),
+            ("3", "low", false),
+            ("4", "high", true),
+        ] {
+            s.replace(MAIN, &[at(rev, now)], rev, "1").unwrap();
+            assert_eq!(s.is_back(&was).unwrap(), back, "{now}");
+        }
+        s.replace(MAIN, &[], "5", "1").unwrap();
+        assert!(!s.is_back(&was).unwrap());
     }
 
     /// `after` and `first` tell the server where to put an issue. They are nothing to compare.
