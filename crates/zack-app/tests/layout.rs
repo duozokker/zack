@@ -298,7 +298,10 @@ fn cases() -> Vec<Case> {
     let only = std::env::var("ZACK_LAYOUT_SCENE").ok();
     let own_frame = draws_its_own_frame();
     let scenes = match &only {
-        Some(o) => all_scenes().into_iter().filter(|s| s.0 == o.as_str()).collect(),
+        Some(o) => all_scenes()
+            .into_iter()
+            .filter(|s| s.0 == o.as_str())
+            .collect(),
         None => {
             let (scenes, same) = distinct_scenes();
             println!("drawn once: {}", same.join(", "));
