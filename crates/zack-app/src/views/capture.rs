@@ -20,11 +20,21 @@ pub fn window() -> SharedWindowSpec<State> {
     SharedWindowSpec::new(WINDOW, "Quick capture", (560.0, 92.0), alone)
         .centered()
         .fit_content_height()
+        // `autofocus` does not reach a second window, so the line takes the caret when it does.
+        .on_focus(|_, focused, tx| {
+            if focused {
+                tx.focus_when_shown(FIELD, false);
+            }
+        })
         .on_close(|s: &mut State, _| s.capture.window = false)
 }
 
 fn alone(s: &State, _: &mut Cx<State>) -> El {
-    col().w(560.0).fill(s.t.canvas).child(line(s, true))
+    col()
+        .w(560.0)
+        .fill(s.t.canvas)
+        .border(1.0, s.t.line2)
+        .child(line(s, true))
 }
 
 /// Shows the small window, or brings it to the front.
