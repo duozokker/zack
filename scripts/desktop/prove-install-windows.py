@@ -101,7 +101,11 @@ def app():
 
 def picture(to, name):
     """The whole screen. Nothing on it is anybody's."""
-    script = ("Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds;"
+    # The console of the build machine lies over everything else.
+    away = ("Add-Type -Name Win -Namespace Proof -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr w, int how);';"
+            "Get-Process WindowsTerminal, conhost, cmd -ErrorAction SilentlyContinue | Where-Object MainWindowHandle |"
+            " ForEach-Object { [void][Proof.Win]::ShowWindow($_.MainWindowHandle, 6) }; Start-Sleep 1;")
+    script = (away + "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds;"
               "$p = New-Object Drawing.Bitmap $b.Width, $b.Height;"
               "[Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $b.Size);" f"$p.Save('{to / name}.png')")
     run("powershell", "-NoProfile", "-Command", script)
