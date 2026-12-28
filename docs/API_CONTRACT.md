@@ -28,11 +28,11 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 8 | `event.undo` | destructive | `event_id:Id` | `Event` | zack_workspace / apply |
 | 9 | `project.list` | read | `id?:Id,archived?:bool,P` | `List<ProjectDetail>` | zack_project / execute |
 | 10 | `project.save` | write | `S,name:str,slug:str,tier:Tier,side?:Side,goal?:str,lead_id?:Id,start_date?:Date,target_date?:Date,health:Health,archived:bool,evidence?:Proof` | `Project` | zack_project / apply |
-| 11 | `milestone.save` | write | `S,project:Id,name:str,due_on?:Date` | `Milestone` | zack_project / apply |
-| 12 | `cycle.save` | write | `S,project?:Id,name:str,start:Date,end:Date` | `Cycle` | zack_project / apply |
-| 13 | `label.save` | write | `S,name:str,color:str,evidence?:Proof` | `Label` | zack_project / apply |
-| 14 | `view.save` | write | `S,name:str,filter:Filter,layout:Layout,visibility:Scope` | `View` | zack_project / apply |
-| 15 | `issue.list` | read | `filter?:Filter,view?:Id,P` | `List<Issue>` | zack_issue / execute |
+| 11 | `milestone.save` | write | `S,project:Id,name:str,due_on?:Date,archived?:bool` | `Milestone` | zack_project / apply |
+| 12 | `cycle.save` | write | `S,project?:Id,name:str,start:Date,end:Date,archived?:bool` | `Cycle` | zack_project / apply |
+| 13 | `label.save` | write | `S,name:str,color:str,evidence?:Proof,archived?:bool` | `Label` | zack_project / apply |
+| 14 | `view.save` | write | `S,name:str,filter:Filter,layout:Layout,visibility:Scope,archived?:bool` | `View` | zack_project / apply |
+| 15 | `issue.list` | read | `filter?:Filter,view?:Id,archived?:bool,P` | `List<Issue>` | zack_issue / execute |
 | 16 | `issue.get` | read | `ref:Ref,P` | `IssueDetail` | zack_issue / execute |
 | 17 | `issue.create` | write | `id:Id,fields:Fields,mode:Mode,evidence?:Proof` | `IssueOrProposal` | zack_issue / apply |
 | 18 | `issue.update` | write | `V,patch:Patch,evidence?:Proof` | `IssueOrProposal` | zack_issue / apply |
@@ -99,12 +99,12 @@ Tier = firma | produkt | beratung
 Side = sales | produkt
 Health = on_track | at_risk | off_track | unknown
 Project = Row + {name:str,slug:str,tier:Tier,side?:Side,goal?:str,lead_id?:Id,start_date?:Date,target_date?:Date,
-  health:Health,archived:bool}
-Milestone = Row + {project:Id,name:str,due_on?:Date}
-Cycle = Row + {project?:Id,name:str,start:Date,end:Date}
-Label = Row + {name:str,color:str}
+  health:Health,archived:bool,quiet?:Date}
+Milestone = Row + {project:Id,name:str,due_on?:Date,archived?:true}
+Cycle = Row + {project?:Id,name:str,start:Date,end:Date,archived?:true}
+Label = Row + {name:str,color:str,archived?:true}
 Layout = list | board | table
-View = Row + {name:str,filter:Filter,layout:Layout,visibility:Scope,owner:Id}
+View = Row + {name:str,filter:Filter,layout:Layout,visibility:Scope,owner:Id,archived?:true}
 ProjectDetail = Project + {milestones:Milestone[],cycles:Cycle[]}
 Status = triage | backlog | todo | in_progress | in_review | done | canceled
 Priority = urgent | high | medium | low | none
@@ -113,10 +113,10 @@ Filter = {project?:Id,assignee?:Id,parent?:Id,labels?:Id[],status?:Status[],prio
 Stand = {goal:str,done:str,next:str,where:str,open:str}
 Fields = {title:str,body?:str,project?:Id,side?:Side,priority?:Priority,assignee?:Id,parent?:Id,
   labels?:Id[],milestone?:Id,cycle?:Id,scope?:Scope,stand?:Stand,due_on?:Date,planned_on?:Date}
-Patch = partial Fields + {renew_backlog?:bool}
+Patch = partial Fields + {renew_backlog?:bool,position?:number,archived?:bool}
 Mode = draft | commit
 Issue = Row + Fields + {number:uint,status:Status,creator:Id,expires_at?:Time,updated_at:Time,
-  blocked?:true,ready?:true}
+  blocked?:true,ready?:true,position?:number,archived?:true}
 Relation = blocks | relates | duplicate
 Edge = {from:Id,to:Id,relation:Relation,removed:bool}
 Comment = Row + {issue:Id,author:Id,body:str,evidence?:Proof,at:Time}
@@ -133,7 +133,11 @@ PageOrProposal = page(value:Page) | proposal(value:Proposal)
 Resolution = {proposal:Proposal,applied?:VersionedRef}
 ```
 
-`TypedInput` is the frozen input of the named op. A draft reserves its create ID. `Patch` allows null to clear optional fields except scope and priority. Defaults are workspace visibility, no labels and priority none. Each Stand field holds up to 300 scalars. Side is valid only on produkt projects. Cycle end is exclusive and after start. Project IDs on children, milestones and cycles must agree. Filters intersect across fields, OR inside status and priority, AND across labels. The view and supplied filter intersect. List issues by priority as declared, then number. Comments page by (at,id). Labels and saved views are available in the initial sync and delta stream. References on events and cards additionally allow the singular table object name plus UUID. Changes hold only safe fields projected from their named DTO.
+`TypedInput` is the frozen input of the named op. A draft reserves its create ID. `Patch` allows null to clear optional fields except scope and priority. Defaults are workspace visibility, no labels and priority none. Each Stand field holds up to 300 scalars. Side is valid only on produkt projects. Cycle end is exclusive and after start. Project IDs on children, milestones and cycles must agree. Filters intersect across fields, OR inside status and priority, AND across labels. The view and supplied filter intersect. List issues by priority as declared, then position, then number. Comments page by (at,id). Labels and saved views are available in the initial sync and delta stream. References on events and cards additionally allow the singular table object name plus UUID. Changes hold only safe fields projected from their named DTO.
+
+`archived:true` puts an issue, milestone, cycle, label or view away, `archived:false` brings it back, and `event.undo` takes either back. Only a person may do that. Reads leave archived records out, replicas get a tombstone, and `issue.list` with `archived:true` lists only archived issues. A reference to an archived record stays where it is and cannot be set anew. An issue somebody still waits for an answer on cannot be archived. `position` is the place of an issue among those of its priority. A new issue comes last. Send the middle between two neighbors to put one between them. A place that is taken means right behind it. When no room is left, the server spreads the whole priority anew: those issues reach replicas with a new position and an unchanged `rev`.
+
+A project without an event for 14 days is archived, and its lead gets an `outcome` signal with a text. It stays while a question is open, an agent works in it, an issue is in progress or in review, or a due day, target or cycle lies ahead. Until then `quiet` holds the day it was put aside. The next event in it brings it back.
 
 ```text
 Purpose = knowledge | procedure

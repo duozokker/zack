@@ -14,7 +14,7 @@ use zack_proto::{ErrorCode::*, *};
 use zeroize::Zeroizing;
 
 /// Presence older than this is shown as idle without a listener.
-const STALE_SECONDS: i64 = 90;
+pub(crate) const STALE_SECONDS: i64 = 90;
 /// v1 desktop sessions end after 30 days without use.
 const APP_SESSION_IDLE_DAYS: i64 = 30;
 

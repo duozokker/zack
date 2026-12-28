@@ -20,6 +20,29 @@ pub async fn forget(tx: &mut Tx<'_>, workspace: Id, kind: &str, id: Id) -> Resul
     Ok(())
 }
 
+/// The comments of an issue go and come with it. What they say stays indexed: the search asks for the
+/// issue anyway.
+pub(crate) async fn shelve(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    issue: Id,
+    comments: &[Id],
+    archived: bool,
+) -> Result<(), ErrorCode> {
+    sqlx::query(
+        "UPDATE memory_entities SET archived_at=CASE WHEN $4 THEN now() END,updated_at=now()
+         WHERE workspace_id=$1 AND (kind='issue' AND object_id=$2 OR kind='comment' AND object_id=ANY($3))",
+    )
+    .bind(workspace)
+    .bind(issue)
+    .bind(comments)
+    .bind(archived)
+    .execute(&mut **tx)
+    .await
+    .map_err(db)?;
+    Ok(())
+}
+
 /// Only identifiers go into the queue. Resolve content and DM membership again
 /// at delivery. An edit never starts a conversation on its own.
 async fn enqueue(

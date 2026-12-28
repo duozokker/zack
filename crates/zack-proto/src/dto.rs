@@ -378,6 +378,14 @@ pub struct Project {
     pub target_date: Option<Date>,
     pub health: Health,
     pub archived: bool,
+    /// The day the sweep put it aside, as long as nobody brought it back or archived it themselves.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Date")]
+    pub quiet: Option<Date>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

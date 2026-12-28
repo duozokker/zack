@@ -458,6 +458,7 @@ pub async fn pending_seq(tx: &mut Tx<'_>, workspace: Id) -> Result<Seq, ErrorCod
 
 /// Caller holds the workspace lock and has staged everything. Rollback also rolls back the increment.
 pub async fn next_seq(tx: &mut Tx<'_>, workspace: Id) -> Result<Seq, ErrorCode> {
+    crate::quiet::wake(tx, workspace).await?;
     let seq: i64 = sqlx::query_scalar(
         "UPDATE workspaces SET sync_seq=sync_seq+1 WHERE id=$1 RETURNING sync_seq",
     )
@@ -2532,7 +2533,7 @@ pub async fn prime(
            AND i.status NOT IN ('done','canceled') AND ($5::uuid IS NULL OR i.project_id=$5) AND ",
         issue_visible!(),
         " ORDER BY array_position(ARRAY['in_progress','in_review','todo','triage','backlog'],i.status),
-            array_position(ARRAY['urgent','high','medium','low','none'],i.priority),i.number LIMIT $6"
+            array_position(ARRAY['urgent','high','medium','low','none'],i.priority),i.position,i.number LIMIT $6"
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)

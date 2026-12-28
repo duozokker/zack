@@ -472,7 +472,7 @@ async fn undo_save(
             projects::projects(tx, workspace, &[id])
                 .await?
                 .pop()
-                .map(|v| json(&v)),
+                .map(|v| json(&v).map(projects::told)),
             Audience::workspace(),
         ),
         "milestone" => (
@@ -518,7 +518,13 @@ async fn undo_save(
         }
         _ => return Err(InvalidTransition),
     };
-    let current = current.ok_or(StaleRevision)??;
+    // Taking the archiving back has to find what was archived.
+    let shelved = changes.iter().any(|c| c.field == "archived");
+    let current = match current {
+        None if shelved => projects::shelved(tx, viewer, kind, id).await?,
+        other => other.transpose()?,
+    }
+    .ok_or(StaleRevision)?;
     let mut value = reverted(current.clone(), changes)?;
     let rev = current["rev"].clone();
     if created {
@@ -562,6 +568,10 @@ async fn undo_save(
     fields.remove("rev");
     fields.remove("owner");
     fields.insert("expected".into(), rev);
+    // Without the flag a record is there. The save wants to hear it.
+    if shelved && !fields.contains_key("archived") {
+        fields.insert("archived".into(), false.into());
+    }
     match kind {
         "project" => drop(
             projects::project_save(tx, call, unjson(value)?)

@@ -4,9 +4,11 @@ SET LOCAL statement_timeout = '5min';
 -- Issues get an order that a person can change. It starts as the number, which is the order the
 -- lists had until now. Double precision holds exactly what travels as JSON, numeric does not.
 -- The rewrite sets every row of every workspace at once, whatever row security says.
--- squawk-ignore changing-column-type
+-- Nothing reads the column yet, and the trigger below stands in for the default.
 ALTER TABLE issues
+    -- squawk-ignore ban-drop-default
     ALTER COLUMN position DROP DEFAULT,
+    -- squawk-ignore changing-column-type
     ALTER COLUMN position TYPE double precision USING number;
 
 -- A default cannot read another column. Whoever inserts an issue without a place gets it at the end.

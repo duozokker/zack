@@ -516,6 +516,7 @@ async fn op(
     };
     let deadline = Deadline::now() + DEADLINE;
     let wanted = rights::outline(&input);
+    let archives = matches!(&input, Input::IssueUpdate(v) if v.patch.archived == Some(true));
     match run(
         &app,
         &caller,
@@ -528,10 +529,25 @@ async fn op(
     .await
     {
         Ok(reply) => success(reply),
-        Err(code) => Err(Problem(
-            failure(&app, &caller, op, code, id, wanted.as_ref()).await,
-        )),
+        Err(code) => {
+            let mut error = failure(&app, &caller, op, code, id, wanted.as_ref()).await;
+            if archives
+                && code == ErrorCode::InvalidTransition
+                && let Some(number) = unanswered(&app, &caller, id).await
+            {
+                error.message = format!("Answer the question on Z-{number} first.");
+                error.next_step = "Archive the issue once nobody waits for an answer.".into();
+            }
+            Err(Problem(error))
+        }
     }
+}
+/// The number of the issue if somebody still waits for an answer on it.
+async fn unanswered(app: &App, caller: &Caller, issue: Option<Id>) -> Option<i64> {
+    let p = caller.principal;
+    let mut tx = app.scoped(p.workspace, p.actor).await.ok()?;
+    let asked = zack_core::issues::question(&mut tx, p.workspace, issue?).await;
+    asked.ok().flatten()
 }
 /// Private request bytes are cleared as soon as the typed input exists.
 fn wipe(op: &Operation, body: Bytes) {

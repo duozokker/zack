@@ -18,6 +18,16 @@ macro_rules! issue_blocked {
              AND b.archived_at IS NULL AND b.status NOT IN ('done','canceled'))"
     };
 }
+/// Whether somebody still waits for an answer on issue alias `i`. After the deadline nobody can give
+/// one any more, although the sweep may not have been there yet.
+#[macro_export]
+macro_rules! issue_asked {
+    () => {
+        "EXISTS(SELECT FROM requests q WHERE q.workspace_id=i.workspace_id AND q.issue_id=i.id AND q.archived_at IS NULL
+           AND q.state IN ('pending','open','pending_release','released')
+           AND (q.deadline IS NULL OR q.deadline>clock_timestamp()))"
+    };
+}
 /// Whether somebody could start issue alias `i` now. A parent is not ready while a child is open,
 /// or its work would be done twice.
 #[macro_export]
