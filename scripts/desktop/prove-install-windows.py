@@ -36,8 +36,10 @@ MINE = base.MINE
 base.PLACES = [ROOT, LOCAL / "Programs/Zack", ROAMING / "Microsoft/Windows/Start Menu/Programs", HOME / "Desktop",
                ROAMING / "opencode"] + [HOME / p for p in (
                    ".config", ".codex", ".cursor", ".claude", ".claude.json", ".gemini", ".hermes", ".agents", ".local")]
-KEYS = [r"Environment", r"Software\Classes\zack", r"Software\Microsoft\Windows\CurrentVersion\Run",
-        r"Software\Microsoft\Windows\CurrentVersion\Uninstall", rf"Software\Classes\AppUserModelId\{base.ID}"]
+# These belong to Windows and to everybody, also when they are empty.
+SHARED = [r"Environment", r"Software\Microsoft\Windows\CurrentVersion\Run",
+          r"Software\Microsoft\Windows\CurrentVersion\Uninstall"]
+KEYS = SHARED + [r"Software\Classes\zack", rf"Software\Classes\AppUserModelId\{base.ID}"]
 ENTRY = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{base.ID}"
 SHELLS = ("powershell", "pwsh")
 
@@ -52,7 +54,8 @@ def registry():
         except FileNotFoundError:
             return
         with key:
-            found[path] = "key"
+            if path not in SHARED:
+                found[path] = "key"
             subkeys, values, _ = winreg.QueryInfoKey(key)
             for n in range(values):
                 name, value, kind = winreg.EnumValue(key, n)
