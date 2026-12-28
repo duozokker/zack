@@ -83,5 +83,5 @@ class Clock:
 
         def gap(a, b):
             return "not measured" if a is None or b is None else f"{max(0, b - a):.1f} s"
-        print(f"{name}: from the click until the new version runs {gap(self.click, self.runs)}, until its window is there "
+        print(f"{name}: from the click until the new version runs {gap(self.click, self.runs)}, until the next window is there "
               f"{gap(self.click, self.back)}, no window of Zack at all for {gap(self.last, self.back)}", flush=True)

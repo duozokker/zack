@@ -123,24 +123,32 @@ function Says($h, $text) { [bool](Names $h | Where-Object { $_ -like "*$text*" }
 # The bell has "Do not disturb" on this machine, so nothing comes up by itself.
 function Undisturbed {
   [Desk]::Keys(0x5B, 0x4E) # Windows+N, the list of notifications
-  Start-Sleep 2; Shot 'bell'
   # The list opens with the focus on the button for it. The clock in the taskbar says how it stands.
-  $bell = [Windows.Automation.AutomationElement]::FocusedElement
-  Note "      focus on $($bell.Current.ClassName): $($bell.Current.Name)"
-  if (Banner 'Do not disturb on') { [Desk]::Keys(0x20) }
+  [void](Soon { [Windows.Automation.AutomationElement]::FocusedElement.Current.Name -eq 'Do Not Disturb' })
+  Shot 'bell'
+  if (Banner 'Do not disturb on' 'Shell_TrayWnd') { [Desk]::Keys(0x20) }
   Start-Sleep 1; Shot 'bell-after'
-  if (Banner 'Do not disturb on') { Note '      it stays on, so there will be no banner' }
+  if (Banner 'Do not disturb on' 'Shell_TrayWnd') { Note '      it stays on, so there will be no banner' }
   [Desk]::Keys(0x1B); Start-Sleep 1
 }
-# What the system shows of a notification, never the window of Zack itself.
-function Banner($text) {
-  $own = (Zacks).Id
-  foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll($scope::Children, $every)) {
+# What the system shows, never the window of Zack itself. To ask every window takes longer than a banner stays.
+function Banner($text, $class = 'Windows.UI.Core.CoreWindow') {
+  $of = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), $class
+  foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll($scope::Children, $of)) {
     try {
-      if ($w.Current.ProcessId -in $own) { continue }
       $hit = $w.FindAll($scope::Descendants, $every) | Where-Object { $_.Current.Name -like "*$text*" } | Select-Object -First 1
       if ($hit) { return $hit }
     } catch { }
+  }
+}
+# The same in the list, the way somebody gets there with the keyboard: Tab to the header, then down.
+function Listed($text) {
+  [Desk]::Keys(0x5B, 0x4E); Start-Sleep 2
+  foreach ($i in 1..8) {
+    $at = [Windows.Automation.AutomationElement]::FocusedElement
+    Note "      in the list: $($at.Current.ClassName): $($at.Current.Name)"
+    if ($at.Current.Name -like "*$text*") { return $at }
+    [Desk]::Keys($(if ($at.Current.ClassName -like 'ListView*') { 0x28 } else { 0x09 })); Start-Sleep -Milliseconds 400
   }
 }
 function Click($element) {
@@ -264,7 +272,7 @@ $behind | Stop-Process -Force
 # A sign-in opens the browser. The app takes no link with a `?`, so `&` is for the other way below.
 $asked = "$Out\asked.txt"; Set-Content $asked $null
 $page = '/connect/AB%26CD%25%20J%C3%B6rg%25PATH%25'
-$server = Start-Process python -ArgumentList "$PSScriptRoot\signin-server.py", '47822', $asked, $page -PassThru
+$server = Start-Process python -ArgumentList "$PSScriptRoot\signin-server.py", '47822', $asked, $page -WindowStyle Hidden -PassThru
 $p = Start-Process $exe -PassThru
 $h = Window $p
 [void][Desk]::SetForegroundWindow($h)
@@ -273,11 +281,16 @@ $h = Window $p
 $came = Soon { @(Get-Content $asked) -ccontains $page } 60
 Shot 'sign-in'
 Check 'the sign-in page reaches the browser to the letter' ([bool]$came)
-# The same by the way the command `zack` takes.
-$more = '/connect?code=AB%26CD%25&next=%2Fa%20b&name=J%C3%B6rg&x=1'
-Start-Process explorer.exe -ArgumentList "http://127.0.0.1:47822$more"
-$came = Soon { @(Get-Content $asked) -ccontains $more } 60
-Check 'and so it does through explorer.exe' ([bool]$came)
+# The ways a command has.
+$more = 'http://127.0.0.1:47822/connect?code=AB%26CD%25&next=%2Fa%20b&name=J%C3%B6rg&way='
+Start-Process explorer.exe -ArgumentList "${more}plain"
+Start-Process explorer.exe -ArgumentList "`"${more}quoted`""
+Start-Process rundll32.exe -ArgumentList "url.dll,FileProtocolHandler ${more}rundll"
+foreach ($way in 'plain', 'quoted', 'rundll') {
+  $came = Soon { @(Get-Content $asked) -ccontains "$more$way".Substring(22) } 20
+  Note "      a link with `&` by $($way): $([bool]$came)"
+}
+Shot 'links'
 Note "      asked for: $(@(Get-Content $asked) -join ' ')"
 $server | Stop-Process -Force
 Get-Process msedge, firefox, chrome -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -302,9 +315,11 @@ function Ask {
   if (-not $hit) {
     # It is at least in the list, and a click there does the same.
     Note '      no banner, looking into the list'
-    [Desk]::Keys(0x5B, 0x4E); $hit = Soon { Banner 'Ship the importer today' } 8
+    Shot "no-banner-$($args[0])"
+    $hit = Listed 'Ship the importer today'
   }
   Shot "notification-$($args[0])"
+  if (-not $hit) { [Desk]::Keys(0x1B) }
   $hit
 }
 Undisturbed

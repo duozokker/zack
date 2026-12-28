@@ -193,6 +193,9 @@ foreach ($theme in 'dark', 'light', 'black', 'glass') {
   $h = Window
   Check "the $theme window opens" ($null -ne $h)
   if (-not $h) { continue }
+  # The second one comes back maximized, as the first one was left.
+  if ($theme -eq 'light') { Shot 'light-maximized' $h }
+  [void][Win]::ShowWindow($h, 9)
   [void][Win]::MoveWindow($h, 20, 20, [Math]::Min(1440, $screen.Width - 40), [Math]::Min(900, $screen.Height - 80), $true)
   [void][Win]::SetForegroundWindow($h)
   Start-Sleep 2

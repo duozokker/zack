@@ -2,12 +2,13 @@
 """An installed Zack updates itself from a signed feed, and refuses a feed somebody else signed. A copy
 with a file in it that Zack did not bring stays as it is and offers the download instead, and so does one
 with something foreign where the updater would clean up. On Linux such files, and a link somebody made
-to Zack, also survive a second install and the uninstall.
+to Zack, also survive a second install and the uninstall. A version that does not start goes back once.
 
   scripts/desktop/prove-update.py keys <dir>              two throwaway keys; prints the public one
-  scripts/desktop/prove-update.py run <dir> <old> <new>   packages: .tar.zst on Linux, .zip on macOS
+  scripts/desktop/prove-update.py run <dir> <old> <new> <bad>
+                                                          packages: .tar.zst on Linux, .zip on macOS
 
-Build both packages from development builds with ZACK_UPDATE_PUBLIC_KEY=<the printed key> and
+Build the packages from development builds with ZACK_UPDATE_PUBLIC_KEY=<the printed key> and
 ZACK_UPDATE_FEED=http://127.0.0.1:47811/latest.json. Release builds refuse a feed without TLS.
 Needs `rune-update-sign` on PATH, and a display.
 """
@@ -108,15 +109,42 @@ def running(binary):
     return [int(line.split()[0]) for line in lines if str(binary) in line and "--mock" in line]
 
 
+def person(home):
+    """The surroundings of somebody who has nothing but this folder."""
+    (home / "Applications").mkdir()
+    env = {n: v for n, v in os.environ.items() if not n.startswith("XDG_") or n == "XDG_RUNTIME_DIR"}
+    return env | {"HOME": str(home), "ZACK_UPDATE_PROOF": "1", "RUST_LOG": "info"}
+
+
+def publish(served, at, signer, package, number, sequence):
+    served.mkdir(exist_ok=True)
+    file = served / package.name
+    shutil.copy(package, file)
+    sh("rune-update-sign", "manifest", "--app", "zack", "--artifact", "desktop",
+       "--channel", "stable", "--version", number, "--sequence", str(sequence),
+       "--target", f"{KEY}={file}@http://127.0.0.1:{PORT}/{package.name}",
+       "--key-file", at / signer, "-o", served / "latest.json")
+
+
+def listen(served):
+    """The server, and the list of what it was asked for."""
+    asked = []
+
+    class Feed(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, _format, *args):
+            asked.append(str(args[0]).split()[1])
+
+    feed = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(Feed, directory=served))
+    threading.Thread(target=feed.serve_forever, daemon=True).start()
+    return feed, asked
+
+
 def attempt(at, old, new, signer, wait, foreign=None):
     """Whether exactly the new version runs in the end, whether exactly the old one still does,
     what the feed was asked for, and what the app said."""
     with tempfile.TemporaryDirectory(prefix="zack-update-") as home:
         home = pathlib.Path(home).resolve()
-        env = {**os.environ, "HOME": str(home), "ZACK_UPDATE_PROOF": "1", "RUST_LOG": "info"}
-        for name in [n for n in env if n.startswith("XDG_") and n != "XDG_RUNTIME_DIR"]:
-            del env[name]
-        (home / "Applications").mkdir()
+        env = person(home)
         # Exactly the link Zack would make, but made by somebody.
         link = home / ".local/bin/zack-app"
         if foreign and not MAC:
@@ -127,23 +155,9 @@ def attempt(at, old, new, signer, wait, foreign=None):
         mine = around(program, home)
         if foreign:
             mine |= foreign(program)
-        served = home / "served"
-        served.mkdir()
-        file = served / new.name
-        shutil.copy(new, file)
-        after = re.search(r"\d+\.\d+\.\d+", (at / "new-version").read_text()).group()
-        sh("rune-update-sign", "manifest", "--app", "zack", "--artifact", "desktop",
-           "--channel", "stable", "--version", after, "--sequence", "2",
-           "--target", f"{KEY}={file}@http://127.0.0.1:{PORT}/{new.name}",
-           "--key-file", at / signer, "-o", served / "latest.json")
-        asked = []
-
-        class Feed(http.server.SimpleHTTPRequestHandler):
-            def log_message(self, _format, *args):
-                asked.append(str(args[0]).split()[1])
-
-        feed = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(Feed, directory=served))
-        threading.Thread(target=feed.serve_forever, daemon=True).start()
+        after = (at / "new-version").read_text().strip()
+        publish(home / "served", at, signer, new, after, 2)
+        feed, asked = listen(home / "served")
         said = at / f"app-{signer}{'-' + foreign.__name__ if foreign else ''}.log"
         log = open(said, "w")
         # Before the start, building what looks at windows takes a while on a Mac.
@@ -202,7 +216,71 @@ def attempt(at, old, new, signer, wait, foreign=None):
         return done, same, asked, said.read_text()
 
 
-def run(at, old, new):
+def broken(at, old, bad, new):
+    """A version that does not start: the old one comes back and does not try it again, not when somebody
+    asks and not after the next start. A newer one arrives all the same."""
+    with tempfile.TemporaryDirectory(prefix="zack-update-") as home:
+        home = pathlib.Path(home).resolve()
+        env = person(home)
+        program = install(old, home, env)
+        before, after = version(program, env), (at / "new-version").read_text().strip()
+        served = home / "served"
+        publish(served, at, "ours", bad, (at / "bad-version").read_text().strip(), 2)
+        feed, asked = listen(served)
+        log = open(at / "app-broken.log", "w")
+        want = ["/latest.json", f"/{bad.name}", "/latest.json"]
+
+        def start():
+            return subprocess.Popen([program, "--mock"], env=env, stdout=log, stderr=log)
+
+        def stop():
+            for pid in running(program):
+                subprocess.run(["kill", str(pid)])
+            time.sleep(1)
+
+        def ask():
+            """Check for updates, in the window that is open. Only Linux has the tool for it here."""
+            window = sh("xdotool", "search", "--onlyvisible", "--pid", running(program)[0]).split()[-1]
+            for keys in ("windowfocus", window), ("key", "ctrl+k"), ("type", "Check for updates"), ("key", "Return"):
+                sh("xdotool", *keys)
+                time.sleep(1)
+
+        def stays(number, why):
+            """Waits for that version and everything it should ask for, and whether it asks for more."""
+            until = time.time() + 120
+            while (asked[:len(want)] != want or version(program, env) != number) and time.time() < until:
+                first.poll()
+                time.sleep(0.5)
+            time.sleep(8)
+            now, alive = version(program, env), running(program)
+            print(f"broken: {before} -> {now}, asked for {asked}, running {len(alive)}")
+            if now != number or asked != want or len(alive) != 1:
+                raise SystemExit(why)
+
+        first = start()
+        stays(before, "a version that does not start did not go back")
+        if not MAC:
+            ask()
+            want.append("/latest.json")
+            stays(before, "a version that did not start was tried again when somebody asked")
+        stop()
+        first = start()
+        want.append("/latest.json")
+        stays(before, "a version that did not start was tried again after the next start")
+        publish(served, at, "ours", new, after, 3)
+        if MAC:
+            stop()
+            first = start()
+        else:
+            ask()
+        want += ["/latest.json", f"/{new.name}", "/latest.json"]
+        stays(after, "after a version that did not start, a newer one does not arrive")
+        stop()
+        feed.shutdown()
+        feed.server_close()
+
+
+def run(at, old, new, bad):
     ok, *_ = attempt(at, old, new, "ours", 180)
     if not ok:
         raise SystemExit("the update did not arrive, or did not leave exactly the new version running")
@@ -215,6 +293,7 @@ def run(at, old, new):
     _, same, asked, _ = attempt(at, old, new, "theirs", 12)
     if not same or not asked or any(a != "/latest.json" for a in asked):
         raise SystemExit("a feed with a foreign signature got further than its first file")
+    broken(at, old, bad, new)
     print("ok")
 
 
@@ -223,4 +302,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "keys":
         keys(at)
     else:
-        run(at, pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[4]))
+        run(at, *map(pathlib.Path, sys.argv[3:6]))

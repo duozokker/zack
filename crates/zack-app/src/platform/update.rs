@@ -18,7 +18,7 @@ use rune_update::model::{
 };
 use rune_update::platform::{Platform, Report};
 use rune_update::service::{Answer, QuitDecision, QuitRequester, Ticket, UpdaterService};
-use rune_update::store::{FileUpdateStore, StoreData, UpdateStore};
+use rune_update::store::{ApplyFailureKind, FailedApply, FileUpdateStore, StoreData, UpdateStore};
 use rune_update::transport::UreqTransport;
 use rune_update::trust::{TrustPolicy, check_monotonic_sequence};
 use std::cmp::Ordering;
@@ -195,12 +195,21 @@ impl Seen {
             Ok(Held::new(file))
         };
         let _held = held().map_err(|e: std::io::Error| UpdateError::io(e.to_string()))?;
+        // What cannot be read is put aside, or Zack would never update itself again. A version below
+        // the installed one is no update anyway.
+        let aside = |path: &Path| std::fs::rename(path, path.with_extension("broken"));
+        if self.file.load().is_err() {
+            let _ = aside(self.file.path());
+        }
+        if self.floor().is_err() {
+            let _ = aside(&self.newest());
+        }
         act()
     }
     fn newest(&self) -> PathBuf {
         self.lock.with_file_name("newest")
     }
-    /// The highest version so far. What cannot be read is no reason to start over.
+    /// The highest version so far.
     fn floor(&self) -> Result<Option<String>, UpdateError> {
         match std::fs::read_to_string(self.newest()) {
             Ok(v) if compare_semver(&v, &v).is_some() => Ok(Some(v)),
@@ -250,6 +259,12 @@ impl Feed for Named {
             return Err(UpdateError::io(format!("{} is in the way", what.display())));
         }
         let found = self.0.check(ctx)?;
+        // Before it is downloaded again, whoever asks.
+        if let FeedOutcome::Available(c) = &found
+            && failed(self.1.load()?.failed_apply.as_ref()) == Some(&c.offer.version)
+        {
+            return Ok(FeedOutcome::UpToDate);
+        }
         let named = match &found {
             FeedOutcome::Available(c) => {
                 Some((c.offer.sequence.unwrap_or(0), c.offer.version.clone()))
@@ -495,10 +510,12 @@ impl Update {
             });
         });
         let made = config.clone();
+        // So that the next start still knows which version did not run here.
+        let seen = config.updates_dir.as_deref().map(Seen::new);
         self.service = Some(UpdaterService::start(
             &config,
             Box::new(move || platform(&std::env::current_exe().ok()?, &made)),
-            None,
+            seen.map(|s| Arc::new(s) as Arc<dyn UpdateStore>),
             None,
             Some(quit),
             Some(Arc::new(move || {
@@ -603,6 +620,12 @@ fn say(s: &mut State, tx: &mut Tx, text: impl Into<String>) {
     s.say(text, ToastAct::None);
     s.arm(tx);
 }
+/// The version that was here and did not start. Only one above it is news.
+fn failed(last: Option<&FailedApply>) -> Option<&String> {
+    let last = last.filter(|f| f.kind == ApplyFailureKind::ReplacementCrashed)?;
+    let newer = compare_semver(&last.version, super::VERSION) == Some(Ordering::Greater);
+    newer.then_some(&last.version)
+}
 /// What a check somebody asked for ended with, in words.
 fn outcome(v: &View) -> Option<String> {
     Some(match v {
@@ -635,10 +658,15 @@ pub(super) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     if proof() {
         println!("update: {:?}", u.snapshot().state);
     }
-    let mut words = None;
+    let why = u.take_apply_error();
+    let back = failed(u.failed_apply()).map(|v| {
+        let here = super::VERSION;
+        format!("Zack {v} did not start, so you still have {here}")
+    });
+    let mut words = why.and(back.clone());
     if let Some(Answer::Checked(v)) = up.asked.and_then(|t| u.take_answer(t)) {
         up.asked = None;
-        words = outcome(&v);
+        words = back.filter(|_| v == View::UpToDate).or_else(|| outcome(&v));
     }
     if let Some(Answer::Installed(done)) = up.install.and_then(|t| u.take_answer(t)) {
         up.install = None;
@@ -807,10 +835,13 @@ mod tests {
         *c.named.lock().unwrap() = Some((10, "9.0.0".into()));
         c.write_ready("0.10.0").unwrap();
         assert!(c.still("0.10.0"));
-        // What cannot be read is no fresh start.
+        // A damaged store costs the count, not the version.
+        std::fs::write(c.file.path(), "{ not").unwrap();
+        assert!(accept(&c, 11, "0.9.0").is_err() && accept(&c, 11, "0.11.0").is_ok());
+        // Without the version it goes on all the same.
         std::fs::remove_file(c.newest()).unwrap();
         std::fs::create_dir(c.newest()).unwrap();
-        assert!(!c.still("0.10.0") && accept(&c, 11, "0.11.0").is_err());
+        assert!(accept(&c, 12, "0.12.0").is_ok() && !c.still("0.11.0"));
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]

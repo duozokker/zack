@@ -40,21 +40,29 @@ jobs:
           cache-on-failure: true
       - run: cargo install $RUNE rune-cli
       - run: cargo install $RUNE rune-update --bin rune-update-sign --features manifest-sign
-      - name: Two versions, signed with a throwaway key
+      # The second one ends as soon as it starts.
+      - name: Three versions, signed with a throwaway key
         run: |
-          keys=proof/keys
-          export ZACK_UPDATE_PUBLIC_KEY=$(python scripts/desktop/prove-update.py keys $keys)
-          old=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          new=${old%.*}.$((${old##*.} + 1))
-          echo "$new" > $keys/new-version
+          export ZACK_UPDATE_PUBLIC_KEY=$(python scripts/desktop/prove-update.py keys proof/keys)
           pack() {
             cargo build -p zack-app
-            ZACK_VERSION=$2 rustc --edition 2024 -o target/debug/zack.exe scripts/desktop/stand-in.rs
+            ZACK_VERSION=$is rustc --edition 2024 -o target/debug/zack.exe scripts/desktop/stand-in.rs
             DIST=proof/$1 scripts/desktop/package.sh windows target/debug/zack-app.exe target/debug/zack.exe
           }
-          pack old "$old"
-          sed -i "s/^version = \"$old\"/version = \"$new\"/" Cargo.toml
-          pack new "$new"
+          next() {
+            was=$is
+            is=${was%.*}.$((${was##*.} + 1))
+            echo "$is" > "proof/keys/$1-version"
+            sed -i "s/^version = \"$was\"/version = \"$is\"/" Cargo.toml
+          }
+          is=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          pack old
+          next bad
+          sed -i 's/^    let run = /    std::process::exit(3); let run = /' crates/zack-app/src/main.rs
+          pack bad
+          next new
+          git checkout crates/zack-app/src/main.rs
+          pack new
           git checkout Cargo.toml Cargo.lock
           cp "$(command -v rune-update-sign)" proof/
       - uses: actions/upload-artifact@v7

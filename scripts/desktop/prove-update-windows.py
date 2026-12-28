@@ -5,7 +5,8 @@ somebody else signed, and leaves a copy alone that is not exactly what was insta
 uninstalled, and only what is not from Zack is left.
 
   scripts/desktop/prove-update.py keys <dir>                      two throwaway keys, as for the others
-  scripts/desktop/prove-update-windows.py <dir> <old> <new>       folders with the setup and the .zip
+  scripts/desktop/prove-update-windows.py <dir> <old> <new>       folders with the setup and the .zip,
+                                                                  and beside <new> `bad`, which does not start
 
 It uses the registry and the Start menu of whoever runs it, so only on a machine that is thrown away.
 """
@@ -16,7 +17,6 @@ import json
 import os
 import pathlib
 import queue
-import re
 import shutil
 import subprocess
 import sys
@@ -160,15 +160,19 @@ class Case:
             self.mine |= foreign(self.root)
         self.knew = windows()
 
-    def serve(self):
+    def publish(self, package, number, sequence):
         served = self.home / "served"
-        served.mkdir()
+        served.mkdir(exist_ok=True)
         file = served / ZIP
-        shutil.copy(self.new / ZIP, file)
-        self.after = (self.at / "new-version").read_text().strip()
+        shutil.copy(package / ZIP, file)
         sh("rune-update-sign", "manifest", "--app", "zack", "--artifact", "desktop", "--channel", "stable",
-           "--version", self.after, "--sequence", "2", "--target", f"{TARGET}={file}@http://127.0.0.1:{PORT}/{ZIP}",
+           "--version", number, "--sequence", str(sequence), "--target", f"{TARGET}={file}@http://127.0.0.1:{PORT}/{ZIP}",
            "--key-file", self.at / self.signer, "-o", served / "latest.json")
+        return served
+
+    def serve(self):
+        self.after = (self.at / "new-version").read_text().strip()
+        served = self.publish(self.new, self.after, 2)
         asked = self.asked = []
 
         class Feed(http.server.SimpleHTTPRequestHandler):
@@ -305,6 +309,45 @@ def stays(case, name, named=None):
         feed.server_close()
 
 
+def broken(case, name):
+    """A version that does not start: the old one comes back and does not try it again, also not after
+     the next start. A newer one arrives all the same."""
+    feed = case.serve()
+    case.publish(case.new.parent / "bad", (case.at / "bad-version").read_text().strip(), 2)
+    feeds = lambda n: case.asked.count("/latest.json") == n
+    once = ["/latest.json", f"/{ZIP}", "/latest.json"]
+
+    def replaced():
+        return first.poll() is not None and len(running("zack-app.exe")) == 1
+
+    try:
+        first = case.start(name)
+        if not soon(lambda: replaced() and feeds(2), 120) or version(case.program) != case.before or case.asked != once:
+            raise SystemExit(f"{name}: it did not go back: {version(case.program)}, asked for {case.asked}")
+        end("zack-app.exe")
+        case.start(name)
+        soon(lambda: feeds(3), 60)
+        time.sleep(8)
+        if version(case.program) != case.before or case.asked != once + ["/latest.json"] or case.said("offer: "):
+            raise SystemExit(f"{name}: it was tried again, asked for {case.asked}")
+        end("zack-app.exe")
+        case.publish(case.new, case.after, 3)
+        first = case.start(name)
+        if not soon(lambda: replaced() and value(APPS, "DisplayVersion") == case.after, 120):
+            raise SystemExit(f"{name}: the newer one does not arrive, asked for {case.asked}")
+        time.sleep(8)
+        if not replaced() or version(case.program) != case.after:
+            raise SystemExit(f"{name}: the newer one did not stay")
+        print(f"{name}: {case.before} -> back -> {case.after}, asked for {case.asked}")
+    except SystemExit:
+        logs(case)
+        raise
+    finally:
+        end("zack-app.exe")
+        feed.shutdown()
+        feed.server_close()
+
+
 def again(case, name):
     """The setup of the new version over the old one, and the uninstall, both while agents are open."""
     first = Session(case.root / "zack.exe", case.home)
@@ -338,6 +381,7 @@ def run(at, old, new):
     cases = [
         ("update", updates, {}, {}),
         ("again", again, {}, {}),
+        ("broken", broken, {}, {}),
         ("umlauts", updates, {"place": "Jörg Müller (Büro)/OneDrive - Straße & Co/Zack"}, {}),
         ("inside", stays, {"foreign": inside}, {"named": "a note.txt"}),
         ("changed", stays, {"foreign": changed}, {"named": "zack.exe"}),
