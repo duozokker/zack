@@ -1,0 +1,13 @@
+name: Windows sig
+on: { push: { branches: [dc/windows-install-proof], paths: ["probe/sig/**"] } }
+permissions: { contents: read }
+jobs:
+  sig:
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-2022] } }
+    runs-on: "${{ matrix.os }}"
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - { shell: powershell, run: probe/sig/try.ps1 }
+      - { shell: pwsh, run: probe/sig/try.ps1 }
