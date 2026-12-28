@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 LOG, PORTFILE = sys.argv[1], sys.argv[2]
 LOCK = threading.Lock()
 WAKE = re.compile(r"Zack: requests? ([0-9a-f-]{36})")
+MULTI = re.compile(r"Zack: requests ([0-9a-f-]{36}(?:,\s*[0-9a-f-]{36})+)")
 ALL = re.compile(r"Zack: \d+ requests changed")
 SHELLS = ("Bash", "bash", "shell", "exec_command", "shell_command")
 
@@ -28,6 +29,8 @@ def turns(body):
     """(role, text, is a tool result) in order, for both wire formats."""
     out = []
     for m in body.get("messages") or []:
+        if m.get("role") in ("system", "developer"):
+            continue
         content = m.get("content")
         result = isinstance(content, list) and any(p.get("type") == "tool_result" for p in content if isinstance(p, dict))
         # What a tool said is one level further down.
@@ -35,6 +38,8 @@ def turns(body):
         out.append((m.get("role"), "\n".join(texts(content) + inner), result))
     for m in body.get("input") or [] if isinstance(body.get("input"), list) else []:
         kind = m.get("type", "message")
+        if kind == "message" and m.get("role") in ("system", "developer"):
+            continue
         if kind.endswith("_call_output"):
             out.append(("tool", json.dumps(m.get("output")), True))
         elif kind == "message":
@@ -78,30 +83,32 @@ def plan(body):
     said = ""
     for role, text, result in reversed(seen):
         if result:
-            return after(body, text), "after a tool"
+            return after(body, text), "after a tool", False
         if role == "assistant":
             break
         said = text + "\n" + said
-    want = None
+    want, is_wake = None, False
     asked, woken = re.search(r"DO (\{.*\})", said), WAKE.search(said)
-    if ALL.search(said):
+    if ALL.search(said) or MULTI.search(said):
+        is_wake = True
         want = {"name": "zack_request", "arguments": {"op": "request.list", "input": {"answered": True}}}
     elif woken:
+        is_wake = True
         want = {"name": "zack_request", "arguments": {"op": "request.list", "input": {"id": woken[1]}}}
     elif asked:
         want = json.loads(asked[1])
     if want:
         for space, name in tools(body):
             if name == want["name"] or name.endswith("__" + want["name"]) or name.endswith("_" + want["name"]):
-                return {**want, "space": space, "name": name}, said
+                return {**want, "space": space, "name": name}, said, is_wake
         # Codex and OpenCode can hide the tools of a server behind one of their own.
         names = {name for _, name in tools(body)} | {t.get("type") for t in body.get("tools") or []}
         if "tool_search" in names:
-            return {**want, "space": "mcp__zack"}, said
+            return {**want, "space": "mcp__zack"}, said, is_wake
         if "execute" in names:
             code = f"return await tools.zack.{want['name']}({json.dumps(want['arguments'])})"
-            return {**want, "space": None, "name": "execute", "input": {"code": code}}, said
-    return None, said
+            return {**want, "space": None, "name": "execute", "input": {"code": code}}, said, is_wake
+    return None, said, is_wake
 
 
 def sse(events):
@@ -165,15 +172,15 @@ class Model(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path.endswith("/count_tokens"):
             return self.reply(b'{"input_tokens":10}')
-        call, said = plan(body)
+        call, said, is_wake = plan(body)
         slow = re.search(r"THINK (\d+)", said)
         if slow:
             time.sleep(int(slow[1]))
         who = next((self.headers[h] for h in ("x-claude-code-session-id", "session_id", "session-id") if self.headers.get(h)), None)
         last = (turns(body) or [("", "", False)])[-1]
         line = {"at": round(time.time(), 2), "path": path, "session": who, "said": said[-1200:],
-                "turns": len(turns(body)), "tools": [name for _, name in tools(body)], "call": call and call["arguments"],
-                "heard": last[1][-600:] if last[2] else None}
+                "wake": is_wake, "turns": len(turns(body)), "tools": [name for _, name in tools(body)],
+                "call": call and call["arguments"], "heard": last[1][-8000:] if last[2] else None}
         with LOCK, open(LOG, "a") as out:
             out.write(json.dumps(line) + "\n")
         self.reply(*(responses(call) if path.endswith("/responses") else messages(body, call)))
