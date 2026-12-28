@@ -80,3 +80,43 @@ async fn an_issue_moves_with_everything_that_held_it() {
     })
     .await;
 }
+
+/// Two edits before the first receipt, while somebody else changes a third field: all of it stays.
+#[tokio::test]
+async fn edits_of_one_project_do_not_take_each_other_back() {
+    let stack = Stack::new().await;
+    let home = Temp::new();
+    let shop = Id::new_v4();
+    let mut input = json!({"id": shop, "expected": "0", "name": "Shop", "slug": "shop",
+        "tier": "firma", "goal": "Sell", "target_date": "2027-02-01", "health": "unknown",
+        "archived": false});
+    stack.op("project.save", input.clone()).await;
+    let mut ui = window(&stack, &home).await;
+    until(&mut ui, "the project", async |s| {
+        s.db.project("shop").is_some()
+    })
+    .await;
+    let old = ui.state.db.project("shop").unwrap().remote.clone().unwrap();
+    input["expected"] = json!(old.rev);
+    input["health"] = json!("at_risk");
+    stack.op("project.save", input).await;
+
+    let live = ui.state.live.as_mut().unwrap();
+    for change in [json!({"name": "Store"}), json!({"target_date": null})] {
+        let mut input = change;
+        (input["id"], input["expected"]) = (json!(old.id), json!(old.rev));
+        live.send("project.save", old.rev.clone(), input);
+    }
+    const ALL: &str = "SELECT count(*) FROM projects WHERE workspace_id=$1 AND name='Store' \
+         AND target_date IS NULL AND goal='Sell' AND health='at_risk' AND slug='shop'";
+    until(&mut ui, "all three changes", async |_| {
+        stack.count(ALL).await == 1
+    })
+    .await;
+    until(&mut ui, "the window to show them", async |s| {
+        s.db.project("shop")
+            .is_some_and(|p| p.name == "Store" && p.target.is_empty())
+    })
+    .await;
+    assert_eq!(ui.state.db.project("shop").unwrap().goal, "Sell");
+}
