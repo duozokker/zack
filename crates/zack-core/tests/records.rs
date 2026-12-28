@@ -1079,14 +1079,16 @@ async fn a_suggested_move_names_nothing_its_reader_cannot_see() {
     }
     let card = w.ok(w.bob, "proposal.list", json!({})).await["items"][0].clone();
     assert_eq!(card["input"]["patch"]["first"], true, "{card}");
-    // The yes does what the card said.
+    // By now C comes before the hidden one. The card says so, and the yes does what the card says.
     let c = w
         .patch(&w.get(&c).await, json!({"first":true}))
         .await
         .unwrap();
     assert_eq!(line(&w).await, "CABS");
+    let card = w.ok(w.bob, "proposal.list", json!({})).await["items"][0].clone();
+    assert_eq!(card["input"]["patch"]["after"], c["id"], "{card}");
     approve(&open).await;
-    assert_eq!(line(&w).await, "ACBS");
+    assert_eq!(line(&w).await, "CABS");
     // The next one is told where it went, and the history says the same.
     let open = suggest(&c, &b).await;
     assert_eq!(open["input"]["patch"]["after"], a["id"], "{open}");
