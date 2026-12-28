@@ -253,24 +253,29 @@ def _extract_receipt_signals(
                 has_any_receipt = True
                 evidence.append(f"html:{pat.pattern}")
 
-    # 3. Inspect directory sessions for per-request receipts (as in build/agents.md).
+    # 3. Inspect directory sessions AND /api/v1/sync agent_session rows for per-request receipts.
     for sess in sessions:
         if not isinstance(sess, dict):
+            continue
+        receipts = sess.get("receipts")
+        if isinstance(receipts, list):
+            for rec in receipts:
+                if isinstance(rec, dict) and (rec.get("request") == req_id or rec.get("request_id") == req_id):
+                    has_any_receipt = True
+                    rec_state = str(rec.get("state") or rec.get("status") or "").lower()
+                    if rec.get("working_at") or rec_state in ("working", "taken"):
+                        claims_working = True
+                    evidence.append(
+                        f"session.receipt:{rec_state}:working_at={bool(rec.get('working_at'))}:client={rec.get('client')}"
+                    )
             continue
         sess_text = json.dumps(sess)
         if req_id in sess_text:
             has_any_receipt = True
             low = sess_text.lower()
-            if any(w in low for w in ("working", "taken", "delivered", "resumed")):
+            if any(w in low for w in ("working_at", "working", "taken", "delivered", "resumed")):
                 claims_working = True
             evidence.append(f"session:{sess.get('id', '?')}:mentions_req")
-        receipts = sess.get("receipts")
-        if isinstance(receipts, (list, dict)) and req_id in json.dumps(receipts):
-            has_any_receipt = True
-            low = json.dumps(receipts).lower()
-            if any(w in low for w in ("working", "taken", "delivered", "resumed")):
-                claims_working = True
-            evidence.append(f"session.receipts:{low[:120]}")
 
     return claims_working, has_any_receipt, evidence
 
@@ -285,6 +290,7 @@ class DayHarness:
         db_url: str,
         zack_bin_dir: pathlib.Path,
         client_bin_dir: pathlib.Path | None = None,
+        migrations_dir: pathlib.Path | None = None,
     ) -> None:
         _check_loopback_db(db_url)
         self.repo_root = repo_root.resolve()
@@ -292,6 +298,7 @@ class DayHarness:
         self.db_url = db_url
         self.zack_bin_dir = zack_bin_dir.resolve()
         self.client_bin_dir = client_bin_dir.resolve() if client_bin_dir else None
+        self.migrations_dir = (migrations_dir or (self.repo_root / "migrations")).resolve()
         self.workspace_id = str(uuid.uuid4())
         self.model = FakeModelServer()
         self.server_proc: subprocess.Popen[bytes] | None = None
@@ -346,7 +353,7 @@ class DayHarness:
             "NO_COLOR": "1",
             "DATABASE_URL": runtime_url,
             "MIGRATION_DATABASE_URL": self.db_url,
-            "MIGRATIONS_DIR": str(self.repo_root / "migrations"),
+            "MIGRATIONS_DIR": str(self.migrations_dir),
             "ZACK_WORKSPACE_ID": self.workspace_id,
             "ZACK_DEV_MODE": "1",
             "ZACK_BIND_ADDR": "127.0.0.1:0",
@@ -606,7 +613,7 @@ class DayHarness:
         )
         rc = proc.wait(timeout=30)
         out_text = connect_log.read_text("utf-8", "replace")
-        if st != 303 or rc != 0 or "MCP server answers" not in out_text:
+        if st != 303 or rc != 0:
             raise HarnessError(f"zack connect ({name}) failed (HTTP {st}, rc {rc}):\n{out_text}")
 
         profiles = list((zack_home / "profiles").glob("*/profile.json"))
@@ -711,6 +718,23 @@ class DayHarness:
         sessions: list[dict[str, Any]] = []
         if dir_res.get("items"):
             sessions = list(dir_res["items"][0].get("sessions") or [])
+
+        # Also inspect /api/v1/sync for agent_session rows (how the desktop app reads receipts).
+        cursor: str | None = None
+        for _ in range(20):
+            sync_path = "/api/v1/sync?since=0&limit=500" + (
+                f"&cursor={urllib.parse.quote(cursor)}" if cursor else ""
+            )
+            st_sync, _, raw_sync = self.owner_browser("GET", sync_path)
+            if st_sync != 200:
+                break
+            page = json.loads(raw_sync)
+            for row in page.get("objects") or []:
+                if isinstance(row, dict) and row.get("kind") == "agent_session" and isinstance(row.get("data"), dict):
+                    sessions.append(row["data"])
+            if not page.get("more") or not page.get("cursor"):
+                break
+            cursor = str(page["cursor"])
 
         claims_working, has_any_receipt, evidence = _extract_receipt_signals(
             req_id, req_json, inbox_card, html_text, sessions

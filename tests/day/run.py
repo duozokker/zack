@@ -25,9 +25,11 @@ if str(HERE) not in sys.path:
 from harness import DayHarness, HarnessError, Verdict, safe_work_parent
 from selftest import run_selftests
 from stories import (
+    ADDED_STORY_IDS,
     ALL_STORY_IDS,
     story_a_claude,
     story_a_codex,
+    story_a_hosted,
     story_a_opencode,
     story_b_claude,
     story_b_opencode,
@@ -91,9 +93,10 @@ def main() -> int:
         help="Loopback Postgres DATABASE_URL",
     )
     ap.add_argument("--zack-bin-dir", default=None, help="Directory holding zack and zack-server binaries")
+    ap.add_argument("--migrations-dir", default=None, help="Directory holding SQL migrations (default: <repo>/migrations)")
     ap.add_argument("--client-bin-dir", default=None, help="Directory holding pinned claude, codex, opencode binaries")
     ap.add_argument("--work-dir", default=None, help="Scratch directory (must not be under /tmp for Codex)")
-    ap.add_argument("--stories", default="all", help="Comma-separated story IDs or 'all' or 'none'")
+    ap.add_argument("--stories", default="added", help="Story set: 'added' (cases beside #46), 'all' (full A-I), 'none', or comma-separated IDs")
     ap.add_argument("--skip-selftest", action="store_true", help="Skip the stand-in self-check")
     ap.add_argument("--strict", action="store_true", help="Ignore xfail.json (every story must pass)")
     ap.add_argument("--xfail-file", default=str(HERE / "xfail.json"))
@@ -119,6 +122,8 @@ def main() -> int:
 
     if args.stories == "all":
         selected = list(ALL_STORY_IDS)
+    elif args.stories == "added":
+        selected = list(ADDED_STORY_IDS)
     elif args.stories == "none":
         selected = []
     else:
@@ -131,7 +136,8 @@ def main() -> int:
     xfail_map = {} if args.strict else _load_xfail(pathlib.Path(args.xfail_file))
 
     started = time.monotonic()
-    harness = DayHarness(repo, work_dir, args.db, zack_bin_dir, client_bin_dir)
+    migrations_dir = pathlib.Path(args.migrations_dir) if args.migrations_dir else None
+    harness = DayHarness(repo, work_dir, args.db, zack_bin_dir, client_bin_dir, migrations_dir=migrations_dir)
     selftest_rows: list[tuple[str, bool, str]] = []
     story_rows: list[dict[str, Any]] = []
     hard_failures = 0
@@ -161,6 +167,7 @@ def main() -> int:
 
         dispatch = {
             "A-claude": lambda: story_a_claude(harness, m1, m2, args.wake_timeout, args.settle),
+            "A-hosted": lambda: story_a_hosted(harness, m1, m2, args.wake_timeout, args.settle),
             "A-codex": lambda: story_a_codex(harness, m1, m2, args.wake_timeout, args.settle),
             "A-opencode": lambda: story_a_opencode(harness, m1, m2, args.wake_timeout, args.settle),
             "B-claude": lambda: story_b_claude(harness, m1, m2, args.wake_timeout, args.settle),

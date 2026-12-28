@@ -166,7 +166,7 @@ class ClaudeInteractiveSession:
         self._stop.set()
         if self.pid is not None:
             with contextlib.suppress(ProcessLookupError):
-                os.kill(self.pid, signal.SIGTERM)
+                os.kill(self.pid, signal.SIGHUP)
             deadline = time.monotonic() + 3.0
             while time.monotonic() < deadline:
                 try:
@@ -185,6 +185,37 @@ class ClaudeInteractiveSession:
             with contextlib.suppress(OSError):
                 os.close(self.fd)
             self.fd = None
+
+
+def run_claude_terminal_and_close(
+    machine: Machine,
+    model: FakeModelServer,
+    prompt: str,
+    req_id: str,
+    timeout: float = 30.0,
+) -> str | None:
+    """Start a real interactive Claude Code terminal session, ask one question, then close the window."""
+    sess = ClaudeInteractiveSession(machine, model)
+    sess.start()
+    try:
+        before = model.snapshot_index()
+        sess.send_line(prompt)
+        turns = model.wait_for(
+            lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
+            since_index=before,
+            timeout=timeout,
+        )
+        if not any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in turns):
+            raise HarnessError(
+                f"Interactive Claude session did not finish ask {req_id} within {timeout:.1f}s:\n{sess.tail_text()}"
+            )
+        ask_sid = next((t.session_header for t in turns if t.session_header), None)
+        # Brief pause so transcript and MCP ask metadata flush cleanly before window closes.
+        time.sleep(1.0)
+        return ask_sid
+    finally:
+        sess.close()
+        time.sleep(0.8)
 
 
 def run_codex_once(

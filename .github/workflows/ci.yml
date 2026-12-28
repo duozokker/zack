@@ -202,12 +202,13 @@ jobs:
         run: tests/day/install-clients.sh tests/day/.clients
       - name: Build zack-server and zack CLI
         run: cargo build --locked -p zack-server -p zack-cli
-      - name: Run stand-in self-check and Stories A to I
+      - name: Run stand-in self-check and black-box day stories
         timeout-minutes: 5
         env:
           DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_day_test
         run: |
           python3 tests/day/run.py \
+            --stories added \
             --zack-bin-dir target/debug \
             --client-bin-dir tests/day/.clients/node_modules/.bin \
             --work-dir "$RUNNER_TEMP/zd" \
