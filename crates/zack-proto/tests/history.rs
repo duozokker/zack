@@ -934,6 +934,8 @@ fn recorded() -> BTreeSet<String> {
     // Database settings and other services' methods, file names, and signals that are no events.
     const ELSEWHERE: [&str; 6] = ["zack", "auth", "chat", "conversations", "oauth", "users"];
     const FILES: [&str; 5] = ["rs", "sh", "css", "gz", "tags"];
+    // Columns as the report of the import names them.
+    const COLUMNS: [&str; 3] = ["event.after", "event.before", "removed_login.email"];
     const SIGNALS: [&str; 6] = [
         "issue.assigned",
         "issue.done",
@@ -967,6 +969,7 @@ fn recorded() -> BTreeSet<String> {
                             !first.is_some_and(|p| ELSEWHERE.contains(&p))
                                 && !last.is_some_and(|p| FILES.contains(&p))
                                 && !SIGNALS.contains(kind)
+                                && !COLUMNS.contains(kind)
                                 && !reads(kind)
                         })
                         .map(String::from),
