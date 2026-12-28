@@ -322,6 +322,11 @@ fn nothing_else_changes() {
             "Release 1.2 fertig",
         ),
         ("Demo in der nächsten Woche", date(2027, 1, 4), "Demo"),
+        (
+            "Rechnung bis spätestens 15.1. zahlen",
+            date(2027, 1, 15),
+            "Rechnung zahlen",
+        ),
         ("Treffen am Freitag den 15.1.", date(2027, 1, 15), "Treffen"),
         ("Ship it friday.", friday, "Ship it."),
         ("Call the printer, friday.", friday, "Call the printer."),
@@ -399,6 +404,16 @@ fn what_else_it_leaves_alone() {
         "check if friday",
         "bis 9.1. um zehn",
         "31.2. Test",
+        // Found while the rule was built.
+        "Preisliste gültig ab heute",
+        "Frag Peter wegen Montag",
+        "Mail an Montag",
+        "Rückruf bei Montag",
+        "Enjoy the friday",
+        "No deploys on Friday",
+        "Raise the timeout by 1.5",
+        "Cut latency by 2.5.",
+        "Prices as of today",
         "",
         "   ",
         "...",
@@ -415,6 +430,8 @@ fn a_weekday_means_the_next_one() {
     reads(friday, "this friday", friday, "");
     reads(friday, "diesen Freitag", friday, "");
     reads(friday, "end of week", friday, "");
+    // The menu's "End of the week" is the same day.
+    assert_eq!(zack_proto::when::end_of_week(friday), Some(friday));
     reads(date(2027, 1, 2), "end of week", date(2027, 1, 8), "");
     reads(date(2027, 1, 3), "next week", date(2027, 1, 4), "");
 }
