@@ -358,7 +358,7 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
     } else if f.down {
         (503, json!({"error": {"code": "unavailable"}}))
     } else if line.ends_with("/fact.list") {
-        (200, json!({"data": {"items": []}}))
+        (200, json!({"data": {"items": [], "total_count": 0}}))
     } else if f.refuse {
         f.refuse = false;
         (
@@ -2781,7 +2781,10 @@ fn a_question_is_answered_and_a_write_is_none() {
     let token = ui.state.ask("fact.list", page.clone());
     assert!(ui.state.answer(token).is_none());
     wait(&mut ui, "the answer", |s| s.answer(token).is_some());
-    assert_eq!(ui.state.answer(token), Some(&Ok(json!({"items": []}))));
+    assert_eq!(
+        ui.state.answer(token),
+        Some(&Ok(json!({"items": [], "total_count": 0})))
+    );
     assert_eq!(ui.state.queued, 0);
 
     for op in ["issue.update", "key.revoke", "request.wait", "nothing.here"] {
