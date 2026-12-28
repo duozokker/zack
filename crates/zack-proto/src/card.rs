@@ -181,11 +181,12 @@ enum Sort {
     /// Many of them, in no order.
     Many(&'static str),
     Stand,
-    Number,
+    /// The record it goes behind. What it stood behind until now is not said.
+    Next(&'static str),
     /// An instruction, which has no current value.
     Order,
 }
-use Sort::{Flag, Many, Number, One, Order, Text};
+use Sort::{Flag, Many, Next, One, Order, Text};
 type Fields = &'static [(&'static str, &'static str, Sort)];
 
 const ISSUE: Fields = &[
@@ -202,7 +203,8 @@ const ISSUE: Fields = &[
     ("due_on", "Due", Text),
     ("planned_on", "Planned", Text),
     ("renew_backlog", "Renew backlog", Order),
-    ("position", "Place in the list", Number),
+    ("after", "Move behind", Next("issue")),
+    ("first", "Move to the top", Order),
     ("archived", "Archived", Flag),
     ("body", "Description", Text),
     ("stand", "Stand", Sort::Stand),
@@ -265,7 +267,7 @@ pub fn ids(op: &str, input: &Value, now: Option<&Value>) -> BTreeSet<String> {
             .flatten()
         {
             match sort {
-                One(_) => found.extend(v.as_str().map(str::to_owned)),
+                One(_) | Next(_) => found.extend(v.as_str().map(str::to_owned)),
                 Many(_) => found.extend(list(v).map(str::to_owned)),
                 _ => {}
             }
@@ -332,10 +334,10 @@ pub fn suggestion(
                 Value::Null => Some(EMPTY.into()),
                 v => v.as_bool().map(yes),
             }),
-            Number => put(&|v| match v {
-                Value::Number(n) => Some(n.to_string()),
-                v => blank(v).then(|| EMPTY.into()),
-            }),
+            Next(kind) => {
+                let behind = after.as_str().and_then(|id| tell(names, kind, id));
+                card.put(title, None, behind, false);
+            }
             Order => match after.as_bool() {
                 Some(b) => card.put(title, None, Some(yes(b)), false),
                 None => card.unsaid(title),
@@ -594,8 +596,17 @@ mod tests {
 
     #[test]
     fn a_place_and_a_quiet_project_can_be_approved() {
-        let card = update(json!({"position": 2.5}), json!({"position": 7.0}), &[]);
-        assert_eq!(lines(&card), ["Place in the list: 7.0 → 2.5"]);
+        let names = [named("issue", "i2", "Z-2 Paint", "")];
+        let (behind, now) = (json!({"after": "i2"}), json!({"position": 7.0}));
+        let card = update(behind.clone(), now.clone(), &names);
+        assert_eq!(lines(&card), ["Move behind: Z-2 Paint"]);
+        assert_eq!(card.offer(false, 9_000), Offer::Approve);
+        let input = json!({"patch": behind});
+        assert!(ids("issue.update", &input, None).contains("i2"));
+        let card = update(behind, now.clone(), &[]);
+        assert!(matches!(card.offer(false, 9_000), Offer::Never(_)));
+        let card = update(json!({"first": true}), now, &[]);
+        assert_eq!(lines(&card), ["Move to the top: yes"]);
         assert_eq!(card.offer(false, 9_000), Offer::Approve);
         let input = json!({"id": "p", "expected": "2", "name": "B", "archived": false});
         let now =

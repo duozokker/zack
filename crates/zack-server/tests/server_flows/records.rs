@@ -59,3 +59,40 @@ async fn a_refused_archive_names_the_open_question() {
         .await
         .is(200);
 }
+
+#[tokio::test]
+async fn a_label_that_lost_its_name_says_so() {
+    let lab = Lab::new().await;
+    let (_, cookie) = lab.owner().await;
+    let person = lab.connect(&cookie, "Zack for Mac", "zack-app").await;
+    let save = |id: Id, rev: &str, archived: Option<bool>| {
+        let mut input = json!({"id":id,"expected":rev,"name":"bug","color":"red"});
+        if let Some(archived) = archived {
+            input["archived"] = archived.into();
+        }
+        input
+    };
+    let (first, second) = (Id::new_v4(), Id::new_v4());
+    for input in [
+        save(first, "0", None),
+        save(first, "1", Some(true)),
+        save(second, "0", None),
+    ] {
+        person.op(&lab, "label.save", input, &key()).await.is(200);
+    }
+    let subject = json!({"subject":format!("label:{first}"),"limit":1});
+    let events = person.op(&lab, "event.list", subject, &key()).await;
+    let event = events.is(200).json()["data"]["items"][0]["id"].clone();
+    for (op, input) in [
+        ("label.save", save(first, "2", Some(false))),
+        ("event.undo", json!({"event_id":event})),
+        ("label.save", save(Id::new_v4(), "0", None)),
+    ] {
+        let refused = person.op(&lab, op, input, &key()).await;
+        let error = refused.is(400).json()["error"].clone();
+        assert_eq!(
+            error["message"], "Another label already has this name.",
+            "{op}"
+        );
+    }
+}

@@ -590,6 +590,14 @@ pub struct ProjectDetail {
     pub side: Option<Side>,
     pub health: Health,
     pub archived: bool,
+    /// Since when the server put it aside, because nothing happened in it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Date")]
+    pub quiet: Option<Date>,
     pub milestones: Vec<Milestone>,
     pub cycles: Vec<Cycle>,
 }
@@ -941,15 +949,23 @@ pub struct Patch {
     )]
     #[schemars(with = "bool")]
     pub renew_backlog: Option<bool>,
-    /// Between its neighbors. A taken place means right behind it.
+    /// Move right behind this issue.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "present"
     )]
-    #[schemars(with = "f64")]
-    pub position: Option<f64>,
-    /// True puts it away, false brings it back. People only.
+    #[schemars(with = "Id")]
+    pub after: Option<Id>,
+    /// True moves before all others.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub first: Option<bool>,
+    /// People only. True archives, false restores.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1091,7 +1107,7 @@ pub struct Issue {
     #[schemars(with = "bool")]
     pub ready: Option<bool>,
     pub updated_at: Time,
-    /// Where it stands among the issues of its priority. A draft has no place yet.
+    // Its place in the line of all issues. A draft has none yet.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1308,6 +1324,14 @@ pub struct IssueDetail {
     #[schemars(with = "bool")]
     pub ready: Option<bool>,
     pub updated_at: Time,
+    // Its place in the line of all issues.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "f64")]
+    pub position: Option<f64>,
     pub relations: Vec<Edge>,
     pub comments: List<Comment>,
     pub children: Vec<Id>,

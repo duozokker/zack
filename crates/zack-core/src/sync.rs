@@ -228,6 +228,15 @@ impl From<AuthContext> for Origin {
         }
     }
 }
+impl From<&Viewer> for Origin {
+    fn from(v: &Viewer) -> Self {
+        Self {
+            workspace: v.workspace,
+            actor: v.actor,
+            connection: Some(v.connection),
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct Frame {

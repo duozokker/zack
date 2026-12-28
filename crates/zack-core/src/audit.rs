@@ -38,9 +38,13 @@ async fn shown(tx: &mut Tx<'_>, viewer: &Viewer, row: &PgRow) -> Result<Event, E
     let mut kept = Vec::with_capacity(entry.changes.len());
     for change in entry.changes {
         let mut open = true;
-        // The next step of a contact is an issue, and an issue has its own rights as well.
-        if change.field == "next"
-            && matches!(&change.subject, Ref::Object { kind, .. } if kind == "contact")
+        // The next step of a contact is an issue, and so is the neighbor of a moved one. An issue
+        // has its own rights as well.
+        if let Ref::Object { kind, .. } = &change.subject
+            && matches!(
+                (kind.as_str(), change.field.as_str()),
+                ("contact", "next") | ("issue", "after")
+            )
         {
             for next in [&change.before, &change.after].into_iter().flatten() {
                 let next = object("issue", unjson(next.clone())?);
@@ -282,6 +286,16 @@ pub async fn event_undo(
     if changes.iter().any(|c| c.subject != object(kind, id)) {
         return Err(InvalidTransition);
     }
+    // Between one archiving and the next a record looks the same, and a place says nothing about who
+    // chose it. So these two ask what happened since.
+    let put_away = |v: &Option<serde_json::Value>| *v == Some(true.into());
+    let shelves = |c: &Change| c.field == "archived" && (put_away(&c.before) || put_away(&c.after));
+    if changes.iter().any(shelves) && later(tx, viewer.workspace, &original, None).await?
+        || changes.iter().any(|c| c.field == "after")
+            && later(tx, viewer.workspace, &original, Some("after")).await?
+    {
+        return Err(StaleRevision);
+    }
     recall(tx, viewer.workspace, original.id).await?;
     sqlx::query("SELECT set_config('zack.undo',$1,true)")
         .bind(original.id.to_string())
@@ -333,6 +347,30 @@ pub async fn event_undo(
     .await
     .map_err(db)?;
     shown(tx, &viewer, &row).await
+}
+
+/// Whether anything happened to the record since this event, or to one field of it. What was taken
+/// back again does not count, and neither does taking it back.
+async fn later(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    event: &Event,
+    field: Option<&str>,
+) -> Result<bool, ErrorCode> {
+    let subject = event.changes.first().map(|c| c.subject.to_string());
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM audit_events e WHERE e.workspace_id=$1 AND e.subjects @> ARRAY[$2] AND e.sync_seq>$3
+           AND ($4::text IS NULL OR e.safe_changes @> jsonb_build_array(jsonb_build_object('field',$4)))
+           AND NOT EXISTS(SELECT FROM audit_events u WHERE u.workspace_id=$1 AND u.inverse_of=e.id)
+           AND NOT EXISTS(SELECT FROM audit_events o WHERE o.workspace_id=$1 AND o.id=e.inverse_of AND o.sync_seq>$3))",
+    )
+    .bind(workspace)
+    .bind(subject)
+    .bind(event.seq.get())
+    .bind(field)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)
 }
 
 /// A message that left, or may be leaving right now. An edit of one that is already there is none.

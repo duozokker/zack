@@ -220,3 +220,7 @@ A tag `v2-desktop-<version>` that matches the workspace version runs [desktop-re
 - **Windows has no CLI yet**, because `zack-cli` refuses to compile outside Unix. `/download` offers exactly what the workflow builds: the app for four targets, and the command for Linux x86-64 and both kinds of Mac. There is no Linux ARM64 build. A test compares the page with the workflow.
 - For `/install.sh`, create an Ed25519 key of its own. Store the private half as the GitHub secret `ZACK_V2_RELEASE_PRIVATE_KEY` and set `ZACK_RELEASE_PUBLIC_KEY` on the server. `ZACK_RELEASE_BASE_URL` is the download address of one release. The files have to be public: release files of a private repository need a login.
 - The app is not signed by Apple or Microsoft, so both systems warn when it opens.
+
+### Back to an older build of v2
+
+Migration 55 is a one-way door: it changes the type of `issues.position`, and a server from before it fails on every issue it reads. So stop the old server before the new one starts, and do not run both side by side during the update. Afterwards go back only to a build that contains `0055_issue_order.sql`, or restore the copy from before the update with `scripts/restore-v2.sh` and lose what was written since.

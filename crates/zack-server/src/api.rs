@@ -340,6 +340,10 @@ pub(crate) async fn failure(
                     "Change the {field} of the sub-issues first, or take them out of this issue."
                 ),
             ),
+            Some(Why::Taken(kind)) => (
+                format!("Another {kind} already has this name."),
+                format!("Rename the other {kind} first, then try again."),
+            ),
             Some(Why::Field(field)) => (
                 format!("{} does not accept this value for {field}.", op.name),
                 format!("Correct {field} and send the write again."),

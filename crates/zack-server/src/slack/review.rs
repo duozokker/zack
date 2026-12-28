@@ -216,6 +216,22 @@ async fn snooze_refreshes_buttons() {
     assert_eq!(l.press(&edit, "UA", "2").await.1["status"], "answered");
 }
 #[tokio::test]
+async fn an_archived_issue_changes_its_card() {
+    let l = setup().await;
+    let id = l.issue(l.b.actor).await;
+    l.drain().await;
+    for (rev, archived, says) in [("1", true, "Archived"), ("2", false, "Assigned to you")] {
+        let patch = json!({"id":id,"expected":rev,"patch":{"archived":archived}});
+        l.op(l.a, "issue.update", patch).await;
+        l.drain().await;
+        let f = l.fake.lock().unwrap();
+        assert_eq!(f.posts.len(), 1);
+        let edit = f.edits.last().expect("the card is edited");
+        assert_eq!(edit["ts"], f.posts[0].1["ts"]);
+        assert!(edit.to_string().contains(says), "{edit}");
+    }
+}
+#[tokio::test]
 async fn private_redacts_existing_and_queued() {
     let l = setup().await;
     l.sql("UPDATE connections SET scopes=ARRAY['private'] WHERE workspace_id=$1")

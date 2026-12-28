@@ -8,7 +8,7 @@ use crate::access::{
     standing_sql, total, visible, wire,
 };
 use crate::backlinks::refresh;
-use crate::projects::{guard, projects, quiet};
+use crate::projects::{guard, projects};
 use crate::rights;
 use crate::sync::{Audience, Frame, bump_epoch, diff};
 use crate::{Call, Tx, contact_visible};
@@ -330,7 +330,8 @@ pub async fn contact_save(
     let place = projects(tx, workspace, &[project]).await?.pop();
     // What is there stays editable. Nothing new comes into an archived project. One that only went
     // quiet comes back with it.
-    if place.ok_or(NotFound)?.archived && moved && !quiet(tx, workspace, project).await? {
+    let place = place.ok_or(NotFound)?;
+    if place.archived && moved && place.quiet.is_none() {
         return Err(InvalidInput);
     }
     if let Some(owner) = owner {

@@ -1,6 +1,9 @@
 SET LOCAL lock_timeout = '2s';
 SET LOCAL statement_timeout = '5min';
 
+-- One way: a server from before this reads the column as numeric and fails. Drain those first, and go
+-- back only to a build that knows this file, or to a copy from before it.
+--
 -- Issues get an order that a person can change. It starts as the number, which is the order the
 -- lists had until now. Double precision holds exactly what travels as JSON, numeric does not.
 -- The rewrite sets every row of every workspace at once, whatever row security says.
@@ -11,11 +14,12 @@ ALTER TABLE issues
     -- squawk-ignore changing-column-type
     ALTER COLUMN position TYPE double precision USING number;
 
--- A default cannot read another column. Whoever inserts an issue without a place gets it at the end.
+-- A default cannot read another column. Whoever brings a number and no place gets the place of it.
 CREATE FUNCTION zack_issue_position() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     NEW.position := coalesce(NEW.position,NEW.number);
     RETURN NEW;
 END $$;
 CREATE TRIGGER issue_position BEFORE INSERT ON issues FOR EACH ROW EXECUTE FUNCTION zack_issue_position();
-CREATE INDEX issue_order ON issues(workspace_id,priority,position);
+-- All issues of a workspace stand in one line, whatever their priority.
+CREATE INDEX issue_order ON issues(workspace_id,position);

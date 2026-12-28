@@ -6,7 +6,7 @@ use crate::access::{
 };
 use crate::auth::{mac, process_key};
 use crate::ready::issues_waiting;
-use crate::sync::{Audience, Frame, batch_changed};
+use crate::sync::{Audience, Frame, Origin, batch_changed};
 use crate::{Call, Core, Deadline, Tx, human_of, issue_acceptor, request_visible};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sqlx::{Row, postgres::PgRow};
@@ -1124,19 +1124,20 @@ struct New {
 }
 async fn insert(
     tx: &mut Tx<'_>,
-    viewer: &Viewer,
+    by: impl Into<Origin>,
     new: New,
     state: RequestState,
 ) -> Result<Record, ErrorCode> {
+    let by = by.into();
     sqlx::query(
         "INSERT INTO requests(workspace_id,id,created_at,kind,requester_id,requester_connection_id,target_id,issue_id,parent_id,state,body,deadline)
          VALUES($1,$2,clock_timestamp(),$3,$4,$5,$6,$7,$8,$9,$10,$11)",
     )
-    .bind(viewer.workspace)
+    .bind(by.workspace)
     .bind(new.id)
     .bind(wire(&new.kind))
-    .bind(viewer.actor)
-    .bind(viewer.connection)
+    .bind(by.actor)
+    .bind(by.connection)
     .bind(new.target)
     .bind(new.issue)
     .bind(new.parent)
@@ -1146,7 +1147,7 @@ async fn insert(
     .execute(&mut **tx)
     .await
     .map_err(db)?;
-    one(tx, viewer.workspace, new.id).await
+    one(tx, by.workspace, new.id).await
 }
 /// Write the mutable columns as one new revision.
 async fn save(tx: &mut Tx<'_>, workspace: Id, r: &Record) -> Result<Record, ErrorCode> {
@@ -1388,13 +1389,42 @@ pub async fn request_ask(
         deadline: next.deadline,
     };
     let r = insert(tx, &viewer, new, next.state).await?;
-    opened(tx, call, "request.ask", &r, to.id).await?;
+    opened(tx, call.auth, "request.ask", &r, to.id).await?;
     project(tx, &viewer, &r).await
+}
+/// A question that the server has itself. It stands under the person who answers it, because nobody
+/// else asked. Without an answer the fallback holds.
+pub(crate) async fn ask_owner(
+    tx: &mut Tx<'_>,
+    by: Origin,
+    question: String,
+    options: [&str; 2],
+    fallback: &str,
+    deadline: Time,
+) -> Result<Id, ErrorCode> {
+    let body = RequestBody::Ask {
+        question,
+        options: Some(options.map(str::to_owned).to_vec()),
+        recommended: None,
+        fallback: Some(fallback.into()),
+    };
+    let new = New {
+        id: Id::new_v4(),
+        kind: RequestKind::Ask,
+        target: Some(by.actor),
+        issue: None,
+        parent: None,
+        body: json(&body)?,
+        deadline: Some(deadline),
+    };
+    let r = insert(tx, by, new, RequestState::Pending).await?;
+    opened(tx, by, "sweep.ask", &r, by.actor).await?;
+    Ok(r.id)
 }
 /// Address a fresh card to one person.
 async fn opened(
     tx: &mut Tx<'_>,
-    call: Call<'_>,
+    by: impl Into<Origin>,
     op: &str,
     r: &Record,
     recipient: Id,
@@ -1409,7 +1439,7 @@ async fn opened(
         vec![recipient],
         None,
     );
-    frame.stage(tx, call.auth).await
+    frame.stage(tx, by).await
 }
 
 /// Ask for the keys of a handoff in the requester's name, bound to one installation.
@@ -1918,7 +1948,7 @@ pub async fn request_takeover(
         deadline: None,
     };
     let r = insert(tx, &viewer, new, next.state).await?;
-    opened(tx, call, "request.takeover", &r, viewer.owner).await?;
+    opened(tx, call.auth, "request.takeover", &r, viewer.owner).await?;
     project(tx, &viewer, &r).await
 }
 

@@ -33,6 +33,8 @@ pub enum Why {
     Field(&'static str),
     /// The value is fine, but the sub-issues of the record stand against this field.
     Children(&'static str),
+    /// Another record of this kind has the name.
+    Taken(&'static str),
     /// The owner of the agent wants to approve what it does.
     Switch,
 }
@@ -49,7 +51,7 @@ pub fn why() -> Option<Why> {
 pub fn wrong_field() -> Option<&'static str> {
     match why()? {
         Why::Field(name) | Why::Children(name) => Some(name),
-        Why::Switch => None,
+        Why::Taken(_) | Why::Switch => None,
     }
 }
 pub(crate) fn because(why: impl Into<Option<Why>>) {

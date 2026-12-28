@@ -1,7 +1,8 @@
 //! Projects and the small records that structure issues.
 
 use crate::access::{
-    Cursor, Get, Viewer, cited, db, json, object, page_size, person, total, wire, wrong,
+    Cursor, Get, Viewer, Why, because, cited, db, json, object, page_size, person, total, wire,
+    wrong,
 };
 use crate::backlinks::Around;
 use crate::issues::{Draft, propose};
@@ -92,17 +93,6 @@ pub(crate) async fn projects(
         .iter()
         .map(project)
         .collect()
-}
-/// Whether the sweep put this project aside. Work in it is welcome and brings it back.
-pub(crate) async fn quiet(tx: &mut Tx<'_>, workspace: Id, id: Id) -> Result<bool, ErrorCode> {
-    sqlx::query_scalar(
-        "SELECT EXISTS(SELECT FROM projects WHERE workspace_id=$1 AND id=$2 AND quiet_at IS NOT NULL)",
-    )
-    .bind(workspace)
-    .bind(id)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(db)
 }
 
 /// One row whether it was archived or not. Reads leave archived ones out. This is for the save that
@@ -377,6 +367,7 @@ pub async fn project_list(
                 side: p.side,
                 health: p.health,
                 archived: p.archived,
+                quiet: p.quiet,
             })
             .collect(),
         total_count,
@@ -438,14 +429,10 @@ async fn record<T: serde::Serialize>(
     saved: Entry<'_, T>,
 ) -> Result<(), ErrorCode> {
     let subject = object(saved.kind, saved.id);
-    let before = saved.before.as_ref().map(json).transpose()?;
-    let after = json(saved.after)?;
+    let before = saved.before.as_ref().map(json).transpose()?.map(told);
+    let after = told(json(saved.after)?);
     let rev = after["rev"].as_str().ok_or(Unavailable)?.parse()?;
-    let changes = diff(
-        &subject,
-        before.clone().map(told).as_ref(),
-        Some(&told(after.clone())),
-    );
+    let changes = diff(&subject, before.as_ref(), Some(&after));
     // A project is never hidden, so what rests on it stays. All else takes such a text along.
     let turned = |row: &serde_json::Value| row["archived"] == true;
     if saved.kind != "project"
@@ -704,6 +691,20 @@ pub async fn label_save(
     }
     let before = held(tx, call, ("labels", label), input.id, input.archived).await?;
     guard(input.expected, before.as_ref().map(|l| l.rev))?;
+    // An archived label gave its name back, so somebody else may have it by now.
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM labels WHERE workspace_id=$1 AND name=$2 AND id<>$3 AND archived_at IS NULL)",
+    )
+    .bind(workspace)
+    .bind(&input.name)
+    .bind(input.id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)?;
+    if taken && input.archived != Some(true) {
+        because(Why::Taken("label"));
+        return Err(InvalidInput);
+    }
     let subject = object("label", input.id);
     if let Some(reviewer) =
         rights::asks(tx, &viewer, call.waits, &subject, before.is_some(), None).await?

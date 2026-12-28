@@ -68,7 +68,15 @@ impl World {
         };
         world.bob = world.actor("bob", None).await;
         world.agent = world.actor("ada-agent", Some(ada.actor)).await;
+        // Most of a workspace is alive, or the sweep would ask before it puts anything away.
+        world.busy(2).await;
         world
+    }
+    async fn busy(&self, many: usize) {
+        for _ in 0..many {
+            let plan = json!({"name":"Busy","target_date":"2099-01-01","lead_id":null});
+            self.project(plan).await;
+        }
     }
     async fn actor(&self, handle: &str, owner: Option<Id>) -> Principal {
         let actor: Id = sqlx::query_scalar(
@@ -147,7 +155,9 @@ impl World {
         let page = self
             .ok(self.ada, "project.list", json!({"archived":archived}))
             .await;
-        page["items"].as_array().unwrap().clone()
+        let mut items = page["items"].as_array().unwrap().clone();
+        items.retain(|p| p["name"] != "Busy");
+        items
     }
     /// The newest event about a record.
     async fn event(&self, kind: &str, record: &Value) -> Value {
@@ -180,8 +190,8 @@ impl World {
     async fn age(&self, hours: i64) {
         for sql in [
             "UPDATE audit_events SET created_at=now()-make_interval(hours=>$2) WHERE workspace_id=$1",
-            "UPDATE projects SET created_at=now()-make_interval(hours=>$2) WHERE workspace_id=$1",
-            "UPDATE workspaces SET quiet_from=now()-make_interval(hours=>$2) WHERE id=$1",
+            "UPDATE projects SET quiet_from=now()-make_interval(hours=>$2) WHERE workspace_id=$1",
+            "UPDATE requests SET updated_at=now()-make_interval(hours=>$2) WHERE workspace_id=$1",
         ] {
             sqlx::query(sql)
                 .bind(self.ws)
@@ -274,6 +284,23 @@ impl Client {
         for key in fresh.rows.keys().chain(self.rows.keys()) {
             assert_eq!(self.rows.get(key), fresh.rows.get(key), "{key:?}");
         }
+    }
+    /// What the server sends next, without taking it in: each record, and whether it goes.
+    async fn news(&self, w: &World) -> Vec<(String, bool)> {
+        let known = Some(self.epoch);
+        let page = sync::sync_page(&w.core.pool, self.who, self.through, known, Some(500), None)
+            .await
+            .unwrap();
+        let changes = page.frames.unwrap().into_iter().flat_map(|f| f.changes);
+        changes
+            .map(|c| match c {
+                Delta::Upsert { row } => (row.kind, false),
+                Delta::Remove { kind, .. } => (kind, true),
+            })
+            .collect()
+    }
+    fn data(&self, kind: &str, id: &Value) -> &Value {
+        &self.rows[&(kind.to_owned(), s(id).to_owned())]["data"]
     }
     fn has(&self, kind: &str, record: &Value) -> bool {
         self.rows
@@ -791,118 +818,225 @@ async fn a_list_follows_priority_then_place() {
     );
 
     let mut bob = Client::load(&w, w.bob).await;
-    let c = w.patch(&made[2], json!({"position":1.5})).await.unwrap();
+    let behind = |i: &Value| json!({"after":i["id"]});
+    let c = w.patch(&made[2], behind(&made[0])).await.unwrap();
     assert_eq!((&c["position"], &c["rev"]), (&json!(1.5), &json!("2")));
     assert_eq!(w.listed(json!({})).await, ["a", "c", "b", "d", "e"]);
     bob.follow(&w).await;
-    // Somebody else took that place. Right behind it is next.
-    let d = w
-        .patch(&made[3], json!({"priority":"high","position":1.5}))
-        .await
-        .unwrap();
-    assert_eq!(d["position"], 1.75);
+    // The history names the neighbors and no number.
+    let moved = w.event("issue", &c).await;
+    assert_eq!(moved["changes"].as_array().unwrap().len(), 1, "{moved}");
+    let change = &moved["changes"][0];
+    assert_eq!(
+        (&change["field"], &change["before"], &change["after"]),
+        (&json!("after"), &made[1]["id"], &made[0]["id"])
+    );
+    let d = json!({"priority":"high","after":c["id"]});
+    w.patch(&made[3], d).await.unwrap();
     assert_eq!(w.listed(json!({})).await, ["a", "c", "d", "b", "e"]);
     // Before the first and behind the last.
     let e = w
-        .patch(&made[4], json!({"priority":"high","position":-3}))
+        .patch(&made[4], json!({"priority":"high","first":true}))
         .await
         .unwrap();
     assert_eq!(w.listed(json!({})).await, ["e", "a", "c", "d", "b"]);
-    let e = w.patch(&e, json!({"position":2})).await.unwrap();
-    assert_eq!(e["position"], 3.0);
+    let e = w.patch(&e, behind(&made[1])).await.unwrap();
     assert_eq!(w.listed(json!({})).await, ["a", "c", "d", "b", "e"]);
-    // A new one comes last, also where somebody already sits on its number.
-    w.patch(&e, json!({"position":7})).await.unwrap();
+    // A new one comes last, also behind one that went past every number.
     w.issue(json!({"title":"f","priority":"high"})).await;
-    w.issue(json!({"title":"g","priority":"high"})).await;
-    let order = ["a", "c", "d", "b", "f", "e", "g"];
+    let g = w.issue(json!({"title":"g","priority":"high"})).await;
+    w.patch(&e, behind(&g)).await.unwrap();
+    w.issue(json!({"title":"h","priority":"high"})).await;
+    let order = ["a", "c", "d", "b", "f", "g", "e", "h"];
     assert_eq!(w.listed(json!({})).await, order);
-    let moved = w.event("issue", &c).await;
     w.undo(w.bob, &moved).await.unwrap();
-    assert_eq!(
-        w.listed(json!({})).await,
-        ["a", "d", "b", "c", "f", "e", "g"]
-    );
+    let order = ["a", "d", "b", "c", "f", "g", "e", "h"];
+    assert_eq!(w.listed(json!({})).await, order);
     bob.follow(&w).await;
-    for wrong in [json!(1e13), json!(-1e13)] {
-        let last = w.get(&made[0]).await;
+
+    let a = w.get(&made[0]).await;
+    let both = json!({"after":g["id"],"first":true});
+    for wrong in [both, behind(&a), json!({"first":false})] {
         assert_eq!(
-            w.patch(&last, json!({"position":wrong})).await,
-            Err(InvalidInput)
+            w.patch(&a, wrong.clone()).await,
+            Err(InvalidInput),
+            "{wrong}"
         );
+    }
+    // Nobody finds out that way what they cannot see.
+    let secret = json!({"id":id(),"fields":{"title":"Hers","scope":"private"},"mode":"commit"});
+    w.ok(w.bob, "issue.create", secret.clone()).await;
+    for unknown in [&secret, &json!({"id":id()})] {
+        assert_eq!(w.patch(&a, behind(unknown)).await, Err(NotFound));
+    }
+}
+
+/// The names of the issues in the list, in order.
+async fn line(w: &World) -> String {
+    w.listed(json!({})).await.concat()
+}
+async fn three(w: &World) -> [Value; 3] {
+    let mut made = vec![];
+    for title in ["A", "B", "C"] {
+        made.push(w.issue(json!({"title":title})).await);
+    }
+    made.try_into().unwrap()
+}
+/// As if the server had made room everywhere.
+const SPREAD: &str = "UPDATE issues SET position=position*1000-7 WHERE workspace_id=$1";
+
+#[tokio::test]
+async fn undo_puts_an_issue_back_between_its_neighbors() {
+    let w = World::new().await;
+    let [a, b, c] = three(&w).await;
+    let behind = |i: &Value| json!({"after":i["id"]});
+    let a = w.patch(&a, behind(&b)).await.unwrap();
+    assert_eq!(line(&w).await, "BAC");
+    let first = w.event("issue", &a).await;
+    assert!(first["changes"][0]["before"].is_null(), "it was on top");
+    w.sql(SPREAD).await;
+    // Two moves come back in the opposite order, and only so.
+    let a = w.patch(&a, behind(&c)).await.unwrap();
+    let second = w.event("issue", &a).await;
+    assert_eq!(line(&w).await, "BCA");
+    assert_eq!(w.undo(w.ada, &first).await, Err(StaleRevision));
+    w.undo(w.ada, &second).await.unwrap();
+    assert_eq!(line(&w).await, "BAC");
+    w.undo(w.bob, &first).await.unwrap();
+    assert_eq!(line(&w).await, "ABC");
+
+    // The neighbor of then went away, or up. Whatever came before it is next.
+    for gone in [json!({"archived":true}), json!({"priority":"urgent"})] {
+        let c = w.get(&c).await;
+        let c = w.patch(&c, json!({"first":true})).await.unwrap();
+        assert_eq!(line(&w).await, "CAB");
+        let moved = w.event("issue", &c).await;
+        let b = w.patch(&w.get(&b).await, gone.clone()).await.unwrap();
+        w.undo(w.ada, &moved).await.unwrap();
+        let order = line(&w).await;
+        assert_eq!(order.replace('B', ""), "AC", "{gone}: {order}");
+        let back = json!({"archived":false,"priority":"none"});
+        if gone.get("archived").is_some() {
+            w.patch(&b, back).await.unwrap();
+        } else {
+            w.patch(&b, json!({"priority":"none"})).await.unwrap();
+        }
+        assert_eq!(line(&w).await, "ABC", "{gone}");
     }
 }
 
 #[tokio::test]
-async fn a_thousand_moves_to_the_same_spot() {
+async fn a_move_from_offline_and_a_half_read_list_survive_a_spread() {
     let w = World::new().await;
-    let mut made = vec![];
-    for n in 0..5 {
-        made.push(w.issue(json!({"title":format!("{n}")})).await);
-    }
-    let away = w.patch(&made[4], json!({"archived":true})).await.unwrap();
-    let mut bob = Client::load(&w, w.bob).await;
-    let mut places: Vec<f64> = (1..=4).map(f64::from).collect();
-    let mut spreads = 0;
-    // The last two take turns right behind the first, as somebody would who drags them there.
-    for n in 0..1000 {
-        let mover = 2 + n % 2;
-        let next = (1..4)
-            .filter(|k| *k != mover)
-            .map(|k| places[k])
-            .fold(f64::MAX, f64::min);
-        let middle = places[0] + (next - places[0]) / 2.0;
-        assert!(
-            places[0] < middle && middle < next,
-            "there is always a middle"
-        );
-        let before = made[mover].clone();
-        made[mover] = w.patch(&before, json!({"position":middle})).await.unwrap();
-        let rows: Vec<(String, f64)> = sqlx::query_as(
-            "SELECT title,position FROM issues WHERE workspace_id=$1 AND archived_at IS NULL ORDER BY position",
-        )
-        .bind(w.ws)
-        .fetch_all(&w.admin)
-        .await
-        .unwrap();
-        let order: Vec<&str> = rows.iter().map(|(title, _)| title.as_str()).collect();
-        let other = 5 - mover;
-        let expected = match n {
-            0 => ["0", "2", "1", "3"],
-            _ => [
-                "0",
-                if mover == 2 { "2" } else { "3" },
-                if other == 2 { "2" } else { "3" },
-                "1",
-            ],
-        };
-        assert_eq!(order, expected, "move {n}");
-        for (title, position) in &rows {
-            places[title.parse::<usize>().unwrap()] = *position;
+    let [a, b, c] = three(&w).await;
+    let d = w.issue(json!({"title":"D"})).await;
+    for between in ["spread", "archive", "nothing"] {
+        let page = w.ok(w.ada, "issue.list", json!({"limit":1})).await;
+        assert_eq!(page["items"][0]["title"], "A");
+        match between {
+            "spread" => w.sql(SPREAD).await,
+            "archive" => {
+                w.patch(&a, json!({"archived":true})).await.unwrap();
+            }
+            _ => {}
         }
-        spreads += u32::from(places[mover] != middle);
-        assert_eq!(
-            made[mover]["position"].as_f64(),
-            Some(places[mover]),
-            "the answer is the truth"
-        );
+        let rest = json!({"limit":50,"cursor":page["cursor"]});
+        let rest = w.ok(w.ada, "issue.list", rest).await;
+        let titles: Vec<_> = rest["items"].as_array().unwrap().iter().collect();
+        let titles: String = titles.iter().map(|i| s(&i["title"])).collect();
+        assert_eq!(titles, "BCD", "{between}");
+        if between == "archive" {
+            let a = json!({"id":a["id"],"rev":"2"});
+            w.patch(&a, json!({"archived":false})).await.unwrap();
+        } else {
+            assert_eq!(rest["total_count"], 4);
+        }
     }
-    assert!(
-        (10..100).contains(&spreads),
-        "the gap ran out {spreads} times"
-    );
-    bob.follow(&w).await;
-    // Nobody wrote the neighbors, so whoever edits one of them is not turned away.
-    assert_eq!(w.get(&made[1]).await["rev"], "1");
-    // The archived one kept a place of its own.
-    w.patch(&away, json!({"archived":false})).await.unwrap();
-    let distinct: i64 =
-        sqlx::query_scalar("SELECT count(DISTINCT position) FROM issues WHERE workspace_id=$1")
+    // Decided before the spread, sent after it, against a neighbor that is archived by now.
+    w.sql(SPREAD).await;
+    w.patch(&b, json!({"archived":true})).await.unwrap();
+    w.patch(&d, json!({"after":b["id"]})).await.unwrap();
+    assert_eq!(line(&w).await, "ADC");
+    assert_eq!(w.get(&c).await["rev"], "1");
+}
+
+/// A move shows whose neighbor it is only to people who may see that one.
+#[tokio::test]
+async fn the_history_of_a_move_names_no_private_neighbor() {
+    let w = World::new().await;
+    let [_, _, c] = three(&w).await;
+    let secret = w.issue(json!({"title":"Mine","scope":"private"})).await;
+    let c = w.patch(&c, json!({"after":secret["id"]})).await.unwrap();
+    let shared = w.event("issue", &c).await;
+    assert!(!shared.to_string().contains(s(&secret["id"])), "{shared}");
+    // Her own private issue may stand between her other ones.
+    let more = w.issue(json!({"title":"More","scope":"private"})).await;
+    let more = w.patch(&more, json!({"after":secret["id"]})).await.unwrap();
+    let own = w.event("issue", &more).await;
+    assert_eq!(own["changes"][0]["after"], secret["id"], "{own}");
+}
+
+#[tokio::test]
+async fn a_thousand_moves_to_the_same_spot() {
+    // With others behind that spot, and with nobody.
+    for rest in [2, 0] {
+        let w = World::new().await;
+        let mut made = vec![];
+        for n in 0..3 + rest {
+            made.push(w.issue(json!({"title":format!("{n}")})).await);
+        }
+        let away = match made.get(4) {
+            Some(last) => Some(w.patch(last, json!({"archived":true})).await.unwrap()),
+            None => None,
+        };
+        let mut bob = Client::load(&w, w.bob).await;
+        let tail = if rest > 0 { "3" } else { "" };
+        let mut places: Vec<f64> = vec![];
+        let mut spreads = 0;
+        // Two take turns right behind the first, as somebody would who drags them there.
+        for n in 0..500 {
+            let mover = 1 + n % 2;
+            let before = made[mover].clone();
+            let to = json!({"after":made[0]["id"]});
+            made[mover] = w.patch(&before, to).await.unwrap();
+            let rows: Vec<(String, f64)> = sqlx::query_as(
+                "SELECT title,position FROM issues WHERE workspace_id=$1 AND archived_at IS NULL ORDER BY title",
+            )
             .bind(w.ws)
-            .fetch_one(&w.admin)
+            .fetch_all(&w.admin)
             .await
             .unwrap();
-    assert_eq!(distinct, 5);
+            let now: Vec<f64> = rows.iter().map(|r| r.1).collect();
+            assert_eq!(made[mover]["position"].as_f64(), Some(now[mover]));
+            let mut order: Vec<_> = rows.iter().collect();
+            order.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let order: String = order.iter().map(|r| r.0.as_str()).collect();
+            assert_eq!(order, format!("0{mover}{}{tail}", 3 - mover), "move {n}");
+            // Whoever did not move moved up.
+            let other = 3 - mover;
+            spreads += u32::from(places.get(other).is_some_and(|p| *p != now[other]));
+            places = now;
+        }
+        assert!(
+            (5..50).contains(&spreads),
+            "the gap ran out {spreads} times"
+        );
+        bob.follow(&w).await;
+        // Nobody wrote the neighbors, so whoever edits one of them is not turned away.
+        let revs = [&made[1]["rev"], &made[2]["rev"]];
+        assert_eq!(revs, [&json!("251"), &json!("251")]);
+        // The archived one kept a place of its own.
+        if let Some(away) = away {
+            w.patch(&away, json!({"archived":false})).await.unwrap();
+        }
+        let distinct: i64 =
+            sqlx::query_scalar("SELECT count(DISTINCT position) FROM issues WHERE workspace_id=$1")
+                .bind(w.ws)
+                .fetch_one(&w.admin)
+                .await
+                .unwrap();
+        assert_eq!(distinct, 3 + rest);
+    }
 }
 
 #[tokio::test]
@@ -919,7 +1053,7 @@ async fn two_people_reorder_at_once() {
         w.call(
             who,
             "issue.update",
-            json!({"id":i["id"],"expected":"1","patch":{"position":1.5}}),
+            json!({"id":i["id"],"expected":"1","patch":{"after":made[0]["id"]}}),
         )
     });
     let mut running: Vec<_> = moves.map(Box::pin).collect();
@@ -940,14 +1074,15 @@ async fn two_people_reorder_at_once() {
     client.follow(&w).await;
     // Of two moves of the same issue one is told that it came late.
     let now = w.get(&made[0]).await;
-    let to = |who, position: f64| {
+    let to = |who, patch: Value| {
         w.call(
             who,
             "issue.update",
-            json!({"id":now["id"],"expected":now["rev"],"patch":{"position":position}}),
+            json!({"id":now["id"],"expected":now["rev"],"patch":patch}),
         )
     };
-    let (one, two) = tokio::join!(to(w.ada, 20.0), to(w.bob, 30.0));
+    let (up, down) = (json!({"first":true}), json!({"after":made[1]["id"]}));
+    let (one, two) = tokio::join!(to(w.ada, up), to(w.bob, down));
     let late = [&one, &two]
         .into_iter()
         .filter(|r| **r == Err(StaleRevision))
@@ -964,10 +1099,7 @@ async fn pages_of_a_list_miss_nothing_and_repeat_nothing() {
             .issue(json!({"title":format!("{n}"),"priority":priority}))
             .await;
         // Backwards, so that place and number disagree.
-        let i = w
-            .patch(&i, json!({"position":-(n as f64) / 3.0}))
-            .await
-            .unwrap();
+        let i = w.patch(&i, json!({"first":true})).await.unwrap();
         if n % 5 == 0 {
             w.patch(&i, json!({"archived":true})).await.unwrap();
         }
@@ -1029,12 +1161,18 @@ async fn a_quiet_project_steps_aside_and_says_so() {
     w.age(TWO_WEEKS + 1).await;
     assert_eq!(w.sweep().await, 2);
     assert_eq!(w.projects(false).await.len(), 0);
-    // Only the lead hears about it.
-    let told = w.signals("project").await;
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert_eq!(told[0]["text"], "Website is quiet, archived");
-    assert_eq!(told[0]["to"], json!([w.bob.actor]));
-    assert_eq!(told[0]["kind"], "outcome");
+    // The lead hears about it, and the owner of the workspace where there is none.
+    let mut told = w.signals("project").await;
+    told.sort_by_key(|t| t["text"].to_string());
+    assert_eq!(told.len(), 2, "{told:?}");
+    for (n, text, to) in [
+        (0, "Lone is quiet, archived", w.ada),
+        (1, "Website is quiet, archived", w.bob),
+    ] {
+        assert_eq!(told[n]["text"], text);
+        assert_eq!(told[n]["to"], json!([to.actor]));
+        assert_eq!(told[n]["kind"], "outcome");
+    }
     ada.follow(&w).await;
     let key = ("issue".to_owned(), s(&i["id"]).to_owned());
     assert!(
@@ -1046,12 +1184,15 @@ async fn a_quiet_project_steps_aside_and_says_so() {
     let shown =
         |c: &Client| c.rows[&("project".to_owned(), s(&project["id"]).to_owned())]["data"].clone();
     assert_eq!(shown(&ada)["quiet"], day(0));
+    let named = json!({"id":project["id"]});
+    let named = w.ok(w.ada, "project.list", named).await;
+    assert_eq!(named["items"][0]["quiet"], day(0));
 
     // Once is enough, today and after two more weeks.
     assert_eq!(w.sweep().await, 0);
     w.age(TWO_WEEKS + 1).await;
     assert_eq!(w.sweep().await, 0);
-    assert_eq!(w.signals("project").await.len(), 1);
+    assert_eq!(w.signals("project").await.len(), 2);
 
     // Undo gives it two new weeks.
     let event = w.event("project", &project).await;
@@ -1097,12 +1238,171 @@ async fn release_day_archives_nothing() {
     let w = World::new().await;
     w.project(json!({})).await;
     w.age(100 * 24).await;
-    w.sql("UPDATE workspaces SET quiet_from=now() WHERE id=$1")
+    w.sql("UPDATE projects SET quiet_from=now() WHERE workspace_id=$1")
         .await;
     assert_eq!(w.sweep().await, 0);
-    w.sql("UPDATE workspaces SET quiet_from=now()-interval '15 days' WHERE id=$1")
+    w.sql("UPDATE projects SET quiet_from=now()-interval '15 days' WHERE workspace_id=$1")
         .await;
     assert_eq!(w.sweep().await, 1);
+}
+
+/// An import brings projects with the dates they had, and none of what happened in them.
+#[tokio::test]
+async fn an_imported_project_gets_its_two_weeks() {
+    let w = World::new().await;
+    w.sql(
+        "WITH p AS (INSERT INTO projects(workspace_id,slug,name,tier,created_at,updated_at)
+           SELECT $1,'old-'||n,'Old '||n,'firma',now()-interval '2 years',now()-interval '1 year' FROM generate_series(1,100) n RETURNING id)
+         INSERT INTO issues(workspace_id,number,title,creator_id,project_id,status,created_at)
+           SELECT $1,row_number() OVER (),'Todo',(SELECT id FROM actors WHERE workspace_id=$1 AND role='owner'),id,'todo',now()-interval '2 years' FROM p",
+    )
+    .await;
+    assert_eq!(w.sweep().await, 0);
+    assert_eq!(w.signals("request").await.len(), 0, "and nobody is asked");
+}
+
+#[tokio::test]
+async fn everybody_hears_of_a_sweep_once() {
+    let w = World::new().await;
+    let carl = w.actor("carl", None).await;
+    let left = w.actor("left", None).await;
+    for sql in [
+        "UPDATE actors SET role='owner' WHERE workspace_id=$1 AND handle='carl'",
+        "UPDATE actors SET enabled=false WHERE workspace_id=$1 AND handle='left'",
+    ] {
+        w.sql(sql).await;
+    }
+    w.busy(8).await;
+    for _ in 0..4 {
+        w.project(json!({})).await;
+    }
+    for name in ["Lone", "Lost"] {
+        w.project(json!({"name":name,"lead_id":null})).await;
+    }
+    let own = w.project(json!({"lead_id":w.agent.actor})).await;
+    let orphan = w.project(json!({"name":"Orphan"})).await;
+    sqlx::query("UPDATE projects SET lead_id=$2 WHERE workspace_id=$1 AND id=$3::uuid")
+        .bind(w.ws)
+        .bind(left.actor)
+        .bind(s(&orphan["id"]))
+        .execute(&w.admin)
+        .await
+        .unwrap();
+    w.age(TWO_WEEKS + 1).await;
+    assert_eq!(w.sweep().await, 8);
+    let mut told: Vec<(Value, Value, Value)> = vec![];
+    for t in w.signals("project").await {
+        told.push((t["to"].clone(), t["text"].clone(), t["event_id"].clone()));
+    }
+    assert_eq!(told.len(), 3, "{told:?}");
+    // What an agent leads is news for its person, and what nobody leads for the owners.
+    for (who, many) in [(w.bob, 4), (w.ada, 4), (carl, 3)] {
+        let (_, text, event) = told
+            .iter()
+            .find(|t| t.0 == json!([who.actor]))
+            .unwrap_or_else(|| panic!("{told:?}"));
+        let expected =
+            format!("{many} projects went quiet. They are archived, open one to bring it back.");
+        assert_eq!(*text, expected);
+        // The list is behind it, for them alone.
+        let events = w.ok(who, "event.list", json!({"limit":50})).await;
+        let events = events["items"].as_array().unwrap();
+        let lists: Vec<_> = events
+            .iter()
+            .filter(|e| e["op"] == "sweep.projects")
+            .collect();
+        assert_eq!(lists.len(), 1);
+        assert_eq!(lists[0]["id"], *event);
+        assert_eq!(lists[0]["subjects"].as_array().unwrap().len(), many);
+    }
+    // Each of them comes back alone.
+    let one = w.event("project", &own).await;
+    let one = if one["op"] == "sweep.projects" {
+        let all = json!({"subject":format!("project:{}", s(&own["id"])),"limit":5});
+        let all = w.ok(w.ada, "event.list", all).await["items"].clone();
+        let all = all.as_array().unwrap().iter();
+        all.clone()
+            .find(|e| e["op"] == "sweep.project")
+            .unwrap()
+            .clone()
+    } else {
+        one
+    };
+    w.undo(w.ada, &one).await.unwrap();
+    assert_eq!(w.projects(false).await.len(), 1);
+}
+
+#[tokio::test]
+async fn more_than_half_of_all_projects_need_a_yes() {
+    for answer in ["Archive them", "Keep them", ""] {
+        let w = World::new().await;
+        for _ in 0..3 {
+            w.project(json!({})).await;
+        }
+        w.age(TWO_WEEKS + 1).await;
+        for _ in 0..3 {
+            assert_eq!(w.sweep().await, 0);
+        }
+        // One question to one owner, however often the sweep runs.
+        let asked = w.signals("request").await;
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert_eq!(asked[0]["to"], json!([w.ada.actor]));
+        assert_eq!(asked[0]["kind"], "approval");
+        let waiting = w.ok(w.ada, "inbox.list", json!({})).await;
+        assert_eq!(waiting["total_count"], 1);
+        let card = waiting["items"][0].to_string();
+        assert!(card.contains("in 3 of 5 projects"), "{card}");
+        let request = s(&asked[0]["subject"]).strip_prefix("request:").unwrap();
+        if answer.is_empty() {
+            // No answer is a no.
+            w.sql("UPDATE requests SET deadline=now()-interval '1 minute' WHERE workspace_id=$1")
+                .await;
+        } else {
+            let reply =
+                json!({"id":request,"expected":"1","reply":{"type":"answer","text":answer}});
+            w.ok(w.ada, "request.answer", reply).await;
+        }
+        let yes = answer == "Archive them";
+        assert_eq!(w.sweep().await, if yes { 3 } else { 0 }, "{answer}");
+        if yes {
+            let told = w.signals("project").await;
+            assert_eq!(told.len(), 1, "{told:?}");
+            continue;
+        }
+        // Nobody is asked again, and once it is no longer most of them they step aside as usual.
+        w.age(TWO_WEEKS + 1).await;
+        assert_eq!(w.sweep().await, 0);
+        let approvals = w.signals("request").await;
+        let approvals = approvals.iter().filter(|s| s["kind"] == "approval");
+        assert_eq!(approvals.count(), 1);
+        w.busy(1).await;
+        assert_eq!(w.sweep().await, 3);
+    }
+}
+
+#[tokio::test]
+async fn an_agent_that_starts_work_wakes_the_project() {
+    let w = World::new().await;
+    let project = w.project(json!({})).await;
+    let inside = json!({"title":"One","project":project["id"]});
+    let (i, outside) = (w.issue(inside).await, w.issue(json!({"title":"Two"})).await);
+    let mut ada = Client::load(&w, w.ada).await;
+    w.age(TWO_WEEKS + 1).await;
+    assert_eq!(w.sweep().await, 1);
+    let session = id();
+    for (state, issue, awake) in [
+        ("working", &outside, 0),
+        ("idle", &i, 0),
+        ("working", &i, 1),
+        ("working", &i, 1),
+    ] {
+        let beat = json!({"session_id":session,"state":state,"issue":issue["id"],"listener":false});
+        w.ok(w.agent, "session.beat", beat).await;
+        assert_eq!(w.projects(false).await.len(), awake, "{state}");
+        ada.follow(&w).await;
+    }
+    let event = w.event("project", &project).await;
+    assert_eq!(event["actor"], json!(w.agent.actor));
 }
 
 #[tokio::test]
@@ -1351,7 +1651,7 @@ async fn what_rests_on_an_archived_record_goes_and_comes_back_with_it() {
 }
 
 #[tokio::test]
-async fn a_database_with_data_gets_its_order() {
+async fn a_database_with_data_gets_its_order_and_its_clock() {
     let name = format!("zack_records_{}", Id::new_v4().simple());
     let admin = PgPoolOptions::new()
         .max_connections(1)
@@ -1382,6 +1682,7 @@ async fn a_database_with_data_gets_its_order() {
     for slug in ["one", "two"] {
         sqlx::query(
             "WITH w AS (INSERT INTO workspaces(slug) VALUES($1) RETURNING id),
+             p AS (INSERT INTO projects(workspace_id,slug,name,tier,created_at) SELECT id,'site','Site','firma',now()-interval '1 year' FROM w),
              a AS (INSERT INTO actors(workspace_id,name,handle,kind) SELECT id,'Ada','ada','human' FROM w RETURNING workspace_id,id),
              l AS (INSERT INTO labels(workspace_id,name,color) SELECT id,'bug','red' FROM w)
              INSERT INTO issues(workspace_id,number,title,creator_id,priority)
@@ -1392,11 +1693,6 @@ async fn a_database_with_data_gets_its_order() {
         .await
         .unwrap();
     }
-    // The clock of the quiet projects starts now, not when the workspace was made.
-    sqlx::query("UPDATE workspaces SET created_at=now()-interval '1 year'")
-        .execute(&pool)
-        .await
-        .unwrap();
     for _ in 0..2 {
         zack_core::run_migrations(&pool, &migrations())
             .await
@@ -1404,7 +1700,7 @@ async fn a_database_with_data_gets_its_order() {
     }
     let kept: (i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM issues WHERE position=number AND rev=1),
-           (SELECT count(*) FROM workspaces WHERE quiet_from>now()-interval '1 hour'),(SELECT count(*) FROM labels)",
+           (SELECT count(*) FROM projects WHERE quiet_from>now()-interval '1 hour'),(SELECT count(*) FROM labels)",
     )
     .fetch_one(&pool)
     .await
@@ -1423,4 +1719,167 @@ async fn a_database_with_data_gets_its_order() {
         .execute(&admin)
         .await
         .unwrap();
+}
+
+/// Two archivings look the same from the outside. Taking back the older one would undo the newer.
+#[tokio::test]
+async fn an_archive_is_taken_back_only_while_nothing_happened_since() {
+    let w = World::new().await;
+    let project = w.project(json!({})).await;
+    let label = json!({"id":id(),"name":"bug","color":"red"});
+    let mut milestone = json!({"id":id(),"name":"Beta"});
+    milestone["project"] = project["id"].clone();
+    let mut cycle = json!({"id":id(),"name":"May","start":"2030-05-01","end":"2030-06-01"});
+    cycle["project"] = project["id"].clone();
+    let view =
+        json!({"id":id(),"name":"Mine","filter":{},"layout":"list","visibility":"workspace"});
+    let shop = json!({"id":id(),"name":"Shop","slug":"shop","tier":"firma","health":"unknown","archived":false});
+    let issue = w.issue(json!({"title":"One"})).await;
+    for (kind, op, record) in [
+        ("issue", "issue.update", issue),
+        ("label", "label.save", label),
+        ("milestone", "milestone.save", milestone),
+        ("cycle", "cycle.save", cycle),
+        ("saved_view", "view.save", view),
+        ("project", "project.save", shop),
+    ] {
+        if kind != "issue" {
+            let mut new = record.clone();
+            new["expected"] = "0".into();
+            w.ok(w.ada, op, new).await;
+        }
+        let mut rev = 1;
+        let about = json!({"id":record["id"]});
+        let mut events = vec![];
+        for (archived, name) in [(true, "One"), (false, "Two"), (true, "Two"), (false, "Two")] {
+            let mut input = json!({"id":record["id"],"expected":rev.to_string()});
+            if kind == "issue" {
+                input["patch"] = json!({"archived":archived});
+                if name == "Two" && events.len() == 1 {
+                    input["patch"]["title"] = name.into();
+                }
+            } else {
+                merge(&mut input, record.clone());
+                merge(
+                    &mut input,
+                    json!({"archived":archived,"name":format!("{name} {kind}")}),
+                );
+            }
+            w.ok(w.ada, op, input).await;
+            rev += 1;
+            events.push(w.event(kind, &about).await);
+        }
+        for old in &events[..3] {
+            assert_eq!(w.undo(w.ada, old).await, Err(StaleRevision), "{kind}");
+        }
+        // Somebody changes it, and takes that back. Until then their work would vanish with it.
+        let mut edit = json!({"id":record["id"],"expected":rev.to_string()});
+        if kind == "issue" {
+            edit["patch"] = json!({"title":"Three"});
+        } else {
+            merge(&mut edit, record.clone());
+            edit["name"] = "Three".into();
+        }
+        w.ok(w.bob, op, edit).await;
+        let edited = w.event(kind, &about).await;
+        assert_eq!(
+            w.undo(w.ada, &events[3]).await,
+            Err(StaleRevision),
+            "{kind}"
+        );
+        w.undo(w.bob, &edited).await.unwrap();
+        w.undo(w.ada, &events[3]).await.unwrap();
+        let last = w.event(kind, &about).await;
+        assert_eq!(last["changes"][0]["field"], "archived", "{kind}: {last}");
+    }
+
+    let i = w.issue(json!({"title":"Talk"})).await;
+    let gone = w.patch(&i, json!({"archived":true})).await.unwrap();
+    w.patch(&gone, json!({"archived":false})).await.unwrap();
+    let back = w.event("issue", &i).await;
+    let word = json!({"id":id(),"issue":i["id"],"body":"Good that it is back"});
+    w.ok(w.bob, "issue.comment", word).await;
+    assert_eq!(w.undo(w.ada, &back).await, Err(StaleRevision));
+}
+
+/// A relation between a shared and a private issue is known to one person, whichever end goes.
+#[tokio::test]
+async fn nobody_hears_of_a_relation_to_an_issue_they_cannot_see() {
+    let w = World::new().await;
+    let shared = w.issue(json!({"title":"Shared"})).await;
+    let secret = w.issue(json!({"title":"Mine","scope":"private"})).await;
+    let relate = json!({"id":shared["id"],"expected":"1","to":secret["id"],"relation":"relates","remove":false});
+    w.ok(w.ada, "issue.relate", relate).await;
+    let (mut ada, mut bob) = (Client::load(&w, w.ada).await, Client::load(&w, w.bob).await);
+    assert_eq!(
+        (
+            ada.number_of("issue_relation"),
+            bob.number_of("issue_relation")
+        ),
+        (1, 0)
+    );
+    for issue in [&shared, &secret] {
+        for archived in [true, false] {
+            let rev: i64 =
+                sqlx::query_scalar("SELECT rev FROM issues WHERE workspace_id=$1 AND id=$2::uuid")
+                    .bind(w.ws)
+                    .bind(s(&issue["id"]))
+                    .fetch_one(&w.admin)
+                    .await
+                    .unwrap();
+            let now = json!({"id":issue["id"],"rev":rev.to_string()});
+            w.patch(&now, json!({"archived":archived})).await.unwrap();
+            let heard = bob.news(&w).await;
+            let mut expected = vec![];
+            if issue["id"] == shared["id"] {
+                expected.push(("issue".to_owned(), archived));
+            }
+            assert_eq!(heard, expected);
+            for client in [&mut ada, &mut bob] {
+                client.follow(&w).await;
+            }
+            assert_eq!(ada.number_of("issue_relation"), usize::from(!archived));
+        }
+    }
+}
+
+#[tokio::test]
+async fn sessions_and_answers_follow_their_issue_out_and_back() {
+    let w = World::new().await;
+    let i = w.issue(json!({"title":"One"})).await;
+    let beat = json!({"session_id":id(),"state":"working","issue":i["id"],"listener":false});
+    let session = w.ok(w.agent, "session.beat", beat).await;
+    let ask = json!({"id":id(),"to":w.bob.actor,"issue":i["id"],"question":"Blue?","fallback":"Blue","deadline":hour(2)});
+    let asked = w.ok(w.agent, "request.ask", ask).await;
+    let answer =
+        json!({"id":asked["id"],"expected":asked["rev"],"reply":{"type":"answer","text":"Red"}});
+    w.ok(w.bob, "request.answer", answer).await;
+    let mut bob = Client::load(&w, w.bob).await;
+    let mut now = w.get(&i).await;
+    for archived in [true, false] {
+        now = w.patch(&now, json!({"archived":archived})).await.unwrap();
+        bob.follow(&w).await;
+        for (kind, id) in [("agent_session", &session["id"]), ("request", &asked["id"])] {
+            let named = bob
+                .data(kind, id)
+                .get("issue")
+                .is_some_and(|i| !i.is_null());
+            assert_eq!(named, !archived, "{kind}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn sub_issues_come_in_the_order_of_the_list() {
+    let w = World::new().await;
+    let parent = w.issue(json!({"title":"Parent"})).await;
+    let mut made = vec![];
+    for title in ["a", "b"] {
+        let child = json!({"title":title,"parent":parent["id"]});
+        made.push(w.issue(child).await);
+    }
+    let b = w.patch(&made[1], json!({"first":true})).await.unwrap();
+    let whole = w.get(&parent).await;
+    assert_eq!(whole["children"], json!([b["id"], made[0]["id"]]));
+    assert_eq!(w.get(&b).await["position"], b["position"]);
 }

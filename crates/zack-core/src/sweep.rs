@@ -18,6 +18,8 @@ pub struct SweepReport {
     pub leases: u32,
     pub credentials: u32,
     pub projects: u32,
+    /// Questions about quiet projects.
+    pub asked: u32,
 }
 impl SweepReport {
     fn add(&mut self, other: &Self) {
@@ -29,6 +31,7 @@ impl SweepReport {
         self.leases += other.leases;
         self.credentials += other.credentials;
         self.projects += other.projects;
+        self.asked += other.asked;
     }
     fn changed(&self) -> bool {
         self.proposals
@@ -37,6 +40,7 @@ impl SweepReport {
             + self.leases
             + self.credentials
             + self.projects
+            + self.asked
             > 0
     }
 }
@@ -53,7 +57,7 @@ pub async fn run_sweep_once(core: &Core) -> Result<SweepReport, ErrorCode> {
          OR EXISTS(SELECT FROM key_leases WHERE workspace_id=w.id AND state='active' AND expires_at<=now())
          OR EXISTS(SELECT FROM one_use_secrets WHERE workspace_id=w.id AND wrapped_dek IS NOT NULL AND expires_at<=now())
          OR EXISTS(SELECT FROM projects WHERE workspace_id=w.id AND archived_at IS NULL
-              AND greatest(created_at,w.quiet_from)<=now()-interval '14 days')
+              AND quiet_from<=now()-interval '14 days')
          ORDER BY w.id",
     )
     .fetch_all(&core.pool)
@@ -131,7 +135,7 @@ async fn overdue(pool: &PgPool, workspace: Id) -> Result<(SweepReport, Option<Hi
     report.leases = leases(&mut tx, workspace, time).await?;
     report.credentials = credentials(&mut tx, workspace, time).await?;
     // Last, so that a question which just ran out holds nothing up any more.
-    report.projects = crate::quiet::sweep(&mut tx, workspace, time).await?;
+    (report.projects, report.asked) = crate::quiet::sweep(&mut tx, workspace, time).await?;
     if !report.changed() {
         tx.rollback().await.map_err(db)?;
         return Ok((report, None));

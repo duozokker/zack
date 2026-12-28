@@ -1,10 +1,11 @@
 //! Projects nobody touches step aside, and come back with the next thing that happens in them.
 
-use crate::access::{accountable, db, json, object};
+use crate::access::{db, json, object};
 use crate::projects::told;
 use crate::sync::{Audience, Frame, Origin, diff};
-use crate::{Tx, issue_asked, ready};
-use zack_proto::{EntityKind, ErrorCode, Id, Project, SignalKind, Time};
+use crate::{Tx, human_of, issue_asked, ready};
+use std::collections::BTreeMap;
+use zack_proto::{EntityKind, ErrorCode, Id, SignalKind, Time};
 
 const QUIET_DAYS: i64 = 14;
 
@@ -50,13 +51,42 @@ macro_rules! touched {
     };
 }
 
-/// Archive every project without an entry for two weeks and tell its lead. Whatever still waits for
-/// somebody, or for a day to come, keeps a project here.
-pub(crate) async fn sweep(tx: &mut Tx<'_>, workspace: Id, time: Time) -> Result<u32, ErrorCode> {
+/// A project with its name and the person who leads it, if there is one.
+type Still = (Id, String, Option<Id>);
+const ARCHIVE: &str = "Archive them";
+const KEEP: &str = "Keep them";
+/// How many names a question holds. The project list has the rest.
+const NAMED: usize = 8;
+
+/// Archive every project without an entry for two weeks and tell its lead, or the owners of the
+/// workspace if it has none. Whatever still waits for somebody, or for a day to come, keeps a project
+/// here. More than half of all projects at once is no quiet project any more, so an owner decides that.
+///
+/// Returns how many were archived and how many questions were asked.
+pub(crate) async fn sweep(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    time: Time,
+) -> Result<(u32, u32), ErrorCode> {
     let since = time - chrono::Duration::days(QUIET_DAYS);
-    let still: Vec<(Id, Option<Id>)> = sqlx::query_as(concat!(
-        "SELECT p.id,p.lead_id FROM projects p JOIN workspaces w ON w.id=p.workspace_id
-         WHERE p.workspace_id=$1 AND p.archived_at IS NULL AND p.created_at<=$2 AND w.quiet_from<=$2
+    let asked: Option<(bool, bool, Time)> = sqlx::query_as(
+        "SELECT q.state='pending',coalesce(q.outcome->>'text'=$2,false),q.updated_at
+         FROM workspaces w JOIN requests q ON q.workspace_id=w.id AND q.id=w.quiet_ask WHERE w.id=$1",
+    )
+    .bind(workspace)
+    .bind(ARCHIVE)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)?;
+    // Nothing happens while the owner thinks about it. A no gives all of them two more weeks.
+    if asked.is_some_and(|(open, yes, at)| open || !yes && at > since) {
+        return Ok((0, 0));
+    }
+    let still: Vec<Still> = sqlx::query_as(concat!(
+        "SELECT p.id,p.name,(SELECT l.id FROM actors l WHERE l.workspace_id=$1 AND l.enabled AND l.archived_at IS NULL AND l.id=",
+        human_of!("p.workspace_id", "p.lead_id"),
+        ") FROM projects p
+         WHERE p.workspace_id=$1 AND p.archived_at IS NULL AND p.quiet_from<=$2
            AND (p.target_date IS NULL OR p.target_date<$3)
            AND NOT EXISTS(SELECT FROM milestones m WHERE m.workspace_id=$1 AND m.project_id=p.id AND m.archived_at IS NULL AND m.due_on>=$3)
            -- The end of a cycle is the first day after it.
@@ -71,7 +101,7 @@ pub(crate) async fn sweep(tx: &mut Tx<'_>, workspace: Id, time: Time) -> Result<
         issue_asked!(),
         "    OR EXISTS(SELECT FROM agent_sessions s WHERE s.workspace_id=$1 AND s.issue_id=i.id AND s.archived_at IS NULL
                   AND s.state<>'idle' AND s.last_seen>clock_timestamp()-make_interval(secs=>$4))))
-         ORDER BY p.id"
+         ORDER BY p.name,p.id"
     ))
     .bind(workspace)
     .bind(since)
@@ -81,7 +111,7 @@ pub(crate) async fn sweep(tx: &mut Tx<'_>, workspace: Id, time: Time) -> Result<
     .await
     .map_err(db)?;
     if still.is_empty() {
-        return Ok(0);
+        return Ok((0, 0));
     }
     let busy: Vec<Option<Id>> = sqlx::query_scalar(touched!("e.created_at>$2"))
         .bind(workspace)
@@ -89,51 +119,116 @@ pub(crate) async fn sweep(tx: &mut Tx<'_>, workspace: Id, time: Time) -> Result<
         .fetch_all(&mut **tx)
         .await
         .map_err(db)?;
-    let mut archived = 0;
-    for (id, lead) in still {
-        if busy.contains(&Some(id)) {
-            continue;
-        }
-        let lead = match lead {
-            Some(lead) => Some(accountable(tx, workspace, lead).await?),
-            None => None,
-        };
-        let Some(actor) = (match lead {
-            Some(lead) => Some(lead),
-            None => somebody(tx, workspace).await?,
-        }) else {
-            continue;
-        };
-        let mut frame = Frame::default();
-        let (event, project) = turn(tx, workspace, &mut frame, id, true).await?;
-        frame.signal(
-            event,
-            SignalKind::Outcome,
-            object("project", id),
-            Some(format!("{} is quiet, archived", project.name)),
-            lead.into_iter().collect(),
-            None,
-        );
-        let origin = Origin {
-            workspace,
-            actor,
-            connection: None,
-        };
-        frame.stage(tx, origin).await?;
-        archived += 1;
-    }
-    Ok(archived)
-}
-/// Nobody leads it, so the entry stands under whoever has been here longest.
-async fn somebody(tx: &mut Tx<'_>, workspace: Id) -> Result<Option<Id>, ErrorCode> {
-    sqlx::query_scalar(
-        "SELECT id FROM actors WHERE workspace_id=$1 AND kind='human' AND enabled AND archived_at IS NULL
-         ORDER BY created_at,id LIMIT 1",
+    let quiet: Vec<_> = still
+        .into_iter()
+        .filter(|(id, ..)| !busy.contains(&Some(*id)))
+        .collect();
+    let owners = owners(tx, workspace).await?;
+    let Some(owner) = owners.first() else {
+        return Ok((0, 0));
+    };
+    let by = |actor: Id| Origin {
+        workspace,
+        actor,
+        connection: None,
+    };
+    let all: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM projects WHERE workspace_id=$1 AND archived_at IS NULL",
     )
     .bind(workspace)
-    .fetch_optional(&mut **tx)
+    .fetch_one(&mut **tx)
     .await
-    .map_err(db)
+    .map_err(db)?;
+    let agreed = asked.is_some_and(|(_, yes, _)| yes);
+    if quiet.len() as i64 * 2 > all && !agreed {
+        // Once is enough. Whoever said no does not have to say it again.
+        if asked.is_some() {
+            return Ok((0, 0));
+        }
+        let names: Vec<&str> = quiet.iter().take(NAMED).map(|q| q.1.as_str()).collect();
+        let more = match quiet.len().saturating_sub(NAMED) {
+            0 => String::new(),
+            n => format!(" and {n} more"),
+        };
+        let question = format!(
+            "Nothing happened in {} of {all} projects for two weeks. Archive them? {}{more}",
+            quiet.len(),
+            names.join(", ")
+        );
+        let deadline = time + chrono::Duration::days(QUIET_DAYS);
+        let options = [ARCHIVE, KEEP];
+        let ask =
+            crate::requests::ask_owner(tx, by(*owner), question, options, KEEP, deadline).await?;
+        set_question(tx, workspace, Some(ask)).await?;
+        return Ok((0, 1));
+    }
+    if quiet.is_empty() {
+        return Ok((0, 0));
+    }
+    // Everybody hears of their projects in one notice, however many there are.
+    let mut news: BTreeMap<Id, Vec<(Id, &Still)>> = BTreeMap::new();
+    for project in &quiet {
+        let people = match &project.2 {
+            Some(lead) => std::slice::from_ref(lead),
+            None => &owners[..],
+        };
+        let mut frame = Frame::default();
+        let event = turn(tx, workspace, &mut frame, project.0, true).await?;
+        frame.stage(tx, by(people[0])).await?;
+        for person in people {
+            news.entry(*person).or_default().push((event, project));
+        }
+    }
+    for (person, projects) in news {
+        let mut frame = Frame::default();
+        let subject = object("project", projects[0].1.0);
+        let (event, text) = if let [(event, project)] = projects[..] {
+            (event, format!("{} is quiet, archived", project.1))
+        } else {
+            let list = projects.iter().map(|(_, p)| object("project", p.0));
+            let mine = Audience::actors([person]);
+            (
+                frame.event("sweep.projects", list.collect(), vec![], false, mine),
+                format!(
+                    "{} projects went quiet. They are archived, open one to bring it back.",
+                    projects.len()
+                ),
+            )
+        };
+        let to = vec![person];
+        frame.signal(event, SignalKind::Outcome, subject, Some(text), to, None);
+        frame.stage(tx, by(person)).await?;
+    }
+    if asked.is_some() {
+        set_question(tx, workspace, None).await?;
+    }
+    Ok((u32::try_from(quiet.len()).unwrap_or(u32::MAX), 0))
+}
+async fn set_question(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    request: Option<Id>,
+) -> Result<(), ErrorCode> {
+    sqlx::query("UPDATE workspaces SET quiet_ask=$2 WHERE id=$1")
+        .bind(workspace)
+        .bind(request)
+        .execute(&mut **tx)
+        .await
+        .map_err(db)?;
+    Ok(())
+}
+/// The owners of the workspace. Without one it is whoever has been here longest.
+async fn owners(tx: &mut Tx<'_>, workspace: Id) -> Result<Vec<Id>, ErrorCode> {
+    let people: Vec<(Id, bool)> = sqlx::query_as(
+        "SELECT id,role='owner' FROM actors WHERE workspace_id=$1 AND kind='human' AND enabled AND archived_at IS NULL
+         ORDER BY role<>'owner',created_at,id",
+    )
+    .bind(workspace)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    let owners = people.iter().take_while(|p| p.1).count();
+    Ok(people.iter().take(owners.max(1)).map(|p| p.0).collect())
 }
 
 /// Bring back the quiet projects in which the running commit did something. `next_seq` calls this,
@@ -152,7 +247,12 @@ pub(crate) async fn wake(tx: &mut Tx<'_>, workspace: Id) -> Result<(), ErrorCode
     let next = crate::sync::pending_seq(tx, workspace).await?;
     // A save of the project itself says whether it is there. One that is only suggested would be
     // outdated at once if it moved the project it is about.
-    let entries = touched!("e.sync_seq=$2 AND e.op<>'project.save'");
+    // Presence leaves no entry about an issue, so a session that begins to work is looked at itself.
+    let entries = concat!(
+        touched!("e.sync_seq=$2 AND e.op<>'project.save'"),
+        " UNION SELECT i.project_id FROM agent_sessions s JOIN issues i ON i.workspace_id=$1 AND i.id=s.issue_id
+           WHERE s.workspace_id=$1 AND s.updated_at=now() AND s.state<>'idle' AND s.archived_at IS NULL"
+    );
     let touched: Vec<Option<Id>> = sqlx::query_scalar(entries)
         .bind(workspace)
         .bind(next.get())
@@ -196,7 +296,7 @@ async fn turn(
     frame: &mut Frame,
     id: Id,
     quiet: bool,
-) -> Result<(Id, Project), ErrorCode> {
+) -> Result<Id, ErrorCode> {
     let find = crate::projects::projects;
     let gone = ErrorCode::Unavailable;
     let old = find(tx, workspace, &[id]).await?.pop().ok_or(gone)?;
@@ -222,5 +322,5 @@ async fn turn(
     let event = frame.event(op, vec![subject], changes, quiet, Audience::workspace());
     frame.upsert("project", id, new.rev);
     ready::follow(tx, workspace, frame, &[], Some(id)).await?;
-    Ok((event, new))
+    Ok(event)
 }

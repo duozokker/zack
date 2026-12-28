@@ -638,7 +638,7 @@ async fn render(app: &App, tx: &mut Tx<'_>, j: &Job, existing: bool) -> Result<V
     let id: Id = id.parse().map_err(|_| Skip("invalid_item"))?;
     let mut buttons = vec![];
     let (text, path, fallback) = if kind == "issue" {
-        let r=sqlx::query("SELECT number,title,assignee_id,status,scope FROM issues WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL")
+        let r=sqlx::query("SELECT number,title,assignee_id,status,scope,archived_at IS NOT NULL AS archived FROM issues WHERE workspace_id=$1 AND id=$2")
           .bind(j.ws).bind(id).fetch_optional(&mut **tx).await?.ok_or(Skip("removed"))?;
         let assigned = r.get::<Option<Id>, _>("assignee_id") == Some(j.person);
         let status = r.get::<&str, _>("status");
@@ -650,6 +650,10 @@ async fn render(app: &App, tx: &mut Tx<'_>, j: &Job, existing: bool) -> Result<V
                 json!({"text":"Private issue","blocks":[{"type":"section","text":{"type":"plain_text","text":"This issue is now private."}}]}),
             );
         }
+        let archived = r.get::<bool, _>("archived");
+        if archived && !existing {
+            return Err(Skip("removed"));
+        }
         if !existing
             && ((j.event == "issue.assigned"
                 && (!assigned || matches!(status, "done" | "canceled")))
@@ -658,6 +662,7 @@ async fn render(app: &App, tx: &mut Tx<'_>, j: &Job, existing: bool) -> Result<V
             return Err(Skip("superseded"));
         }
         let label = match status {
+            _ if archived => "Archived",
             "done" => "Completed",
             "canceled" => "Canceled",
             "in_progress" if assigned => "In progress",
