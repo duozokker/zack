@@ -116,6 +116,19 @@ fn issue(
 /// The highest number given out so far. Approving the first draft makes Z-63.
 pub const LAST_NUMBER: u32 = 62;
 
+/// Noon of the day the sample data stands still at, in unix seconds.
+const NOW: i64 = 1_798_372_800;
+/// "3h" in seconds.
+fn age(up: &str) -> i64 {
+    let unit = match up.chars().last() {
+        Some('m') => 60,
+        Some('h') => 3_600,
+        Some('d') => 86_400,
+        _ => return 0,
+    };
+    up[..up.len() - 1].parse::<i64>().unwrap_or(0) * unit
+}
+
 pub fn db() -> Db {
     let mut db = Db {
         me: s("leo"),
@@ -123,6 +136,8 @@ pub fn db() -> Db {
         projects: projects(),
         agents: agents(),
         issues: issues(),
+        labels: vec![],
+        stamp: Stamp::default(),
         inbox: inbox(),
         snoozed: vec![],
         quiet: vec![
@@ -315,6 +330,26 @@ pub fn db() -> Db {
             i.parent = parent;
         }
     }
+    let products: Vec<String> = db
+        .projects
+        .iter()
+        .filter(|p| p.product)
+        .map(|p| p.id.clone())
+        .collect();
+    for i in &mut db.issues {
+        i.sided = products.contains(&i.project);
+        i.creator = if i.draft { i.who.clone() } else { s("leo") };
+        i.changed = NOW - age(&i.up);
+    }
+    db.labels = db
+        .labels()
+        .into_iter()
+        .map(|name| Label {
+            id: name.clone(),
+            name,
+            remote: None,
+        })
+        .collect();
     db.derive();
     db
 }

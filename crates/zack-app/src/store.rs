@@ -22,6 +22,7 @@ pub const SCHEMA: &str = r#"
  CREATE TABLE IF NOT EXISTS conflicts(
   key TEXT PRIMARY KEY NOT NULL,local TEXT NOT NULL,remote TEXT NOT NULL
  );
+ CREATE TABLE IF NOT EXISTS drafts(key TEXT PRIMARY KEY NOT NULL,text TEXT NOT NULL);
 "#;
 
 /// The replica's one checkpoint row. It also says whose replica this is.
@@ -149,6 +150,54 @@ impl Delta {
             _ => None,
         }
     }
+}
+
+/// A save that replaces a whole object: the kind of its row, and every field with whether it can be
+/// empty. A field that is not in a queued input is empty on purpose.
+type Whole = (&'static str, &'static [(&'static str, bool)]);
+pub(crate) fn whole(op: &str) -> Option<Whole> {
+    Some(match op {
+        "project.save" => (
+            "project",
+            &[
+                ("name", false),
+                ("slug", false),
+                ("tier", false),
+                ("side", true),
+                ("goal", true),
+                ("lead_id", true),
+                ("start_date", true),
+                ("target_date", true),
+                ("health", false),
+                ("archived", false),
+            ],
+        ),
+        "milestone.save" => (
+            "milestone",
+            &[("project", false), ("name", false), ("due_on", true)],
+        ),
+        "cycle.save" => (
+            "cycle",
+            &[
+                ("project", true),
+                ("name", false),
+                ("start", false),
+                ("end", false),
+            ],
+        ),
+        "page.save" => (
+            "page",
+            &[
+                ("slug", false),
+                ("title", false),
+                ("markdown", false),
+                ("project", true),
+                ("purpose", false),
+                ("scope", false),
+            ],
+        ),
+        _ => return None,
+    })
 }
 
 /// A local write waiting for the server.
@@ -446,6 +495,8 @@ impl Store {
                 },
             )
             .optional()?
+        } else if let Some(whole) = whole(&p.op) {
+            Self::touched(db, p, whole)?
         } else {
             None
         };
@@ -455,6 +506,35 @@ impl Store {
             params![p.key, p.op, p.input.to_string(), p.base_rev, before],
         )?;
         Ok(())
+    }
+
+    /// The fields a whole save really changes, with the values the person saw before.
+    fn touched(db: &Connection, p: &Pending, (kind, fields): Whole) -> Result<Option<String>> {
+        let id = p.input["id"].as_str();
+        let row = db
+            .query_row(
+                "SELECT json FROM replica WHERE kind=?1 AND id=?2 AND rev=?3",
+                params![kind, id, p.base_rev],
+                |r| Ok(json(r.get(0)?)),
+            )
+            .optional()?;
+        let Some(mut row) = row else { return Ok(None) };
+        let mut earlier = db.prepare_cached(
+            "SELECT input FROM pending WHERE op=?1 AND json_extract(input,'$.id')=?2
+             AND json_type(input,'$.evidence') IS NULL ORDER BY order_no",
+        )?;
+        for edit in earlier.query_map(params![p.op, id], |r| Ok(json(r.get(0)?)))? {
+            let edit = edit?;
+            for (f, _) in fields {
+                row[*f] = edit[*f].clone();
+            }
+        }
+        let before: serde_json::Map<String, Value> = fields
+            .iter()
+            .filter(|(f, _)| row[*f] != p.input[*f])
+            .map(|(f, _)| ((*f).to_string(), row[*f].clone()))
+            .collect();
+        Ok(Some(Value::Object(before).to_string()))
     }
 
     pub fn first(&self) -> Result<Option<(Pending, String)>> {
@@ -471,8 +551,13 @@ impl Store {
         self.db
             .query_row(
                 "SELECT before_json,json FROM pending JOIN replica
-             ON kind='issue' AND id=?2 AND rev=?3 WHERE key=?1 AND before_json IS NOT NULL",
-                params![p.key, p.input["id"].as_str(), rev],
+             ON kind=?4 AND id=?2 AND rev=?3 WHERE key=?1 AND before_json IS NOT NULL",
+                params![
+                    p.key,
+                    p.input["id"].as_str(),
+                    rev,
+                    whole(&p.op).map_or("issue", |w| w.0)
+                ],
                 |r| {
                     let before = json(r.get(0)?);
                     let current = json(r.get(1)?);
@@ -487,13 +572,53 @@ impl Store {
 
     /// The original attempt was definitively refused. Keep the local undo key
     /// and queue position, but commit a new idempotency key with the new bytes.
-    pub fn rebase(&self, key: &str, rev: &str) -> Result<()> {
+    ///
+    /// A whole save takes everything the person did not touch from the row as it is now.
+    pub fn rebase(&self, p: &Pending, rev: &str) -> Result<()> {
+        let mut input = p.input.clone();
+        input["expected"] = rev.into();
+        if let Some((kind, fields)) = whole(&p.op) {
+            let (before, now) = self.db.query_row(
+                "SELECT before_json,json FROM pending JOIN replica ON kind=?1 AND id=?2 WHERE key=?3",
+                params![kind, p.input["id"].as_str(), p.key],
+                |r| Ok((json(r.get(0)?), json(r.get(1)?))),
+            )?;
+            if let Some(input) = input.as_object_mut() {
+                for (f, _) in fields.iter().filter(|(f, _)| before.get(*f).is_none()) {
+                    match &now[*f] {
+                        Value::Null => input.remove(*f),
+                        v => input.insert((*f).into(), v.clone()),
+                    };
+                }
+            }
+        }
         self.db.execute(
-            "UPDATE pending SET base_rev=?2,input=json_set(input,'$.expected',?2),attempt=?3
-             WHERE key=?1",
-            params![key, rev, uuid::Uuid::new_v4().to_string()],
+            "UPDATE pending SET base_rev=?2,input=?4,attempt=?3 WHERE key=?1",
+            params![
+                p.key,
+                rev,
+                uuid::Uuid::new_v4().to_string(),
+                input.to_string()
+            ],
         )?;
         Ok(())
+    }
+
+    /// Text somebody has not sent yet. An empty one is forgotten.
+    pub fn keep_draft(&self, key: &str, text: &str) -> Result<()> {
+        if text.is_empty() {
+            self.db.execute("DELETE FROM drafts WHERE key=?1", [key])?;
+        } else {
+            self.db.execute(
+                "INSERT OR REPLACE INTO drafts(key,text) VALUES(?1,?2)",
+                [key, text],
+            )?;
+        }
+        Ok(())
+    }
+    pub fn drafts(&self) -> Result<std::collections::HashMap<String, String>> {
+        let mut q = self.db.prepare("SELECT key,text FROM drafts")?;
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     }
 
     pub fn pending(&self) -> Result<Vec<Pending>> {
@@ -900,5 +1025,58 @@ mod tests {
         .unwrap();
         assert!(s.replace("ws", &[row(C, "1")], "8", "1").is_err());
         assert_eq!(s.rows().unwrap(), vec![row(A, "1")]);
+    }
+
+    /// Two people change one project at once: only the field somebody touched counts.
+    #[test]
+    fn a_whole_save_moves_to_a_new_revision_by_field() {
+        const ID: &str = "00000000-0000-0000-0000-0000000000a1";
+        let project = |rev: &str, name: &str, goal: Option<&str>| Row {
+            kind: "project".into(),
+            id: ID.into(),
+            rev: rev.into(),
+            data: json!({"name": name, "slug": "shop", "tier": "firma", "goal": goal,
+                "health": "unknown", "archived": false}),
+        };
+        let save = |key: &str, name: &str, goal: &str| Pending {
+            key: key.into(),
+            op: "project.save".into(),
+            input: json!({"id": ID, "expected": "1", "name": name, "slug": "shop",
+                "tier": "firma", "goal": goal, "health": "unknown", "archived": false}),
+            base_rev: "1".into(),
+        };
+        let mut s = Store::open(None).unwrap();
+        s.replace(MAIN, &[project("1", "Shop", Some("Old"))], "1", "1")
+            .unwrap();
+        s.push(&save("goal", "Shop", "New")).unwrap();
+        // The second edit sees the first one, so it only touches the name.
+        s.push(&save("name", "Store", "New")).unwrap();
+
+        // Somebody else changed the name.
+        s.replace(MAIN, &[project("2", "Market", Some("Old"))], "2", "1")
+            .unwrap();
+        let (p, attempt) = s.first().unwrap().unwrap();
+        assert!(s.unchanged(&p, "2").unwrap());
+        s.rebase(&p, "2").unwrap();
+        let (p, again) = s.first().unwrap().unwrap();
+        assert_ne!(attempt, again);
+        assert_eq!(
+            (&p.input["name"], &p.input["goal"], &p.input["expected"]),
+            (&json!("Market"), &json!("New"), &json!("2"))
+        );
+        s.settle("goal", None, None).unwrap();
+        // Here both changed the name, so the person decides.
+        let (p, _) = s.first().unwrap().unwrap();
+        assert!(!s.unchanged(&p, "2").unwrap());
+    }
+
+    #[test]
+    fn drafts_are_kept_until_they_are_empty() {
+        let s = Store::open(None).unwrap();
+        s.keep_draft("comment/1", "Half a").unwrap();
+        s.keep_draft("comment/1", "Half a sentence").unwrap();
+        assert_eq!(s.drafts().unwrap()["comment/1"], "Half a sentence");
+        s.keep_draft("comment/1", "").unwrap();
+        assert!(s.drafts().unwrap().is_empty());
     }
 }

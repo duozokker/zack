@@ -1,6 +1,7 @@
 //! The normalized workspace the views read. Both the demo data and the live replica become a [`Db`].
 use crate::theme::Bead;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The six states a person sees. Derived, never stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -172,12 +173,20 @@ pub struct Issue {
     pub project: String,
     pub prio: u8,
     pub who: String,
+    /// Who wrote it down: a person or an agent.
+    pub creator: String,
+    /// Last change as shown, "2d", and in unix seconds.
     pub up: String,
+    pub changed: i64,
     pub labels: Vec<String>,
     pub side: Side,
+    /// The issue has a side of its own. A project cannot stop being a product as long as one has.
+    pub sided: bool,
     pub pr: Option<(u32, PrState)>,
     pub subs: Vec<String>,
     pub blocks: Vec<String>,
+    /// `id` of the issue this one says again. Empty means none.
+    pub duplicate: String,
     pub due: Option<Due>,
     /// The day somebody means to work on it.
     pub planned: Option<Due>,
@@ -209,12 +218,16 @@ impl Issue {
             project: String::new(),
             prio: 0,
             who: String::new(),
+            creator: String::new(),
             up: String::new(),
+            changed: 0,
             labels: vec![],
             side: Side::Product,
+            sided: false,
             pr: None,
             subs: vec![],
             blocks: vec![],
+            duplicate: String::new(),
             due: None,
             planned: None,
             milestone: String::new(),
@@ -448,10 +461,39 @@ pub struct Filter {
     pub label: Option<String>,
     pub draft: bool,
     pub high: bool,
+    /// `id` of a person or agent, of a milestone, of a cycle.
+    pub who: Option<String>,
+    pub milestone: Option<String>,
+    pub cycle: Option<String>,
+    /// Only what others do not see.
+    pub private: bool,
 }
 impl Filter {
     pub fn is_empty(&self) -> bool {
         *self == Filter::default()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Label {
+    pub id: String,
+    pub name: String,
+    pub remote: Option<Remote>,
+}
+
+/// Names one state of the data, so what was computed from it can be kept until it changes. An undo
+/// brings the old stamp back with the old data. Two workspaces with the same content are equal.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stamp(pub u64);
+impl Stamp {
+    fn next() -> Self {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        Self(LAST.fetch_add(1, Ordering::Relaxed) + 1)
+    }
+}
+impl PartialEq for Stamp {
+    fn eq(&self, _: &Self) -> bool {
+        true
     }
 }
 
@@ -626,6 +668,8 @@ pub struct Db {
     pub vault: Vec<Collection>,
     pub leases: Vec<Lease>,
     pub views: Vec<SavedView>,
+    /// Every label by name, also one no issue carries.
+    pub labels: Vec<Label>,
     pub label_ids: HashMap<String, String>,
     pub pages: Vec<Page>,
     pub contacts: Vec<Contact>,
@@ -637,6 +681,8 @@ pub struct Db {
     pub earlier: Vec<Cycle>,
     /// Issues of the running cycle.
     pub in_cycle: HashSet<String>,
+    /// New after every [`Db::derive`].
+    pub stamp: Stamp,
 }
 
 const MONTHS: [&str; 12] = [
@@ -666,6 +712,7 @@ impl Db {
             vault: vec![],
             leases: vec![],
             views: vec![],
+            labels: vec![],
             label_ids: HashMap::new(),
             pages: vec![],
             contacts: vec![],
@@ -679,6 +726,7 @@ impl Db {
             cycle: None,
             earlier: vec![],
             in_cycle: HashSet::new(),
+            stamp: Stamp::default(),
         }
     }
     pub fn issue(&self, id: &str) -> Option<&Issue> {
@@ -769,6 +817,7 @@ impl Db {
             .iter()
             .filter(|a| a.state == AgentState::Working)
     }
+    /// The names some issue carries.
     pub fn labels(&self) -> Vec<String> {
         let mut l: Vec<String> = self.issues.iter().flat_map(|i| i.labels.clone()).collect();
         l.sort();
@@ -782,6 +831,10 @@ impl Db {
             && f.label.as_ref().is_none_or(|l| i.labels.contains(l))
             && (!f.draft || i.draft)
             && (!f.high || i.prio >= 3)
+            && f.who.as_ref().is_none_or(|w| *w == i.who)
+            && f.milestone.as_ref().is_none_or(|m| *m == i.milestone)
+            && f.cycle.as_ref().is_none_or(|c| *c == i.cycle)
+            && (!f.private || i.private)
     }
 
     /// Shown state from stored status, open questions and relations. First match wins, see
@@ -824,6 +877,7 @@ impl Db {
         for (i, st) in self.issues.iter_mut().zip(next) {
             i.st = st;
         }
+        self.stamp = Stamp::next();
     }
 }
 
