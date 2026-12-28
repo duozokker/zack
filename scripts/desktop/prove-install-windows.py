@@ -160,6 +160,22 @@ def refusals(site, work, before):
     check(not changed, f"after all of these nothing is different{changed}")
 
 
+def half_a_script(site, before):
+    """`irm | iex` could hand on what came until the connection broke. Only the last sign starts anything."""
+    loop = f"""$text = (irm {site.release}/install.ps1).TrimEnd()
+$ends = @(0..($text.Length - 1) | Where-Object {{ $text[$_] -eq "`n" }}) + (($text.Length - 60)..($text.Length - 1))
+$parsed = 0
+foreach ($end in $ends) {{
+  try {{ Invoke-Expression $text.Substring(0, $end); $parsed++ }} catch [Management.Automation.ParseException] {{ }}
+}}
+"$($ends.Count) cuts, $parsed without a syntax error" """
+    for shell in SHELLS:
+        done = run(shell, "-NoProfile", "-Command", loop, env=person())
+        changed = base.differ(before, everything())
+        check(done.returncode == 0 and " cuts, " in done.stdout and "zack:" not in done.stdout and not changed,
+              f"{shell}: {done.stdout.strip()[-200:]}, and nothing happened{changed}")
+
+
 def without_a_server(site, work, before, shots):
     """The line from the front page of the project. The app asks for a server on its first screen."""
     for shell in SHELLS:
@@ -233,6 +249,7 @@ def prove(work, packages, server, cli, shots):
     sh("certutil", "-addstore", "Root", work / "tls.pem")
     site = base.Website(work, server, address, key)
     try:
+        half_a_script(site, before)
         refusals(site, work, before)
 
         text, asked = line(site, work, "powershell")
