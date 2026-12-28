@@ -18,9 +18,8 @@ use check::{Finding, Kind, Window, check};
 use data::Data;
 use rune::{ChromeInsets, Env, Runtime};
 use std::collections::{BTreeMap, BTreeSet};
-use std::panic::AssertUnwindSafe;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use zack_app::state::{Act, Screen, State, ToastAct};
 use zack_app::{keys, scenes, views};
@@ -173,11 +172,6 @@ fn open(case: &Case) -> Runtime<State> {
         fonts::system(case.stretched),
     );
     rt.hooks.on_key_capture = Some(keys::capture);
-    settle(&mut rt, case);
-    rt
-}
-
-fn settle(rt: &mut Runtime<State>, case: &Case) {
     if let Some(p) = case.platform {
         let k = case.zoom;
         let (mut i, _) = chrome(p, case.size.0);
@@ -190,30 +184,12 @@ fn settle(rt: &mut Runtime<State>, case: &Case) {
     for _ in 0..3 {
         rt.frame(0.0);
     }
+    rt
 }
 
-/// Time spent, added up over the threads, in microseconds.
-#[derive(Default)]
-struct Spent {
-    drawing: AtomicU64,
-    checking: AtomicU64,
-}
-
-/// `window` is the one the last case of this screen and these words was drawn in.
-fn findings(window: &mut Option<Runtime<State>>, case: &Case, spent: &Spent) -> Vec<Finding> {
-    let drawn = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        let started = Instant::now();
-        let rt = match window.take() {
-            Some(mut rt) => {
-                rt.set_viewport(view_of(case), case.zoom);
-                settle(&mut rt, case);
-                window.insert(rt)
-            }
-            None => window.insert(open(case)),
-        };
-        let us = |t: Instant| t.elapsed().as_micros() as u64;
-        spent.drawing.fetch_add(us(started), Ordering::Relaxed);
-        let started = Instant::now();
+fn findings(case: &Case) -> Vec<Finding> {
+    let drawn = std::panic::catch_unwind(|| {
+        let rt = open(case);
         let s = &rt.state;
         let word = |x: String| {
             x.chars()
@@ -230,8 +206,8 @@ fn findings(window: &mut Option<Runtime<State>>, case: &Case, spent: &Spent) -> 
             s.ov.as_ref()
                 .map_or_else(String::new, |o| word(format!("{o:?}")));
         let names = data::names(&s.db);
-        let found = check(
-            rt,
+        check(
+            &rt,
             Window {
                 zoom: case.zoom,
                 viewport: view_of(case),
@@ -242,12 +218,9 @@ fn findings(window: &mut Option<Runtime<State>>, case: &Case, spent: &Spent) -> 
                     .platform
                     .map(|p| chrome(p, case.size.0).1.map(|v| v / case.zoom)),
             },
-        );
-        spent.checking.fetch_add(us(started), Ordering::Relaxed);
-        found
-    }));
+        )
+    });
     drawn.unwrap_or_else(|e| {
-        *window = None;
         let why = e
             .downcast_ref::<String>()
             .cloned()
@@ -401,39 +374,25 @@ fn add(causes: &mut Causes, case: &Case, f: Finding) {
     }
 }
 
-/// Draws all cases, side by side: each thread takes one screen with one kind of words and resizes
-/// its window through the sizes and zooms.
-fn run(cases: &[Case], reuse: bool) -> (Causes, Spent) {
-    let mut windows: BTreeMap<_, Vec<&Case>> = BTreeMap::new();
-    for c in cases {
-        let words = (c.scene.0, c.stretched, c.data.name(), c.platform);
-        windows.entry(words).or_default().push(c);
-    }
-    let windows: Vec<_> = windows.into_values().collect();
-    let spent = Spent::default();
+/// Draws all cases, side by side.
+fn run(cases: &[Case]) -> Causes {
     let next = AtomicUsize::new(0);
     let causes = Mutex::new(Causes::new());
     let hands = std::thread::available_parallelism().map_or(4, |n| n.get().min(16));
     std::thread::scope(|scope| {
         for _ in 0..hands {
             scope.spawn(|| {
-                while let Some(of) = windows.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let mut window = None;
-                    for &case in of {
-                        if !reuse {
-                            window = None;
-                        }
-                        let found = findings(&mut window, case, &spent);
-                        let mut all = causes.lock().unwrap();
-                        for f in found {
-                            add(&mut all, case, f);
-                        }
+                while let Some(case) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let found = findings(case);
+                    let mut all = causes.lock().unwrap();
+                    for f in found {
+                        add(&mut all, case, f);
                     }
                 }
             });
         }
     });
-    (causes.into_inner().unwrap(), spent)
+    causes.into_inner().unwrap()
 }
 
 fn line(kind: Kind, cause: &str) -> String {
@@ -471,44 +430,13 @@ fn report(causes: &BTreeMap<&(Kind, String), &Cause>, cases: usize) -> String {
 fn no_new_layout_findings() {
     let started = Instant::now();
     let cases = cases();
-    let (causes, spent) = run(&cases, true);
-    let seconds = |t: &AtomicU64| t.load(Ordering::Relaxed) / 1_000_000;
+    let causes = run(&cases);
     println!(
-        "{} windows, {} causes, {:.1} s ({} s drawing, {} s checking)",
+        "{} windows, {} causes, {:.1} s",
         cases.len(),
         causes.len(),
-        started.elapsed().as_secs_f32(),
-        seconds(&spent.drawing),
-        seconds(&spent.checking)
+        started.elapsed().as_secs_f32()
     );
-    // TEMPORARY: does a resized window show the same as a fresh one?
-    {
-        let again = Instant::now();
-        let (fresh, spent) = run(&cases, false);
-        println!(
-            "fresh windows: {} causes, {:.1} s ({} s drawing, {} s checking)",
-            fresh.len(),
-            again.elapsed().as_secs_f32(),
-            seconds(&spent.drawing),
-            seconds(&spent.checking)
-        );
-        for k in fresh.keys().filter(|k| !causes.contains_key(k)) {
-            println!(
-                "only fresh: {} | {} | {}",
-                k.0.tag(),
-                k.1,
-                fresh[k].sentence
-            );
-        }
-        for k in causes.keys().filter(|k| !fresh.contains_key(k)) {
-            println!(
-                "only resized: {} | {} | {}",
-                k.0.tag(),
-                k.1,
-                causes[k].sentence
-            );
-        }
-    }
     let all: BTreeMap<_, _> = causes.iter().collect();
     if let Ok(path) = std::env::var("ZACK_LAYOUT_REPORT") {
         std::fs::write(path, report(&all, cases.len())).unwrap();
