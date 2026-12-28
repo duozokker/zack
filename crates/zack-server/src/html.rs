@@ -2279,18 +2279,20 @@ pub(crate) fn browser_label(parts: &Parts) -> &'static str {
 }
 /// The files of a release that a person may want to fetch by hand. The names are fixed and
 /// carry no version. `install.sh` and `install.ps1` pick their own.
-const FILES: [(&str, &str); 11] = [
+const APPS: [(&str, &str); 6] = [
     ("Mac app, disk image", "Zack.dmg"),
     ("Mac app, archive", "Zack-macos.zip"),
-    ("Linux app, AppImage", "Zack-linux-x64.AppImage"),
-    ("Linux app, archive", "Zack-linux-x64.tar.gz"),
     ("Windows app, installer", "Zack-windows-x64-setup.exe"),
     ("Windows app, archive", "Zack-windows-x64.zip"),
+    ("Linux app, AppImage", "Zack-linux-x64.AppImage"),
+    ("Linux app, archive", "Zack-linux-x64.tar.gz"),
+];
+const COMMANDS: [(&str, &str); 5] = [
     ("Command, Mac with Apple chip", "zack-aarch64-apple-darwin"),
     ("Command, Mac with Intel chip", "zack-x86_64-apple-darwin"),
+    ("Command, Windows", "zack-x86_64-pc-windows-msvc.exe"),
     ("Command, Linux", "zack-x86_64-unknown-linux-gnu"),
     ("Command, Linux on ARM", "zack-aarch64-unknown-linux-gnu"),
-    ("Command, Windows", "zack-x86_64-pc-windows-msvc.exe"),
 ];
 /// Both settings together. A download without a pinned key is not offered.
 fn release(app: &App) -> Option<(String, String)> {
@@ -2323,25 +2325,48 @@ fn social(app: &App, title: &str) -> String {
         esc(&app.core.public_origin)
     )
 }
+/// A link that hands this server to the installed app. The app fills it in and signs in when the
+/// person says so.
+fn hand_over(origin: &str) -> String {
+    let mut link = String::from("zack://connect?url=");
+    for b in origin.bytes() {
+        match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                link.push(b.into());
+            }
+            _ => _ = write!(link, "%{b:02X}"),
+        }
+    }
+    link
+}
 async fn download(State(app): AppRef, request: Request) -> Response {
     let (parts, _) = request.into_parts();
     let machine = Machine::of(&parts);
     let origin = esc(&app.core.public_origin);
     let line = format!("<pre class=\"line\">curl -fsSL {origin}/install.sh | sh</pre>");
     let shell = format!("<pre class=\"line\">irm {origin}/install.ps1 | iex</pre>");
-    let signs = "<p>Then your browser opens. Approve once, and the app, the <code>zack</code> command and the agents on this computer are connected.</p>";
+    let does = "<p>It checks the signature, installs Zack for your user and opens it. Then your browser opens. Approve once, and the app, the <code>zack</code> command and the agents on this computer are connected.</p>";
     let release = release(&app);
     let base = release.as_ref().map(|(base, _)| esc(base));
     let button = |file: &str, label: &str| {
         let base = base.as_deref().unwrap_or_default();
         format!("<a class=\"p\" href=\"{base}/{file}\">{label}</a>")
     };
-    // These files know no server. `install.sh` writes down the one it came from.
+    // A file knows no server. The lines write down the one they came from.
     let address = format!(
-        "<p>Zack asks for the address of your server. Enter this one and press Sign in.</p><pre class=\"line\">{origin}</pre>"
+        "<p>When Zack is open, tell it your server and press Sign in there.</p><a class=\"b\" href=\"{}\">Connect Zack to this server</a><p class=\"fine\">If nothing opens, enter this address in Zack.</p><pre class=\"line\">{origin}</pre>",
+        hand_over(&app.core.public_origin)
     );
-    // Zack has no certificate for Windows yet. Smart App Control has no exception for one program.
-    let refused = "<p class=\"fine\">Where Smart App Control of Windows 11 is on, Windows refuses Zack for now. There you can <a href=\"/\">read and decide in the browser</a>.</p>";
+    // Apple and Microsoft do not know who made these files.
+    let mac = match app.config.release_notarized {
+        true => "",
+        false => {
+            "<details><summary>If macOS does not open it</summary><p>macOS asks once about an app from the internet. Press <b>Done</b>, open <b>System Settings › Privacy &amp; Security</b>, scroll down and press <b>Open Anyway</b>. Confirm it with your password.</p></details>"
+        }
+    };
+    // Smart App Control has no exception for one program, whichever way it came.
+    let windows = "<details><summary>If Windows does not open it</summary><p>Windows asks once about a file from the internet. Press <b>More info</b>, then <b>Run anyway</b>.</p><p>With Smart App Control on, Windows 11 opens no app without a certificate, and Zack has none yet. There you can <a href=\"/\">read and decide in the browser</a>.</p></details>";
+    let linux = "<details><summary>If Linux does not open it</summary><p>Allow the file to run once, in its properties or with this line.</p><pre class=\"line\">chmod +x Zack-linux-x64.AppImage</pre></details>";
     let main = match (machine, &base) {
         (Machine::Phone, _) => format!(
             "<h1>Zack runs on your computer</h1><p>Open <b>{origin}/download</b> there. On this phone you can already decide what waits for you.</p><a class=\"p\" href=\"/\">Open your inbox</a>"
@@ -2349,22 +2374,23 @@ async fn download(State(app): AppRef, request: Request) -> Response {
         (_, None) => format!(
             "<h1>Get Zack</h1><p>This server has no signed release yet. Build the command from the source checkout, then connect it.</p><pre>cargo install --locked --path crates/zack-cli</pre><pre class=\"line\">zack connect --url {origin}</pre>"
         ),
-        (Machine::Mac, _) if app.config.release_notarized => format!(
-            "<h1>Get Zack for Mac</h1><p>Drag Zack to Applications and open it.</p>{}{address}<details><summary>Install with one command</summary>{line}{signs}</details>",
+        (Machine::Mac, _) => format!(
+            "<h1>Get Zack for Mac</h1><p>Open Terminal, paste this line and press Return.</p>{line}{does}<h2>Or download the app</h2>{}<p>Open the file, drag Zack to Applications and open it there.</p>{mac}{address}",
             button("Zack.dmg", "Download for Mac")
         ),
-        (Machine::Mac, _) => format!(
-            "<h1>Get Zack for Mac</h1><p>Open Terminal, paste this line and press Return. Zack installs itself and opens.</p>{line}{signs}"
-        ),
-        (Machine::Linux, _) => format!(
-            "<h1>Get Zack for Linux</h1><p>Paste this line into a terminal. Zack installs itself for your user and opens. On a server and on ARM it installs the command only.</p>{line}{signs}"
-        ),
         (Machine::Windows, _) => format!(
-            "<h1>Get Zack for Windows</h1><p>Open PowerShell from the Start menu, paste this line and press Enter. Zack installs itself for your user and opens.</p>{shell}{signs}{refused}<details><summary>Download the installer instead</summary><p>Windows does not know this file yet. If it says that it protected your PC, press <b>More info</b>, then <b>Run anyway</b>. The line above does not lead to that question.</p>{}{address}</details>",
+            "<h1>Get Zack for Windows</h1><p>Open PowerShell from the Start menu, paste this line and press Enter.</p>{shell}{does}<h2>Or download the app</h2>{}<p>Open the file. Zack installs itself for your user and opens.</p>{windows}{address}",
             button("Zack-windows-x64-setup.exe", "Download for Windows")
         ),
+        (Machine::Linux, _) => format!(
+            "<h1>Get Zack for Linux</h1><p>Open a terminal, paste this line and press Enter.</p>{line}{does}<p class=\"fine\">On a server and on ARM it installs the command only.</p><h2>Or download the app</h2>{}<p>Open the file. It runs without being installed.</p>{linux}{address}",
+            button("Zack-linux-x64.AppImage", "Download for Linux")
+        ),
         (Machine::Unknown, _) => format!(
-            "<h1>Get Zack</h1><p>On Mac or Linux, paste this line into a terminal.</p>{line}<p>On Windows, paste this one into PowerShell.</p>{shell}{signs}"
+            "<h1>Get Zack</h1><p>On a Mac and on Linux, paste this line into a terminal.</p>{line}<p>On Windows, paste this one into PowerShell.</p>{shell}{does}<h2>Or download the app</h2>{}{}{}{address}",
+            button("Zack.dmg", "Download for Mac"),
+            button("Zack-windows-x64-setup.exe", "Download for Windows"),
+            button("Zack-linux-x64.AppImage", "Download for Linux")
         ),
     };
     let mut body = format!("{LOGO}{main}");
@@ -2381,17 +2407,24 @@ async fn download(State(app): AppRef, request: Request) -> Response {
             }
         }
         body.push_str("</p><details><summary>All files</summary><ul class=\"files\">");
-        for (label, file) in FILES {
-            let _ = write!(body, "<li><a href=\"{base}/{file}\">{label}</a></li>");
-        }
+        let list = |body: &mut String, files: &[(&str, &str)]| {
+            for (label, file) in files {
+                let _ = write!(body, "<li><a href=\"{base}/{file}\">{label}</a></li>");
+            }
+        };
+        list(&mut body, &APPS);
+        let checks = [
+            ("Checksums", "SHA256SUMS"),
+            ("Signature of the checksums", "SHA256SUMS.sig"),
+        ];
+        list(&mut body, &checks);
+        body.push_str("</ul><p class=\"fine\">These are the command <code>zack</code> for the terminal, without the app.</p><ul class=\"files\">");
+        list(&mut body, &COMMANDS);
         let remove = match machine {
             Machine::Windows => "To remove Zack again, open Settings, Apps, Installed apps, and uninstall it there.</p>".to_owned(),
             _ => format!("To remove Zack again:</p><pre class=\"line\">curl -fsSL {origin}/install.sh | sh -s -- --uninstall</pre>"),
         };
-        let _ = write!(
-            body,
-            "<li><a href=\"{base}/SHA256SUMS\">Checksums</a></li><li><a href=\"{base}/SHA256SUMS.sig\">Signature of the checksums</a></li></ul><p class=\"fine\">The command above checks the signature before it installs anything. {remove}</details>"
-        );
+        let _ = write!(body, "</ul><p class=\"fine\">{remove}</details>");
     }
     body.push_str(BACK);
     let card = format!("<article class=\"card\">{body}</article>");

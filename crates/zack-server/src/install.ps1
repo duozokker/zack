@@ -80,6 +80,14 @@ param([switch]$Uninstall)
     if ($at -and (Test-Path -LiteralPath "$at\zack-app.exe")) { return $at.TrimEnd('\') }
   }
 
+  # The setup ends every program in its folder, and an agent does not start `zack mcp` a second time.
+  function Get-Agent {
+    $at = Get-Place
+    if (-not $at) { return }
+    Get-CimInstance Win32_Process -Filter "Name = 'zack.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.ExecutablePath -eq "$at\zack.exe" -and $_.CommandLine -match ' mcp( |$)' }
+  }
+
   function Install-Zack {
     if (-not ($Base -and $SshKey)) { throw "this server has no signed release yet. See $Origin/setup.md" }
     if ($env:OS -ne 'Windows_NT') { throw "this command is for Windows. See $Origin/download" }
@@ -87,6 +95,7 @@ param([switch]$Uninstall)
     # An older Windows PowerShell asks for TLS 1.0 only.
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
     Get-Release $Setup
+    $agents = @(Get-Agent).Count
     # The setup closes an open Zack, puts the new one in its place and keeps a list of it.
     $new = Invoke-Program "$tmp\$Setup" '--quiet --no-launch' -Quiet
     if ($new.Failed) { throw "the installer ended with an error, so nothing was installed. $($new.Said -replace '^zack-app: ')" }
@@ -101,6 +110,7 @@ param([switch]$Uninstall)
     # Over SSH nobody sees a window.
     if (-not $env:SSH_CONNECTION) { Start-Process "$at\zack-app.exe" -WorkingDirectory $env:USERPROFILE }
     if ($connected.Failed) { throw 'Zack is installed, but this computer is not connected yet. See above, then run this again' }
+    if ($agents) { Write-Host "`nThe agents that are open lost Zack while it was replaced. Restart them" }
   }
 
   function Uninstall-Zack {
@@ -109,7 +119,7 @@ param([switch]$Uninstall)
     # The same as "Uninstall" in Settings, Apps. A program cannot delete itself, so a copy does it.
     Copy-Item -LiteralPath "$at\zack-app.exe" "$tmp\zack-uninstall.exe"
     $gone = Invoke-Program "$tmp\zack-uninstall.exe" '--uninstall --quiet' -Quiet
-    if ($gone.Failed) { 
+    if ($gone.Failed) {
       throw "Zack is not removed yet. $($gone.Said -replace '^zack-app: ')`nTo remove the app all the same, open Settings, Apps, Installed apps, and uninstall Zack there. It asks you first"
     }
     Write-Host $gone.Said

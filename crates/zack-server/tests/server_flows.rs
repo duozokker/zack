@@ -4549,7 +4549,7 @@ async fn download_links_name_released_files() {
 }
 
 #[tokio::test]
-async fn the_download_page_offers_one_way_per_computer() {
+async fn the_download_page_offers_the_line_then_the_file() {
     let lab = Lab::new().await;
     let base = "https://github.com/o/zack/releases/download/v2-desktop-0.3.0";
     let released = with_release(&lab, base, false);
@@ -4559,55 +4559,84 @@ async fn the_download_page_offers_one_way_per_computer() {
         check_page(agent, &page);
         page.body
     };
-    // Until the first fold ends, a page has either the line to paste or one link.
-    let line = format!("curl -fsSL {ORIGIN}/install.sh | sh</pre>");
+    let line = format!("<pre class=\"line\">curl -fsSL {ORIGIN}/install.sh | sh</pre>");
     let shell = format!("<pre class=\"line\">irm {ORIGIN}/install.ps1 | iex</pre>");
     let address = format!("<pre class=\"line\">{ORIGIN}</pre>");
-    let first = |body: &str| body.split("<details").next().unwrap().to_owned();
-    // One press selects all of it, without a script.
-    let body = page(&released, "(X11; Linux x86_64)").await;
-    assert!(body.contains(&format!("<pre class=\"line\">{line}")));
-    assert!(body.contains(".line{-webkit-user-select:all;user-select:all;"));
+    let encoded = ORIGIN.replace(':', "%3A").replace('/', "%2F");
+    let connect = format!("<a class=\"b\" href=\"zack://connect?url={encoded}\">");
+    let dmg = "Zack.dmg\">Download for Mac</a>";
+    let setup = "Zack-windows-x64-setup.exe\">Download for Windows</a>";
+    let image = "Zack-linux-x64.AppImage\">Download for Linux</a>";
     let (mac, windows) = ("(Macintosh; Intel Mac OS X)", "(Windows NT 10.0)");
-    let phone = "(iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile";
-    for (agent, title, command, button) in [
-        (mac, "Get Zack for Mac", true, ""),
-        ("(X11; Linux x86_64)", "Get Zack for Linux", true, ""),
-        (windows, "Get Zack for Windows", false, "/"),
-        ("curl/8.5.0", "Get Zack", true, ""),
-        (phone, "Zack runs on your computer", false, "/"),
+    let linux = "(X11; Linux x86_64)";
+    // Agent, title, lines, files, what is folded under the file.
+    for (agent, title, lines, files, asks) in [
+        (
+            mac,
+            "Get Zack for Mac",
+            &[&line][..],
+            &[dmg][..],
+            "Open Anyway",
+        ),
+        (
+            windows,
+            "Get Zack for Windows",
+            &[&shell],
+            &[setup],
+            "Run anyway",
+        ),
+        (linux, "Get Zack for Linux", &[&line], &[image], "chmod +x"),
+        (
+            "curl/8.5.0",
+            "Get Zack",
+            &[&line, &shell],
+            &[dmg, setup, image],
+            "",
+        ),
     ] {
         let body = page(&released, agent).await;
         assert!(body.contains(&format!("<h1>{title}</h1>")), "{agent}");
-        let fold = first(&body);
-        assert_eq!(fold.contains(&line), command, "{agent}");
+        // Both ways are in sight, the line first. Only what a system asks is folded.
+        let (ways, rest) = body.split_once("<p class=\"more\">").unwrap();
+        let mut seen = String::new();
+        for (i, part) in ways.split("<details>").enumerate() {
+            let open = part.split_once("</details>").map_or(part, |(_, open)| open);
+            seen.push_str(if i == 0 { part } else { open });
+        }
+        let (first, second) = seen.split_once("<h2>Or download the app</h2>").unwrap();
+        for one in [&line, &shell] {
+            assert_eq!(first.contains(one), lines.contains(&one), "{agent}");
+        }
+        assert!(first.contains("checks the signature") && !first.contains("href="));
         assert_eq!(
-            fold.matches("class=\"p\"").count(),
-            usize::from(agent == phone),
+            second.matches("class=\"p\"").count(),
+            files.len(),
             "{agent}"
         );
-        assert!(command || fold.contains(&format!("{button}\">")), "{agent}");
-        // Only somebody on Windows, or on a computer nobody knows, needs PowerShell.
-        let powershell = agent == windows || agent.starts_with("curl");
-        assert_eq!(fold.contains(&shell), powershell, "{agent}");
+        assert!(files.iter().all(|file| second.contains(file)), "{agent}");
+        assert!(ways.contains(asks), "{agent}");
+        assert!(asks.is_empty() || !seen.contains(asks), "{agent}");
+        // A file knows no server. The link brings it, the address is for a browser that refuses the link.
+        assert!(
+            second.contains(&connect) && second.contains(&address),
+            "{agent}"
+        );
         assert!(body.contains("og:title") && !body.contains("Get zack"));
+        // Whoever takes a command by mistake gets a terminal and no app.
+        let (_, commands) = rest
+            .split_once("for the terminal, without the app")
+            .unwrap();
+        assert_eq!(body.matches(">Command, ").count(), 5, "{agent}");
+        assert_eq!(commands.matches(">Command, ").count(), 5, "{agent}");
     }
-    // Windows asks before it runs a program without a certificate, so the page says what to press.
-    let body = page(&released, windows).await;
-    let (fold, below) = body.split_once("<details").unwrap();
-    assert!(fold.contains("Smart App Control") && !fold.contains("Zack-windows"));
-    let ask = below.find("Run anyway").unwrap();
-    let button = below
-        .find("Zack-windows-x64-setup.exe\">Download for Windows</a>")
-        .unwrap();
-    assert!(ask < button && below.contains(&address));
-    assert!(!body.contains("--uninstall"));
-    // A disk image from a browser is a dead end until Apple knows it.
-    assert!(!first(&page(&released, mac).await).contains("Zack.dmg"));
-    let notarized = first(&page(&with_release(&lab, base, true), mac).await);
-    assert!(notarized.contains("Zack.dmg\">Download for Mac</a>") && !notarized.contains("curl"));
-    // The app from a file knows no server, so the page shows what to enter.
-    assert!(notarized.contains(&address));
+    let phone = "(iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile";
+    let body = page(&released, phone).await;
+    assert!(body.contains("<h1>Zack runs on your computer</h1>") && !body.contains(&connect));
+    // One press selects all of a line, without a script.
+    assert!(body.contains(".line{-webkit-user-select:all;user-select:all;"));
+    // Once Apple knows the app, a Mac asks nothing.
+    let body = page(&with_release(&lab, base, true), mac).await;
+    assert!(body.contains(&line) && body.contains(dmg) && !body.contains("Open Anyway"));
 }
 
 // Webhooks
