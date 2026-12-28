@@ -149,6 +149,8 @@ impl State {
     pub(super) fn open_lists(&mut self, _theme: &std::path::Path) {}
     /// The data changed: drop what no longer exists.
     pub(super) fn repair_lists(&mut self) {}
+    /// Another screen or a project opens: what was put away is no longer looked at.
+    pub(super) fn leave_archived(&mut self) {}
     /// Escape in a text field of a page.
     pub(crate) fn leave_name(&mut self) {}
 
@@ -286,6 +288,7 @@ impl State {
         let view = SavedView {
             id: input["id"].as_str().unwrap_or_default().into(),
             private: false,
+            mine: true,
             remote: None,
             board: self.board,
             name: name.clone(),

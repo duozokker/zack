@@ -504,6 +504,8 @@ impl PartialEq for Stamp {
 pub struct SavedView {
     pub id: String,
     pub private: bool,
+    /// You made it, so you say who sees it.
+    pub mine: bool,
     pub remote: Option<Remote>,
     pub board: bool,
     pub name: String,

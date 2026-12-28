@@ -213,7 +213,7 @@ fn menu(s: &State, m: &Menu) -> El {
         .min_w(200.0)
         .max_w(300.0)
         .padding(4.0)
-        .max_h(360.0)
+        .max_h(440.0)
         .scroll(ScrollSpec::default());
     if !m.title.is_empty() {
         e = e.child(txt(&m.title, META, t.ink3).px(8.0).pt(6.0).pb(4.0));

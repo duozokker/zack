@@ -12,8 +12,17 @@ pub enum Place {
     Side(Side),
 }
 /// Makes `e` such a place.
-pub fn place(e: El, _: Place) -> El {
+pub fn place(_: &State, e: El, _: Place) -> El {
     e
+}
+/// Sales or Product, on the page of a product.
+pub fn sides(s: &State) -> El {
+    let part = |x: Side, l: &str| (None, l.to_string(), s.side == x, Act::Side(x));
+    segment(
+        &s.t,
+        "Side",
+        vec![part(Side::Sales, "Sales"), part(Side::Product, "Product")],
+    )
 }
 
 /// Tools in the header of a list, before the layout switch.

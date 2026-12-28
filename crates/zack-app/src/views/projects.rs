@@ -1,8 +1,8 @@
 //! Projects: overview, roadmap, cycles, project page.
 use super::contacts;
 use super::issues::groups;
-use super::plan;
 use super::widgets::*;
+use super::{lists, plan};
 use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
@@ -523,12 +523,7 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
         );
     }
     if p.product {
-        let part = |x: Side, l: &str| (None, l.to_string(), s.side == x, Act::Side(x));
-        inner = inner.child(row().mt(28.0).child(segment(
-            t,
-            "Side",
-            vec![part(Side::Sales, "Sales"), part(Side::Product, "Product")],
-        )));
+        inner = inner.child(row().mt(28.0).child(lists::sides(s)));
     }
     col().grow(1.0).min_h(0.0).child(top).child(
         scroll(&format!("project-{}", p.id))
