@@ -246,17 +246,21 @@ fn a_private_issue_goes_only_to_me_or_my_agents() {
 /// A draft that comes back keeps who may see it, its day, and which words are no day.
 #[test]
 fn a_refused_draft_comes_back_as_it_was_sent() {
-    let mut ui = Ui::new();
-    ui.run(Act::New("Send it friday".into()));
-    let mut d = ui.state().draft.clone();
+    let ui = Ui::new();
     for (scope, private) in [("private", true), ("workspace", false)] {
-        ui.state()
-            .refused_issue(&json!({"scope": scope, "title": "Send it friday"}), &mut d);
+        let d = ui.state().refused_issue(
+            &json!({"scope": scope, "title": "Send it friday", "body": "Both pages", "priority": "high"}),
+        );
         assert_eq!((d.private, d.ask), (private, false), "{scope}");
         assert_eq!((d.due, d.plain.as_str()), (None, "friday"));
+        assert_eq!(
+            (&*d.title.text, &*d.desc.text),
+            ("Send it friday", "Both pages")
+        );
     }
-    ui.state()
-        .refused_issue(&json!({"scope": "private", "due_on": "2027-01-04"}), &mut d);
+    let d = ui
+        .state()
+        .refused_issue(&json!({"scope": "private", "due_on": "2027-01-04"}));
     assert_eq!(d.due, Some(day(2027, 1, 4)));
 }
 
@@ -265,9 +269,7 @@ fn an_unknown_audience_is_asked_for_and_never_assumed() {
     let mut ui = Ui::new();
     let before = ui.count();
     ui.run(Act::New("Salary talk".into()));
-    let mut d = ui.state().draft.clone();
-    ui.state()
-        .refused_issue(&json!({"title": "Salary talk"}), &mut d);
+    let d = ui.state().refused_issue(&json!({"title": "Salary talk"}));
     assert!(d.ask && d.private);
     ui.0.state.draft = d;
     ui.run(Act::Create);

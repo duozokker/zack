@@ -146,7 +146,7 @@ async fn a_refused_draft_is_sent_again_with_the_same_audience() {
             (ui.state.draft.private, ui.state.draft.ask),
             (private, false)
         );
-        ui.state.draft.title.text = "Door friday".into();
+        ui.state.draft.title.text = "Lock the door friday".into();
         ui.state.apply(Act::Create);
         until(&mut ui, "the issue", async |_| stack.count(MADE).await == n).await;
         let got = stack
