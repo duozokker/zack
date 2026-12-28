@@ -183,6 +183,9 @@ impl World {
             .await
             .unwrap();
         for table in [
+            "search_postings",
+            "search_sources",
+            "link_mentions",
             "search_documents",
             "memory_edges",
             "memory_entities",
@@ -1180,6 +1183,20 @@ async fn graph_links_are_versioned_and_directional() {
         (revived.id, revived.rev.get(), revived.removed),
         (edge.id, 3, false)
     );
+    w.done().await;
+}
+
+#[tokio::test]
+async fn search_keeps_revisions_without_a_current_document() {
+    let w = World::new().await;
+    let page = w.page(w.ada, "compass", "Navigation", "Norden").await;
+    w.sql(&format!(
+        "UPDATE pages SET rev=rev+1,markdown='Süden' WHERE workspace_id=$1 AND id='{}'",
+        page.id
+    ))
+    .await;
+    assert_eq!(sources(&w.find(w.bob, "Süden").await), [page_ref(&page)]);
+    assert!(w.find(w.bob, "Norden").await.is_empty());
     w.done().await;
 }
 
@@ -2774,6 +2791,18 @@ async fn migration_holds_back_history_whose_audience_was_guessed() {
     // The code of today also reads contacts. Their tables touch nothing that is tested here.
     let contacts = std::fs::read_to_string(directory.join("0015_contacts.sql")).unwrap();
     sqlx::raw_sql(&contacts).execute(&pool).await.unwrap();
+    // Exercise today's writer on both sides of 0008. Install only its derived
+    // indexes here so the pre-0008 audience still comes from 0007.
+    for file in [
+        "0020_link_mentions.sql",
+        "0021_search_candidates.sql",
+        "0022_search_backfill.sql",
+    ] {
+        sqlx::raw_sql(&std::fs::read_to_string(directory.join(file)).unwrap())
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
 
     let rev = |n: i64| PageGetInput {
         r#ref: object("page", plan),
@@ -2908,7 +2937,7 @@ async fn migration_holds_back_history_whose_audience_was_guessed() {
             .total_count,
         2
     );
-    assert_eq!(tables(&pool).await, (45, 45));
+    assert_eq!(tables(&pool).await, (48, 48));
 
     // The owner can still publish the old name on purpose.
     let current = read!(w, ada, pages::get, get(object("page", plan))).unwrap();

@@ -169,7 +169,7 @@ impl Record {
     /// Whether the linked issue closes the content to this viewer. Key requests stay open.
     async fn withheld(&self, tx: &mut Tx<'_>, v: &Viewer) -> Result<bool, ErrorCode> {
         match self.issue {
-            Some(issue) if self.kind != RequestKind::Key => withheld(tx, v, issue).await,
+            Some(issue) if self.kind != RequestKind::Key => withheld(tx, v, "issue", issue).await,
             _ => Ok(false),
         }
     }
@@ -384,7 +384,7 @@ pub(crate) async fn masked(
     mut batch: Batch,
 ) -> Result<Batch, ErrorCode> {
     if let Some(issue) = batch.issue
-        && withheld(tx, viewer, issue).await?
+        && withheld(tx, viewer, "issue", issue).await?
     {
         batch.issue = None;
         batch.reason = HIDDEN_REASON.into();
@@ -750,7 +750,7 @@ pub(crate) async fn versioned(
         && !visible(tx, viewer, "issue", issue).await?
     {
         if saved.kind == RequestKind::Key
-            && withheld(tx, viewer, issue).await?
+            && withheld(tx, viewer, "issue", issue).await?
             && let Some(card) = &mut saved.card
         {
             // The same words as in `masked`.
