@@ -896,7 +896,8 @@ pub(crate) async fn bind(
     let op = operation(input.name()).ok_or(Unavailable)?;
     let key = format!("page:{}", Id::new_v4());
     let deadline = Deadline::now() + api::DEADLINE;
-    api::run(app, caller, op, input, Some(key), deadline, false).await?;
+    let source = api::Source::Rest(None);
+    api::run(app, caller, op, input, Some(key), deadline, source).await?;
     Ok(())
 }
 

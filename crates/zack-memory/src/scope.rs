@@ -68,7 +68,10 @@ pub(crate) const HIDDEN: &str = r#"hidden(kind,id,ref) AS (
     UNION
     SELECT 'fact',f.id,'fact:'||f.id FROM memory_facts f
         JOIN pages p ON p.workspace_id=$1 AND p.id=f.page_id
-        WHERE f.workspace_id=$1 AND (p.scope='private' AND p.owner_id<>$2 OR f.scope='private' AND f.owner_id<>$2)
+        WHERE f.workspace_id=$1 AND p.scope='private' AND p.owner_id<>$2
+    UNION
+    SELECT 'fact',f.id,'fact:'||f.id FROM memory_facts f
+        WHERE f.workspace_id=$1 AND f.scope='private' AND f.owner_id<>$2
     UNION
     SELECT 'fact',f.id,'fact:'||f.id FROM memory_facts f
         JOIN hidden h ON h.ref=f.source_ref WHERE f.workspace_id=$1
@@ -160,6 +163,19 @@ pub(crate) async fn resolve(
         Ref::Wiki(slug) => ("page".to_owned(), page_by_slug(tx, viewer, slug).await?),
         Ref::Object { kind, id } => (kind.clone(), Some(*id)),
     };
+    if kind == "page" {
+        let (id,rev,title,body,changed_at)=sqlx::query_as("SELECT id,rev,title,markdown,updated_at FROM pages
+            WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL AND (scope='workspace' OR owner_id=$3)")
+            .bind(viewer.workspace).bind(id).bind(viewer.reader).fetch_optional(&mut **tx).await.map_err(db)?.ok_or(ErrorCode::NotFound)?;
+        return Ok(Object {
+            kind: EntityKind::Page,
+            id,
+            rev,
+            title,
+            body,
+            changed_at,
+        });
+    }
     let row: Option<(i64, String, String, Time)> = sqlx::query_as(&format!(
         "WITH RECURSIVE {HIDDEN}, {OBJECTS}
          SELECT o.rev,o.title,coalesce(o.body,''),o.changed_at FROM objects o WHERE o.kind=$3 AND o.id=$4

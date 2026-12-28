@@ -24,7 +24,7 @@ pub fn routes() -> Router<Arc<App>> {
 }
 
 /// One table that requests need from each migration that adds some.
-const TABLES: [&str; 13] = [
+const TABLES: [&str; 16] = [
     "actors",
     "connections",
     "auth_challenges",
@@ -38,16 +38,20 @@ const TABLES: [&str; 13] = [
     "api_tokens",
     "removed_logins",
     "connector_deliveries",
+    "link_mentions",
+    "search_sources",
+    "search_postings",
 ];
 /// Asks for the schema and the rights of the login that serves requests. That login
 /// may not read the migration table, so 0006 and 0007 are known by the constraints
 /// they left behind. Name a later one here when requests depend on it.
-const READY: &str = "SELECT (SELECT count(*) FROM workspaces WHERE false)=0
+const READY: &str = "SELECT (SELECT count(restores) FROM workspaces WHERE false)=0
     AND (SELECT bool_and(coalesce(has_table_privilege(to_regclass(t)::oid,'SELECT')
         AND has_table_privilege(to_regclass(t)::oid,'INSERT'),false)) FROM unnest($1::text[]) t)
     AND (SELECT count(audience_verified) FROM page_versions WHERE false)=0
     AND EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('memory_facts')
         AND conname='memory_facts_source_check')
+    AND to_regclass('postings_by_term') IS NOT NULL
     AND EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('connectors')
         AND conname='connectors_type_check')
     AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('notification_outbox') AND attname='post_outcome')";

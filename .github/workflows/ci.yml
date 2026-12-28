@@ -28,6 +28,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Check newly added Postgres migrations
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
+        run: scripts/check-migrations.sh "$BASE"
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
       - name: Frozen MCP bytes (2866 / 830 / 847)
         run: scripts/verify-all.sh fixtures

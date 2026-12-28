@@ -81,7 +81,7 @@ fn proven(headers: &HeaderMap) -> bool {
         signature::KeyPair::public_key(&pair).as_ref(),
     );
     part(head)["alg"] == "RS256"
-        && claims["iss"] == APP.to_string()
+        && claims["iss"].as_str() == Some(APP.to_string().as_str())
         && to - from <= 600
         && public
             .verify(signed.as_bytes(), &keys::unb64(tag).unwrap())
