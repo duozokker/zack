@@ -80,6 +80,9 @@ def _extract_messages(body: dict[str, Any], api_kind: str) -> list[dict[str, Any
             continue
         item_type = item.get("type")
         role = item.get("role")
+        if role in ("system", "developer"):
+            # Clients add notes of their own after the user's line. They are not the turn and must not hide it.
+            continue
         if item_type == "function_call_output":
             out.append({
                 "role": "tool",
@@ -215,7 +218,7 @@ class TurnRecord:
     api_kind: str
     path: str
     session_header: str | None
-    kind: str  # "ask_start", "ask_done", "busy", "ping", "wake", "wake_tool_done", "other"
+    kind: str  # "ask_start", "ask_done", "busy", "ping", "read_start", "read_done", "wake", "wake_tool_done", "wake_without_request", "other"
     ask_reqs_in_history: list[str]
     ask_marks_in_history: list[str]
     ping_marks_in_history: list[str]
@@ -563,32 +566,33 @@ class FakeModelServer:
 
         else:
             # Any other user text message is a WAKE (or resumed follow-up) turn!
-            turn_kind = "wake"
             is_coalesced = bool(COALESCED_WAKE_RE.search(latest_text)) or len(referenced_reqs) > 1
-            target_req = (
-                referenced_reqs[0]
-                if referenced_reqs
-                else (ask_reqs[-1] if ask_reqs else None)
-            )
-            # If the answer isn't already visible in this wake message, read it via Zack MCP!
-            if is_coalesced or (not latest_observed_answers and target_req is not None):
-                tool_info = _find_zack_tool(tools, "read", api_kind=api_kind, raw_tools=body.get("tools"))
-                if tool_info is not None:
-                    ns, tname, mode = tool_info
-                    read_input = {"answered": True} if is_coalesced else {"id": target_req}
-                    if mode == "grouped":
-                        args = {"op": "request.list", "input": read_input}
-                    elif mode == "opencode_js":
-                        inner = {"op": "request.list", "input": read_input}
-                        args = {"code": f"return await tools.zack.zack_request({json.dumps(inner)})"}
-                    else:
-                        args = {"reads": [{"op": "request.list", "input": read_input}]}
-                    tool_call_spec = {"namespace": ns, "name": tname, "arguments": args}
-                    emitted_tool = f"{tname}:request.list"
-            if tool_call_spec is None:
-                ans_str = ",".join(observed_answers) if observed_answers else "NONE"
-                st_str = ",".join(observed_states) if observed_states else "unknown"
-                reply_text = f"CONTINUED_OK req={target_req or 'unknown'} answers={ans_str} states={st_str}"
+            if not is_coalesced and not referenced_reqs and not latest_observed_answers:
+                # Never silently fall back to ask_reqs[-1]: surface hidden/missing wake lines clearly.
+                turn_kind = "wake_without_request"
+                reply_text = "NO_WAKE_REQUEST"
+            else:
+                turn_kind = "wake"
+                target_req = referenced_reqs[0] if referenced_reqs else None
+                # If the answer isn't already visible in this wake message, read it via Zack MCP!
+                if is_coalesced or (not latest_observed_answers and target_req is not None):
+                    tool_info = _find_zack_tool(tools, "read", api_kind=api_kind, raw_tools=body.get("tools"))
+                    if tool_info is not None:
+                        ns, tname, mode = tool_info
+                        read_input = {"answered": True} if is_coalesced else {"id": target_req}
+                        if mode == "grouped":
+                            args = {"op": "request.list", "input": read_input}
+                        elif mode == "opencode_js":
+                            inner = {"op": "request.list", "input": read_input}
+                            args = {"code": f"return await tools.zack.zack_request({json.dumps(inner)})"}
+                        else:
+                            args = {"reads": [{"op": "request.list", "input": read_input}]}
+                        tool_call_spec = {"namespace": ns, "name": tname, "arguments": args}
+                        emitted_tool = f"{tname}:request.list"
+                if tool_call_spec is None:
+                    ans_str = ",".join(observed_answers) if observed_answers else "NONE"
+                    st_str = ",".join(observed_states) if observed_states else "unknown"
+                    reply_text = f"CONTINUED_OK req={target_req or 'unknown'} answers={ans_str} states={st_str}"
 
         with self._lock:
             self._seq += 1

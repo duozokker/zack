@@ -663,6 +663,10 @@ def story_f_two_answers(
             fail("wrong_session", f"wake history missing asks {req1},{req2}: saw {w.ask_reqs_in_history}")
         elif ask_sid and w.session_header and w.session_header != ask_sid:
             fail("wrong_session", f"wake session {w.session_header} != asking session {ask_sid}")
+    missing_wake_lines = [t for t in turns if t.kind == "wake_without_request"]
+    if missing_wake_lines:
+        sample = missing_wake_lines[0].latest_text[:200]
+        fail("wake_without_request", f"the model did not see the wake line (latest_text={sample!r})")
     if c1 > 1 or c2 > 1:
         fail("duplicate_start", f"expected each answer read once, got reads ans1={c1}, ans2={c2} (wakes={len(good_wakes)})")
     if len(good_wakes) > 2:
@@ -695,7 +699,7 @@ def story_f_two_answers(
                 "latest_text": t.latest_text[:300],
             }
             for t in turns
-            if t.kind in ("wake", "wake_tool_done")
+            if t.kind in ("wake", "wake_tool_done", "wake_without_request")
         ],
     }
     return Verdict(

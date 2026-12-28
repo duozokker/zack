@@ -8,7 +8,7 @@ Independent black-box acceptance suite for the core Zack loop: an agent asks its
 - **Two isolated homes** per scenario standing for two separate machines (never touching `~/.config/zack`, `~/.claude*`, or `~/.codex*`).
 - **Real pinned client binaries** installed from npm (`tests/day/clients.json`): Claude Code (`2.1.358`), Codex (`0.180.0`), and OpenCode (`2.6.7`).
 - **Localhost fake model** (`fake_model.py`): no login, no real model, no network outside `127.0.0.1`. Counts every session start, wake turn, machine route, conversation history match, and exact answer token read from Zack.
-- **Stand-in self-check** (`selftest.py`): 15 behavioral checks against the real `zack-server` and `evaluate_story()` oracle proving that a compliant stand-in passes and faulty stand-ins (`double_start`, `duplicate_handover_card`, `wrong_session`, `wrong_machine`, `lost_answer`, `false_working`) each fail for the exact right code.
+- **Stand-in self-check** (`selftest.py`): 18 behavioral and protocol checks against the real `zack-server`, `FakeModelServer`, and `evaluate_story()` oracle proving that a compliant stand-in passes, trailing `system`/`developer` notes never hide wake lines, and faulty stand-ins (`double_start`, `duplicate_handover_card`, `wrong_session`, `wrong_machine`, `lost_answer`, `false_working`) each fail for the exact right code.
 
 ## Stories (A through J)
 

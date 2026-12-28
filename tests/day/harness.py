@@ -934,6 +934,12 @@ def evaluate_story(
             f"(wakes={len(good_machine_wakes)}, observed_answers={all_answers})",
         )
 
+    # 4b. Wake arrived at model without any request id or answer visible.
+    missing_wake_lines = [t for t in turns_after_answer if t.kind == "wake_without_request"]
+    if missing_wake_lines:
+        sample = missing_wake_lines[0].latest_text[:200]
+        fail("wake_without_request", f"the model did not see the wake line (latest_text={sample!r})")
+
     # 5. Lost answer / missing wake check.
     if len(good_machine_wakes) < expect.expected_wakes:
         fail(

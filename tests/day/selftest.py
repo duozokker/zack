@@ -503,6 +503,75 @@ def _run_standin_story_i(harness: DayHarness, m1s: Machine, m2s: Machine, fault:
     )
 
 
+def _run_fake_model_unit_checks(model: FakeModelServer, machine_name: str) -> list[tuple[str, bool, str]]:
+    """Verify fake_model.py ignores trailing system/developer notes and surfaces wake_without_request."""
+    out: list[tuple[str, bool, str]] = []
+    req_a = str(uuid.uuid4())
+    req_b = str(uuid.uuid4())
+    url = f"{model.base_url(machine_name, 'standin')}/v1/messages"
+    tools = [{"name": "mcp__zack__zack_request", "description": "Zack request tool", "input_schema": {"type": "object"}}]
+
+    def post(messages: list[dict[str, Any]]) -> tuple[dict[str, Any], Any]:
+        idx = model.snapshot_index()
+        req = urllib.request.Request(
+            url,
+            method="POST",
+            data=json.dumps({"model": "day-mock", "stream": False, "tools": tools, "messages": messages}).encode("utf-8"),
+            headers={"content-type": "application/json", "x-day-session-id": "unit-check"},
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        turns = model.turns_since(idx)
+        return body, (turns[-1] if turns else None)
+
+    # 1. Trailing system note after a two-request wake must not hide referenced_reqs or break coalescing.
+    body1, turn1 = post([
+        {"role": "user", "content": f"Zack: requests {req_a}, {req_b} changed. Read them with request.list."},
+        {"role": "system", "content": "The following agent types are no longer available: claude-code-guide. This is ambient context."},
+    ])
+    tool_blocks1 = [b for b in body1.get("content") or [] if isinstance(b, dict) and b.get("type") == "tool_use"]
+    read_input1 = tool_blocks1[0].get("input", {}).get("input") if tool_blocks1 else None
+    ok1 = (
+        turn1 is not None
+        and turn1.kind == "wake"
+        and turn1.referenced_reqs == [req_a, req_b]
+        and read_input1 == {"answered": True}
+    )
+    out.append((
+        "fake_model:system_note_after_wake",
+        ok1,
+        f"kind={getattr(turn1, 'kind', None)}, referenced_reqs={getattr(turn1, 'referenced_reqs', None)}, read_input={read_input1}",
+    ))
+
+    # 2. Trailing developer/system note after a tool_result must still classify as wake_tool_done (not a second wake).
+    _, turn2 = post([
+        {"role": "user", "content": f"Zack: request {req_a} changed. Read it with request.list."},
+        {"role": "assistant", "content": [{"type": "tool_use", "id": "tu1", "name": "mcp__zack__zack_request", "input": {"op": "request.list", "input": {"id": req_a}}}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "tu1", "content": f'{{"state":"answered","text":"ANS_UNIT_1"}}'}]},
+        {"role": "developer", "content": "Ambient developer context"},
+    ])
+    ok2 = turn2 is not None and turn2.kind == "wake_tool_done" and "ANS_UNIT_1" in turn2.latest_observed_answers
+    out.append((
+        "fake_model:system_note_after_tool_result",
+        ok2,
+        f"kind={getattr(turn2, 'kind', None)}, latest_observed_answers={getattr(turn2, 'latest_observed_answers', None)}",
+    ))
+
+    # 3. Missing wake line (no UUID, no answer) must record wake_without_request instead of falling back to ask_reqs[-1].
+    _, turn3 = post([
+        {"role": "user", "content": f"[DAY_ASK req={req_a} to={req_b} mark=u q=Q1]"},
+        {"role": "assistant", "content": [{"type": "text", "text": f"ASKED_OK req={req_a} mark=u"}]},
+        {"role": "user", "content": "Ambient text without any request id"},
+    ])
+    ok3 = turn3 is not None and turn3.kind == "wake_without_request" and turn3.emitted_tool is None
+    out.append((
+        "fake_model:wake_without_request",
+        ok3,
+        f"kind={getattr(turn3, 'kind', None)}, emitted_tool={getattr(turn3, 'emitted_tool', None)}",
+    ))
+    return out
+
+
 def run_selftests(
     harness: DayHarness,
     m1: Machine,
@@ -539,6 +608,9 @@ def run_selftests(
     expect_fail("standin:fault:lost_answer", _run_standin_story_a(harness, m1, m2, "lost_answer"), "lost_answer")
     expect_fail("standin:fault:false_working_on_answer", _run_standin_story_a(harness, m1, m2, "false_working"), "false_working")
     expect_fail("standin:fault:false_working_on_withdrawn", _run_standin_story_h(harness, m1, m2, "false_working"), "false_working")
+
+    # 3. Fake-model protocol checks (system/developer notes and missing wake lines).
+    checks.extend(_run_fake_model_unit_checks(harness.model, m1.name))
 
     return checks
 
