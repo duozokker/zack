@@ -318,8 +318,9 @@ impl Stack {
             ("code_challenge_method", "S256"),
         ];
         let asked = self.submit("/oauth/device/code", &ask).await.is(200).json();
-        let path = format!("/connect/{}", text(&asked["user_code"]));
-        self.approve_connection(&path).await;
+        let link = text(&asked["verification_uri_complete"]);
+        let path = link.strip_prefix(&self.origin).expect("our own link");
+        self.approve_connection(path).await;
         let redeem = [
             ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
             ("client_id", "zack-app"),
@@ -481,8 +482,13 @@ fn signed(
         keys::b64(&keys::random::<16>()),
     );
     let message = proof_message("POST", path, body.as_bytes(), token, &time, &nonce);
+    let kind = if path.starts_with("/oauth/") {
+        FORM
+    } else {
+        JSON
+    };
     http.post(format!("{origin}{path}"))
-        .header(CONTENT_TYPE, FORM)
+        .header(CONTENT_TYPE, kind)
         .header("x-zack-timestamp", time)
         .header("x-zack-nonce", nonce)
         .header(
@@ -941,7 +947,7 @@ async fn app_sign_in_by(stack: &Stack, home: &Temp, first: Option<&str>) -> Sign
             match news {
                 signin::News::Step(signin::Step::Approve { link, code }) => {
                     let path = link.strip_prefix(&stack.origin).unwrap();
-                    assert!(path.ends_with(&code), "{link} {code}");
+                    assert!(!code.is_empty() && !path.contains(&code), "{link} {code}");
                     stack.approve_connection(path).await;
                     approved += 1;
                 }
@@ -1196,7 +1202,6 @@ async fn one_approval_opens_the_app_and_connects_the_agents() {
             token,
         );
         let request = request
-            .header(CONTENT_TYPE, JSON)
             .header("idempotency-key", format!("person-{}", Id::new_v4()))
             .bearer_auth(token);
         stack.send(request).await

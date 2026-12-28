@@ -70,10 +70,14 @@ fn db(_: sqlx::Error) -> ErrorCode {
 struct Principal {
     human: bool,
     admin: bool,
+    /// Owns the workspace.
+    owner: bool,
+    /// The person behind it: itself, or whoever owns the agent.
+    person: zack_proto::Id,
 }
 
 async fn principal(tx: &mut Tx<'_>, auth: AuthContext) -> Result<Principal, ErrorCode> {
-    let (human, admin) = connection(
+    connection(
         tx,
         auth.workspace,
         Target {
@@ -81,15 +85,14 @@ async fn principal(tx: &mut Tx<'_>, auth: AuthContext) -> Result<Principal, Erro
             connection: auth.connection,
         },
     )
-    .await?;
-    Ok(Principal { human, admin })
+    .await
 }
 
 async fn connection(
     tx: &mut Tx<'_>,
     workspace: zack_proto::Id,
     target: Target,
-) -> Result<(bool, bool), ErrorCode> {
+) -> Result<Principal, ErrorCode> {
     check_connection(tx, workspace, target, true).await
 }
 
@@ -112,8 +115,9 @@ async fn check_connection(
     workspace: zack_proto::Id,
     target: Target,
     lock: bool,
-) -> Result<(bool, bool), ErrorCode> {
-    let sql = "SELECT a.kind='human',a.role IN ('owner','admin')
+) -> Result<Principal, ErrorCode> {
+    let sql =
+        "SELECT a.kind='human',a.role IN ('owner','admin'),a.kind='human' AND a.role='owner',o.id
         FROM connections c JOIN actors a ON a.workspace_id=c.workspace_id AND a.id=c.actor_id
         JOIN actors o ON o.workspace_id=a.workspace_id
           AND o.id=CASE WHEN a.kind='human' THEN a.id ELSE a.owner_id END
@@ -127,14 +131,20 @@ async fn check_connection(
     } else {
         sql
     };
-    sqlx::query_as(query)
+    let (human, admin, owner, person) = sqlx::query_as(query)
         .bind(workspace)
         .bind(target.connection)
         .bind(target.actor)
         .fetch_optional(&mut **tx)
         .await
         .map_err(db)?
-        .ok_or(ErrorCode::TargetMismatch)
+        .ok_or(ErrorCode::TargetMismatch)?;
+    Ok(Principal {
+        human,
+        admin,
+        owner,
+        person,
+    })
 }
 
 async fn now(tx: &mut Tx<'_>) -> Result<zack_proto::Time, ErrorCode> {

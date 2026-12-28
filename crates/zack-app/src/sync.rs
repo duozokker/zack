@@ -29,6 +29,8 @@ pub enum News {
     Rejected {
         write: Pending,
         stale: bool,
+        /// Brought back by a restart, or because the workspace was restored. A toast could be gone
+        /// before anybody read it, so the window asks.
         restored: bool,
         text: String,
     },
@@ -180,14 +182,20 @@ impl Handle {
         // `request.wait` reads as well, and holds the line until somebody answers.
         let read = op != "request.wait"
             && zack_proto::operation(op).is_some_and(|o| o.kind == zack_proto::OpKind::Read);
-        if read && self.tx.send(Cmd::Ask(token, op.into(), input)).is_err() {
-            self.reported_stop = false;
+        if read {
+            self.whisper(Cmd::Ask(token, op.into(), input));
         }
         read
     }
     /// Keep unsent text over a restart. Like a question, it makes no snapshot stale.
     pub fn draft(&mut self, key: &str, text: &str) {
-        if self.tx.send(Cmd::Draft(key.into(), text.into())).is_err() {
+        self.whisper(Cmd::Draft(key.into(), text.into()));
+    }
+    /// Hand over what changes no row.
+    fn whisper(&mut self, cmd: Cmd) {
+        if self.tx.send(cmd).is_ok() {
+            self.hurry.notify_one();
+        } else {
             self.reported_stop = false;
         }
     }
@@ -510,7 +518,7 @@ fn claims(token: &str) -> Option<(Id, Id)> {
 pub fn start(
     login: Login,
     path: Option<std::path::PathBuf>,
-    wake: impl Fn() + Send + 'static,
+    wake: impl Fn() + Send + Sync + 'static,
 ) -> Result<Handle, String> {
     let login = Login {
         origin: canonical_origin(&login.origin)?,
@@ -538,7 +546,7 @@ pub fn start(
     std::thread::Builder::new()
         .name("zack-sync".into())
         .spawn(move || {
-            let mut w = Worker::new(login, http, store, out, Box::new(wake), cmds, hurried);
+            let mut w = Worker::new(login, http, store, out, Arc::new(wake), cmds, hurried);
             rt.block_on(w.run());
             w.store.close();
         })
@@ -562,11 +570,12 @@ struct Worker {
     http: reqwest::Client,
     store: Store,
     out: mpsc::Sender<(u64, News, Frame)>,
-    wake: Box<dyn Fn() + Send>,
+    wake: Arc<dyn Fn() + Send + Sync>,
     seen: u64,
     cmds: chan::UnboundedReceiver<Cmd>,
     hurry: Arc<Notify>,
-    deferred: Vec<Cmd>,
+    /// Questions from before the server confirmed who we are. The next round finds out.
+    deferred: Vec<(Token, String, Value)>,
     rejected: Vec<News>,
     /// Server receipts keyed by the exact local write that produced them.
     done: HashMap<String, String>,
@@ -635,7 +644,7 @@ impl Worker {
         http: reqwest::Client,
         store: Store,
         out: mpsc::Sender<(u64, News, Frame)>,
-        wake: Box<dyn Fn() + Send>,
+        wake: Arc<dyn Fn() + Send + Sync>,
         cmds: chan::UnboundedReceiver<Cmd>,
         hurry: Arc<Notify>,
     ) -> Self {
@@ -704,7 +713,9 @@ impl Worker {
     async fn admit(&mut self) -> Res<bool> {
         let file = self.login.profile.as_ref().map(|p| p.path.clone());
         if let Some(file) = &file {
-            crate::signin::renew(&self.http, file, None).await;
+            let http = self.http.clone();
+            self.receiving(crate::signin::renew(&http, file, None))
+                .await;
         }
         let Some(new) = self.login.reload().filter(|_| self.owned()) else {
             return Ok(false);
@@ -793,20 +804,18 @@ impl Worker {
                 input: input.clone(),
                 base_rev: input["expected"].as_str().unwrap_or("0").into(),
             };
-            let restored = error["code"] == "cursor_expired";
-            if restored || write.draft_text().is_some() {
-                self.tell(News::Rejected {
-                    write,
-                    stale,
-                    restored,
-                    text: if restored {
-                        "Workspace changed. Review your unsaved edit before retrying."
-                    } else {
-                        "Not saved. Review your edit."
-                    }
-                    .into(),
-                });
-            }
+            let text = if error["code"] == "cursor_expired" {
+                "Workspace changed. Review your unsaved edit before retrying."
+            } else {
+                "Not saved. Review your edit."
+            };
+            // Every one of them, with or without words of the person: nobody else knows of it.
+            self.tell(News::Rejected {
+                write,
+                stale,
+                restored: true,
+                text: text.into(),
+            });
         }
     }
     /// Clear the screen and keep the queue where it is. Whatever comes next has to be confirmed anew,
@@ -894,13 +903,9 @@ impl Worker {
                 result = &mut reply => return result,
                 () = self.hurry.notified(), if self.shown => {
                     while self.shown && let Ok(c) = self.cmds.try_recv() {
-                        // A question would hold up this reply.
-                        if matches!(c, Cmd::Ask(..)) {
-                            self.deferred.push(c);
-                        } else {
-                            Box::pin(self.take(c)).await;
-                            self.stale = true;
-                        }
+                        let seen = self.seen;
+                        Box::pin(self.take(c)).await;
+                        self.stale |= self.seen != seen;
                     }
                 }
             }
@@ -930,11 +935,15 @@ impl Worker {
                 }
             }
             self.link();
-            for cmd in std::mem::take(&mut self.deferred) {
-                self.take(cmd).await;
+            for (token, op, input) in std::mem::take(&mut self.deferred) {
+                self.look(token, op, input);
             }
             // An edit may have arrived after the last flush, during the pull.
             if self.seen != seen {
+                // Nobody waits for the network to see what they just did.
+                if !ok && self.stale {
+                    self.publish();
+                }
                 continue;
             }
             // A closed window should not stay closed for a minute after the CLI renewed the token.
@@ -946,16 +955,17 @@ impl Worker {
                 tokio::select! {
                     c = self.cmds.recv() => {
                         let Some(c) = c else { return };
-                        // These change nothing the server has to know, so no round follows.
-                        if matches!(c, Cmd::Ask(..) | Cmd::Draft(..)) {
-                            self.take(c).await;
-                            continue;
-                        }
+                        let seen = self.seen;
                         self.take(c).await;
                         while let Ok(c) = self.cmds.try_recv() {
                             self.take(c).await;
                         }
-                        self.publish();
+                        if self.seen != seen {
+                            self.publish();
+                        } else if self.deferred.is_empty() {
+                            // Questions and drafts change nothing the server has to know.
+                            continue;
+                        }
                     }
                     Some(()) = hints.recv() => {}
                     () = &mut pause => {}
@@ -1064,37 +1074,54 @@ impl Worker {
         false
     }
 
-    /// Answers a question from the window. Whatever goes wrong is said in the answer: the next round
-    /// finds out by itself whether the login still holds.
-    async fn look(&mut self, token: Token, op: &str, input: &Value) {
-        // The writes stand behind it in the same line.
-        let limit = std::time::Duration::from_secs(10);
-        let asked = async {
-            if !self.admit().await? || self.locked {
-                return Err(Fail::Lost(MISMATCH));
-            }
+    /// Whether the server confirmed the login we would ask with.
+    fn admitted(&self) -> bool {
+        self.proven
+            && !self.locked
+            && self.owned()
+            && self
+                .login
+                .reload()
+                .is_some_and(|l| l.same_credentials(&self.login))
+    }
+    /// Asks the server something for the window. The answer goes there by itself: nothing here waits
+    /// for it, so it never holds up an edit. Whatever goes wrong is said in the answer, and the next
+    /// round finds out whether the login still holds.
+    fn look(&self, token: Token, op: String, input: Value) {
+        if !self.admitted() {
+            let why = if self.offline { "Offline" } else { MISMATCH };
+            return self.tell(News::Reply(token, Err(why.into())));
+        }
+        let (login, http) = (self.login.clone(), self.http.clone());
+        let (out, wake, seen) = (self.out.clone(), self.wake.clone(), self.seen);
+        tokio::spawn(async move {
+            let limit = std::time::Duration::from_secs(10);
             let body = input.to_string().into_bytes();
-            self.login.post(&self.http, op, None, None, body).await
-        };
-        let answer = tokio::time::timeout(limit, asked).await;
-        let answer = answer.unwrap_or_else(|_| Err(Fail::Later("no answer in time".into())));
-        let answer = match answer {
-            Ok(mut v) => Ok(v["data"].take()),
-            Err(Fail::No(e)) => Err(e["message"]
-                .as_str()
-                .unwrap_or("The server refused it")
-                .to_string()),
-            Err(Fail::Lost(why)) => Err(why.into()),
-            // Something came back, or half of it.
-            Err(Fail::Uncertain) => Err("The server gave no usable answer".into()),
-            Err(Fail::Later(_) | Fail::Reset) => Err("Offline".into()),
-        };
-        self.tell(News::Reply(token, answer));
+            let asked = login.post(&http, &op, None, None, body);
+            let answer = match tokio::time::timeout(limit, asked).await {
+                Ok(Ok(mut v)) => Ok(v["data"].take()),
+                Ok(Err(Fail::No(e))) => Err(e["message"]
+                    .as_str()
+                    .unwrap_or("The server refused it")
+                    .to_string()),
+                // Something came back, or half of it.
+                Ok(Err(Fail::Uncertain)) => Err("The server gave no usable answer".into()),
+                Ok(Err(Fail::Lost(why))) => Err(why.into()),
+                Ok(Err(Fail::Later(_) | Fail::Reset)) | Err(_) => Err("Offline".into()),
+            };
+            if out
+                .send((seen, News::Reply(token, answer), Frame::default()))
+                .is_ok()
+            {
+                wake();
+            }
+        });
     }
 
     async fn take(&mut self, c: Cmd) {
         let c = match c {
-            Cmd::Ask(token, op, input) => return self.look(token, &op, &input).await,
+            Cmd::Ask(token, op, input) if self.admitted() => return self.look(token, op, input),
+            Cmd::Ask(token, op, input) => return self.deferred.push((token, op, input)),
             Cmd::Draft(key, text) => {
                 if self.owned()
                     && let Err(e) = self.store.keep_draft(&key, &text)
@@ -2696,16 +2723,27 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
                 .flatten()
                 .filter_map(|v| v["ref"].as_str())
         };
+        // The page in the browser cuts long texts and sends here for the rest of them.
+        let work = || {
+            let done = b["success"]
+                .as_str()
+                .map(|text| format!("Finished when: {text}"));
+            [s(&b["need"]), s(&b["reason"]), done.unwrap_or_default()]
+                .into_iter()
+                .filter(|text| !text.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        };
         let (q, cx, opts, keys) = match kind {
             AskKind::Handoff if refs().next().is_none() => (
                 s(&card["summary"]),
-                s(&b["need"]),
+                work(),
                 vec![opt("Approve".into(), ""), opt("Decline".into(), "")],
                 vec![],
             ),
             AskKind::Handoff => (
                 s(&card["summary"]),
-                s(&b["need"]),
+                work(),
                 vec![
                     opt("Release with key".into(), &format!("{to} starts now")),
                     opt("Release without key".into(), "Work only, no access"),
@@ -2723,7 +2761,7 @@ fn project_rows(rows: &[Row], today: NaiveDate, actor: Option<Id>) -> Db {
                     .collect();
                 (
                     s(&card["summary"]),
-                    "Values stay in the vault, the agent only gets references.".into(),
+                    format!("{to} {}.", zack_proto::receives(refs().count())),
                     vec![
                         opt("Approve".into(), ""),
                         opt("Decline".into(), "The issue stays blocked"),

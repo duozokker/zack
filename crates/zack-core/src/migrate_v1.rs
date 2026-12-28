@@ -1322,7 +1322,10 @@ impl Mapper<'_> {
             }
             bundles.insert(id);
             let owner = uuid(b, "owner_id").ok_or("a key bundle has no owner")?;
-            let approver = self.human(Some(owner)).unwrap_or(self.lead);
+            let person = self.human(Some(owner));
+            let approver = person.unwrap_or(self.lead);
+            // A collection belongs to a person. The agent that made it goes on writing.
+            let holder = person.filter(|p| self.enabled.contains(p)).unwrap_or(owner);
             // Who could reach a bundle before may see its names now. Access is requested anew.
             let mut visible: BTreeSet<Id> =
                 list(b, "standing").filter_map(|m| m.parse().ok()).collect();
@@ -1344,7 +1347,7 @@ impl Mapper<'_> {
                 purpose = format!("{purpose}\nRotate at {url}");
             }
             let row = json!({"id":id,"created_at":b["created_at"],"updated_at":b["created_at"],"archived_at":b["archived_at"],
-                "rev":1,"slug":name,"owner_id":owner,"purpose":purpose,"visible_to":visible,"writers":[owner],"approvers":[approver]});
+                "rev":1,"slug":name,"owner_id":holder,"purpose":purpose,"visible_to":visible,"writers":[owner],"approvers":[approver]});
             let target = object("key_collection", id);
             self.push("key_bundle", b, id, "key_collections", target, row);
         }

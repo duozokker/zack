@@ -234,7 +234,8 @@ async fn stream(State(app): AppRef, request: Request) -> Result<Response, Proble
         None => query.since,
     };
     if parts.headers.contains_key(header::UPGRADE) {
-        // Browsers do not apply CORS to WebSockets, so the origin is checked here.
+        // Browsers do not apply CORS to WebSockets, so the origin is checked here. A session
+        // cookie had to name it already.
         if text(&parts.headers, "origin").is_some_and(|o| !allowed_origin(&app, o)) {
             return Err(ErrorCode::Forbidden.into());
         }
