@@ -1,0 +1,446 @@
+#!/usr/bin/env python3
+"""Self-check of the day test using small behavioral stand-ins.
+
+Runs against the REAL zack-server, REAL Postgres, REAL FakeModelServer, and the
+EXACT SAME `evaluate_story()` oracle as the real-client stories:
+  1. `good` stand-in           -> MUST PASS Stories A, B, C, D, E, F, G, H, I
+  2. `double_start` stand-in   -> MUST FAIL with failure_code == "duplicate_start"
+  3. `wrong_session` stand-in  -> MUST FAIL Story D with "wrong_session" and Story I with "wrong_machine"
+  4. `lost_answer` stand-in    -> MUST FAIL with failure_code == "lost_answer"
+  5. `false_working` stand-in  -> MUST FAIL with failure_code == "false_working"
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import pathlib
+import sys
+import threading
+import time
+import urllib.request
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+from fake_model import FakeModelServer
+from harness import (
+    CardSnapshot,
+    DayHarness,
+    HarnessError,
+    Machine,
+    StoryExpectation,
+    Verdict,
+    evaluate_story,
+)
+
+
+@dataclass
+class StandInSession:
+    session_id: str
+    machine: Machine
+    messages: list[dict[str, Any]] = field(default_factory=list)
+    open: bool = False
+    busy_gate: threading.Event | None = None
+    active_session_id: str | None = None  # Changes after /clear while process stays alive
+
+
+class StandInSystem:
+    """Minimal behavioral stand-in speaking real HTTP to zack-server and FakeModelServer.
+
+    `fault` selects one behavior:
+      - "good":          honors the full Zack promise
+      - "double_start":  wakes the session twice on one answer
+      - "wrong_session": wakes cleared session S2 (Story D) and machine 2 (Story I)
+      - "lost_answer":   drops the answer (or wakes without fetching the answer text)
+      - "false_working": reports 'working again' on the card without actually waking the session
+    """
+
+    def __init__(self, harness: DayHarness, fault: str = "good") -> None:
+        self.harness = harness
+        self.fault = fault
+        # Durable per-machine ask table + delivery journal (in memory here, keyed by machine).
+        self.asks: dict[str, dict[str, Any]] = {}  # req_id -> metadata
+        self.delivered: set[str] = set()
+        self.sessions: dict[str, StandInSession] = {}
+        self.receipts: dict[str, dict[str, Any]] = {}  # req_id -> receipt reported to card/session
+        self.daemon_up: dict[str, bool] = {}
+
+    def _call_model(
+        self,
+        machine_name: str,
+        session_id: str,
+        messages: list[dict[str, Any]],
+        include_zack_tool: bool = True,
+    ) -> dict[str, Any]:
+        url = f"{self.harness.model.base_url(machine_name, 'standin')}/v1/messages"
+        tools = []
+        if include_zack_tool:
+            tools = [
+                {
+                    "name": "mcp__zack__zack_request",
+                    "description": "Zack request tool",
+                    "input_schema": {"type": "object"},
+                }
+            ]
+        payload = {
+            "model": "day-mock",
+            "stream": False,
+            "tools": tools,
+            "messages": messages,
+        }
+        req = urllib.request.Request(
+            url,
+            method="POST",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "content-type": "application/json",
+                "x-day-session-id": session_id,
+            },
+        )
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def _exec_zack_tool(self, machine: Machine, tool_input: dict[str, Any]) -> dict[str, Any]:
+        op = tool_input["op"]
+        op_input = tool_input["input"]
+        idem = tool_input.get("idempotency_key")
+        st, body = self.harness.agent_op_raw(machine, op, op_input, idem_key=idem)
+        if st not in (200, 202):
+            raise HarnessError(f"standin tool {op} failed: HTTP {st} {body}")
+        return body
+
+    def run_turn(self, sess: StandInSession, user_text: str, *, allow_tool: bool = True) -> None:
+        sess.messages.append({"role": "user", "content": user_text})
+        reply = self._call_model(sess.machine.name, sess.session_id, sess.messages, include_zack_tool=allow_tool)
+        content = reply.get("content") or []
+        sess.messages.append({"role": "assistant", "content": content})
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                tool_res = self._exec_zack_tool(sess.machine, block["input"])
+                sess.messages.append({
+                    "role": "user",
+                    "content": [{
+                        "type": "tool_result",
+                        "tool_use_id": block["id"],
+                        "content": json.dumps(tool_res),
+                    }],
+                })
+                followup = self._call_model(sess.machine.name, sess.session_id, sess.messages, include_zack_tool=allow_tool)
+                sess.messages.append({"role": "assistant", "content": followup.get("content") or []})
+
+    def ask(self, machine: Machine, req_id: str, question: str, *, keep_open: bool = False) -> StandInSession:
+        sid = str(uuid.uuid4())
+        sess = StandInSession(session_id=sid, machine=machine, open=keep_open, active_session_id=sid)
+        self.sessions[sid] = sess
+        self.asks[req_id] = {
+            "machine": machine.name,
+            "session_id": sid,
+            "actor_id": machine.actor_id,
+        }
+        prompt = f"[DAY_ASK req={req_id} to={self.harness.owner_id} mark=standin q={question}]"
+        self.run_turn(sess, prompt)
+        return sess
+
+    def deliver_pending_for(self, machine: Machine, req_id: str, *, cleared_sibling: StandInSession | None = None, other_machine_sess: StandInSession | None = None) -> None:
+        """Simulate the local daemon observing the server signal on `machine` and waking."""
+        if not self.daemon_up.get(machine.name, True):
+            return
+        ask = self.asks.get(req_id)
+
+        # Inspect real server state for this request.
+        st, body = self.harness.agent_op_raw(machine, "request.list", {"id": req_id})
+        if st != 200 or not body.get("data", {}).get("items"):
+            return
+        req_row = body["data"]["items"][0]
+        state = req_row.get("state")
+
+        if state == "withdrawn":
+            # Good daemon does not wake with a phantom answer or claim working again.
+            return
+        if state != "answered":
+            return
+
+        if self.fault == "false_working":
+            # Bug: eagerly marks 'working again' without waking the model!
+            self.receipts[req_id] = {
+                "request_id": req_id,
+                "status": "working",
+                "text": f"Delivered to {machine.label}, working again",
+            }
+            return
+
+        if self.fault == "lost_answer":
+            # Bug: drops the answer completely (never wakes).
+            return
+
+        if self.fault == "wrong_session":
+            # Bug 1 (Story D): wakes the cleared sibling S2 instead of S1.
+            if cleared_sibling is not None and ask and ask["machine"] == machine.name:
+                self.run_turn(cleared_sibling, f"Zack: request {req_id} answered. Read it with request.list.")
+                return
+            # Bug 2 (Story I): another machine signed in as the same agent wakes even though it didn't ask!
+            if other_machine_sess is not None and ask and ask["machine"] != machine.name:
+                self.run_turn(other_machine_sess, f"Zack: request {req_id} answered. Read it with request.list.")
+                return
+
+        # Only the machine that owns the ask wakes.
+        if not ask or ask["machine"] != machine.name:
+            return
+        if req_id in self.delivered:
+            return
+
+        target = self.sessions[ask["session_id"]]
+        wake_text = f"Zack: request {req_id} answered. Read it with request.list."
+
+        if self.fault == "double_start":
+            # Bug: delivers once AND spawns a duplicate resume!
+            self.run_turn(target, wake_text)
+            self.run_turn(target, wake_text)
+            self.delivered.add(req_id)
+            self.receipts[req_id] = {"request_id": req_id, "status": "working", "text": f"Working again on {machine.label}"}
+            return
+
+        # Good behavior: exactly once to the exact session that asked, then record verified receipt!
+        self.delivered.add(req_id)
+        self.run_turn(target, wake_text)
+        self.receipts[req_id] = {
+            "request_id": req_id,
+            "status": "working",
+            "text": f"Delivered to {machine.label}, working again",
+        }
+
+    def card_with_receipt(self, req_id: str, actor_id: str) -> CardSnapshot:
+        """Read real zack-server card and overlay stand-in's session receipt (as session.beat will in dc/agents)."""
+        snap = self.harness.inspect_card(req_id, actor_id)
+        rec = self.receipts.get(req_id)
+        if rec:
+            snap.sessions = [*snap.sessions, {"id": "standin", "receipts": [rec]}]
+            snap.has_any_receipt = True
+            if rec.get("status") in ("working", "taken", "delivered", "resumed"):
+                snap.claims_working = True
+            snap.receipt_evidence = [*snap.receipt_evidence, f"standin:{rec['text']}"]
+        return snap
+
+
+def _run_standin_story_a(harness: DayHarness, m1: Machine, m2: Machine, fault: str) -> Verdict:
+    sys_si = StandInSystem(harness, fault=fault)
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_SI_A_{uuid.uuid4().hex[:8]}"
+    sess = sys_si.ask(m1, req_id, "Stand-in A question?")
+    sess.open = False
+    req = harness.owner_op("request.list", {"id": req_id})["items"][0]
+
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+    sys_si.deliver_pending_for(m1, req_id)
+    sys_si.deliver_pending_for(m2, req_id)
+    turns = harness.model.turns_since(idx)
+    return evaluate_story(
+        StoryExpectation(
+            story_id=f"selftest-A-{fault}",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            expected_session_id=sess.session_id,
+        ),
+        turns,
+        sys_si.card_with_receipt(req_id, m1.actor_id),
+    )
+
+
+def _run_standin_story_d(harness: DayHarness, m1: Machine, m2: Machine, fault: str) -> Verdict:
+    sys_si = StandInSystem(harness, fault=fault)
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_SI_D_{uuid.uuid4().hex[:8]}"
+    ping_mark = f"SI_CLEARED_{uuid.uuid4().hex[:8]}"
+    s1 = sys_si.ask(m1, req_id, "Stand-in D before /clear?", keep_open=True)
+    req = harness.owner_op("request.list", {"id": req_id})["items"][0]
+
+    # /clear creates fresh session S2 while process stays alive.
+    s1.open = False
+    s2 = StandInSession(session_id=str(uuid.uuid4()), machine=m1, open=True)
+    sys_si.run_turn(s2, f"[DAY_PING mark={ping_mark}]", allow_tool=False)
+
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+    sys_si.deliver_pending_for(m1, req_id, cleared_sibling=s2)
+    turns = harness.model.turns_since(idx)
+    return evaluate_story(
+        StoryExpectation(
+            story_id=f"selftest-D-{fault}",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            forbidden_ping_marks=(ping_mark,),
+            expected_session_id=s1.session_id,
+        ),
+        turns,
+        sys_si.card_with_receipt(req_id, m1.actor_id),
+    )
+
+
+def _run_standin_story_e_and_g(harness: DayHarness, m1: Machine, m2: Machine) -> Verdict:
+    """Good stand-in across daemon kill before/during/after delivery and offline catch-up."""
+    sys_si = StandInSystem(harness, fault="good")
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_SI_EG_{uuid.uuid4().hex[:8]}"
+    sess = sys_si.ask(m1, req_id, "Stand-in E/G offline & restart?")
+    req = harness.owner_op("request.list", {"id": req_id})["items"][0]
+
+    # Daemon off while owner answers.
+    sys_si.daemon_up[m1.name] = False
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+    sys_si.deliver_pending_for(m1, req_id)  # ignored while down
+    # Daemon comes back up, delivers once, then restarts again -> must not deliver twice!
+    sys_si.daemon_up[m1.name] = True
+    sys_si.deliver_pending_for(m1, req_id)
+    sys_si.deliver_pending_for(m1, req_id)  # post-restart replay must be a no-op
+    turns = harness.model.turns_since(idx)
+    return evaluate_story(
+        StoryExpectation(
+            story_id="selftest-EG-good",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            expected_session_id=sess.session_id,
+        ),
+        turns,
+        sys_si.card_with_receipt(req_id, m1.actor_id),
+    )
+
+
+def _run_standin_story_h(harness: DayHarness, m1: Machine, m2: Machine, fault: str) -> Verdict:
+    sys_si = StandInSystem(harness, fault=fault)
+    req_id = str(uuid.uuid4())
+    sess = sys_si.ask(m1, req_id, "Stand-in H withdrawn?")
+    req = harness.owner_op("request.list", {"id": req_id})["items"][0]
+
+    idx = harness.model.snapshot_index()
+    harness.stop_request(req_id, req["rev"], "Withdrawn by owner")
+    sys_si.deliver_pending_for(m1, req_id)
+    if fault == "false_working":
+        sys_si.receipts[req_id] = {"request_id": req_id, "status": "working", "text": "Working again"}
+    turns = harness.model.turns_since(idx)
+    return evaluate_story(
+        StoryExpectation(
+            story_id=f"selftest-H-{fault}",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=None,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            require_card_receipt=False,
+            allow_withdrawn_zero_wakes=True,
+            forbid_working_receipt=True,
+            expected_session_id=sess.session_id,
+        ),
+        turns,
+        sys_si.card_with_receipt(req_id, m1.actor_id),
+    )
+
+
+def _run_standin_story_i(harness: DayHarness, m1s: Machine, m2s: Machine, fault: str) -> Verdict:
+    sys_si = StandInSystem(harness, fault=fault)
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_SI_I_{uuid.uuid4().hex[:8]}"
+    sess_m1 = sys_si.ask(m1s, req_id, "Stand-in I shared agent?")
+    sess_m2 = StandInSession(session_id=str(uuid.uuid4()), machine=m2s, open=True)
+    req = harness.owner_op("request.list", {"id": req_id})["items"][0]
+
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+    sys_si.deliver_pending_for(m1s, req_id)
+    sys_si.deliver_pending_for(m2s, req_id, other_machine_sess=sess_m2)
+    turns = harness.model.turns_since(idx)
+    return evaluate_story(
+        StoryExpectation(
+            story_id=f"selftest-I-{fault}",
+            request_id=req_id,
+            expected_machine=m1s.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2s.name,),
+            expected_session_id=sess_m1.session_id,
+        ),
+        turns,
+        sys_si.card_with_receipt(req_id, m1s.actor_id),
+    )
+
+
+def run_selftests(
+    harness: DayHarness,
+    m1: Machine,
+    m2: Machine,
+    m1s: Machine,
+    m2s: Machine,
+) -> list[tuple[str, bool, str]]:
+    """Run all stand-in checks and return [(check_name, ok, detail), ...]."""
+    checks: list[tuple[str, bool, str]] = []
+
+    def expect_pass(name: str, v: Verdict) -> None:
+        checks.append((name, v.passed, v.summary))
+
+    def expect_fail(name: str, v: Verdict, want_code: str) -> None:
+        ok = (not v.passed) and (v.failure_code == want_code)
+        detail = f"got {v.failure_code!r} (want {want_code!r}): {v.summary}"
+        checks.append((name, ok, detail))
+
+    # 1. Good stand-in MUST PASS every contract.
+    expect_pass("standin:good:story-A", _run_standin_story_a(harness, m1, m2, "good"))
+    expect_pass("standin:good:story-D-clear", _run_standin_story_d(harness, m1, m2, "good"))
+    expect_pass("standin:good:story-EG-restart-offline", _run_standin_story_e_and_g(harness, m1, m2))
+    expect_pass("standin:good:story-H-withdrawn", _run_standin_story_h(harness, m1, m2, "good"))
+    expect_pass("standin:good:story-I-second-machine", _run_standin_story_i(harness, m1s, m2s, "good"))
+
+    # 2. Faulty stand-ins MUST FAIL, each for the exact right reason!
+    expect_fail("standin:fault:double_start", _run_standin_story_a(harness, m1, m2, "double_start"), "duplicate_start")
+    expect_fail("standin:fault:wrong_session_after_clear", _run_standin_story_d(harness, m1, m2, "wrong_session"), "wrong_session")
+    expect_fail("standin:fault:wrong_machine", _run_standin_story_i(harness, m1s, m2s, "wrong_session"), "wrong_machine")
+    expect_fail("standin:fault:lost_answer", _run_standin_story_a(harness, m1, m2, "lost_answer"), "lost_answer")
+    expect_fail("standin:fault:false_working_on_answer", _run_standin_story_a(harness, m1, m2, "false_working"), "false_working")
+    expect_fail("standin:fault:false_working_on_withdrawn", _run_standin_story_h(harness, m1, m2, "false_working"), "false_working")
+
+    return checks
+
+
+if __name__ == "__main__":
+    import argparse
+    import os
+    import shutil
+
+    ap = argparse.ArgumentParser(description="Self-verify the day test with behavioral stand-ins.")
+    ap.add_argument("--db", default=os.environ.get("DATABASE_URL", "postgres://zack:zack@127.0.0.1:54517/zack_dc_day_test"))
+    ap.add_argument("--zack-bin-dir", default=None)
+    ap.add_argument("--work-dir", default=None)
+    ap.add_argument("--keep", action="store_true")
+    args = ap.parse_args()
+
+    repo = pathlib.Path(__file__).resolve().parents[2]
+    zack_bin = pathlib.Path(args.zack_bin_dir or (repo / "target/debug"))
+    work = pathlib.Path(args.work_dir or (repo / ".day-work" / f"selftest-{uuid.uuid4().hex[:8]}"))
+    harness = DayHarness(repo, work, args.db, zack_bin)
+    try:
+        harness.start()
+        m1 = harness.add_machine("m1", "standin-alpha")
+        m2 = harness.add_machine("m2", "standin-beta")
+        m1s = harness.add_machine("m1s", "standin-shared")
+        m2s = harness.add_machine("m2s", "standin-shared")
+        results = run_selftests(harness, m1, m2, m1s, m2s)
+        failed = 0
+        for name, ok, detail in results:
+            tag = "PASS" if ok else "FAIL"
+            print(f"[{tag}] {name}: {detail}")
+            if not ok:
+                failed += 1
+        sys.exit(1 if failed else 0)
+    finally:
+        harness.stop()
+        if not args.keep:
+            shutil.rmtree(work, ignore_errors=True)

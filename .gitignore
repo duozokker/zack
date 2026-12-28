@@ -12,3 +12,5 @@ out/
 tmp/
 *.log
 .tear-failures/
+.day-work/
+tests/day/.clients/

@@ -141,10 +141,62 @@ jobs:
           test "$(docker compose exec -T zack id -u)" = 65532
           docker compose exec -T zack zack --version
 
+  day-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: zack
+          POSTGRES_PASSWORD: zack
+          POSTGRES_DB: zack_day_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U zack -d zack_day_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        with:
+          path: tests/day/.clients
+          key: day-clients-${{ runner.os }}-${{ hashFiles('tests/day/clients.json') }}
+      - name: Install pinned agent clients from npm
+        run: tests/day/install-clients.sh tests/day/.clients
+      - name: Build zack-server and zack CLI
+        run: cargo build --locked -p zack-server -p zack-cli
+      - name: Run stand-in self-check and Stories A to I
+        timeout-minutes: 5
+        env:
+          DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_day_test
+        run: |
+          python3 tests/day/run.py \
+            --zack-bin-dir target/debug \
+            --client-bin-dir tests/day/.clients/node_modules/.bin \
+            --work-dir "$GITHUB_WORKSPACE/.day-work" \
+            --report-md "$GITHUB_STEP_SUMMARY" \
+            --json-out "$RUNNER_TEMP/day-test-report.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: day-test-report
+          path: ${{ runner.temp }}/day-test-report.json
+          if-no-files-found: ignore
+
   # Required status check aggregator for main. Runs even if a job failed or was
   # cancelled, because GitHub counts a skipped required check as passed.
   check:
-    needs: [lint, test, image]
+    needs: [lint, test, image, day-test]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -152,7 +204,7 @@ jobs:
     steps:
       - name: Every part passed
         env:
-          RESULTS: lint=${{ needs.lint.result }} test=${{ needs.test.result }} image=${{ needs.image.result }}
+          RESULTS: lint=${{ needs.lint.result }} test=${{ needs.test.result }} image=${{ needs.image.result }} day-test=${{ needs.day-test.result }}
         run: |
           echo "$RESULTS"
-          [ "$RESULTS" = "lint=success test=success image=success" ]
+          [ "$RESULTS" = "lint=success test=success image=success day-test=success" ]

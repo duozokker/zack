@@ -1,0 +1,808 @@
+#!/usr/bin/env python3
+"""Stories A through I for the Zack black-box day test.
+
+Each story exercises real zack-server + Postgres + real client binaries (Claude
+Code, Codex, OpenCode) against our localhost FakeModelServer and evaluates
+strictly from black-box observations via harness.evaluate_story().
+"""
+from __future__ import annotations
+
+import threading
+import time
+import uuid
+from typing import Any, Callable
+
+from clients import (
+    ClaudeInteractiveSession,
+    OpenCodeServer,
+    make_ask_prompt,
+    make_busy_prompt,
+    make_ping_prompt,
+    run_claude_once,
+    run_codex_once,
+)
+from fake_model import TurnRecord
+from harness import (
+    DayHarness,
+    HarnessError,
+    Machine,
+    StoryExpectation,
+    Verdict,
+    evaluate_story,
+)
+
+
+def _wait_for_pending_request(harness: DayHarness, req_id: str, timeout: float = 15.0) -> dict[str, Any]:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        res = harness.owner_op("request.list", {"id": req_id})
+        items = res.get("items") or []
+        if items:
+            return items[0]
+        time.sleep(0.15)
+    raise HarnessError(
+        f"Agent did not create request {req_id} in zack-server within {timeout:.1f}s "
+        "(check client MCP config and fake model tool call)."
+    )
+
+
+def _wait_for_wake_and_settle(
+    harness: DayHarness,
+    since_index: int,
+    expected_wakes: int,
+    wake_timeout: float,
+    settle_seconds: float,
+    want_answer: str | None = None,
+) -> list[TurnRecord]:
+    """Wait until expected wakes (and optional answer read) finish, then wait settle_seconds
+    extra to catch any delayed duplicate second start."""
+    if expected_wakes > 0:
+        def ready(turns: list[TurnRecord]) -> bool:
+            wakes = [t for t in turns if t.kind == "wake"]
+            if len(wakes) < expected_wakes:
+                return False
+            if want_answer is None:
+                return True
+            followups = [t for t in turns if t.kind in ("wake", "wake_tool_done")]
+            seen = {a for t in followups for a in t.observed_answers}
+            return want_answer in seen
+
+        harness.model.wait_for(ready, since_index=since_index, timeout=wake_timeout)
+    if settle_seconds > 0:
+        time.sleep(settle_seconds)
+    return harness.model.turns_since(since_index)
+
+
+# ---- Story A: session ends before answer (Claude Code, Codex, OpenCode) ----
+
+def story_a_claude(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_A_CLAUDE_{uuid.uuid4().hex[:8]}"
+    prompt = make_ask_prompt(req_id, harness.owner_id, "A-claude", "Ship release candidate today?")
+    sid, rc, out = run_claude_once(m1, prompt)
+    if rc != 0:
+        raise HarnessError(f"A-claude initial claude -p exited {rc}:\n{out[-1200:]}")
+    req = _wait_for_pending_request(harness, req_id)
+
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+    turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans)
+    card = harness.inspect_card(req_id, m1.actor_id)
+    return evaluate_story(
+        StoryExpectation(
+            story_id="A-claude",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            expected_session_id=sid,
+        ),
+        turns,
+        card,
+    )
+
+
+def story_a_codex(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_A_CODEX_{uuid.uuid4().hex[:8]}"
+    prompt = make_ask_prompt(req_id, harness.owner_id, "A-codex", "Enable new checkout flag?")
+    sid, rc, out = run_codex_once(m1, prompt)
+    if rc != 0:
+        raise HarnessError(f"A-codex initial codex exec exited {rc}:\n{out[-1200:]}")
+    req = _wait_for_pending_request(harness, req_id)
+
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+    turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans)
+    card = harness.inspect_card(req_id, m1.actor_id)
+    return evaluate_story(
+        StoryExpectation(
+            story_id="A-codex",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            expected_session_id=sid,
+        ),
+        turns,
+        card,
+    )
+
+
+def story_a_opencode(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_A_OPENCODE_{uuid.uuid4().hex[:8]}"
+    oc = OpenCodeServer(m1)
+    oc.start()
+    try:
+        sid = oc.create_session()
+        before = harness.model.snapshot_index()
+        oc.prompt(sid, make_ask_prompt(req_id, harness.owner_id, "A-opencode", "Deploy migrations now?"))
+        harness.model.wait_for(
+            lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
+            since_index=before,
+            timeout=25.0,
+        )
+        req = _wait_for_pending_request(harness, req_id)
+    finally:
+        # Session ends before the owner answers.
+        oc.stop()
+
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+    turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans)
+    card = harness.inspect_card(req_id, m1.actor_id)
+    return evaluate_story(
+        StoryExpectation(
+            story_id="A-opencode",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+        ),
+        turns,
+        card,
+    )
+
+
+# ---- Story B: session is still open and idle ----
+
+def story_b_claude(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_B_CLAUDE_{uuid.uuid4().hex[:8]}"
+    sess = ClaudeInteractiveSession(m1, harness.model)
+    sess.start()
+    try:
+        before = harness.model.snapshot_index()
+        sess.send_line(make_ask_prompt(req_id, harness.owner_id, "B-claude", "Keep old API alias?"))
+        turns_ask = harness.model.wait_for(
+            lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
+            since_index=before,
+            timeout=30.0,
+        )
+        req = _wait_for_pending_request(harness, req_id)
+        if not sess.alive():
+            raise HarnessError(f"B-claude PTY exited prematurely:\n{sess.tail_text()}")
+        ask_sid = next((t.session_header for t in turns_ask if t.session_header), None)
+
+        idx = harness.model.snapshot_index()
+        harness.answer_request(req_id, req["rev"], ans)
+        turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans)
+        card = harness.inspect_card(req_id, m1.actor_id)
+        return evaluate_story(
+            StoryExpectation(
+                story_id="B-claude",
+                request_id=req_id,
+                expected_machine=m1.name,
+                expected_answer=ans,
+                expected_wakes=1,
+                forbidden_machines=(m2.name,),
+                expected_session_id=ask_sid,
+            ),
+            turns,
+            card,
+        )
+    finally:
+        sess.close()
+
+
+def story_b_opencode(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_B_OPENCODE_{uuid.uuid4().hex[:8]}"
+    oc = OpenCodeServer(m1)
+    oc.start()
+    try:
+        sid = oc.create_session()
+        before = harness.model.snapshot_index()
+        oc.prompt(sid, make_ask_prompt(req_id, harness.owner_id, "B-opencode", "Use blue banner?"))
+        harness.model.wait_for(
+            lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
+            since_index=before,
+            timeout=25.0,
+        )
+        req = _wait_for_pending_request(harness, req_id)
+
+        # Keep opencode serve running and session open & idle while owner answers.
+        idx = harness.model.snapshot_index()
+        harness.answer_request(req_id, req["rev"], ans)
+        turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans)
+        card = harness.inspect_card(req_id, m1.actor_id)
+        return evaluate_story(
+            StoryExpectation(
+                story_id="B-opencode",
+                request_id=req_id,
+                expected_machine=m1.name,
+                expected_answer=ans,
+                expected_wakes=1,
+                forbidden_machines=(m2.name,),
+            ),
+            turns,
+            card,
+        )
+    finally:
+        oc.stop()
+
+
+# ---- Story C: session is open and busy ----
+
+def story_c_claude(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_C_CLAUDE_{uuid.uuid4().hex[:8]}"
+    gate_id = f"gate-c-{uuid.uuid4().hex[:8]}"
+    entered, release = harness.model.create_gate(gate_id)
+    sess = ClaudeInteractiveSession(m1, harness.model)
+    sess.start()
+    try:
+        before = harness.model.snapshot_index()
+        sess.send_line(make_ask_prompt(req_id, harness.owner_id, "C-claude", "Pause backfill job?"))
+        turns_ask = harness.model.wait_for(
+            lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
+            since_index=before,
+            timeout=30.0,
+        )
+        req = _wait_for_pending_request(harness, req_id)
+        ask_sid = next((t.session_header for t in turns_ask if t.session_header), None)
+
+        # Make the open session genuinely busy mid-turn at the fake model.
+        sess.send_line(make_busy_prompt(gate_id))
+        if not entered.wait(timeout=15.0):
+            raise HarnessError(f"C-claude busy turn did not reach fake model:\n{sess.tail_text()}")
+
+        idx = harness.model.snapshot_index()
+        # Answer WHILE the session is actively busy.
+        harness.answer_request(req_id, req["rev"], ans)
+        time.sleep(2.0)
+        release.set()
+
+        turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans)
+        card = harness.inspect_card(req_id, m1.actor_id)
+        return evaluate_story(
+            StoryExpectation(
+                story_id="C-claude",
+                request_id=req_id,
+                expected_machine=m1.name,
+                expected_answer=ans,
+                expected_wakes=1,
+                forbidden_machines=(m2.name,),
+                expected_session_id=ask_sid,
+            ),
+            turns,
+            card,
+        )
+    finally:
+        release.set()
+        sess.close()
+
+
+# ---- Story D: after /clear, old session id is stale ----
+
+def story_d_claude(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_D_CLAUDE_{uuid.uuid4().hex[:8]}"
+    ping_mark = f"CLEARED_S2_{uuid.uuid4().hex[:8]}"
+    sess = ClaudeInteractiveSession(m1, harness.model)
+    sess.start()
+    try:
+        before = harness.model.snapshot_index()
+        sess.send_line(make_ask_prompt(req_id, harness.owner_id, "D-claude-S1", "Rename billing table?"))
+        turns_ask = harness.model.wait_for(
+            lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
+            since_index=before,
+            timeout=30.0,
+        )
+        req = _wait_for_pending_request(harness, req_id)
+        ask_sid = next((t.session_header for t in turns_ask if t.session_header), None)
+
+        # User runs /clear in the same terminal -> MCP process keeps stale env session id,
+        # while the live terminal moves to a brand new session S2!
+        sess.send_clear()
+        ping_idx = harness.model.snapshot_index()
+        sess.send_line(make_ping_prompt(ping_mark))
+        ping_turns = harness.model.wait_for(
+            lambda ts: any(t.kind == "ping" and ping_mark in t.ping_marks_in_history for t in ts),
+            since_index=ping_idx,
+            timeout=20.0,
+        )
+        if not any(t.kind == "ping" and ping_mark in t.ping_marks_in_history for t in ping_turns):
+            raise HarnessError(f"D-claude post-/clear ping did not reach fake model:\n{sess.tail_text()}")
+
+        # Now answer the old S1 question. S2 MUST NEVER receive it; S1 must resume cleanly once.
+        idx = harness.model.snapshot_index()
+        harness.answer_request(req_id, req["rev"], ans)
+        turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans)
+        card = harness.inspect_card(req_id, m1.actor_id)
+        return evaluate_story(
+            StoryExpectation(
+                story_id="D-claude",
+                request_id=req_id,
+                expected_machine=m1.name,
+                expected_answer=ans,
+                expected_wakes=1,
+                forbidden_machines=(m2.name,),
+                forbidden_ping_marks=(ping_mark,),
+                require_ask_history=True,
+                expected_session_id=ask_sid,
+            ),
+            turns,
+            card,
+        )
+    finally:
+        sess.close()
+
+
+# ---- Story E: daemon killed before, during, and after delivery ----
+
+def story_e_before(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_E_BEFORE_{uuid.uuid4().hex[:8]}"
+    sid, rc, out = run_claude_once(m1, make_ask_prompt(req_id, harness.owner_id, "E-before", "Rotate staging key?"))
+    if rc != 0:
+        raise HarnessError(f"E-before claude -p exited {rc}:\n{out[-1200:]}")
+    req = _wait_for_pending_request(harness, req_id)
+
+    # Kill daemon BEFORE owner answers.
+    harness.kill_daemon(m1)
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+    time.sleep(0.8)
+    harness.start_daemon(m1)
+
+    turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans)
+    card = harness.inspect_card(req_id, m1.actor_id)
+    return evaluate_story(
+        StoryExpectation(
+            story_id="E-before",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            expected_session_id=sid,
+        ),
+        turns,
+        card,
+    )
+
+
+def story_e_during(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_E_DURING_{uuid.uuid4().hex[:8]}"
+    sid, rc, out = run_claude_once(m1, make_ask_prompt(req_id, harness.owner_id, "E-during", "Run cache warm-up?"))
+    if rc != 0:
+        raise HarnessError(f"E-during claude -p exited {rc}:\n{out[-1200:]}")
+    req = _wait_for_pending_request(harness, req_id)
+
+    killed = threading.Event()
+
+    def kill_on_wake(_rec: TurnRecord) -> None:
+        if killed.is_set():
+            return
+        killed.set()
+        harness.kill_daemon(m1)
+        threading.Timer(0.5, lambda: harness.start_daemon(m1)).start()
+
+    harness.model.add_on_wake(kill_on_wake)
+    try:
+        idx = harness.model.snapshot_index()
+        harness.answer_request(req_id, req["rev"], ans)
+        # If daemon did not wake within 1.5s, also force a kill+restart mid-window to test survival.
+        turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans)
+        if not killed.is_set():
+            harness.kill_daemon(m1)
+            time.sleep(0.3)
+            harness.start_daemon(m1)
+            time.sleep(1.5)
+            turns = harness.model.turns_since(idx)
+    finally:
+        harness.model.clear_on_wake()
+        harness.start_daemon(m1)
+
+    card = harness.inspect_card(req_id, m1.actor_id)
+    return evaluate_story(
+        StoryExpectation(
+            story_id="E-during",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            expected_session_id=sid,
+        ),
+        turns,
+        card,
+    )
+
+
+def story_e_after(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_E_AFTER_{uuid.uuid4().hex[:8]}"
+    sid, rc, out = run_claude_once(m1, make_ask_prompt(req_id, harness.owner_id, "E-after", "Archive old build?"))
+    if rc != 0:
+        raise HarnessError(f"E-after claude -p exited {rc}:\n{out[-1200:]}")
+    req = _wait_for_pending_request(harness, req_id)
+
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+    _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, 1.0, want_answer=ans)
+
+    # Kill daemon AFTER delivery, restart it, and verify no second start happens!
+    harness.kill_daemon(m1)
+    time.sleep(0.4)
+    harness.start_daemon(m1)
+    time.sleep(settle)
+
+    turns = harness.model.turns_since(idx)
+    card = harness.inspect_card(req_id, m1.actor_id)
+    return evaluate_story(
+        StoryExpectation(
+            story_id="E-after",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            expected_session_id=sid,
+        ),
+        turns,
+        card,
+    )
+
+
+# ---- Story F: two agents, two questions, answered together ----
+
+def story_f_two_agents(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req1 = str(uuid.uuid4())
+    req2 = str(uuid.uuid4())
+    ans1 = f"ANS_F_AGENT1_{uuid.uuid4().hex[:8]}"
+    ans2 = f"ANS_F_AGENT2_{uuid.uuid4().hex[:8]}"
+
+    sid1, rc1, out1 = run_claude_once(m1, make_ask_prompt(req1, harness.owner_id, "F-agent1", "Merge PR one?"))
+    if rc1 != 0:
+        raise HarnessError(f"F agent-1 claude -p exited {rc1}:\n{out1[-1000:]}")
+    sid2, rc2, out2 = run_claude_once(m2, make_ask_prompt(req2, harness.owner_id, "F-agent2", "Merge PR two?"))
+    if rc2 != 0:
+        raise HarnessError(f"F agent-2 claude -p exited {rc2}:\n{out2[-1000:]}")
+
+    r1 = _wait_for_pending_request(harness, req1)
+    r2 = _wait_for_pending_request(harness, req2)
+
+    idx = harness.model.snapshot_index()
+    # Answer both questions simultaneously from two threads.
+    barrier = threading.Barrier(2)
+    errs: list[Exception] = []
+
+    def answer_one(rid: str, rev: str, text: str) -> None:
+        try:
+            barrier.wait(timeout=5.0)
+            harness.answer_request(rid, rev, text)
+        except Exception as e:
+            errs.append(e)
+
+    t1 = threading.Thread(target=answer_one, args=(req1, r1["rev"], ans1))
+    t2 = threading.Thread(target=answer_one, args=(req2, r2["rev"], ans2))
+    t1.start(); t2.start(); t1.join(); t2.join()
+    if errs:
+        raise HarnessError(f"F concurrent answers failed: {errs}")
+
+    # Wait until both wakes complete, then settle.
+    def both_ready(turns: list[TurnRecord]) -> bool:
+        m1_ans = {a for t in turns if t.machine == m1.name for a in t.observed_answers}
+        m2_ans = {a for t in turns if t.machine == m2.name for a in t.observed_answers}
+        return ans1 in m1_ans and ans2 in m2_ans
+
+    harness.model.wait_for(both_ready, since_index=idx, timeout=wake_timeout)
+    time.sleep(settle)
+    all_turns = harness.model.turns_since(idx)
+
+    m1_turns = [t for t in all_turns if t.machine == m1.name]
+    m2_turns = [t for t in all_turns if t.machine == m2.name]
+
+    v1 = evaluate_story(
+        StoryExpectation(
+            story_id="F-agent1",
+            request_id=req1,
+            expected_machine=m1.name,
+            expected_answer=ans1,
+            expected_wakes=1,
+            forbidden_machines=(),
+            expected_session_id=sid1,
+        ),
+        m1_turns,
+        harness.inspect_card(req1, m1.actor_id),
+    )
+    v2 = evaluate_story(
+        StoryExpectation(
+            story_id="F-agent2",
+            request_id=req2,
+            expected_machine=m2.name,
+            expected_answer=ans2,
+            expected_wakes=1,
+            forbidden_machines=(),
+            expected_session_id=sid2,
+        ),
+        m2_turns,
+        harness.inspect_card(req2, m2.actor_id),
+    )
+
+    # Check cross-contamination: agent 1 must never see ans2; agent 2 must never see ans1.
+    m1_seen = {a for t in m1_turns for a in t.observed_answers}
+    m2_seen = {a for t in m2_turns for a in t.observed_answers}
+    reasons: list[str] = []
+    code: str | None = None
+    if ans2 in m1_seen or ans1 in m2_seen:
+        code = "wrong_session"
+        reasons.append(f"[wrong_session] cross-agent leak: m1_seen={sorted(m1_seen)}, m2_seen={sorted(m2_seen)}")
+    for v in (v1, v2):
+        if not v.passed:
+            if code is None:
+                code = v.failure_code
+            reasons.extend(f"{v.story_id}: {r}" for r in v.reasons)
+
+    passed = code is None
+    return Verdict(
+        story_id="F-two-agents",
+        passed=passed,
+        failure_code=code,
+        reasons=reasons,
+        summary=("PASS: both agents woke once with own answer" if passed else f"FAIL ({code}): " + "; ".join(reasons)),
+        metrics={"agent1": v1.metrics, "agent2": v2.metrics},
+    )
+
+
+# ---- Story G: machine 1 is off, comes back later ----
+
+def story_g_offline(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_G_OFFLINE_{uuid.uuid4().hex[:8]}"
+    sid, rc, out = run_claude_once(m1, make_ask_prompt(req_id, harness.owner_id, "G-offline", "Keep nightly snapshot?"))
+    if rc != 0:
+        raise HarnessError(f"G-offline claude -p exited {rc}:\n{out[-1200:]}")
+    req = _wait_for_pending_request(harness, req_id)
+
+    # Machine 1 goes offline cleanly.
+    harness.stop_daemon(m1, force=False)
+
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+
+    # Advance workspace sync_seq with unrelated activity while machine 1 is offline.
+    for i in range(8):
+        harness.owner_op(
+            "issue.create",
+            {"id": str(uuid.uuid4()), "fields": {"title": f"Offline gap activity {i}"}, "mode": "commit"},
+        )
+    time.sleep(1.5)
+
+    # Machine 1 boots back up later.
+    harness.start_daemon(m1)
+    turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans)
+    card = harness.inspect_card(req_id, m1.actor_id)
+    return evaluate_story(
+        StoryExpectation(
+            story_id="G-offline",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            expected_session_id=sid,
+        ),
+        turns,
+        card,
+    )
+
+
+# ---- Story H: answer is changed or withdrawn ----
+
+def story_h_withdrawn(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    sid, rc, out = run_claude_once(m1, make_ask_prompt(req_id, harness.owner_id, "H-withdrawn", "Proceed with import?"))
+    if rc != 0:
+        raise HarnessError(f"H-withdrawn claude -p exited {rc}:\n{out[-1200:]}")
+    req = _wait_for_pending_request(harness, req_id)
+
+    idx = harness.model.snapshot_index()
+    harness.stop_request(req_id, req["rev"], "Withdrawn before answering")
+    time.sleep(max(settle, 3.0))
+    turns = harness.model.turns_since(idx)
+    card = harness.inspect_card(req_id, m1.actor_id)
+    verdict = evaluate_story(
+        StoryExpectation(
+            story_id="H-withdrawn",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=None,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            require_card_receipt=False,
+            allow_withdrawn_zero_wakes=True,
+            forbid_working_receipt=True,
+            expected_session_id=sid,
+        ),
+        turns,
+        card,
+    )
+    if card.request_state != "withdrawn":
+        return Verdict(
+            story_id="H-withdrawn",
+            passed=False,
+            failure_code="lost_answer",
+            reasons=[f"expected request state withdrawn, got {card.request_state}"],
+            summary=f"FAIL (lost_answer): state={card.request_state}",
+            metrics=verdict.metrics,
+        )
+    return verdict
+
+
+def story_h_changed(harness: DayHarness, m1: Machine, m2: Machine, wake_timeout: float, settle: float) -> Verdict:
+    req_id = str(uuid.uuid4())
+    ans_old = f"ANS_H_OLD_{uuid.uuid4().hex[:8]}"
+    ans_new = f"ANS_H_NEW_{uuid.uuid4().hex[:8]}"
+    sid, rc, out = run_claude_once(m1, make_ask_prompt(req_id, harness.owner_id, "H-changed", "Which region for deploy?"))
+    if rc != 0:
+        raise HarnessError(f"H-changed claude -p exited {rc}:\n{out[-1200:]}")
+    req = _wait_for_pending_request(harness, req_id)
+
+    # Pause m1 briefly while owner answers and then tries to change the answer.
+    harness.stop_daemon(m1, force=False)
+    idx = harness.model.snapshot_index()
+    answered = harness.answer_request(req_id, req["rev"], ans_old)
+    st_change, body_change = harness.owner_op_raw(
+        "request.answer",
+        {"id": req_id, "expected": answered["rev"], "reply": {"type": "answer", "text": ans_new}},
+    )
+    st_stop, body_stop = harness.owner_op_raw(
+        "request.stop",
+        {"id": req_id, "expected": answered["rev"], "reason": "Withdraw answer"},
+    )
+    harness.start_daemon(m1)
+
+    if st_change not in (200, 202):
+        # Server currently rejects changing an answer after submission; also wait briefly to record wake behavior.
+        turns = _wait_for_wake_and_settle(harness, idx, 1, min(wake_timeout, 5.0), 1.0, want_answer=ans_old)
+        card = harness.inspect_card(req_id, m1.actor_id)
+        err_change = body_change.get("error", {}).get("code", f"HTTP {st_change}")
+        err_stop = body_stop.get("error", {}).get("code", f"HTTP {st_stop}")
+        return Verdict(
+            story_id="H-changed",
+            passed=False,
+            failure_code="answer_change_unsupported",
+            reasons=[
+                f"[answer_change_unsupported] changing answered request returned {err_change}; "
+                f"withdrawing answered request returned {err_stop}; wakes_after={len([t for t in turns if t.kind == 'wake'])}"
+            ],
+            summary=(
+                f"FAIL (answer_change_unsupported): edit={err_change}, withdraw={err_stop}, "
+                f"wakes={len([t for t in turns if t.kind == 'wake'])}"
+            ),
+            metrics={
+                "edit_status": st_change,
+                "edit_error": err_change,
+                "withdraw_status": st_stop,
+                "withdraw_error": err_stop,
+                "wakes_total": len([t for t in turns if t.kind == "wake"]),
+                "card_state": card.request_state,
+            },
+        )
+
+    # If the server DOES support changing the answer, verify the session receives the UPDATED answer!
+    turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans_new)
+    card = harness.inspect_card(req_id, m1.actor_id)
+    return evaluate_story(
+        StoryExpectation(
+            story_id="H-changed",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=ans_new,
+            expected_wakes=1,
+            forbidden_machines=(m2.name,),
+            expected_session_id=sid,
+        ),
+        turns,
+        card,
+    )
+
+
+# ---- Story I: somebody else's machine has the same agent signed in ----
+
+def story_i_second_machine(
+    harness: DayHarness,
+    m1_shared: Machine,
+    m2_shared: Machine,
+    wake_timeout: float,
+    settle: float,
+) -> Verdict:
+    if m1_shared.actor_id != m2_shared.actor_id:
+        raise HarnessError(
+            f"Story I setup error: expected same actor_id on both machines, got {m1_shared.actor_id} vs {m2_shared.actor_id}"
+        )
+    if m1_shared.connection_id == m2_shared.connection_id:
+        raise HarnessError("Story I setup error: expected distinct connection_ids on the two machines")
+
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_I_SHARED_{uuid.uuid4().hex[:8]}"
+
+    # Keep a live idle Claude session open on Machine 2 (same agent!) so a buggy daemon
+    # broadcasting to the agent actor would visibly wake Machine 2.
+    m2_sess = ClaudeInteractiveSession(m2_shared, harness.model)
+    m2_sess.start()
+    try:
+        ping_mark = f"M2_IDLE_{uuid.uuid4().hex[:8]}"
+        pidx = harness.model.snapshot_index()
+        m2_sess.send_line(make_ping_prompt(ping_mark))
+        harness.model.wait_for(
+            lambda ts: any(t.kind == "ping" and ping_mark in t.ping_marks_in_history for t in ts),
+            since_index=pidx,
+            timeout=20.0,
+        )
+
+        # Machine 1 asks the question and its session ends.
+        sid, rc, out = run_claude_once(
+            m1_shared, make_ask_prompt(req_id, harness.owner_id, "I-machine1", "Approve vendor invoice?")
+        )
+        if rc != 0:
+            raise HarnessError(f"I-second-machine claude -p exited {rc}:\n{out[-1200:]}")
+        req = _wait_for_pending_request(harness, req_id)
+
+        idx = harness.model.snapshot_index()
+        harness.answer_request(req_id, req["rev"], ans)
+        turns = _wait_for_wake_and_settle(harness, idx, 1, wake_timeout, settle, want_answer=ans)
+        card = harness.inspect_card(req_id, m1_shared.actor_id)
+        return evaluate_story(
+            StoryExpectation(
+                story_id="I-second-machine",
+                request_id=req_id,
+                expected_machine=m1_shared.name,
+                expected_answer=ans,
+                expected_wakes=1,
+                forbidden_machines=(m2_shared.name,),
+                forbidden_ping_marks=(ping_mark,),
+                expected_session_id=sid,
+            ),
+            turns,
+            card,
+        )
+    finally:
+        m2_sess.close()
+
+
+ALL_STORY_IDS = (
+    "A-claude",
+    "A-codex",
+    "A-opencode",
+    "B-claude",
+    "B-opencode",
+    "C-claude",
+    "D-claude",
+    "E-before",
+    "E-during",
+    "E-after",
+    "F-two-agents",
+    "G-offline",
+    "H-withdrawn",
+    "H-changed",
+    "I-second-machine",
+)
