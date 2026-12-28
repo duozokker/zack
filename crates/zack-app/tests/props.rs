@@ -1013,7 +1013,7 @@ fn the_menu_fits_every_window_and_copies_the_link() {
         }
     }
     let mut ui = Ui::sized((960.0, 600.0), |_| ());
-    ui.right_click("row-Z-40");
+    ui.right_click("row-Z-53");
     ui.key(Key::Up);
     let Some(Overlay::Props(x)) = &ui.s().ov else {
         panic!("no menu, but {:?}", ui.s().ov);
@@ -1028,7 +1028,7 @@ fn the_menu_fits_every_window_and_copies_the_link() {
     assert!(ui.s().ov.is_none());
     assert_eq!(ui.toast(), "Link copied", "open: {:?}", ui.s().open);
     let copied = ui.0.take_copy_request().map(|w| w.to_string());
-    assert_eq!(copied.as_deref(), Some("zack://issue/Z-40"));
+    assert_eq!(copied.as_deref(), Some("zack://issue/Z-53"));
 }
 
 /// The menu at the pointer can reach over the bar of the selection. Then it is the one on top.

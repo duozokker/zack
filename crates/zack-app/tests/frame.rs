@@ -487,6 +487,8 @@ fn the_keys_offer_what_the_rows_offer() {
                     key: rune::Key::Text(key.into()),
                     mods: rune::Mods::default(),
                 });
+                // A key waits for the next frame.
+                ui.frame(0.2);
                 let menu = matches!(&ui.state.ov, Some(Overlay::Props(_)));
                 assert_eq!(menu, offered, "{key} on {id}, {screen:?}");
                 ui.update(|s, tx| {
