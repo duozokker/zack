@@ -5,7 +5,7 @@
 //! for nothing else, and none of them is stored, logged or answered. A log line names the step
 //! that failed, never the request: its URL can hold a one-time code.
 use crate::{
-    App, AppRef, Problem, api, auth,
+    App, AppRef, Problem, api,
     auth::Caller,
     db, html,
     keys::b64,
