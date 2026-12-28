@@ -1,0 +1,19 @@
+name: Windows ask
+# What Windows shows for a setup from a browser and for one from PowerShell. A branch for this one question.
+on: { push: { branches: [dc/windows-install-proof], paths: [probe/ask.ps1, .github/workflows/windows-ask.yml] } }
+permissions: { contents: read, actions: read }
+jobs:
+  ask:
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-2022] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: windows-desktop, path: got, run-id: 52263870581, github-token: "${{ github.token }}" }
+      - shell: powershell
+        run: probe/ask.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "ask-${{ matrix.os }}", path: shots/ }
