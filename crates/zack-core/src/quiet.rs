@@ -36,6 +36,9 @@ macro_rules! touched {
                JOIN pages p ON p.workspace_id=$1 AND p.id=f.page_id WHERE r.kind='fact'
              UNION SELECT m.project_id FROM refs r JOIN milestones m ON m.workspace_id=$1 AND m.id=r.id WHERE r.kind='milestone'
              UNION SELECT c.project_id FROM refs r JOIN cycles c ON c.workspace_id=$1 AND c.id=r.id WHERE r.kind='cycle'
+             UNION SELECT k.project_id FROM refs r JOIN contacts k ON k.workspace_id=$1 AND k.id=r.id WHERE r.kind='contact'
+             UNION SELECT k.project_id FROM refs r JOIN contact_notes n ON n.workspace_id=$1 AND n.id=r.id
+               JOIN contacts k ON k.workspace_id=$1 AND k.id=n.contact_id WHERE r.kind='contact_note'
              UNION SELECT (c.config->>'project')::uuid FROM refs r JOIN connectors c ON c.workspace_id=$1 AND c.id=r.id
                WHERE r.kind='connector'
              UNION SELECT CASE WHEN o.op='project.save' THEN o.target_id ELSE coalesce(i.project_id,p.project_id,
@@ -58,6 +61,9 @@ pub(crate) async fn sweep(tx: &mut Tx<'_>, workspace: Id, time: Time) -> Result<
            AND NOT EXISTS(SELECT FROM milestones m WHERE m.workspace_id=$1 AND m.project_id=p.id AND m.archived_at IS NULL AND m.due_on>=$3)
            -- The end of a cycle is the first day after it.
            AND NOT EXISTS(SELECT FROM cycles c WHERE c.workspace_id=$1 AND c.project_id=p.id AND c.archived_at IS NULL AND c.end_date>$3)
+           AND NOT EXISTS(SELECT FROM contacts k JOIN issues n ON n.workspace_id=$1 AND n.id=k.next_id
+             WHERE k.workspace_id=$1 AND k.project_id=p.id AND k.archived_at IS NULL
+               AND n.archived_at IS NULL AND n.status NOT IN ('done','canceled'))
            AND NOT EXISTS(SELECT FROM issues i WHERE i.workspace_id=$1 AND i.project_id=p.id AND i.archived_at IS NULL AND (
              i.status IN ('in_progress','in_review')
              OR i.due_on>=$3 AND i.status NOT IN ('done','canceled')

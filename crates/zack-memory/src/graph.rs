@@ -2,26 +2,29 @@
 //! read both endpoints and the source that supports it, now and when it was recorded.
 use crate::{
     Tx, index,
-    scope::{self, HIDDEN, Viewer, object_ref},
+    scope::{self, Viewer, object_ref, open},
     wire::{Cursor, count, db, nonblank, page_size, rev, word},
 };
 use zack_proto::*;
 
-/// `edges`: every edge the human $2 may read, with its endpoints. Needs `hidden`.
-/// Edges touching or citing a tombstoned page are gone with it.
-pub(crate) const EDGES: &str = r#"edges AS (
+/// `edges`: every edge the human $2 may read, with its endpoints. An edge touching or citing
+/// something that was taken away is gone with it. A source in an older form names no record.
+pub(crate) fn edges() -> String {
+    format!(
+        "edges AS (
     SELECT e.id,e.rev,a.kind AS from_kind,a.object_id AS from_object,b.kind AS to_kind,b.object_id AS to_object,
         e.predicate,e.source_ref,e.source_at
     FROM memory_edges e
     JOIN memory_entities a ON a.workspace_id=$1 AND a.id=e.from_id
     JOIN memory_entities b ON b.workspace_id=$1 AND b.id=e.to_id
     WHERE e.workspace_id=$1 AND e.archived_at IS NULL AND (e.scope='workspace' OR e.owner_id=$2)
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind=a.kind AND h.id=a.object_id)
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind=b.kind AND h.id=b.object_id)
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.ref=e.source_ref)
-    AND NOT EXISTS (SELECT FROM pages p WHERE p.workspace_id=$1 AND p.archived_at IS NOT NULL
-        AND (p.id IN (a.object_id,b.object_id) OR 'page:'||p.id=e.source_ref))
-)"#;
+    AND NOT EXISTS (SELECT FROM (VALUES (a.kind,a.object_id::text),(b.kind,b.object_id::text),
+            (split_part(e.source_ref,':',1),split_part(e.source_ref,':',2))) r(kind,id)
+        WHERE r.kind !~ '^(wiki$|Z-|ZCK-)' AND NOT {})
+)",
+        open("r.kind", "r.id::uuid")
+    )
+}
 
 pub async fn get(
     tx: &mut Tx<'_>,
@@ -37,9 +40,10 @@ pub async fn get(
         None => None,
     };
     let visible = format!(
-        "WITH RECURSIVE {HIDDEN}, {EDGES}, visible AS (
+        "WITH {}, visible AS (
             SELECT id,rev,from_kind,from_object,to_kind,to_object,predicate,source_ref FROM edges
-            WHERE $5<>'in' AND from_kind=$3 AND from_object=$4 OR $5<>'out' AND to_kind=$3 AND to_object=$4)"
+            WHERE $5<>'in' AND from_kind=$3 AND from_object=$4 OR $5<>'out' AND to_kind=$3 AND to_object=$4)",
+        edges()
     );
     let total: i64 = sqlx::query_scalar(&format!("{visible} SELECT count(*) FROM visible"))
         .bind(viewer.workspace)

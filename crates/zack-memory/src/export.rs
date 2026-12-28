@@ -1,7 +1,7 @@
 //! Deterministic domain-to-skill export of published workspace knowledge.
 use crate::{
     Tx, links,
-    scope::{self, HIDDEN, Viewer, object_ref},
+    scope::{self, Viewer, object_ref, open},
     wire::{db, instant, json},
 };
 use chrono::SecondsFormat;
@@ -93,14 +93,14 @@ const HEADS_AT_ONCE: i64 = 64;
 /// page is judged again here.
 ///
 /// `portable`: approved pages, and facts on them that a human recorded, whose chain of
-/// sources ends in an approved page. What rests on an issue, a comment or an agent's fact
-/// never gets here, because those are no `node`.
+/// sources ends in an approved page. What rests on an issue, a comment, a request, a contact, a
+/// note on one or an agent's fact never gets here, because those are no `node`.
 const PORTABLE: &str = r#"approved AS (
     SELECT r.*,left(r.text,o.at)||substr(r.text,o.at+o.len+1) AS markdown
     FROM reviewed r JOIN unnest($9::uuid[],$10::bigint[],$11::int[],$12::int[]) o(id,rev,at,len)
     ON o.id=r.id AND o.rev=r.current_rev
 ), nodes(ref,source) AS (
-    SELECT 'page:'||id,CASE WHEN evidence->>'source_ref' ~ '^((issue|comment|fact):|Z-|ZCK-)' THEN evidence->>'source_ref' END
+    SELECT 'page:'||id,CASE WHEN evidence->>'source_ref' ~ '^((issue|comment|request|contact|contact_note|fact):|Z-|ZCK-)' THEN evidence->>'source_ref' END
     FROM approved
     UNION ALL
     SELECT 'fact:'||f.id,f.source_ref
@@ -122,7 +122,7 @@ const SNAPSHOT: &str = r#"selected AS (
     SELECT f.* FROM memory_facts f JOIN selected p ON p.id=f.page_id
     WHERE f.workspace_id=$1 AND f.valid_from<=$5 AND (f.valid_until IS NULL OR f.valid_until>$5)
     AND 'fact:'||f.id IN (SELECT ref FROM portable)
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind='fact' AND h.id=f.id)
+    AND FACT_OPEN
 ), size AS (
     SELECT (SELECT count(*) FROM selected) AS pages,
         (SELECT coalesce(sum(octet_length(markdown)+octet_length(title)+$8),0) FROM selected)
@@ -918,7 +918,8 @@ pub async fn export(
     };
     let approvals = Approvals::load(tx, viewer.workspace).await?;
     let (through, pages): (i64, Option<serde_json::Value>) = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}, {REVIEWED}, {PORTABLE}, {SNAPSHOT}"
+        "WITH RECURSIVE {REVIEWED}, {PORTABLE}, {}",
+        SNAPSHOT.replace("FACT_OPEN", &open("'fact'", "f.id"))
     ))
     .bind(viewer.workspace)
     .bind(Id::nil())

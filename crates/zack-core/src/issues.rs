@@ -1,7 +1,7 @@
 //! Issues, their relations and comments, and the review of proposed changes.
 
 use crate::access::{
-    Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, db, json, now, object,
+    Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, cited, db, json, now, object,
     page_size, person, redact, resolve, taken, total, unjson, visible, wire, wrong,
 };
 use crate::backlinks::{Around, refresh};
@@ -963,6 +963,9 @@ async fn settle(
     let all = [&[i.id][..], &comments].concat();
     let around = Around::read(tx, viewer.workspace, all, true).await?;
     let saved = write(tx, viewer, &i, evidence).await?;
+    if cited(tx, viewer.workspace, "issue", i.id).await? {
+        bump_epoch(tx, viewer.workspace).await?;
+    }
     if archived {
         index::forget(tx, viewer.workspace, "issue", i.id).await?;
     }
@@ -1488,7 +1491,7 @@ pub async fn issue_create(
     .map_err(db)?;
     match held {
         None => {}
-        Some(None) => return Err(taken(tx, &viewer, &object("issue", input.id)).await),
+        Some(None) => return Err(taken(tx, &viewer, "issue", input.id).await),
         Some(Some(draft)) if visible(tx, &viewer, "proposal", draft).await? => {
             return Err(StaleRevision);
         }
@@ -2167,7 +2170,7 @@ pub async fn issue_comment(
             .await
             .map_err(db)?;
     if held.is_some() {
-        return Err(taken(tx, &viewer, &object("comment", input.id)).await);
+        return Err(taken(tx, &viewer, "comment", input.id).await);
     }
     let mut frame = Frame::default();
     let (saved, mut changes) = remark(tx, call, &mut frame, &input).await?;

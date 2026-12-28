@@ -56,6 +56,7 @@ const KEYS: [(&str, &[(&str, &str)]); 4] = [
             ("Assign", "A"),
             ("Filter", "F"),
             ("List or board", "V"),
+            ("Add a contact, on Contacts", "N"),
         ],
     ),
 ];

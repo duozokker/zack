@@ -3,6 +3,7 @@ pub mod audit;
 pub mod auth;
 mod backlinks;
 pub mod connectors;
+pub mod contacts;
 mod index;
 pub mod issues;
 pub mod migrate_v1;
@@ -409,6 +410,13 @@ impl Core {
             Input::CycleSave(v) => serde_json::to_value(projects::cycle_save(tx, call, *v).await?),
             Input::LabelSave(v) => serde_json::to_value(projects::label_save(tx, call, *v).await?),
             Input::ViewSave(v) => serde_json::to_value(projects::view_save(tx, call, *v).await?),
+            Input::ContactList(v) => {
+                serde_json::to_value(contacts::contact_list(tx, call, *v).await?)
+            }
+            Input::ContactSave(v) => {
+                serde_json::to_value(contacts::contact_save(tx, call, *v).await?)
+            }
+            Input::NoteSave(v) => serde_json::to_value(contacts::note_save(tx, call, *v).await?),
             Input::IssueList(v) => serde_json::to_value(issues::issue_list(tx, call, *v).await?),
             Input::IssueGet(v) => serde_json::to_value(issues::issue_get(tx, call, *v).await?),
             Input::IssueCreate(v) => {

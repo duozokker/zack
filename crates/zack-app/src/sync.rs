@@ -1714,7 +1714,24 @@ pub fn overlay(mut rows: Vec<Row>, pending: &[Pending]) -> Vec<Row> {
                 }
             }
             "issue.transition" => set(&mut rows, "status", p.input["status"].clone()),
-            "project.save" | "page.save" if at.is_some() => {
+            "contact.save" | "note.save" if at.is_none() => {
+                let mut data = p.input.clone();
+                if p.op == "note.save" && data["at"].is_null() {
+                    data["at"] = json!(Utc::now().to_rfc3339());
+                }
+                rows.push(Row {
+                    kind: if p.op == "note.save" {
+                        "contact_note"
+                    } else {
+                        "contact"
+                    }
+                    .into(),
+                    id: id.into(),
+                    rev: "0".into(),
+                    data,
+                });
+            }
+            "project.save" | "page.save" | "contact.save" | "note.save" if at.is_some() => {
                 for (k, v) in p
                     .input
                     .as_object()
@@ -1829,9 +1846,14 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
             id,
             name,
             human,
+            boss: String::new(),
             short,
             remote: remote(r),
         });
+    }
+    for (n, r) in all("actor").enumerate() {
+        let boss = r.data["owner"].as_str().and_then(|i| who.get(i));
+        db.who[n].boss = boss.cloned().unwrap_or_default();
     }
     let person = |v: &Value| {
         v.as_str()
@@ -1903,6 +1925,12 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
             remote: remote(r),
         });
     }
+    let due = |v: &Value| {
+        v.as_str().and_then(date).map(|d| Due {
+            label: short(d),
+            day: day(d),
+        })
+    };
     let labels: HashMap<&str, String> = all("label")
         .map(|r| (r.id.as_str(), s(&r.data["name"])))
         .collect();
@@ -1924,6 +1952,7 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
             .position(|p| d["priority"] == *p)
             .unwrap_or(0) as u8;
         i.who = person(&d["assignee"]);
+        i.due = due(&d["due_on"]);
         i.side = if d["side"] == "sales" {
             Side::Sales
         } else {
@@ -2044,6 +2073,67 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
         )
     });
 
+    let mut said: HashMap<&str, Vec<&Row>> = HashMap::new();
+    for r in all("contact_note").filter(|r| r.data["archived"] != true) {
+        said.entry(r.data["contact"].as_str().unwrap_or_default())
+            .or_default()
+            .push(r);
+    }
+    for r in all("contact").filter(|r| r.data["archived"] != true) {
+        let d = &r.data;
+        let Some(project) = d["project"].as_str().and_then(|p| projects.get(p)) else {
+            continue;
+        };
+        let mut notes = said.remove(r.id.as_str()).unwrap_or_default();
+        let at = |r: &Row| DateTime::parse_from_rfc3339(r.data["at"].as_str().unwrap_or("")).ok();
+        notes.sort_by_key(|n| std::cmp::Reverse(at(n)));
+        db.contacts.push(Contact {
+            id: r.id.clone(),
+            project: project.clone(),
+            name: s(&d["name"]),
+            company: s(&d["company"]),
+            email: s(&d["email"]),
+            phone: s(&d["phone"]),
+            stage: Stage::ALL
+                .into_iter()
+                .find(|x| d["stage"] == x.wire())
+                .unwrap_or(Stage::Lead),
+            owner: person(&d["owner"]),
+            creator: person(&d["creator"]),
+            next: number(&d["next"]),
+            private: d["scope"] == "private",
+            up: notes
+                .first()
+                .map(|n| ago(n.data["at"].as_str().unwrap_or_default()))
+                .unwrap_or_default(),
+            notes: notes
+                .into_iter()
+                .map(|n| Note {
+                    id: n.id.clone(),
+                    rev: n.rev.clone(),
+                    meeting: n.data["kind"] == "meeting",
+                    at: at(n).map_or_else(String::new, |t| {
+                        let d = t.with_timezone(&Local).date_naive();
+                        if d.year() == today.year() {
+                            short(d)
+                        } else {
+                            d.format("%b %-d, %Y").to_string()
+                        }
+                    }),
+                    text: s(&n.data["text"]),
+                    with: n.data["attendees"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(&s)
+                        .collect(),
+                    who: person(&n.data["author"]),
+                })
+                .collect(),
+            remote: remote(r),
+        });
+    }
+
     for r in all("agent_session") {
         let id = person(&r.data["actor"]);
         let state = match r.data["state"].as_str() {
@@ -2096,6 +2186,13 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
     db.me = actor
         .and_then(|id| who.get(&id.to_string()).cloned())
         .unwrap_or_default();
+    // What still waits here has no author yet.
+    for c in &mut db.contacts {
+        let notes = c.notes.iter_mut().map(|n| &mut n.who);
+        for who in notes.chain([&mut c.creator]).filter(|w| w.is_empty()) {
+            who.clone_from(&db.me);
+        }
+    }
     let mut asks: Vec<(String, Ask, bool)> = vec![];
     for r in open {
         let (d, b, card) = (&r.data, &r.data["body"], &r.data["card"]);

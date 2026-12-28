@@ -268,7 +268,7 @@ macro_rules! canonical {
 }
 fn canonical_bytes(input: &Input) -> Result<Zeroizing<Vec<u8>>, ErrorCode> {
     canonical!(input, Prime Ops Search Directory SessionBeat InboxList EventList EventUndo ProjectList ProjectSave
-        MilestoneSave CycleSave LabelSave ViewSave IssueList IssueGet IssueCreate IssueUpdate IssueTransition
+        MilestoneSave CycleSave LabelSave ViewSave ContactList ContactSave NoteSave IssueList IssueGet IssueCreate IssueUpdate IssueTransition
         IssueRelate IssueComment ProposalList ProposalResolve PageGet PageSave PageHistory FactList FactRecord
         GraphGet GraphLink MemoryEmbed SkillExport RequestList RequestAsk RequestHandoff RequestClaim RequestAnswer
         RequestTakeover RequestDeliver RequestStop RequestWait RequestAck KeyList KeyGet KeyCollection KeySet
@@ -422,8 +422,17 @@ pub(crate) async fn prepare_batch(
     Ok(())
 }
 
+async fn hide_parent(tx: &mut Tx<'_>, viewer: &Viewer, issue: &mut Issue) -> Result<(), ErrorCode> {
+    if let Some(parent) = issue.parent
+        && concealed(tx, viewer, &object("issue", parent)).await?
+    {
+        issue.parent = None;
+    }
+    Ok(())
+}
 /// A stored answer as its caller may read it today. The subjects were checked already. This looks
-/// at what the answer mentions besides them.
+/// at what the answer mentions besides them. Every operation is named, so a new one does not compile
+/// until somebody decided what a replay of it shows.
 async fn replayed(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
@@ -449,7 +458,10 @@ async fn replayed(
                 crate::issues::redact_proposal(tx, viewer, &mut value).await?;
                 json(&IssueOrProposal::Proposal { value })
             }
-            issue => json(&issue),
+            IssueOrProposal::Issue { value: mut issue } => {
+                hide_parent(tx, viewer, &mut issue).await?;
+                json(&IssueOrProposal::Issue { value: issue })
+            }
         },
         Input::IssueComment(_) => {
             let mut comment: Comment = unjson(result)?;
@@ -532,7 +544,82 @@ async fn replayed(
             json(&crate::requests::masked(tx, viewer, batch).await?)
         }
         Input::KeyGrant(_) => json(&crate::requests::masked(tx, viewer, unjson(result)?).await?),
-        _ => Ok(result),
+        // The next step of a contact has its own rights, and they may have narrowed since.
+        Input::ContactSave(_) => {
+            let mut contact: Contact = unjson(result)?;
+            if let Some(next) = contact.next
+                && concealed(tx, viewer, &object("issue", next)).await?
+            {
+                contact.next = None;
+            }
+            json(&contact)
+        }
+        Input::IssueTransition(_) => {
+            let mut issue: Issue = unjson(result)?;
+            hide_parent(tx, viewer, &mut issue).await?;
+            json(&issue)
+        }
+        // Both ends have to be there for whoever is told how they relate.
+        Input::IssueRelate(_) => {
+            let edge: Edge = unjson(result)?;
+            for end in [edge.from, edge.to] {
+                if concealed(tx, viewer, &object("issue", end)).await? {
+                    return Err(NotFound);
+                }
+            }
+            json(&edge)
+        }
+        Input::FactRecord(_) => {
+            let fact: Fact = unjson(result)?;
+            if concealed(tx, viewer, &object("fact", fact.id)).await? {
+                return Err(NotFound);
+            }
+            json(&fact)
+        }
+        Input::MemoryEmbed(_) => {
+            let receipt: EmbeddingReceipt = unjson(result)?;
+            if concealed(tx, viewer, &receipt.source.r#ref).await? {
+                return Err(NotFound);
+            }
+            json(&receipt)
+        }
+        // These answer with the subject alone, which was checked, and with what everybody may know.
+        Input::NoteSave(_)
+        | Input::ProjectSave(_)
+        | Input::MilestoneSave(_)
+        | Input::CycleSave(_)
+        | Input::LabelSave(_)
+        | Input::ViewSave(_)
+        | Input::ConnectorSave(_)
+        | Input::KeyCollection(_)
+        | Input::KeySet(_)
+        | Input::KeyExtend(_)
+        | Input::KeyRevoke(_)
+        | Input::KeySsh(_) => Ok(result),
+        // Secrets are handed out once, and a read leaves no receipt.
+        Input::KeyRedeem(_)
+        | Input::KeyReceive(_)
+        | Input::Prime(_)
+        | Input::Ops(_)
+        | Input::Search(_)
+        | Input::Directory(_)
+        | Input::InboxList(_)
+        | Input::EventList(_)
+        | Input::ProjectList(_)
+        | Input::ContactList(_)
+        | Input::IssueList(_)
+        | Input::IssueGet(_)
+        | Input::ProposalList(_)
+        | Input::PageGet(_)
+        | Input::PageHistory(_)
+        | Input::FactList(_)
+        | Input::GraphGet(_)
+        | Input::SkillExport(_)
+        | Input::RequestList(_)
+        | Input::RequestWait(_)
+        | Input::KeyList(_)
+        | Input::KeyGet(_)
+        | Input::ConnectorList(_) => Err(Unavailable),
     }
 }
 

@@ -14,7 +14,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 
 ## Registry
 
-55 operations. 20 reads, 31 writes, 4 destructive. The last column names the grouped tool and Code Mode tool. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. Row 39 exposes only the text variant through MCP.
+58 operations. 21 reads, 33 writes, 4 destructive. The last column names the grouped tool and Code Mode tool. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. Row 39 exposes only the text variant through MCP.
 
 | # | Operation | Kind | Input fields | Output T | MCP grouped / code |
 |---:|---|---|---|---|---|
@@ -32,47 +32,50 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 12 | `cycle.save` | write | `S,project?:Id,name:str,start:Date,end:Date,archived?:bool` | `Cycle` | zack_project / apply |
 | 13 | `label.save` | write | `S,name:str,color:str,evidence?:Proof,archived?:bool` | `Label` | zack_project / apply |
 | 14 | `view.save` | write | `S,name:str,filter:Filter,layout:Layout,visibility:Scope,archived?:bool` | `View` | zack_project / apply |
-| 15 | `issue.list` | read | `filter?:Filter,view?:Id,archived?:bool,P` | `List<Issue>` | zack_issue / execute |
-| 16 | `issue.get` | read | `ref:Ref,P` | `IssueDetail` | zack_issue / execute |
-| 17 | `issue.create` | write | `id:Id,fields:Fields,mode:Mode,evidence?:Proof` | `IssueOrProposal` | zack_issue / apply |
-| 18 | `issue.update` | write | `V,patch:Patch,evidence?:Proof` | `IssueOrProposal` | zack_issue / apply |
-| 19 | `issue.transition` | write | `V,status:Status,evidence?:Proof` | `Issue` | zack_issue / apply |
-| 20 | `issue.relate` | write | `V,to:Id,relation:Relation,remove:bool` | `Edge` | zack_issue / apply |
-| 21 | `issue.comment` | write | `id:Id,issue:Id,body:str,evidence?:Proof,link_pr?:PrTarget` | `Comment` | zack_issue / apply |
-| 22 | `proposal.list` | read | `subject?:Ref,state?:ProposalState,P` | `List<Proposal>` | zack_issue / execute |
-| 23 | `proposal.resolve` | write | `V,decision:Review` | `Resolution` | zack_issue / apply |
-| 24 | `page.get` | read | `ref:Ref,version?:Rev` | `Page` | zack_memory / execute |
-| 25 | `page.save` | write | `S,slug:str,title:str,markdown:str,project?:Id,purpose:Purpose,scope:Scope,evidence?:Proof` | `PageOrProposal` | zack_memory / apply |
-| 26 | `page.history` | read | `page:Id,P` | `List<PageVersion>` | zack_memory / execute |
-| 27 | `fact.list` | read | `page:Id,as_of?:Time,history?:bool,P` | `List<Fact>` | zack_memory / execute |
-| 28 | `fact.record` | write | `id:Id,page:Id,kind:FactKind,text:str,source_ref:Ref,valid_from:Time,valid_until?:Time,supersedes?:VersionedRef` | `Fact` | zack_memory / apply |
-| 29 | `graph.get` | read | `ref:Ref,direction:Direction,P` | `List<GraphEdge>` | zack_memory / execute |
-| 30 | `graph.link` | write | `from:Ref,to:Ref,predicate:str,source_ref:Ref,remove:bool,expected:Rev` | `GraphEdge` | zack_memory / apply |
-| 31 | `memory.embed` | write | `source:VersionedRef,vector:Vector` | `EmbeddingReceipt` | zack_memory / apply |
-| 32 | `skill.export` | read | `project?:Id,pages?:Id[],as_of?:Time` | `Bundle` | zack_memory / execute |
-| 33 | `request.list` | read | `id?:Id,state?:RequestState,available?:bool,P` | `List<Request>` | zack_request / execute |
-| 34 | `request.ask` | write | `id:Id,to:Id,issue?:Id,question:str,options?:str[],recommended?:str,fallback?:str,deadline:Time` | `Request` | zack_request / apply |
-| 35 | `request.handoff` | write | `id:Id,issue?:Id,target?:Id,capability?:str,domain:str,need:str,reason:str,success:str,form:Form,deadline:Time,key_batch?:HandoffKeyBatch` | `Request` | zack_request / apply |
-| 36 | `request.claim` | write | `V` | `Request` | zack_request / apply |
-| 37 | `request.answer` | write | `V,reply:Reply` | `Request` | zack_request / apply |
-| 38 | `request.takeover` | write | `id:Id,parent:Id,instruction:str,where:str` | `Request` | zack_request / apply |
-| 39 | `request.deliver` | write | `V,result:Delivery,evidence:Proof` | `Outcome` | zack_request / apply |
-| 40 | `request.stop` | destructive | `V,reason:str` | `Request` | zack_request / apply |
-| 41 | `request.wait` | read | `id?:Id,since:Seq,seconds?:uint,limit?:uint,session_id?:Id` | `WaitPage` | zack_request / execute |
-| 42 | `request.ack` | write | `session_id:Id,through:Seq,receipt:str` | `Ack` | zack_request / apply |
-| 43 | `key.list` | read | `collection?:str,query?:str,P` | `List<Collection>` | zack_key / execute |
-| 44 | `key.get` | read | `ref:KeyName` | `KeyMeta` | zack_key / execute |
-| 45 | `key.collection` | write | `S,slug:str,purpose:str,visible_to:Id[],writers:Id[],approvers:Id[]` | `Collection` | zack_key / apply |
-| 46 | `key.set` | write | `ref:KeyName,expected:Rev,value:Secret` | `KeyRef` | none / none |
-| 47 | `key.request` | write | `refs:KeyRef[],target:Target,minutes:Minutes,reason:str,issue?:Id` | `Batch` | zack_key / apply |
-| 48 | `key.grant` | write | `V,decision:Review,target:Target,minutes:Minutes` | `Batch` | zack_key / apply |
-| 49 | `key.extend` | write | `V,target:Target,minutes?:Minutes` | `Lease` | zack_key / apply |
-| 50 | `key.revoke` | destructive | `V` | `Lease` | zack_key / apply |
-| 51 | `key.redeem` | write | `refs:KeyRef[],leases:Id[]` | `SecretMap` | none / none |
-| 52 | `key.ssh` | write | `S,actor:Id,public_key:str,verified:bool` | `PublicKey` | zack_key / apply |
-| 53 | `key.receive` | destructive | `V` | `Secret` | none / none |
-| 54 | `connector.list` | read | `provider?:Provider,P` | `List<Connector>` | zack_connector / execute |
-| 55 | `connector.save` | write | `S,provider:Provider,config:Config,enabled:bool` | `Connector` | zack_connector / apply |
+| 15 | `contact.list` | read | `project?:Id,id?:Id,stage?:Stage,archived?:bool,P` | `List<ContactDetail>` | zack_project / execute |
+| 16 | `contact.save` | write | `S,project?:Id,name?:str,company?:str\|null,email?:str\|null,phone?:str\|null,stage?:Stage,owner?:Id\|null,next?:Id\|null,scope?:Scope,archived?:bool` | `Contact` | zack_project / apply |
+| 17 | `note.save` | write | `S,contact?:Id,kind?:NoteKind,at?:Time,text?:str,attendees?:str[]\|null,archived?:bool` | `ContactNote` | zack_project / apply |
+| 18 | `issue.list` | read | `filter?:Filter,view?:Id,archived?:bool,P` | `List<Issue>` | zack_issue / execute |
+| 19 | `issue.get` | read | `ref:Ref,P` | `IssueDetail` | zack_issue / execute |
+| 20 | `issue.create` | write | `id:Id,fields:Fields,mode:Mode,evidence?:Proof` | `IssueOrProposal` | zack_issue / apply |
+| 21 | `issue.update` | write | `V,patch:Patch,evidence?:Proof` | `IssueOrProposal` | zack_issue / apply |
+| 22 | `issue.transition` | write | `V,status:Status,evidence?:Proof` | `Issue` | zack_issue / apply |
+| 23 | `issue.relate` | write | `V,to:Id,relation:Relation,remove:bool` | `Edge` | zack_issue / apply |
+| 24 | `issue.comment` | write | `id:Id,issue:Id,body:str,evidence?:Proof,link_pr?:PrTarget` | `Comment` | zack_issue / apply |
+| 25 | `proposal.list` | read | `subject?:Ref,state?:ProposalState,P` | `List<Proposal>` | zack_issue / execute |
+| 26 | `proposal.resolve` | write | `V,decision:Review` | `Resolution` | zack_issue / apply |
+| 27 | `page.get` | read | `ref:Ref,version?:Rev` | `Page` | zack_memory / execute |
+| 28 | `page.save` | write | `S,slug:str,title:str,markdown:str,project?:Id,purpose:Purpose,scope:Scope,evidence?:Proof` | `PageOrProposal` | zack_memory / apply |
+| 29 | `page.history` | read | `page:Id,P` | `List<PageVersion>` | zack_memory / execute |
+| 30 | `fact.list` | read | `page:Id,as_of?:Time,history?:bool,P` | `List<Fact>` | zack_memory / execute |
+| 31 | `fact.record` | write | `id:Id,page:Id,kind:FactKind,text:str,source_ref:Ref,valid_from:Time,valid_until?:Time,supersedes?:VersionedRef` | `Fact` | zack_memory / apply |
+| 32 | `graph.get` | read | `ref:Ref,direction:Direction,P` | `List<GraphEdge>` | zack_memory / execute |
+| 33 | `graph.link` | write | `from:Ref,to:Ref,predicate:str,source_ref:Ref,remove:bool,expected:Rev` | `GraphEdge` | zack_memory / apply |
+| 34 | `memory.embed` | write | `source:VersionedRef,vector:Vector` | `EmbeddingReceipt` | zack_memory / apply |
+| 35 | `skill.export` | read | `project?:Id,pages?:Id[],as_of?:Time` | `Bundle` | zack_memory / execute |
+| 36 | `request.list` | read | `id?:Id,state?:RequestState,available?:bool,P` | `List<Request>` | zack_request / execute |
+| 37 | `request.ask` | write | `id:Id,to:Id,issue?:Id,question:str,options?:str[],recommended?:str,fallback?:str,deadline:Time` | `Request` | zack_request / apply |
+| 38 | `request.handoff` | write | `id:Id,issue?:Id,target?:Id,capability?:str,domain:str,need:str,reason:str,success:str,form:Form,deadline:Time,key_batch?:HandoffKeyBatch` | `Request` | zack_request / apply |
+| 39 | `request.claim` | write | `V` | `Request` | zack_request / apply |
+| 40 | `request.answer` | write | `V,reply:Reply` | `Request` | zack_request / apply |
+| 41 | `request.takeover` | write | `id:Id,parent:Id,instruction:str,where:str` | `Request` | zack_request / apply |
+| 42 | `request.deliver` | write | `V,result:Delivery,evidence:Proof` | `Outcome` | zack_request / apply |
+| 43 | `request.stop` | destructive | `V,reason:str` | `Request` | zack_request / apply |
+| 44 | `request.wait` | read | `id?:Id,since:Seq,seconds?:uint,limit?:uint,session_id?:Id` | `WaitPage` | zack_request / execute |
+| 45 | `request.ack` | write | `session_id:Id,through:Seq,receipt:str` | `Ack` | zack_request / apply |
+| 46 | `key.list` | read | `collection?:str,query?:str,P` | `List<Collection>` | zack_key / execute |
+| 47 | `key.get` | read | `ref:KeyName` | `KeyMeta` | zack_key / execute |
+| 48 | `key.collection` | write | `S,slug:str,purpose:str,visible_to:Id[],writers:Id[],approvers:Id[]` | `Collection` | zack_key / apply |
+| 49 | `key.set` | write | `ref:KeyName,expected:Rev,value:Secret` | `KeyRef` | none / none |
+| 50 | `key.request` | write | `refs:KeyRef[],target:Target,minutes:Minutes,reason:str,issue?:Id` | `Batch` | zack_key / apply |
+| 51 | `key.grant` | write | `V,decision:Review,target:Target,minutes:Minutes` | `Batch` | zack_key / apply |
+| 52 | `key.extend` | write | `V,target:Target,minutes?:Minutes` | `Lease` | zack_key / apply |
+| 53 | `key.revoke` | destructive | `V` | `Lease` | zack_key / apply |
+| 54 | `key.redeem` | write | `refs:KeyRef[],leases:Id[]` | `SecretMap` | none / none |
+| 55 | `key.ssh` | write | `S,actor:Id,public_key:str,verified:bool` | `PublicKey` | zack_key / apply |
+| 56 | `key.receive` | destructive | `V` | `Secret` | none / none |
+| 57 | `connector.list` | read | `provider?:Provider,P` | `List<Connector>` | zack_connector / execute |
+| 58 | `connector.save` | write | `S,provider:Provider,config:Config,enabled:bool` | `Connector` | zack_connector / apply |
 
 ## Shared records
 
@@ -81,7 +84,7 @@ The notation `+ X` flattens X into the record. JSON denotes a JSON value, JSONSc
 ```text
 Row = {id:Id,rev:Rev}
 Scope = private | workspace
-EntityKind = issue | project | page | fact | actor | comment
+EntityKind = issue | project | page | fact | actor | comment | contact
 Kind = read | write | destructive
 Presence = working | waiting_for_human | handing_off | idle
 Actor = Row + {name:str,handle:str,kind:human|agent,owner?:Id,capabilities:str[],enabled:bool}
@@ -106,6 +109,12 @@ Label = Row + {name:str,color:str,archived?:true}
 Layout = list | board | table
 View = Row + {name:str,filter:Filter,layout:Layout,visibility:Scope,owner:Id,archived?:true}
 ProjectDetail = Project + {milestones:Milestone[],cycles:Cycle[]}
+Stage = lead | talking | offer | won | lost
+Contact = Row + {project:Id,name:str,company?:str,email?:str,phone?:str,stage:Stage,owner?:Id,next?:Id,
+  scope:Scope,creator:Id,archived:bool}
+NoteKind = note | meeting
+ContactNote = Row + {contact:Id,kind:NoteKind,at:Time,text:str,attendees:str[],author:Id,archived:bool}
+ContactDetail = {contact:Contact,notes:List<ContactNote>}
 Status = triage | backlog | todo | in_progress | in_review | done | canceled
 Priority = urgent | high | medium | low | none
 Filter = {project?:Id,assignee?:Id,parent?:Id,labels?:Id[],status?:Status[],priority?:Priority[],
@@ -133,11 +142,13 @@ PageOrProposal = page(value:Page) | proposal(value:Proposal)
 Resolution = {proposal:Proposal,applied?:VersionedRef}
 ```
 
+A contact is a person or a company that a project talks to. `next` names the issue that is the next step, so its date and assignee are those of that issue. The step belongs to the project of the contact. A shared contact cannot be given a private issue, and when its step becomes private later, `next` is absent for everyone who may not see that issue, and their null leaves it alone. A private contact belongs to whoever added it, so nobody else can be its owner. Only a person or an agent that acts for one can make a contact private. No new contact goes into an archived project. An agent may add contacts and write notes wherever it can read, but it changes a contact only when that belongs to its own human or to nobody. In `contact.save` and `note.save` a field that is left out stays as it is and null clears it, so whoever knows only the stage sends only the stage. A new contact needs `project` and `name`, a new note `contact` and `text`. Without the rest a contact starts as a shared lead and a note as a plain one from now. `contact.list` carries the last note of each contact. With `id` it returns one contact, and `limit` and `cursor` page its notes, newest first. A note is as visible as its contact, holds up to 20,000 scalars, and `[[Z-12]]` or `[[page-name]]` in it are links. Only the author changes what a note says, where a person and their agents count as one. The author and the person who looks after the contact (its owner, without one whoever added it) may remove it. A removed note reaches nobody, comes back only as it was, and stays in the history. The author's side or whoever removed it brings it back. To undo the creation of a contact or note archives it under the same rules.
+
 `TypedInput` is the frozen input of the named op. A draft reserves its create ID. `Patch` allows null to clear optional fields except scope and priority. Defaults are workspace visibility, no labels and priority none. Each Stand field holds up to 300 scalars. Side is valid only on produkt projects. Cycle end is exclusive and after start. Project IDs on children, milestones and cycles must agree. Filters intersect across fields, OR inside status and priority, AND across labels. The view and supplied filter intersect. List issues by priority as declared, then position, then number. Comments page by (at,id). Labels and saved views are available in the initial sync and delta stream. References on events and cards additionally allow the singular table object name plus UUID. Changes hold only safe fields projected from their named DTO.
 
 `archived:true` puts an issue, milestone, cycle, label or view away, `archived:false` brings it back, and `event.undo` takes either back. Only a person may do that. Reads leave archived records out, replicas get a tombstone, and `issue.list` with `archived:true` lists only archived issues. A reference to an archived record stays where it is and cannot be set anew. An issue somebody still waits for an answer on cannot be archived. `position` is the place of an issue among those of its priority. A new issue comes last. Send the middle between two neighbors to put one between them. A place that is taken means right behind it. When no room is left, the server spreads the whole priority anew: those issues reach replicas with a new position and an unchanged `rev`.
 
-A project without an event for 14 days is archived, and its lead gets an `outcome` signal with a text. It stays while a question is open, an agent works in it, an issue is in progress or in review, or a due day, target or cycle lies ahead. Until then `quiet` holds the day it was put aside. The next event in it brings it back.
+A project without an event for 14 days is archived, and its lead gets an `outcome` signal with a text. It stays while a question is open, an agent works in it, an issue is in progress or in review, a contact has an open next step, or a due day, target or cycle lies ahead. Until then `quiet` holds the day it was put aside. The next event in it brings it back.
 
 ```text
 Purpose = knowledge | procedure
@@ -266,10 +277,10 @@ Map hidden and missing objects to identical 404 replies. Never echo values, SQL 
 
 These lines are the exact compact UTF-8 JSON-RPC result objects of `tools/list`, excluding framing and trailing newline. Serve static bytes for the negotiated release across principals, turns, reconnects and compaction. Gate invocation at runtime. Reject a group/op mismatch before dispatch. The registry validates each input against the named Rust type after the lightweight outer schema passes. Tool result text uses compact JSON from the same DTO. No vendor prompts, mutable descriptions or injected session metadata in the catalog.
 
-Grouped Streamable HTTP `/mcp` has 7 tools, 2866 bytes, ceiling 10 tools and 10,000 bytes.
+Grouped Streamable HTTP `/mcp` has 7 tools, 2918 bytes, ceiling 10 tools and 10,000 bytes.
 
 ```json
-{"tools":[{"name":"zack_workspace","description":"Brief, discover ops, find evidence and inspect changes. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["prime","ops","search","directory","session.beat","inbox.list","event.list","event.undo"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_project","description":"Read and maintain projects, labels, cycles and views. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["project.list","project.save","milestone.save","cycle.save","label.save","view.save"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_issue","description":"Track work and review proposals. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["issue.list","issue.get","issue.create","issue.update","issue.transition","issue.relate","issue.comment","proposal.list","proposal.resolve"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_memory","description":"Read, cite and maintain shared knowledge. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["page.get","page.save","page.history","fact.list","fact.record","graph.get","graph.link","memory.embed","skill.export"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_request","description":"Hand off work and resume on outcomes. Send text only. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["request.list","request.ask","request.handoff","request.claim","request.answer","request.takeover","request.deliver","request.stop","request.wait","request.ack"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_key","description":"Inspect references and request timed access. Metadata only. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["key.list","key.get","key.collection","key.request","key.grant","key.extend","key.revoke","key.ssh"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_connector","description":"Inspect and configure GitHub or Slack. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["connector.list","connector.save"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}}]}
+{"tools":[{"name":"zack_workspace","description":"Brief, discover ops, find evidence and inspect changes. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["prime","ops","search","directory","session.beat","inbox.list","event.list","event.undo"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_project","description":"Read and maintain projects, labels, cycles, views and contacts. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["project.list","project.save","milestone.save","cycle.save","label.save","view.save","contact.list","contact.save","note.save"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_issue","description":"Track work and review proposals. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["issue.list","issue.get","issue.create","issue.update","issue.transition","issue.relate","issue.comment","proposal.list","proposal.resolve"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_memory","description":"Read, cite and maintain shared knowledge. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["page.get","page.save","page.history","fact.list","fact.record","graph.get","graph.link","memory.embed","skill.export"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_request","description":"Hand off work and resume on outcomes. Send text only. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["request.list","request.ask","request.handoff","request.claim","request.answer","request.takeover","request.deliver","request.stop","request.wait","request.ack"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_key","description":"Inspect references and request timed access. Metadata only. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["key.list","key.get","key.collection","key.request","key.grant","key.extend","key.revoke","key.ssh"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}},{"name":"zack_connector","description":"Inspect and configure GitHub or Slack. Use ops for fields.","inputSchema":{"type":"object","properties":{"op":{"type":"string","enum":["connector.list","connector.save"]},"input":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["op","input"],"additionalProperties":false}}]}
 ```
 
 Split Streamable HTTP `/mcp/code` has 2 tools, 830 bytes, ceiling 1,000 bytes.

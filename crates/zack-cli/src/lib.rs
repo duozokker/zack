@@ -163,6 +163,9 @@ pub enum Command {
         /// Write everything in one transaction, unless something blocks it.
         #[arg(long)]
         apply: bool,
+        /// Only contacts and their notes, into a workspace that was imported before.
+        #[arg(long)]
+        contacts: bool,
     },
     /// Dispatch a named operation with JSON on stdin.
     Op {
@@ -465,7 +468,12 @@ pub async fn run(cli: Cli) -> Result<u8> {
                 .await
                 .at("MCP transport")?;
         }
-        Command::MigrateV1 { from, apply, .. } => return migrate_v1(&from, apply).await,
+        Command::MigrateV1 {
+            from,
+            apply,
+            contacts,
+            ..
+        } => return migrate_v1(&from, apply, contacts).await,
         Command::Op {
             name,
             idempotency_key,
@@ -568,7 +576,7 @@ async fn run_keys(client: &Client, action: Keys) -> Result<u8> {
 #[cfg(feature = "migration")]
 use migrate::migrate_v1;
 #[cfg(not(feature = "migration"))]
-async fn migrate_v1(_from: &str, _apply: bool) -> Result<u8> {
+async fn migrate_v1(_from: &str, _apply: bool, _contacts: bool) -> Result<u8> {
     Err(Error::invalid(
         "This build has no database access. Build the importer with:\ncargo run -p zack-cli --features migration -- migrate-v1 --from <dsn> --dry-run",
     ))

@@ -1,4 +1,5 @@
 //! Projects: overview, roadmap, cycles, project page. Also the list of saved views.
+use super::contacts;
 use super::issues::groups;
 use super::widgets::*;
 use crate::icons;
@@ -415,7 +416,15 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
         .child(link(t, "Projects", t.ink2, Act::Go(Screen::Projects)))
         .child(txt("/", BODY, t.ink3))
         .child(bead(t, p.bead))
-        .child(txt(&p.name, BOLD, t.ink));
+        .child(cut(&p.name, BOLD, t.ink));
+    let top = contacts::header_end(s, p, top);
+    if s.contacts.on {
+        return col()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(top)
+            .child(contacts::view(s, cx));
+    }
     let facts = row()
         .flex_wrap()
         .gap(20.0)

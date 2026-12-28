@@ -2858,7 +2858,7 @@ async fn a_reserved_batch_key_accepts_only_its_own_payload() {
 #[tokio::test]
 async fn every_operation_describes_itself_in_one_message() {
     let w = World::new().await;
-    assert_eq!(OPERATIONS.len(), 55);
+    assert_eq!(OPERATIONS.len(), 58);
     for op in OPERATIONS {
         let page = w.ok(w.ada, "ops", json!({"name":op.name})).await;
         assert_eq!(page["items"][0]["name"], op.name);
@@ -3631,6 +3631,7 @@ async fn kept_versions_equal_the_live_records() {
     );
     let slug = w.collection(&[w.ada_agent, w.bob]).await;
     let (page, diary, project) = (id(), id(), id());
+    let (customer, quiet) = (id(), id());
     w.page(w.ada, &page, "0", "Guide", "workspace").await;
     w.page(w.ada, &diary, "0", "Diary", "private").await;
     let seat = json!({"actor":w.ada_agent.actor,"connection":w.ada_agent.connection});
@@ -3716,6 +3717,26 @@ async fn kept_versions_equal_the_live_records() {
             w.ada,
             "request.ask",
             json!({"id":id(),"to":w.bob.actor,"issue":shared["id"],"question":"?","options":["a","b"],"recommended":"a","fallback":"b","deadline":soon(30)}),
+        ),
+        (
+            w.ada,
+            "contact.save",
+            json!({"id":customer,"expected":"0","project":project,"name":"Anna","stage":"lead","scope":"workspace","archived":false}),
+        ),
+        (
+            w.ada,
+            "contact.save",
+            json!({"id":quiet,"expected":"0","project":project,"name":"Bert","stage":"lead","scope":"private","archived":false}),
+        ),
+        (
+            w.bob,
+            "note.save",
+            json!({"id":id(),"expected":"0","contact":customer,"kind":"meeting","text":"See [[guide]]","archived":false}),
+        ),
+        (
+            w.ada,
+            "note.save",
+            json!({"id":id(),"expected":"0","contact":quiet,"kind":"note","text":"See [[guide]] and [[diary]]","archived":false}),
         ),
         (
             w.bob,
@@ -4543,4 +4564,939 @@ async fn sweeps(url: String) {
     w.undo(w.ada, &event).await.unwrap();
     let back = w.get(w.ada, "Z-2").await;
     assert_eq!(back["status"], "backlog");
+}
+
+// ---- Contacts ----
+
+/// A project and one shared contact in it.
+async fn customer(w: &World, who: Principal) -> (String, Value) {
+    let project = id();
+    w.ok(who, "project.save", json!({"id":project,"expected":"0","name":"P","slug":format!("p-{project}"),"tier":"firma","health":"unknown","archived":false})).await;
+    let anna = contact(
+        &project,
+        "Anna Berg",
+        json!({"company":"Example GmbH","email":"anna@example.com"}),
+    );
+    let anna = w.ok(who, "contact.save", anna).await;
+    (project, anna)
+}
+fn contact(project: &str, name: &str, extra: Value) -> Value {
+    let mut input = json!({"id":id(),"expected":"0","project":project,"name":name,"stage":"lead","scope":"workspace","archived":false});
+    for (k, v) in extra.as_object().unwrap() {
+        input[k] = v.clone();
+    }
+    input
+}
+/// The save that turns one state of a contact into another.
+fn changed(contact: &Value, extra: Value) -> Value {
+    let mut input = contact.clone();
+    let fields = input.as_object_mut().unwrap();
+    fields.remove("creator");
+    let rev = fields.remove("rev").unwrap();
+    fields.insert("expected".into(), rev);
+    for (k, v) in extra.as_object().unwrap() {
+        input[k] = v.clone();
+    }
+    input
+}
+fn noted(contact: &Value, text: &str, extra: Value) -> Value {
+    let mut input = json!({"id":id(),"expected":"0","contact":contact["id"],"kind":"note","text":text,"archived":false});
+    for (k, v) in extra.as_object().unwrap() {
+        input[k] = v.clone();
+    }
+    input
+}
+
+#[tokio::test]
+async fn contacts_keep_who_what_and_next() {
+    let w = World::new().await;
+    let (project, anna) = customer(&w, w.ada).await;
+    let mut all = Followers::new(&w, &[w.ada, w.ada_agent, w.bob, w.bob_agent]).await;
+    assert_eq!(
+        (&anna["rev"], &anna["stage"]),
+        (&json!("1"), &json!("lead"))
+    );
+
+    // The next step is an ordinary issue with a date.
+    let offer = w
+        .issue_with(
+            w.bob,
+            json!({"title":"Send the offer","project":project,"due_on":"2027-01-08"}),
+        )
+        .await;
+    let step = changed(
+        &anna,
+        json!({"stage":"offer","next":offer["id"],"owner":w.bob.actor,"phone":"  "}),
+    );
+    let anna = w.ok(w.bob, "contact.save", step.clone()).await;
+    all.follow("a next step").await;
+    assert_eq!(anna["next"], offer["id"]);
+    assert_eq!(anna["phone"], Value::Null, "an empty field is no field");
+    assert_eq!(w.err(w.ada, "contact.save", step).await, StaleRevision);
+
+    // An agent files the meeting, an older note follows, the timeline is newest first.
+    let call = noted(
+        &anna,
+        "They want invoices, see [[Z-1]]",
+        json!({"kind":"meeting","at":"2026-12-20T10:00:00Z","attendees":["Anna Berg"," Ada "]}),
+    );
+    let call = w.ok(w.ada_agent, "note.save", call).await;
+    assert_eq!(call["attendees"], json!(["Anna Berg", "Ada"]));
+    let old = noted(&anna, "Met at a fair", json!({"at":"2026-11-02T10:00:00Z"}));
+    let old = w.ok(w.bob, "note.save", old).await;
+    all.follow("notes").await;
+    let listed = w
+        .ok(w.ada, "contact.list", json!({"project":project}))
+        .await;
+    assert_eq!(listed["total_count"], 1);
+    let detail = &listed["items"][0];
+    assert_eq!(
+        (
+            &detail["notes"]["items"][0],
+            &detail["notes"]["total_count"]
+        ),
+        (&call, &json!(2))
+    );
+    assert_eq!(
+        detail["notes"]["items"].as_array().unwrap().len(),
+        1,
+        "a list shows the last word"
+    );
+    let page = w
+        .ok(w.ada, "contact.list", json!({"id":anna["id"],"limit":1}))
+        .await;
+    assert_eq!(page["items"][0]["notes"]["items"], json!([call]));
+    let rest = w
+        .ok(
+            w.ada,
+            "contact.list",
+            json!({"id":anna["id"],"limit":1,"cursor":page["cursor"]}),
+        )
+        .await;
+    assert_eq!(rest["items"][0]["notes"]["items"], json!([old]));
+    assert_eq!(rest["cursor"], Value::Null);
+
+    // Search finds a contact by what was said, and the graph knows what it mentions.
+    let found = w.ok(w.ada, "search", json!({"query":"invoices"})).await;
+    assert!(found.to_string().contains(s(&anna["id"])), "{found}");
+    let around = json!({"ref":format!("contact:{}", s(&anna["id"])),"direction":"out"});
+    let shown = w.ok(w.ada, "graph.get", around).await.to_string();
+    assert!(shown.contains(s(&offer["id"])), "{shown}");
+
+    // Corrections: whoever wrote it, and people for their agents.
+    let mut fix = changed(&call, json!({"text":"They want e-invoices"}));
+    fix.as_object_mut().unwrap().remove("author");
+    fix.as_object_mut().unwrap().remove("at");
+    for other in [w.bob, w.bob_agent] {
+        assert_eq!(w.err(other, "note.save", fix.clone()).await, Forbidden);
+    }
+    let fixed = w.ok(w.ada, "note.save", fix).await;
+    assert_eq!(
+        (&fixed["at"], &fixed["author"]),
+        (&call["at"], &call["author"])
+    );
+    all.follow("a correction").await;
+
+    // Undo brings back the words, and takes a new note away again.
+    w.undo(w.ada, &w.last_event(w.ada, "note.save").await)
+        .await
+        .unwrap();
+    all.follow("an undone correction").await;
+    let page = w.ok(w.ada, "contact.list", json!({"id":anna["id"]})).await;
+    assert_eq!(page["items"][0]["notes"]["items"][0]["text"], call["text"]);
+    let slip = w
+        .ok(w.ada, "note.save", noted(&anna, "Wrong window", json!({})))
+        .await;
+    w.undo(w.ada, &w.last_event(w.ada, "note.save").await)
+        .await
+        .unwrap();
+    all.follow("an undone note").await;
+    let page = w.ok(w.ada, "contact.list", json!({"id":anna["id"]})).await;
+    assert!(!page.to_string().contains(s(&slip["id"])));
+    let found = w.ok(w.ada, "search", json!({"query":"Wrong window"})).await;
+    assert!(!found.to_string().contains(s(&anna["id"])), "{found}");
+
+    // Archived contacts leave the list but not the project.
+    let gone = w
+        .ok(
+            w.ada,
+            "contact.save",
+            changed(&anna, json!({"archived":true})),
+        )
+        .await;
+    all.follow("archived").await;
+    let none = w
+        .ok(w.ada, "contact.list", json!({"project":project}))
+        .await;
+    assert_eq!(none["total_count"], 0);
+    let kept = w
+        .ok(
+            w.ada,
+            "contact.list",
+            json!({"project":project,"archived":true}),
+        )
+        .await;
+    assert_eq!(kept["items"][0]["contact"], gone);
+    w.undo(w.ada, &w.last_event(w.ada, "contact.save").await)
+        .await
+        .unwrap();
+    all.follow("back again").await;
+    let back = w
+        .ok(
+            w.ada,
+            "contact.list",
+            json!({"project":project,"stage":"offer"}),
+        )
+        .await;
+    assert_eq!(back["items"][0]["contact"]["owner"], json!(w.bob.actor));
+}
+
+#[tokio::test]
+async fn contact_lists_page_and_refuse_what_does_not_fit() {
+    let w = World::new().await;
+    let (project, anna) = customer(&w, w.ada).await;
+    for name in ["bert", "Carla", "Dora", "anna berg"] {
+        w.ok(w.ada, "contact.save", contact(&project, name, json!({})))
+            .await;
+    }
+    let (mut names, mut cursor) = (vec![], Value::Null);
+    loop {
+        let mut input = json!({"project":project,"limit":2});
+        if !cursor.is_null() {
+            input["cursor"] = cursor;
+        }
+        let page = w.ok(w.bob, "contact.list", input).await;
+        assert_eq!(page["total_count"], 5);
+        names.extend(
+            page["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| s(&i["contact"]["name"]).to_lowercase()),
+        );
+        cursor = page["cursor"].clone();
+        if cursor.is_null() {
+            break;
+        }
+    }
+    assert_eq!(names, ["anna berg", "anna berg", "bert", "carla", "dora"]);
+
+    let refused = async |input: Value| w.err(w.ada, "contact.save", input).await;
+    assert_eq!(
+        refused(contact(&id(), "Nowhere", json!({}))).await,
+        NotFound
+    );
+    assert_eq!(
+        refused(contact(&project, "X", json!({"owner":id()}))).await,
+        InvalidInput
+    );
+    assert_eq!(
+        refused(contact(&project, "X", json!({"next":id()}))).await,
+        InvalidInput
+    );
+    assert_eq!(
+        refused(contact(&project, "  ", json!({}))).await,
+        InvalidInput
+    );
+    assert_eq!(
+        w.err(w.ada, "note.save", noted(&anna, " ", json!({})))
+            .await,
+        InvalidInput
+    );
+    let ghost = json!({"id":id()});
+    assert_eq!(
+        w.err(w.ada, "note.save", noted(&ghost, "x", json!({})))
+            .await,
+        NotFound
+    );
+}
+
+#[tokio::test]
+async fn a_private_contact_stays_with_its_owner() {
+    let w = World::new().await;
+    w.trust(w.ada_agent, true).await;
+    let (project, _) = customer(&w, w.ada).await;
+    let mut all = Followers::new(&w, &[w.ada, w.ada_agent, w.bob, w.bob_agent]).await;
+    let secret = w
+        .issue_with(
+            w.ada,
+            json!({"title":"Quiet step","scope":"private","project":project}),
+        )
+        .await;
+    let shared = contact(&project, "Loud", json!({"next":secret["id"]}));
+    assert_eq!(
+        w.err(w.ada, "contact.save", shared).await,
+        InvalidInput,
+        "nobody else may learn of the issue"
+    );
+    let quiet = contact(
+        &project,
+        "Zebediah",
+        json!({"scope":"private","next":secret["id"]}),
+    );
+    let quiet = w.ok(w.ada, "contact.save", quiet).await;
+    all.follow("a private contact").await;
+    let word = w
+        .ok(
+            w.ada_agent,
+            "note.save",
+            noted(&quiet, "Zanzibar deal", json!({})),
+        )
+        .await;
+    all.follow("a private note").await;
+
+    for who in [w.bob, w.bob_agent] {
+        let page = w.ok(who, "contact.list", json!({"project":project})).await;
+        assert_eq!(page["total_count"], 1);
+        assert_eq!(
+            w.ok(who, "contact.list", json!({"id":quiet["id"]})).await["total_count"],
+            0
+        );
+        for (op, input) in [
+            ("search", json!({"query":"Zanzibar"})),
+            ("event.list", json!({"limit":100})),
+        ] {
+            let shown = w.ok(who, op, input).await.to_string();
+            assert!(
+                !shown.contains(s(&quiet["id"])) && !shown.contains(s(&word["id"])),
+                "{op}: {shown}"
+            );
+        }
+        assert_eq!(
+            w.err(who, "contact.save", changed(&quiet, json!({"name":"Mine"})))
+                .await,
+            NotFound
+        );
+        assert_eq!(
+            w.err(who, "note.save", noted(&quiet, "x", json!({}))).await,
+            NotFound
+        );
+    }
+    assert!(
+        w.ok(w.ada, "search", json!({"query":"Zanzibar"}))
+            .await
+            .to_string()
+            .contains(s(&quiet["id"]))
+    );
+
+    // Published it reaches everybody, but not with a private next step.
+    let open = changed(&quiet, json!({"scope":"workspace"}));
+    assert_eq!(
+        w.err(w.ada, "contact.save", open.clone()).await,
+        InvalidInput
+    );
+    let mut open = open;
+    open["next"] = Value::Null;
+    let open = w.ok(w.ada, "contact.save", open).await;
+    all.follow("published").await;
+    assert_eq!(
+        w.ok(w.bob, "contact.list", json!({"id":quiet["id"]})).await["total_count"],
+        1
+    );
+    // Others may edit it now, but not take it away.
+    assert_eq!(
+        w.err(
+            w.bob,
+            "contact.save",
+            changed(&open, json!({"scope":"private"}))
+        )
+        .await,
+        Forbidden
+    );
+    w.ok(
+        w.bob,
+        "contact.save",
+        changed(&open, json!({"stage":"won"})),
+    )
+    .await;
+    all.follow("edited by a colleague").await;
+}
+
+#[tokio::test]
+async fn a_save_changes_only_what_it_names() {
+    let w = World::new().await;
+    let (project, _) = customer(&w, w.ada).await;
+    let mut all = Followers::new(&w, &[w.ada, w.ada_agent, w.bob, w.bob_agent]).await;
+    // A new contact needs a place and a name. The rest has a plain start.
+    for lacks in [
+        json!({"id":id(),"expected":"0","name":"Anna"}),
+        json!({"id":id(),"expected":"0","project":project}),
+    ] {
+        assert_eq!(w.err(w.ada, "contact.save", lacks).await, InvalidInput);
+    }
+    let anna = json!({"id":id(),"expected":"0","project":project,"name":"Anna",
+        "company":null,"email":"anna@example.com","phone":"+49 30 123456","owner":w.ada.actor});
+    let anna = w.ok(w.ada, "contact.save", anna).await;
+    assert_eq!(
+        (&anna["stage"], &anna["scope"], &anna["archived"]),
+        (&json!("lead"), &json!("workspace"), &json!(false))
+    );
+    assert!(anna.get("company").is_none());
+
+    // The agent knows a stage and nothing else.
+    let stage = json!({"id":anna["id"],"expected":"1","stage":"offer"});
+    let after = w.ok(w.ada_agent, "contact.save", stage).await;
+    let mut want = anna.clone();
+    (want["stage"], want["rev"]) = (json!("offer"), json!("2"));
+    assert_eq!(after, want);
+    all.follow("only a stage").await;
+
+    let cleared = json!({"id":anna["id"],"expected":"2","phone":null,"owner":null});
+    let after = w.ok(w.ada, "contact.save", cleared).await;
+    assert!(after.get("phone").is_none() && after.get("owner").is_none());
+    assert_eq!(after["email"], "anna@example.com");
+    // What every contact has cannot be cleared.
+    for field in ["name", "project", "stage", "scope", "archived"] {
+        let input = json!({"id":anna["id"],"expected":"3",(field):null});
+        assert_eq!(w.err(w.ada, "contact.save", input).await, InvalidInput);
+    }
+
+    // Undo brings back what was cleared, and clears what was filled in.
+    let undo = async |n: i64| {
+        let event = w.last_event(w.ada, "contact.save").await;
+        w.undo(w.ada, &event).await.unwrap();
+        let now = w.ok(w.ada, "contact.list", json!({"id":anna["id"]})).await;
+        let now = now["items"][0]["contact"].clone();
+        assert_eq!(now["rev"], json!(n.to_string()));
+        now
+    };
+    let back = undo(4).await;
+    assert_eq!(
+        (&back["phone"], &back["owner"]),
+        (&anna["phone"], &anna["owner"])
+    );
+    let filled = json!({"id":anna["id"],"expected":"4","company":"Example GmbH"});
+    w.ok(w.ada, "contact.save", filled).await;
+    let back = undo(6).await;
+    assert!(back.get("company").is_none());
+    assert_eq!(back["phone"], anna["phone"]);
+
+    // Notes follow the same rule.
+    for lacks in [
+        json!({"id":id(),"expected":"0","text":"Hello"}),
+        json!({"id":id(),"expected":"0","contact":anna["id"]}),
+    ] {
+        assert_eq!(w.err(w.ada, "note.save", lacks).await, InvalidInput);
+    }
+    let note = json!({"id":id(),"expected":"0","contact":anna["id"],"text":"Two shops",
+        "kind":"meeting","attendees":["Anna"]});
+    let note = w.ok(w.ada, "note.save", note).await;
+    let words = json!({"id":note["id"],"expected":"1","text":"Three shops"});
+    let after = w.ok(w.ada_agent, "note.save", words).await;
+    let mut want = note.clone();
+    (want["text"], want["rev"]) = (json!("Three shops"), json!("2"));
+    assert_eq!(after, want);
+    let nobody = json!({"id":note["id"],"expected":"2","attendees":null});
+    let after = w.ok(w.ada, "note.save", nobody).await;
+    assert_eq!(
+        (&after["attendees"], &after["text"]),
+        (&json!([]), &json!("Three shops"))
+    );
+    all.follow("notes").await;
+}
+
+/// The save that turns one state of a note into another.
+fn rewritten(note: &Value, extra: Value) -> Value {
+    let mut input = changed(note, extra);
+    input.as_object_mut().unwrap().remove("author");
+    input
+}
+/// Everything a reader gets that could repeat what somebody else keeps private.
+async fn reads(w: &World, who: Principal, page: &str, words: &[&str]) -> String {
+    let mut all = json!(
+        snapshot(w, who, 500)
+            .await
+            .rows
+            .values()
+            .collect::<Vec<_>>()
+    )
+    .to_string();
+    let mut asked = vec![
+        ("contact.list", json!({"limit":100})),
+        ("contact.list", json!({"limit":100,"archived":true})),
+        ("event.list", json!({"limit":100})),
+        ("fact.list", json!({"page":page,"history":true})),
+        ("page.get", json!({"ref":format!("page:{page}")})),
+        ("page.history", json!({"page":page})),
+        (
+            "graph.get",
+            json!({"ref":format!("page:{page}"),"direction":"both"}),
+        ),
+        ("prime", json!({"since":"1"})),
+    ];
+    asked.extend(words.iter().map(|word| ("search", json!({"query":word}))));
+    for (op, input) in asked {
+        all.push_str(&w.ok(who, op, input).await.to_string());
+    }
+    all
+}
+
+#[tokio::test]
+async fn what_rests_on_a_contact_hides_with_it() {
+    let w = World::new().await;
+    w.trust(w.ada_agent, true).await;
+    let (_, anna) = customer(&w, w.ada).await;
+    let said = w
+        .ok(
+            w.ada,
+            "note.save",
+            noted(&anna, "Quagmire budget", json!({})),
+        )
+        .await;
+    let at_anna = format!("contact:{}", s(&anna["id"]));
+    let page = id();
+    let mut prices = text(&page, "0", "prices", "Text", "workspace");
+    prices["evidence"] = json!({"source_ref":at_anna,"note":"Zirconium","quote":"Quagmire budget"});
+    w.ok(w.ada, "page.save", prices).await;
+    let fact = async |source: &str, words: &str| {
+        let fact = json!({"id":id(),"page":page,"kind":"fact","text":words,"source_ref":source,"valid_from":"2026-12-01T00:00:00Z"});
+        s(&w.ok(w.ada, "fact.record", fact).await["id"]).to_owned()
+    };
+    // One fact cites the contact, the next one only cites that fact.
+    let first = fact(&at_anna, "Obsidian pays yearly").await;
+    let second = fact(&format!("fact:{first}"), "Vermilion therefore too").await;
+    w.ok(
+        w.ada,
+        "graph.link",
+        edge(&at_anna, &format!("page:{page}"), &at_anna, "0", false),
+    )
+    .await;
+    // Notes cannot be cited by a fact today. An import or a later version may still bring one.
+    let third = fact(&at_anna, "Celadon was imported").await;
+    let on_note = format!("contact_note:{}", s(&said["id"]));
+    sqlx::query("UPDATE memory_facts SET source_ref=$2 WHERE id=$1")
+        .bind(third.parse::<Id>().unwrap())
+        .bind(&on_note)
+        .execute(&w.admin)
+        .await
+        .unwrap();
+    let words = ["Obsidian", "Vermilion", "Celadon", "Zirconium", "Quagmire"];
+    let mut all = Followers::new(&w, &[w.ada, w.ada_agent, w.bob, w.bob_agent]).await;
+    for who in [w.ada, w.bob, w.bob_agent] {
+        let shown = reads(&w, who, &page, &words).await;
+        for word in words {
+            assert!(shown.contains(word), "{word} is shared for now");
+        }
+    }
+
+    let quiet = w
+        .ok(
+            w.ada,
+            "contact.save",
+            changed(&anna, json!({"scope":"private"})),
+        )
+        .await;
+    all.follow("private").await;
+    for who in [w.bob, w.bob_agent] {
+        let shown = reads(&w, who, &page, &words).await;
+        let named = [s(&anna["id"]), s(&said["id"]), &first, &second, &third];
+        for word in words.into_iter().chain(named) {
+            // The search repeats nothing of the question, so any hit is one too many.
+            assert!(!shown.contains(word), "{word} in {shown}");
+        }
+    }
+    for who in [w.ada, w.ada_agent] {
+        let shown = reads(&w, who, &page, &words).await;
+        for word in words {
+            assert!(shown.contains(word), "{word}");
+        }
+    }
+
+    // Shared again, everything is back.
+    w.ok(
+        w.ada,
+        "contact.save",
+        changed(&quiet, json!({"scope":"workspace"})),
+    )
+    .await;
+    all.follow("shared again").await;
+    let shown = reads(&w, w.bob, &page, &words).await;
+    for word in words {
+        assert!(shown.contains(word), "{word}");
+    }
+}
+
+#[tokio::test]
+async fn a_note_removed_before_sharing_reaches_nobody() {
+    let w = World::new().await;
+    let page = id();
+    w.ok(
+        w.ada,
+        "page.save",
+        text(&page, "0", "any", "Text", "workspace"),
+    )
+    .await;
+    let (project, _) = customer(&w, w.ada).await;
+    let mut all = Followers::new(&w, &[w.ada, w.ada_agent, w.bob, w.bob_agent]).await;
+    let quiet = contact(&project, "Zebediah", json!({"scope":"private"}));
+    let quiet = w.ok(w.ada, "contact.save", quiet).await;
+    let kept = noted(&quiet, "Kept words", json!({}));
+    w.ok(w.ada, "note.save", kept).await;
+    let gone = w
+        .ok(
+            w.ada,
+            "note.save",
+            noted(&quiet, "Quagmire about the salary", json!({})),
+        )
+        .await;
+    all.follow("a private note").await;
+    let gone = w
+        .ok(
+            w.ada,
+            "note.save",
+            rewritten(&gone, json!({"archived":true})),
+        )
+        .await;
+    all.follow("removed").await;
+    w.ok(
+        w.ada,
+        "contact.save",
+        changed(&quiet, json!({"scope":"workspace"})),
+    )
+    .await;
+    all.follow("shared").await;
+    for who in [w.bob, w.bob_agent] {
+        let shown = reads(&w, who, &page, &["Quagmire"]).await;
+        assert!(shown.contains("Kept words"));
+        assert!(!shown.contains("Quagmire") && !shown.contains(s(&gone["id"])));
+        // Nobody can find out what it said by quoting it either.
+        let proof = json!({"source_ref":format!("contact_note:{}", s(&gone["id"])),"note":"n","quote":"salary"});
+        let guess = json!({"id":id(),"mode":"commit","fields":{"title":"T"},"evidence":proof});
+        if let Ok(taken) = w.call(who, "issue.create", guess).await {
+            assert!(!taken.to_string().contains("salary"), "{taken}");
+        }
+    }
+    // Its words cannot change while it is gone, or the history would tell others the old ones.
+    let edited = rewritten(&gone, json!({"text":"Something else"}));
+    assert_eq!(w.err(w.ada, "note.save", edited).await, InvalidTransition);
+    all.follow("still gone").await;
+    // The author can bring it back as it was.
+    w.ok(
+        w.ada,
+        "note.save",
+        rewritten(&gone, json!({"archived":false})),
+    )
+    .await;
+    all.follow("back").await;
+    let shown = reads(&w, w.bob, &page, &[]).await;
+    assert!(shown.contains("Quagmire about the salary"));
+}
+
+#[tokio::test]
+async fn a_next_step_that_became_private_stays_unnamed() {
+    let w = World::new().await;
+    w.trust(w.ada_agent, true).await;
+    let page = id();
+    w.ok(
+        w.ada,
+        "page.save",
+        text(&page, "0", "any", "Text", "workspace"),
+    )
+    .await;
+    let (project, anna) = customer(&w, w.ada).await;
+    let step = json!({"title":"Send the offer","project":project});
+    let step = w.issue_with(w.ada, step).await;
+    let anna = w
+        .ok(
+            w.ada,
+            "contact.save",
+            changed(&anna, json!({"next":step["id"]})),
+        )
+        .await;
+    let mut all = Followers::new(&w, &[w.ada, w.ada_agent, w.bob, w.bob_agent]).await;
+    assert!(reads(&w, w.bob, &page, &[]).await.contains(s(&step["id"])));
+    let hide = json!({"id":step["id"],"expected":step["rev"],"patch":{"scope":"private"}});
+    w.ok(w.ada, "issue.update", hide).await;
+    all.follow("a hidden step").await;
+    let next = async |who| {
+        let page = w.ok(who, "contact.list", json!({"id":anna["id"]})).await;
+        page["items"][0]["contact"]["next"].clone()
+    };
+    for who in [w.bob, w.bob_agent] {
+        let shown = reads(&w, who, &page, &["offer"]).await;
+        assert!(!shown.contains(s(&step["id"])), "{shown}");
+        assert_eq!(next(who).await, Value::Null);
+    }
+    for who in [w.ada, w.ada_agent] {
+        assert_eq!(next(who).await, step["id"]);
+    }
+
+    // Others keep working on the contact. They read no step, and even null does not clear it.
+    let edit = changed(&anna, json!({"stage":"talking","next":null}));
+    let edited = w.ok(w.bob, "contact.save", edit).await;
+    assert_eq!(edited["next"], Value::Null);
+    all.follow("edited by somebody who cannot see the step")
+        .await;
+    assert_eq!(next(w.ada).await, step["id"]);
+    let shown = reads(&w, w.bob, &page, &[]).await;
+    assert!(!shown.contains(s(&step["id"])), "{shown}");
+    // They can agree on a new one, and whoever sees both can clear it.
+    let call = json!({"title":"Call","project":project});
+    let call = w.issue_with(w.bob, call).await;
+    let edited = w
+        .ok(
+            w.bob,
+            "contact.save",
+            changed(&edited, json!({"next":call["id"]})),
+        )
+        .await;
+    all.follow("another step").await;
+    assert_eq!(next(w.ada).await, call["id"]);
+    let none = changed(&edited, json!({ "next": null }));
+    w.ok(w.ada, "contact.save", none).await;
+    assert_eq!(next(w.ada).await, Value::Null);
+}
+
+#[tokio::test]
+async fn a_note_belongs_to_its_author() {
+    let w = World::new().await;
+    let carol = w.actor("carol", None, &[]).await;
+    let (_, anna) = customer(&w, w.ada).await;
+    let mut all = Followers::new(&w, &[w.ada, w.ada_agent, w.bob, w.bob_agent]).await;
+    let note = w
+        .ok(w.bob_agent, "note.save", noted(&anna, "Said", json!({})))
+        .await;
+    let event = w.last_event(w.bob_agent, "note.save").await;
+    let edit = |note: &Value| rewritten(note, json!({"text":"Never said"}));
+    let remove = |note: &Value, on: bool| rewritten(note, json!({ "archived": on }));
+
+    // Nobody but the author's side changes the words, not even whoever keeps the contact.
+    for who in [w.ada, w.ada_agent, carol] {
+        assert_eq!(w.err(who, "note.save", edit(&note)).await, Forbidden);
+    }
+    let both = rewritten(&note, json!({"text":"Never said","archived":true}));
+    assert_eq!(w.err(w.ada, "note.save", both).await, Forbidden);
+    // Taking it away is for the keeper as well. Without an owner that is whoever added the contact.
+    for who in [w.ada_agent, carol] {
+        assert_eq!(
+            w.err(who, "note.save", remove(&note, true)).await,
+            Forbidden
+        );
+        assert_eq!(w.undo(who, &event).await.err(), Some(Forbidden));
+    }
+    let gone = w.ok(w.ada, "note.save", remove(&note, true)).await;
+    all.follow("removed by the keeper").await;
+    assert_eq!(gone["author"], json!(w.bob_agent.actor));
+    w.undo(w.ada, &w.last_event(w.ada, "note.save").await)
+        .await
+        .unwrap();
+    all.follow("and brought back").await;
+
+    // An owner takes that right over.
+    w.ok(
+        w.ada,
+        "contact.save",
+        changed(&anna, json!({"owner":carol.actor})),
+    )
+    .await;
+    let page = w.ok(w.ada, "contact.list", json!({"id":anna["id"]})).await;
+    let note = page["items"][0]["notes"]["items"][0].clone();
+    assert_eq!(note["text"], "Said");
+    assert_eq!(
+        w.err(w.ada, "note.save", remove(&note, true)).await,
+        Forbidden
+    );
+    let gone = w.ok(carol, "note.save", remove(&note, true)).await;
+    let back = w.ok(w.bob, "note.save", remove(&gone, false)).await;
+    // What its author took away stays away, whoever keeps the contact.
+    let gone = w.ok(w.bob, "note.save", remove(&back, true)).await;
+    let removal = w.last_event(w.bob, "note.save").await;
+    assert_eq!(
+        w.err(carol, "note.save", remove(&gone, false)).await,
+        Forbidden
+    );
+    assert_eq!(w.undo(carol, &removal).await.err(), Some(Forbidden));
+    let back = w.ok(w.bob_agent, "note.save", remove(&gone, false)).await;
+    let fixed = w.ok(w.bob, "note.save", edit(&back)).await;
+    all.follow("corrected by the author").await;
+    assert_eq!(fixed["author"], json!(w.bob_agent.actor));
+    let history = w
+        .ok(
+            carol,
+            "event.list",
+            json!({"subject":format!("contact_note:{}", s(&note["id"]))}),
+        )
+        .await;
+    assert_eq!(history["total_count"], 8, "every step is in the history");
+}
+
+#[tokio::test]
+async fn an_agent_changes_only_contacts_of_its_own_human() {
+    let w = World::new().await;
+    let (project, anna) = customer(&w, w.ada).await;
+    let won = |c: &Value| changed(c, json!({"stage":"won"}));
+    // Nobody looks after this one, so anybody's agent may.
+    let anna = w.ok(w.bob_agent, "contact.save", won(&anna)).await;
+    let anna = w
+        .ok(
+            w.bob_agent,
+            "contact.save",
+            changed(&anna, json!({"owner":w.ada.actor})),
+        )
+        .await;
+    for change in [
+        json!({"stage":"lost"}),
+        json!({"owner":w.bob.actor}),
+        json!({"archived":true}),
+        json!({"name":"Mine"}),
+    ] {
+        assert_eq!(
+            w.err(w.bob_agent, "contact.save", changed(&anna, change))
+                .await,
+            Forbidden
+        );
+    }
+    // It can still say something, and people and the owner's own agent go on as before.
+    w.ok(
+        w.bob_agent,
+        "note.save",
+        noted(&anna, "They called", json!({})),
+    )
+    .await;
+    let anna = w.ok(w.bob, "contact.save", won(&anna)).await;
+    w.ok(w.ada_agent, "contact.save", won(&anna)).await;
+    // It may add contacts for others too. From then on they are not its own, not even to undo.
+    let new = contact(&project, "Ben", json!({"owner":w.ada.actor}));
+    let ben = w.ok(w.bob_agent, "contact.save", new).await;
+    let made = w.last_event(w.bob_agent, "contact.save").await;
+    assert_eq!(w.undo(w.bob_agent, &made).await.err(), Some(Forbidden));
+    let mut all = Followers::new(&w, &[w.ada, w.bob]).await;
+    w.undo(w.ada, &made).await.unwrap();
+    all.follow("undone by its owner").await;
+    // It is out of the way, and it can come back.
+    let input = json!({"project":project,"archived":true});
+    let kept = w.ok(w.ada, "contact.list", input).await;
+    assert_eq!(kept["items"][0]["contact"]["id"], ben["id"]);
+    let there = w.count("SELECT count(*) FROM contacts WHERE workspace_id=$1");
+    assert_eq!(there.await, 2);
+}
+
+/// Without the private grant an agent would write what it can never read or correct.
+#[tokio::test]
+async fn an_agent_locks_itself_out_of_no_contact() {
+    let w = World::new().await;
+    let (project, anna) = customer(&w, w.bob_agent).await;
+    let quiet = contact(&project, "Quiet", json!({"scope":"private"}));
+    let hide = changed(&anna, json!({"scope":"private"}));
+    for input in [&quiet, &hide] {
+        let refused = w.err(w.bob_agent, "contact.save", input.clone()).await;
+        assert_eq!(refused, Forbidden);
+    }
+    w.trust(w.bob_agent, true).await;
+    for input in [quiet, hide] {
+        let saved = w.ok(w.bob_agent, "contact.save", input).await;
+        let seen = w.ok(w.bob, "contact.list", json!({"id":saved["id"]})).await;
+        assert_eq!(seen["items"][0]["contact"], saved);
+    }
+}
+
+#[tokio::test]
+async fn a_private_contact_belongs_to_somebody_who_sees_it() {
+    let w = World::new().await;
+    let (project, anna) = customer(&w, w.ada).await;
+    let theirs = json!({"scope":"private","owner":w.bob.actor});
+    let new = contact(&project, "Quiet", theirs.clone());
+    assert_eq!(w.err(w.ada, "contact.save", new).await, InvalidTransition);
+    assert_eq!(
+        w.err(w.ada, "contact.save", changed(&anna, theirs)).await,
+        InvalidTransition
+    );
+    // Shared with an owner, it has to change hands before it can become private.
+    let anna = w
+        .ok(
+            w.ada,
+            "contact.save",
+            changed(&anna, json!({"owner":w.bob.actor})),
+        )
+        .await;
+    let hide = json!({"scope":"private"});
+    assert_eq!(
+        w.err(w.ada, "contact.save", changed(&anna, hide)).await,
+        InvalidTransition
+    );
+    let mine = json!({"scope":"private","owner":w.ada.actor});
+    let anna = w.ok(w.ada, "contact.save", changed(&anna, mine)).await;
+    assert_eq!(anna["scope"], "private");
+}
+
+#[tokio::test]
+async fn a_next_step_belongs_to_the_project_and_may_be_gone() {
+    let w = World::new().await;
+    let (project, anna) = customer(&w, w.ada).await;
+    let (other, _) = customer(&w, w.ada).await;
+    let far = w
+        .issue_with(w.ada, json!({"title":"Far","project":other}))
+        .await;
+    let loose = w.issue(w.ada, "Loose").await;
+    for step in [&far, &loose] {
+        assert_eq!(
+            w.err(
+                w.ada,
+                "contact.save",
+                changed(&anna, json!({"next":step["id"]}))
+            )
+            .await,
+            InvalidInput
+        );
+    }
+    let near = w
+        .issue_with(w.ada, json!({"title":"Near","project":project}))
+        .await;
+    let anna = w
+        .ok(
+            w.ada,
+            "contact.save",
+            changed(&anna, json!({"next":near["id"]})),
+        )
+        .await;
+    assert_eq!(
+        w.err(
+            w.ada,
+            "contact.save",
+            changed(&anna, json!({"project":other}))
+        )
+        .await,
+        InvalidInput,
+        "the step would stay behind"
+    );
+    // A deleted step stands in nobody's way.
+    let created = w.last_event(w.ada, "issue.create").await;
+    w.undo(w.ada, &created).await.unwrap();
+    let quiet = w
+        .ok(
+            w.ada,
+            "contact.save",
+            changed(&anna, json!({"scope":"private"})),
+        )
+        .await;
+    let anna = w
+        .ok(
+            w.ada,
+            "contact.save",
+            changed(&quiet, json!({"scope":"workspace"})),
+        )
+        .await;
+
+    // An archived project takes no new contacts. Those in it stay editable.
+    for (place, archived) in [(&project, false), (&other, true)] {
+        let rev: i64 = sqlx::query_scalar("SELECT rev FROM projects WHERE id=$1::uuid")
+            .bind(place)
+            .fetch_one(&w.admin)
+            .await
+            .unwrap();
+        w.ok(w.ada, "project.save", json!({"id":place,"expected":rev.to_string(),"name":"P","slug":format!("p-{place}"),"tier":"firma","health":"unknown","archived":archived})).await;
+    }
+    let late = contact(&other, "Late", json!({}));
+    assert_eq!(w.err(w.ada, "contact.save", late).await, InvalidInput);
+    let mut there = changed(&anna, json!({"project":other}));
+    there.as_object_mut().unwrap().remove("next");
+    assert_eq!(w.err(w.ada, "contact.save", there).await, InvalidInput);
+    let held = w.ok(w.ada, "contact.list", json!({"project":other})).await;
+    let held = &held["items"][0]["contact"];
+    w.ok(
+        w.ada,
+        "contact.save",
+        changed(held, json!({"stage":"lost"})),
+    )
+    .await;
 }

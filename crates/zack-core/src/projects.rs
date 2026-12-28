@@ -1,6 +1,8 @@
 //! Projects and the small records that structure issues.
 
-use crate::access::{Cursor, Get, Viewer, db, json, object, page_size, person, total, wire, wrong};
+use crate::access::{
+    Cursor, Get, Viewer, cited, db, json, object, page_size, person, total, wire, wrong,
+};
 use crate::backlinks::Around;
 use crate::issues::{Draft, propose};
 use crate::rights::{self, Saved};
@@ -403,7 +405,7 @@ pub async fn current(
 }
 
 /// Zero creates, a positive revision replaces exactly that version.
-fn guard(expected: Rev, current: Option<Rev>) -> Result<(), ErrorCode> {
+pub(crate) fn guard(expected: Rev, current: Option<Rev>) -> Result<(), ErrorCode> {
     match (expected, current) {
         (Rev::ZERO, None) => Ok(()),
         (Rev::ZERO, Some(_)) => Err(StaleRevision),
@@ -441,9 +443,17 @@ async fn record<T: serde::Serialize>(
     let rev = after["rev"].as_str().ok_or(Unavailable)?.parse()?;
     let changes = diff(
         &subject,
-        before.map(told).as_ref(),
+        before.clone().map(told).as_ref(),
         Some(&told(after.clone())),
     );
+    // A project is never hidden, so what rests on it stays. All else takes such a text along.
+    let turned = |row: &serde_json::Value| row["archived"] == true;
+    if saved.kind != "project"
+        && before.as_ref().is_some_and(turned) != turned(&after)
+        && cited(tx, call.auth.workspace, saved.kind, saved.id).await?
+    {
+        bump_epoch(tx, call.auth.workspace).await?;
+    }
     let mut frame = Frame::default();
     // An archived project stays on every replica and carries the flag. The rest leaves.
     if saved.kind != "project" && after["archived"] == true {

@@ -248,7 +248,12 @@ impl Client {
             )
             .await
             .unwrap();
-            for change in page.frames.unwrap().into_iter().flat_map(|f| f.changes) {
+            // After a change of who sees what, the server sends everything anew.
+            let Some(frames) = page.frames else {
+                *self = Self::load(w, self.who).await;
+                return;
+            };
+            for change in frames.into_iter().flat_map(|f| f.changes) {
                 match change {
                     Delta::Upsert { row } => {
                         let key = (row.kind.clone(), row.id.to_string());
@@ -468,7 +473,7 @@ async fn an_issue_leaves_with_everything_on_it_and_comes_back_whole() {
         .issue(json!({"title":"Rare words","body":"[[notes]]","project":project["id"],"labels":[label]}))
         .await;
     assert_eq!(i["number"], 2);
-    (page["expected"], page["markdown"]) = (json!("1"), json!("See Z-2."));
+    (page["expected"], page["markdown"]) = (json!("1"), json!("See [[Z-2]]."));
     w.ok(w.ada, "page.save", page).await;
     let child = w.issue(json!({"title":"Child","parent":i["id"]})).await;
     let comment = json!({"id":id(),"issue":i["id"],"body":"Look at [[notes]] too"});
@@ -1091,6 +1096,7 @@ async fn work_and_plans_keep_a_project() {
         "target",
         "milestone",
         "cycle",
+        "contact",
     ] {
         let project = w.project(json!({})).await;
         let i = w.issue(json!({"title":what,"project":project["id"]})).await;
@@ -1135,6 +1141,11 @@ async fn work_and_plans_keep_a_project() {
                     .await;
                 "UPDATE milestones SET due_on=current_date-1 WHERE workspace_id=$1"
             }
+            "contact" => {
+                let lena = with(json!({"name":"Lena","next":i["id"]}));
+                w.ok(w.ada, "contact.save", lena).await;
+                "UPDATE issues SET status='done' WHERE workspace_id=$1"
+            }
             _ => {
                 w.ok(
                     w.ada,
@@ -1174,6 +1185,8 @@ async fn whatever_happens_inside_brings_a_project_back() {
     let fact = json!({"id":id(),"page":page["id"],"kind":"fact","text":"It is blue","source_ref":format!("issue:{}",s(&i["id"])),"valid_from":hour(-1)});
     let ask = json!({"id":id(),"to":w.bob.actor,"issue":i["id"],"question":"Blue?","fallback":"Blue","deadline":hour(2)});
     let draft = json!({"id":id(),"fields":inside,"mode":"draft"});
+    let lena = json!({"id":id(),"expected":"0","project":project["id"],"name":"Lena"});
+    let note = json!({"id":id(),"expected":"0","contact":lena["id"],"text":"Wants a call"});
     let mut ada = Client::load(&w, w.ada).await;
     let mut times = 0;
     for (who, op, input) in [
@@ -1206,6 +1219,8 @@ async fn whatever_happens_inside_brings_a_project_back() {
         (w.ada, "milestone.save", milestone),
         (w.ada, "page.save", page),
         (w.agent, "fact.record", fact),
+        (w.ada, "contact.save", lena),
+        (w.agent, "note.save", note),
         (w.ada, "issue.create", draft),
         (w.agent, "request.ask", ask),
     ] {
@@ -1258,6 +1273,60 @@ async fn an_undo_inside_wakes_it_too_and_what_a_person_archived_stays() {
     let create =
         json!({"id":id(),"fields":{"title":"New","project":project["id"]},"mode":"commit"});
     assert_eq!(w.err(w.ada, "issue.create", create).await, InvalidInput);
+    let lena = json!({"id":id(),"expected":"0","project":project["id"],"name":"Lena"});
+    assert_eq!(w.err(w.ada, "contact.save", lena).await, InvalidInput);
+}
+
+/// A quote leaves with what it was taken from and comes back with it, on every replica.
+#[tokio::test]
+async fn what_rests_on_an_archived_record_goes_and_comes_back_with_it() {
+    let w = World::new().await;
+    let project = w.project(json!({})).await;
+    let source = w
+        .issue(json!({"title":"Source","project":project["id"]}))
+        .await;
+    let place = w.issue(json!({"title":"Place"})).await;
+    let label = json!({"id":id(),"expected":"0","name":"bug","color":"red"});
+    w.ok(w.ada, "label.save", label.clone()).await;
+    let mut quotes = vec![];
+    for rests_on in [
+        format!("issue:{}", s(&source["id"])),
+        format!("label:{}", s(&label["id"])),
+    ] {
+        let comment = json!({"id":id(),"issue":place["id"],"body":"As it says there",
+            "evidence":{"note":"Read it","source_ref":rests_on}});
+        w.ok(w.ada, "issue.comment", comment.clone()).await;
+        quotes.push(("comment".to_owned(), s(&comment["id"]).to_owned()));
+    }
+    let lena =
+        json!({"id":id(),"expected":"0","project":project["id"],"name":"Lena","next":source["id"]});
+    w.ok(w.ada, "contact.save", lena.clone()).await;
+    let mut bob = Client::load(&w, w.bob).await;
+    let shown = |c: &Client, n: usize| c.rows[&quotes[n]]["data"].get("evidence").is_some();
+    assert!(shown(&bob, 0) && shown(&bob, 1));
+
+    let mut label = label;
+    for archived in [true, false] {
+        let now = w
+            .ok(w.ada, "issue.list", json!({"archived":!archived}))
+            .await;
+        let now = now["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == source["id"])
+            .unwrap()
+            .clone();
+        w.patch(&now, json!({"archived":archived})).await.unwrap();
+        bob.follow(&w).await;
+        assert_eq!((shown(&bob, 0), shown(&bob, 1)), (!archived, true));
+    }
+    for (rev, archived) in [("1", true), ("2", false)] {
+        merge(&mut label, json!({"expected":rev,"archived":archived}));
+        w.ok(w.ada, "label.save", label.clone()).await;
+        bob.follow(&w).await;
+        assert_eq!((shown(&bob, 0), shown(&bob, 1)), (true, !archived));
+    }
 }
 
 #[tokio::test]

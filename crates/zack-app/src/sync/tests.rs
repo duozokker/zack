@@ -232,6 +232,8 @@ struct Fake {
     pages: Vec<(u16, Value)>,
     /// What `inbox.list` answers. It is a read, so `seen` does not list it.
     cards: Vec<Value>,
+    /// Rows besides the ones of `rows()`, part of every pull.
+    more: Vec<Row>,
     seen: Vec<Seen>,
 }
 /// Requests signed by any other installation key than ours are refused, as in the real server.
@@ -332,6 +334,7 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
             .filter(|r| r.id != I1)
             .map(wire)
             .chain([issue(&f)])
+            .chain(f.more.iter().map(wire))
             .collect();
         (
             200,
@@ -341,6 +344,10 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
     } else if line.starts_with("GET") {
         let mut frame = json!({"seq": f.rev.to_string(), "event_ids": [], "signals": [],
             "changes": [{"type": "upsert", "row": issue(&f)}]});
+        for r in &f.more {
+            let change = json!({"type": "upsert", "row": wire(r)});
+            frame["changes"].as_array_mut().unwrap().push(change);
+        }
         if f.quiet {
             frame["changes"] = json!([]);
         }
@@ -374,12 +381,19 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
         f.denied.extend(more);
         let data = if line.ends_with("/key.set") {
             json!({"ref": input["ref"],"version":"1"})
+        } else if input["id"].is_string() && !line.contains("/issue.") {
+            json!({"id": input["id"], "rev": f.rev.to_string()})
         } else {
             json!({"type":"issue","value":issue(&f)["data"]})
         };
+        let event = if line.ends_with("/contact.save") {
+            C1
+        } else {
+            I9
+        };
         (
             200,
-            json!({"data":data,"event_id":I9,"seq":f.rev.to_string()}),
+            json!({"data":data,"event_id":event,"seq":f.rev.to_string()}),
         )
     };
     let read = refusal.is_none() && line.ends_with("/op/inbox.list");
@@ -2655,4 +2669,246 @@ fn finished_work_is_neither_snoozed_nor_dismissed() {
         assert!(ui.state.ask(I1).is_some() && ui.state.ov.is_none());
     }
     assert!(wrote(&fake).is_empty());
+}
+
+// ── Contacts ───────────────────────────────────────────────────────────────
+
+use crate::state::contacts::ContactAct;
+use rune::TextEdit;
+
+const C1: &str = "00000000-0000-4000-8000-00000000000b";
+fn lena(rev: &str, company: &str) -> Row {
+    row(
+        "contact",
+        C1,
+        rev,
+        json!({"project": P1, "name": "Lena Vogt", "company": company, "stage": "lead",
+            "owner": U1, "scope": "workspace", "creator": U1, "archived": false}),
+    )
+}
+/// The body of every write to `op`, as the server's own types read it.
+fn sent<T: serde::de::DeserializeOwned>(f: &Mutex<Fake>, op: &str) -> Vec<T> {
+    let line = format!("POST /api/v1/op/{op}");
+    let f = f.lock().unwrap();
+    let hits = f.seen.iter().filter(|s| s.line == line);
+    hits.map(|s| {
+        serde_json::from_value(s.body.clone()).unwrap_or_else(|e| panic!("{op}: {e}: {}", s.body))
+    })
+    .collect()
+}
+fn act(ui: &mut Window, a: ContactAct) {
+    ui.update(|s, tx| s.run(Act::Contact(a), tx));
+}
+fn with_lena() -> (Arc<Mutex<Fake>>, Device, Window) {
+    let (origin, fake) = serve();
+    fake.lock().unwrap().more = vec![lena("3", "Vogt Flowers")];
+    let device = Device::new(&origin);
+    let mut ui = window(&device);
+    wait(&mut ui, "the contact", |s| s.db.contact(C1).is_some());
+    ui.update(|s, tx| s.run(Act::OpenProject("checkout".into()), tx));
+    (fake, device, ui)
+}
+
+#[test]
+fn a_contact_typed_offline_reaches_the_server_whole_and_in_order() {
+    let (fake, _device, mut ui) = with_lena();
+    fake.lock().unwrap().down = true;
+    ui.update(|s, tx| {
+        s.contacts.add = TextEdit::new("Anna Berg, anna@example.com, Example GmbH, met at a fair");
+        s.run(Act::Contact(ContactAct::Add), tx);
+    });
+    let id = ui.state.contacts.cur.clone();
+    act(&mut ui, ContactAct::Open(id.clone()));
+    ui.update(|s, tx| {
+        s.contacts.step = TextEdit::new("Send the offer tomorrow");
+        s.run(Act::Contact(ContactAct::SaveStep), tx);
+    });
+    // The view comes from the queue now, not from what was typed.
+    wait(&mut ui, "all four queued", |s| s.queued == 4);
+    wait(&mut ui, "the queue shown", |s| {
+        s.db.contact(&id).is_some_and(|c| {
+            let me = c
+                .notes
+                .first()
+                .is_some_and(|n| n.who == s.db.me && n.text == "met at a fair");
+            me && c.company == "Example GmbH"
+                && s.db
+                    .next_step(c)
+                    .is_some_and(|i| i.title == "Anna Berg: Send the offer" && i.due.is_some())
+        })
+    });
+
+    fake.lock().unwrap().down = false;
+    round_now(&mut ui);
+    wait(&mut ui, "an empty queue", |s| s.queued == 0);
+    let saved: Vec<zack_proto::dto::ContactSaveInput> = sent(&fake, "contact.save");
+    let notes: Vec<zack_proto::dto::NoteSaveInput> = sent(&fake, "note.save");
+    let issues: Vec<zack_proto::dto::IssueCreateInput> = sent(&fake, "issue.create");
+    let (first, last) = (&saved[0], saved.last().unwrap());
+    assert_eq!(first.name.as_deref(), Some("Anna Berg"));
+    assert_eq!(first.email, Some(Some("anna@example.com".into())));
+    assert!(last.next.flatten().is_some(), "the step is linked");
+    assert_eq!((&last.name, &last.email), (&None, &None), "and no more");
+    assert_ne!(
+        last.expected.to_string(),
+        "0",
+        "it follows its own first save"
+    );
+    assert_eq!(notes[0].contact, Some(last.id));
+    assert!(!issues.is_empty());
+}
+
+#[test]
+fn an_emptied_field_is_cleared_and_no_other_is_sent() {
+    let (fake, _device, mut ui) = with_lena();
+    act(&mut ui, ContactAct::Open(C1.into()));
+    ui.update(|s, _| {
+        s.contacts.company.clear();
+        s.commit_inspector();
+    });
+    wait(&mut ui, "sent", |s| {
+        s.queued == 0 && posts(&fake).len() == 1
+    });
+    let all: Vec<Value> = sent(&fake, "contact.save");
+    assert_eq!(all[0], json!({"id": C1, "expected": "3", "company": null}));
+}
+
+#[test]
+fn a_second_try_keeps_what_a_colleague_changed_in_the_contact() {
+    let (fake, _device, mut ui) = with_lena();
+    act(&mut ui, ContactAct::Open(C1.into()));
+    {
+        let mut f = fake.lock().unwrap();
+        (f.refuse, f.rev) = (true, 9);
+        f.more = vec![lena("9", "Vogt & Sons")];
+    }
+    act(&mut ui, ContactAct::ToStage(C1.into(), Stage::Offer));
+    wait(&mut ui, "taken back", |s| toasted(s, "taken back"));
+    wait(&mut ui, "theirs", |s| {
+        s.db.contact(C1)
+            .is_some_and(|c| c.stage == Stage::Lead && c.company == "Vogt & Sons")
+    });
+    let toast = ui.state.toast.clone().unwrap();
+    let crate::state::ToastAct::Retry(key) = toast.act else {
+        panic!("no way to try again")
+    };
+    ui.update(|s, tx| s.run(Act::Retry(key), tx));
+    wait(&mut ui, "sent again", |s| {
+        s.queued == 0 && posts(&fake).len() == 2
+    });
+    let saved: Vec<zack_proto::dto::ContactSaveInput> = sent(&fake, "contact.save");
+    let last = saved.last().unwrap();
+    assert_eq!(last.company, None, "theirs stays theirs");
+    assert_eq!(last.expected.to_string(), "9");
+    assert_eq!(serde_json::to_value(last.stage).unwrap(), "offer");
+}
+
+#[test]
+fn undo_takes_back_the_whole_step_wherever_it_is() {
+    let (fake, _device, mut ui) = with_lena();
+    act(&mut ui, ContactAct::Open(C1.into()));
+    let step = |ui: &mut Window| {
+        ui.update(|s, tx| {
+            s.contacts.step = TextEdit::new("Call back");
+            s.run(Act::Contact(ContactAct::SaveStep), tx);
+        });
+    };
+    // Still waiting here: the second write never leaves. The first may have got through before the
+    // line went dead, so it is sent once more under its key and then taken back.
+    fake.lock().unwrap().down = true;
+    step(&mut ui);
+    wait(&mut ui, "both queued", |s| s.queued == 2);
+    ui.update(|s, tx| s.run(Act::Undo { sure: true }, tx));
+    wait(&mut ui, "the second dropped", |s| s.queued < 2);
+    {
+        let mut f = fake.lock().unwrap();
+        f.down = false;
+        f.seen.clear();
+    }
+    wait(&mut ui, "nothing left", |s| s.queued == 0);
+    assert!(sent::<Value>(&fake, "contact.save").is_empty());
+    let made = sent::<Value>(&fake, "issue.create").len();
+    assert_eq!(sent::<Value>(&fake, "event.undo").len(), made);
+    fake.lock().unwrap().seen.clear();
+
+    // On the server already: both events are undone there, the newest first.
+    step(&mut ui);
+    wait(&mut ui, "both sent", |s| {
+        s.queued == 0 && posts(&fake).len() == 2
+    });
+    ui.update(|s, tx| s.run(Act::Undo { sure: true }, tx));
+    wait(&mut ui, "both undone", |s| {
+        s.queued == 0 && posts(&fake).len() == 4
+    });
+    let undone: Vec<Value> = sent(&fake, "event.undo");
+    assert_eq!(
+        (&undone[0]["event_id"], &undone[1]["event_id"]),
+        (&json!(C1), &json!(I9))
+    );
+}
+
+#[test]
+fn a_new_contact_belongs_to_whoever_is_signed_in() {
+    let (origin, fake) = serve();
+    let mara = uuid::Uuid::from_u128(12);
+    {
+        let mut f = fake.lock().unwrap();
+        f.who.insert("maras-token".into(), [1, 12, 3]);
+        let data = json!({"kind": "human", "name": "Mara", "handle": "mara"});
+        f.more = vec![row("actor", &mara.to_string(), "1", data)];
+    }
+    let device = Device::new(&origin);
+    device.sign_in_as(&origin, "maras-token", [1, 12, 3]);
+    let mut ui = window(&device);
+    wait(&mut ui, "the project", |s| {
+        s.db.project("checkout").is_some()
+    });
+    assert_eq!(ui.state.db.me, "mara");
+    ui.update(|s, tx| {
+        s.run(Act::OpenProject("checkout".into()), tx);
+        s.contacts.add = TextEdit::new("Anna");
+        s.run(Act::Contact(ContactAct::Add), tx);
+    });
+    wait(&mut ui, "sent", |s| {
+        s.queued == 0 && posts(&fake).len() == 1
+    });
+    let saved: Vec<zack_proto::dto::ContactSaveInput> = sent(&fake, "contact.save");
+    let owner = saved[0].owner.flatten().unwrap();
+    assert_eq!(owner.to_string(), mara.to_string());
+}
+
+#[test]
+fn a_note_edited_before_it_was_sent_arrives_once_and_whole() {
+    let (fake, _device, mut ui) = with_lena();
+    act(&mut ui, ContactAct::Open(C1.into()));
+    fake.lock().unwrap().down = true;
+    ui.update(|s, tx| {
+        s.contacts.note = TextEdit::new("Wants a call");
+        s.run(Act::Contact(ContactAct::SaveNote), tx);
+    });
+    wait(&mut ui, "queued", |s| s.queued == 1);
+    let id = ui.state.db.contact(C1).unwrap().notes[0].id.clone();
+    ui.update(|s, tx| {
+        s.run(Act::Contact(ContactAct::FixNote(id.clone())), tx);
+        s.contacts.words = TextEdit::new("Wants a call in May");
+        s.commit_inspector();
+    });
+    wait(&mut ui, "both queued", |s| s.queued == 2);
+    wait(&mut ui, "the new words", |s| {
+        let notes = &s.db.contact(C1).unwrap().notes;
+        notes.len() == 1 && notes[0].text == "Wants a call in May" && notes[0].who == s.db.me
+    });
+
+    fake.lock().unwrap().down = false;
+    round_now(&mut ui);
+    wait(&mut ui, "an empty queue", |s| s.queued == 0);
+    let notes: Vec<zack_proto::dto::NoteSaveInput> = sent(&fake, "note.save");
+    let last = notes.last().unwrap();
+    assert_eq!(
+        (last.id.to_string(), last.text.as_deref().unwrap()),
+        (id, "Wants a call in May")
+    );
+    assert_eq!(notes[0].contact.unwrap().to_string(), C1);
+    assert_eq!((last.contact, last.at), (None, None), "only the words");
+    assert_ne!(last.expected.to_string(), "0");
 }
