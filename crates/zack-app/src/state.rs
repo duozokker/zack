@@ -132,6 +132,8 @@ pub enum Act {
     Unselect,
     BulkMenu(Prop),
     PropMenu(Prop, String),
+    /// The choices for exactly these issues, whatever is selected.
+    IssueMenu(Prop, Vec<String>),
     Status(Vec<String>, St),
     Priority(Vec<String>, u8),
     Assign(Vec<String>, String),
@@ -215,9 +217,11 @@ pub enum Act {
     Proposals(proposals::Do),
 }
 
+/// How many answers are kept at a time.
+const ASKED: usize = 32;
 /// Names one question to the server. See [`State::ask`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Token(u64);
+pub struct Token(pub(crate) u64);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ToastAct {
@@ -331,7 +335,7 @@ pub struct State {
     pub palette: palette::Local,
     pub proposals: proposals::Local,
     /// Answers to [`State::ask`], by token.
-    replies: HashMap<Token, Result<Value, String>>,
+    replies: HashMap<Token, Option<Result<Value, String>>>,
 
     pub reply: HashMap<String, TextEdit>,
     pub comment: TextEdit,
@@ -825,25 +829,53 @@ impl State {
         patch: Value,
         f: impl Fn(&mut Issue),
     ) {
-        for id in self.set(ids, verb.into(), |_, _| verb.into(), f) {
+        let note = format!("changed this: {verb}");
+        self.patch_each(ids, verb, &note, |_| patch.clone(), f);
+    }
+    /// The same when the server needs something else for each issue. `note` goes into the activity.
+    pub(crate) fn patch_each(
+        &mut self,
+        ids: &[String],
+        verb: &str,
+        note: &str,
+        patch: impl Fn(&Issue) -> Value,
+        f: impl Fn(&mut Issue),
+    ) {
+        let writes: HashMap<String, Value> = ids
+            .iter()
+            .filter_map(|id| Some((id.clone(), patch(self.db.issue(id)?))))
+            .collect();
+        for id in self.set(ids, verb.into(), |_, _| note.into(), f) {
             let remote = self.remote(&id);
-            self.send("issue.update", remote, json!({ "patch": patch }));
+            self.send("issue.update", remote, json!({"patch": writes[&id]}));
         }
     }
 
     /// Ask the server something. Only read operations, never queued. Look for the answer with
-    /// [`State::answer`] while drawing.
+    /// [`State::answer`] while drawing, and keep only the newest token: the answers to the last
+    /// [`ASKED`] questions are kept, later ones push out the oldest.
     #[allow(dead_code)] // the parts call it
-    pub(crate) fn ask(&mut self, _op: &str, _input: Value) -> Token {
+    pub(crate) fn ask(&mut self, op: &str, input: Value) -> Token {
         self.ids += 1;
         let token = Token(self.ids);
-        self.replies.insert(token, Err("Offline".into()));
+        while self.replies.len() >= ASKED
+            && let Some(old) = self.replies.keys().min_by_key(|t| t.0).copied()
+        {
+            self.replies.remove(&old);
+        }
+        let known = match &mut self.live {
+            Some(live) if !self.offline => {
+                (!live.ask(token, op, input)).then(|| Err("Only questions can be asked".into()))
+            }
+            _ => Some(Err("Offline".into())),
+        };
+        self.replies.insert(token, known);
         token
     }
     /// `None` as long as the answer is on its way.
     #[allow(dead_code)] // the parts call it
     pub(crate) fn answer(&self, t: Token) -> Option<&Result<Value, String>> {
-        self.replies.get(&t)
+        self.replies.get(&t)?.as_ref()
     }
 
     fn menu(&mut self, title: &str, anchor: &str, items: Vec<MenuItem>) {
@@ -1431,6 +1463,12 @@ impl State {
                     }
                 }
                 sync::News::Say(text) => self.say(text, ToastAct::None),
+                // Nobody waits for the answer to a question that was pushed out.
+                sync::News::Reply(token, answer) => {
+                    if let Some(slot) = self.replies.get_mut(&token) {
+                        *slot = Some(answer);
+                    }
+                }
             }
         }
         self.offer_conflict();
@@ -1805,6 +1843,14 @@ impl State {
                 };
                 self.issue_menu(p, ids, &anchor);
             }
+            Act::IssueMenu(p, ids) => {
+                let anchor = match &ids[..] {
+                    [one] if self.open.as_ref() == Some(one) => format!("prop-{p:?}"),
+                    [one] => format!("row-{one}"),
+                    _ => format!("bulk-{p:?}"),
+                };
+                self.issue_menu(p, ids, &anchor);
+            }
             Act::Status(ids, st) => self.set_status(ids, st),
             Act::Priority(ids, p) => {
                 let name = PRIORITY[p as usize];
@@ -1839,26 +1885,7 @@ impl State {
                     self.send("issue.update", r, json!({"patch": {"assignee": to}}));
                 }
             }
-            Act::Move(ids, p) => {
-                let name = self
-                    .db
-                    .project(&p)
-                    .map(|p| p.name.clone())
-                    .unwrap_or_default();
-                let done = self.set(
-                    &ids,
-                    format!("moved to {name}"),
-                    |_, _| format!("changed project to {name}"),
-                    |i| {
-                        i.project = p.clone();
-                    },
-                );
-                let to = self.project_id(&p);
-                for id in done {
-                    let r = self.remote(&id);
-                    self.send("issue.update", r, json!({"patch": {"project": to}}));
-                }
-            }
+            Act::Move(ids, p) => self.move_issues(ids, &p),
             Act::Block(id, by) => {
                 let me = self.db.me.clone();
                 let ends = (self.remote(&by), self.remote(&id).map(|r| r.id));
@@ -2472,6 +2499,78 @@ impl State {
         for id in done {
             let r = self.remote(&id);
             self.send("issue.transition", r, json!({"status": stored.wire()}));
+        }
+    }
+
+    /// A milestone, a parent, a side and the cycle of a project belong to the project that is left,
+    /// and the server refuses an issue that still points there.
+    fn move_issues(&mut self, ids: Vec<String>, to: &str) {
+        let Some(p) = self.db.project(to).cloned() else {
+            return;
+        };
+        let ids: Vec<String> = ids
+            .into_iter()
+            .filter(|i| self.db.issue(i).is_some_and(|i| i.project != p.id))
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        if let Some(id) = ids
+            .iter()
+            .find(|i| self.db.issue(i).is_some_and(|i| !i.subs.is_empty()))
+        {
+            return self.say(format!("Move the sub-issues of {id} first"), ToastAct::None);
+        }
+        if self.live.is_some() && p.remote.is_none() {
+            let text = format!("{} is not saved yet. Try again in a moment", p.name);
+            return self.say(text, ToastAct::None);
+        }
+        let bound: HashSet<String> = self
+            .db
+            .cycles
+            .iter()
+            .filter(|c| !c.project.is_empty() && c.project != p.id)
+            .map(|c| c.id.clone())
+            .collect();
+        let above: Vec<(String, String)> = ids
+            .iter()
+            .filter_map(|i| Some((self.db.issue(i)?.parent.clone(), i.clone())))
+            .collect();
+        let project = self.project_id(&p.id);
+        self.patch_each(
+            &ids,
+            &format!("moved to {}", p.name),
+            &format!("changed project to {}", p.name),
+            |i| {
+                let mut patch = json!({"project": project, "milestone": null, "parent": null});
+                if !p.product {
+                    patch["side"] = Value::Null;
+                }
+                // A cycle of the whole workspace goes along.
+                if bound.contains(&i.cycle) {
+                    patch["cycle"] = Value::Null;
+                }
+                patch
+            },
+            |i| {
+                i.project.clone_from(&p.id);
+                i.milestone.clear();
+                i.parent.clear();
+                if !p.product {
+                    i.side = Side::Product;
+                }
+                if bound.contains(&i.cycle) {
+                    i.cycle.clear();
+                }
+            },
+        );
+        // Drafts stay where they are, so ask each issue whether it left.
+        for (parent, child) in above {
+            if self.db.issue(&child).is_some_and(|i| i.parent.is_empty())
+                && let Some(i) = self.db.issue_mut(&parent)
+            {
+                i.subs.retain(|x| *x != child);
+            }
         }
     }
 
