@@ -3,7 +3,7 @@ use crate::icons;
 use crate::model::*;
 use crate::state::{Act, Glyph, State};
 use crate::theme::{Bead, Status, Tokens};
-use rune::{Color, El, Icon, ScrollSpec, Shape, TextStyle, col, el, icon, row, text};
+use rune::{Color, El, Icon, ScrollSpec, Shape, TextStyle, Transition, col, el, icon, row, text};
 
 const TNUM: &str = "'tnum' 1";
 
