@@ -94,6 +94,27 @@ class ClaudeInteractiveSession:
         self._stop = threading.Event()
         self._pump_thread: threading.Thread | None = None
 
+    def _has_child(self, arg_word: str) -> bool:
+        if self.pid is None:
+            return False
+        below = {self.pid}
+        for _ in range(4):
+            for entry in os.listdir("/proc"):
+                if not entry.isdigit():
+                    continue
+                try:
+                    stat = open(f"/proc/{entry}/stat", "r", encoding="utf-8", errors="ignore").read()
+                    ppid = int(stat.rsplit(")", 1)[1].split()[1])
+                    if ppid in below:
+                        pid = int(entry)
+                        below.add(pid)
+                        raw = open(f"/proc/{entry}/cmdline", "rb").read()
+                        if arg_word.encode() in raw.split(b"\0"):
+                            return True
+                except (OSError, ValueError, IndexError):
+                    continue
+        return False
+
     def start(self) -> None:
         claude_bin = _find_bin(self.machine, "claude")
         argv = [claude_bin, "--model", "sonnet", "--permission-mode", "bypassPermissions"]
@@ -106,8 +127,13 @@ class ClaudeInteractiveSession:
         fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, 0, 0))
         self._pump_thread = threading.Thread(target=self._pump_loop, daemon=True)
         self._pump_thread.start()
-        # Give Claude TUI a brief moment to boot and connect its MCP child.
-        time.sleep(2.5)
+        # Wait until Claude TUI has spawned its `zack mcp` child (immune to slow/loaded startup).
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            if self._has_child("mcp"):
+                break
+            time.sleep(0.15)
+        time.sleep(2.0)
 
     def _pump_loop(self) -> None:
         assert self.fd is not None
@@ -137,7 +163,7 @@ class ClaudeInteractiveSession:
         assert self.fd is not None
         # Paste text then press Enter (CR). Small pause helps Ink/TUI commit input.
         os.write(self.fd, text.encode("utf-8"))
-        time.sleep(0.15)
+        time.sleep(0.4)
         os.write(self.fd, b"\r")
 
     def send_clear(self) -> None:
@@ -203,8 +229,19 @@ def run_claude_terminal_and_close(
         turns = model.wait_for(
             lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
             since_index=before,
-            timeout=timeout,
+            timeout=min(8.0, timeout),
         )
+        if not any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in turns):
+            # If the TUI buffered the paste before committing, press Enter once more.
+            if not any(t.kind == "ask_start" and req_id in t.ask_reqs_in_history for t in turns):
+                with contextlib.suppress(OSError):
+                    if sess.fd is not None:
+                        os.write(sess.fd, b"\r")
+            turns = model.wait_for(
+                lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
+                since_index=before,
+                timeout=max(5.0, timeout - 8.0),
+            )
         if not any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in turns):
             raise HarnessError(
                 f"Interactive Claude session did not finish ask {req_id} within {timeout:.1f}s:\n{sess.tail_text()}"
