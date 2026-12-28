@@ -358,7 +358,10 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
     } else if f.down {
         (503, json!({"error": {"code": "unavailable"}}))
     } else if line.ends_with("/fact.list") {
-        (200, json!({"data": {"items": [], "total_count": 0}}))
+        (
+            200,
+            json!({"data": {"items": [], "total_count": 0}, "seq": f.rev.to_string()}),
+        )
     } else if f.refuse {
         f.refuse = false;
         (

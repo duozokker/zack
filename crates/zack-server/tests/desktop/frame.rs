@@ -120,3 +120,32 @@ async fn edits_of_one_project_do_not_take_each_other_back() {
     .await;
     assert_eq!(ui.state.db.project("shop").unwrap().goal, "Sell");
 }
+
+/// The receipt of a relation names no revision, so the second one always starts from an old one.
+#[tokio::test]
+async fn one_issue_can_block_two_at_once() {
+    let stack = Stack::new().await;
+    let home = Temp::new();
+    for title in ["Wall", "Left", "Right"] {
+        stack.issue(title).await;
+    }
+    let mut ui = window(&stack, &home).await;
+    until(&mut ui, "three issues", async |s| s.db.issues.len() == 3).await;
+    let id = |title: &str| {
+        let i = ui.state.db.issues.iter().find(|i| i.title == title);
+        i.unwrap().id.clone()
+    };
+    let (wall, left, right) = (id("Wall"), id("Left"), id("Right"));
+    for one in [&left, &right] {
+        ui.state.apply(Act::Block(one.clone(), wall.clone()));
+    }
+    const EDGES: &str = "SELECT count(*) FROM issue_relations WHERE workspace_id=$1";
+    until(&mut ui, "both relations", async |_| {
+        stack.count(EDGES).await == 2
+    })
+    .await;
+    until(&mut ui, "the window to have both", async |s| {
+        s.queued == 0 && s.db.issue(&wall).is_some_and(|i| i.blocks.len() == 2)
+    })
+    .await;
+}
