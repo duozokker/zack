@@ -4,6 +4,7 @@ use crate::actions::{On, Row};
 use chrono::{DateTime, Local as Here};
 use rune::{Key, KeyEvent};
 use std::collections::{HashMap, HashSet};
+use std::iter::once;
 use zack_proto::history::{Names, Part, folded, plain, sentence};
 use zack_proto::{Change as Field, Event, Id, Ref, Time};
 
@@ -29,6 +30,10 @@ pub enum Do {
     Move(i32),
     /// Take an entry of the `@` list.
     Pick(usize),
+    /// The typed comment changed.
+    Keep,
+    /// The text goes to the clipboard.
+    Copy(String),
 }
 
 /// What this part remembers while the window is open.
@@ -44,8 +49,9 @@ pub struct Local {
     pub unfolded: HashSet<String>,
     /// The marked entry of the `@` list.
     pub at: usize,
-    /// One typed comment per issue.
-    drafts: HashMap<String, String>,
+    /// Where the typed comment is kept, and what was last written there.
+    draft: String,
+    written: String,
 }
 
 /// One line under Activity.
@@ -79,8 +85,41 @@ pub struct Timeline {
 }
 
 /// The rows for right-click, Cmd K and keys.
-pub fn rows(_: &State, _: &On) -> Vec<Row> {
-    vec![]
+pub fn rows(s: &State, on: &On) -> Vec<Row> {
+    let On::Line { issue, line } = on else {
+        return vec![];
+    };
+    let Some(issue) = s.db.issue(issue) else {
+        return vec![];
+    };
+    let row = |id, name: &str, group, act| Row {
+        id,
+        name: name.into(),
+        words: &[],
+        keys: None,
+        group,
+        danger: false,
+        act: Act::History(act),
+        more: vec![],
+    };
+    let timeline = s.timeline(issue);
+    let all = timeline.lines.iter().flat_map(|l| once(l).chain(&l.parts));
+    let Some(found) = all.into_iter().find(|l| l.key == *line) else {
+        return vec![];
+    };
+    let mut rows = vec![];
+    if found.say {
+        rows.push(row(
+            "comment.copy",
+            "Copy comment",
+            3,
+            Do::Copy(found.text.clone()),
+        ));
+    }
+    if let Some(event) = found.undo.clone().filter(|_| issue.remote.is_some()) {
+        rows.push(row("change.undo", "Undo this change", 1, Do::Undo(event)));
+    }
+    rows
 }
 
 /// The words of the server's ids, from the replica.
@@ -189,8 +228,8 @@ fn added(event: &Event) -> Option<&str> {
 }
 
 /// Comments from the replica and changes from the server in one list, oldest first. `events` come
-/// as the server sends them, newest first. A comment stands where its event stands. One that has
-/// none yet follows the comment before it, or comes last.
+/// as the server sends them, newest first. A comment stands where its event stands. One without
+/// stays between its neighbours, and comes last when none with an event follows it.
 pub fn lines(db: &Db, issue: &Issue, events: &[Event], now: DateTime<Here>) -> Vec<Line> {
     let names = Named {
         db,
@@ -249,12 +288,17 @@ pub fn lines(db: &Db, issue: &Issue, events: &[Event], now: DateTime<Here>) -> V
     // Comments without an event, by the comment they follow. `None` follows nothing placed.
     let mut after: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut first: Vec<usize> = vec![];
+    let mut unsent: Vec<usize> = vec![];
     let mut last = None;
     for (c, at) in place.iter().enumerate() {
         match at {
             Some(n) => last = Some(*n),
             None => match last {
-                Some(n) => after.entry(n).or_default().push(c),
+                // Nothing placed follows: not sent yet, so it is the newest there is.
+                Some(n) if place[c..].iter().any(Option::is_some) => {
+                    after.entry(n).or_default().push(c)
+                }
+                Some(_) => unsent.push(c),
                 None => first.push(c),
             },
         }
@@ -313,6 +357,7 @@ pub fn lines(db: &Db, issue: &Issue, events: &[Event], now: DateTime<Here>) -> V
     if !placed {
         out.extend(first.iter().map(|c| comment(*c, None)));
     }
+    out.extend(unsent.iter().map(|c| comment(*c, None)));
     out
 }
 
@@ -482,24 +527,51 @@ impl State {
         true
     }
 
-    /// The open issue changed: the typed comment stays with its issue.
-    #[allow(dead_code)] // frame calls it
-    pub(super) fn history_switch(&mut self) {
-        let open = self.open.clone().unwrap_or_default();
-        let from = std::mem::replace(&mut self.history.issue, open.clone());
-        if from == open {
+    /// The key of the typed comment. The server's id, because the numbers of issues made offline
+    /// change.
+    fn draft_key(&self, issue: &str) -> String {
+        let remote = self.db.issue(issue).and_then(|i| i.remote.as_ref());
+        format!("comment/{}", remote.map_or(issue, |r| &r.id))
+    }
+
+    /// Keep what is typed, also over a restart.
+    fn keep_comment(&mut self) {
+        if self.history.draft.is_empty() || self.comment.text == self.history.written {
             return;
         }
-        let text = self.history.drafts.remove(&open).unwrap_or_default();
-        if !self.comment.text.is_empty() && !from.is_empty() {
-            self.history.drafts.insert(from, self.comment.text.clone());
+        let (key, text) = (self.history.draft.clone(), self.comment.text.clone());
+        self.keep_draft(&key, &text);
+        self.history.written = text;
+    }
+
+    /// Another issue is open now, or none. The comment box belongs to the one that is.
+    pub(super) fn history_switch(&mut self) {
+        let open = self.open.clone().unwrap_or_default();
+        let key = match open.as_str() {
+            "" => String::new(),
+            id => self.draft_key(id),
+        };
+        self.history.issue = open;
+        if key == self.history.draft {
+            return;
         }
-        self.comment = TextEdit::new(text);
+        // A comment the server refused is kept with its write, not a second time here.
+        let text = self.comment.text.as_str();
+        if self
+            .refused_comments
+            .iter()
+            .any(|p| p.input["body"] == text)
+        {
+            self.comment.clear();
+        }
+        self.keep_comment();
+        self.history.draft = key.clone();
+        self.history.written = self.draft(&key).unwrap_or_default();
+        self.comment = TextEdit::new(self.history.written.clone());
         self.forget();
     }
 
     /// The server refused an undo: say what changed since.
-    #[allow(dead_code)] // frame calls it
     pub(super) fn history_refused(&mut self, write: &Pending) {
         let Some(open) = self.open.clone() else {
             return;
@@ -563,9 +635,9 @@ impl State {
                 let Some(open) = self.open.clone() else {
                     return;
                 };
+                // Some ways to an issue do not say that they changed it.
                 if self.history.issue != open {
-                    self.history.issue = open;
-                    self.forget();
+                    self.history_switch();
                 }
                 let asked = std::mem::take(&mut self.history.asked);
                 if asked.first().is_some_and(|t| self.answer(*t).is_some()) {
@@ -603,6 +675,9 @@ impl State {
                 let count = self.mentions().len().max(1) as i32;
                 self.history.at = (self.history.at as i32 + by).rem_euclid(count) as usize;
             }
+            Do::Keep => self.keep_comment(),
+            // `State::run` has the clipboard.
+            Do::Copy(_) => {}
             Do::Pick(n) => {
                 let Some((at, _)) = self.mention() else {
                     return;
@@ -617,12 +692,4 @@ impl State {
             }
         }
     }
-    /// Another issue is open now, or none. The comment box belongs to the one that is.
-    pub(super) fn history_switch(&mut self) {
-        if self.open.is_some() {
-            self.comment.clear();
-        }
-    }
-    /// The server refused to undo a change. The toast already says so.
-    pub(super) fn history_refused(&mut self, _: &Pending) {}
 }

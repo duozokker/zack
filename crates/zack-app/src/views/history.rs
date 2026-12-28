@@ -1,30 +1,42 @@
 //! What happened to an issue.
 use super::inspector;
 use super::widgets::*;
+use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
 use crate::state::history::{Do, Line};
 use crate::state::{Act, State};
 use rune::{El, col, el, row};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 fn act(d: Do) -> Act {
     Act::History(d)
 }
 
-/// Asks for the history when it comes on screen. A new revision or a new connection is a new
-/// element, so it asks again.
-pub fn load(s: &State, i: &Issue) -> Option<El> {
-    let r = i.remote.as_ref()?;
-    let key = format!("history-load/{}/{}/{}", i.id, r.rev, s.offline);
-    Some(
-        el().key(key)
-            .size(1.0, 1.0)
-            .on_visible(|s: &mut State, seen, tx| {
-                if seen {
-                    s.run(act(Do::Load), tx);
-                }
-            }),
-    )
+/// Sends `d` when it comes on screen. Another `key` is another element, so it sends again.
+fn on_new(key: String, d: fn() -> Do) -> El {
+    el().key(key)
+        .size(1.0, 1.0)
+        .on_visible(move |s: &mut State, seen, tx| {
+            if seen {
+                s.run(act(d()), tx);
+            }
+        })
+}
+
+/// Asks for the history again after a new revision, comment or connection, and keeps the typed
+/// comment after every change to it.
+pub fn watch(s: &State, i: &Issue) -> Vec<El> {
+    let mut hash = DefaultHasher::new();
+    s.comment.text.hash(&mut hash);
+    let typed = format!("history-typed/{}/{:x}", i.id, hash.finish());
+    let mut all = vec![on_new(typed, || Do::Keep)];
+    if let Some(r) = &i.remote {
+        let comments = i.act.iter().filter(|a| a.say).count();
+        let key = format!("history-load/{}/{}/{comments}/{}", i.id, r.rev, s.offline);
+        all.push(on_new(key, || Do::Load));
+    }
+    all
 }
 
 /// The activity at the end of the inspector.
@@ -145,7 +157,14 @@ fn entry(s: &State, i: &Issue, line: &Line, inside: bool) -> El {
             t,
         ));
     }
-    e.child(txt(&line.at, num(META).lh(20.0), t.ink3))
+    let on = On::Line {
+        issue: i.id.clone(),
+        line: line.key.clone(),
+    };
+    actions::menu(
+        e.child(txt(&line.at, num(META).lh(20.0), t.ink3)),
+        move |_| on.clone(),
+    )
 }
 
 /// People and agents that fit what is typed after the `@`.

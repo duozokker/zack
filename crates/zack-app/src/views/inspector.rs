@@ -24,7 +24,7 @@ pub fn view(s: &State) -> El {
             Act::CopyLink(i.id.clone()),
         ))
         .child(icon_button(t, &icons::X, "Close, Esc", Act::Close))
-        .children(history::load(s, i));
+        .children(history::watch(s, i));
     let commit = |s: &mut State, tx: &mut rune::Tx| {
         s.commit_inspector();
         tx.blur();

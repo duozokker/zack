@@ -2,8 +2,9 @@
 use chrono::{DateTime, Local, Utc};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
+use zack_app::actions::On;
 use zack_app::model::{Activity, Db, Issue, Remote};
-use zack_app::state::history::{Do, SHOWN, lines};
+use zack_app::state::history::{self, Do, SHOWN, lines};
 use zack_app::state::{Act, State};
 use zack_app::{keys, views};
 use zack_proto::{Change, Event, Id, Ref, Seq};
@@ -234,7 +235,71 @@ fn comments_stand_where_they_were_written() {
     assert_eq!(got.len(), 6, "{got:?}");
     assert_eq!(got[1], "first");
     assert_eq!(got[3], "second");
-    assert_eq!(got[4], "queued", "it follows the comment before it");
+    assert_eq!(got[5], "queued", "not sent yet, so the newest");
+}
+
+#[test]
+fn a_comment_without_an_event_stays_between_its_neighbours() {
+    let (db, mut issue) = workspace();
+    issue.act = vec![
+        said(&db, "last"),
+        said(&db, "moved over"),
+        said(&db, "first"),
+    ];
+    let got = texts(
+        &db,
+        &issue,
+        vec![
+            comment(1, 0, "first"),
+            title(2, 1, OTHER),
+            comment(3, 2, "last"),
+        ],
+    );
+    assert_eq!(got[..2], ["first".to_string(), "moved over".to_string()]);
+    assert_eq!(got[3], "last");
+}
+
+#[test]
+fn a_typed_comment_stays_with_its_issue() {
+    let mut ui = Ui::open(&first());
+    let other = ui.state().db.issues[1].id.clone();
+    ui.click("comment");
+    ui.keys("half a thought");
+    ui.run(Act::Open(other));
+    assert_eq!(ui.state().comment.text, "");
+    ui.run(Act::Close);
+    ui.run(Act::Open(first()));
+    assert_eq!(ui.state().comment.text, "half a thought");
+}
+
+#[test]
+fn a_comment_that_was_sent_is_not_kept() {
+    let mut ui = Ui::open(&first());
+    ui.click("comment");
+    ui.keys("done");
+    ui.send();
+    ui.run(Act::Close);
+    ui.run(Act::Open(first()));
+    assert_eq!(ui.state().comment.text, "");
+}
+
+#[test]
+fn a_line_offers_its_own_rows() {
+    let mut ui = Ui::open(&first());
+    ui.click("comment");
+    ui.keys("copy me");
+    ui.send();
+    let timeline = ui.state().timeline(ui.issue());
+    let comment = timeline.lines.iter().find(|l| l.say && l.text == "copy me");
+    let on = On::Line {
+        issue: first(),
+        line: comment.expect("it was just sent").key.clone(),
+    };
+    let names: Vec<String> = history::rows(ui.state(), &on)
+        .into_iter()
+        .map(|r| r.name)
+        .collect();
+    assert_eq!(names, ["Copy comment"]);
 }
 
 #[test]
