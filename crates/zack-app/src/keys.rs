@@ -1,4 +1,5 @@
 //! Keyboard. Every shortcut ends in the same [`Act`] a click would send, and lands in the next frame.
+use crate::actions;
 use crate::model::*;
 use crate::state::contacts::ContactAct;
 use crate::state::*;
@@ -44,6 +45,42 @@ fn digit(k: &K) -> Option<usize> {
     }
 }
 
+/// The key as a row spells it: "l", "mod+backspace".
+fn spelled(e: &KeyEvent) -> Option<String> {
+    let name = match &e.key {
+        Key::Text(t) => t.to_lowercase(),
+        Key::Command(c) => c.to_string(),
+        Key::Enter => "enter".into(),
+        Key::Backspace => "backspace".into(),
+        Key::Delete => "delete".into(),
+        _ => return None,
+    };
+    let mut out = String::new();
+    // Rune sets `cmd` for ⌘ on a Mac and for Ctrl elsewhere.
+    if e.mods.cmd {
+        out.push_str("mod+");
+    } else if e.mods.ctrl {
+        return None;
+    }
+    if e.mods.alt {
+        out.push_str("alt+");
+    }
+    // A shifted letter arrives as its capital.
+    if e.mods.shift {
+        out.push_str("shift+");
+    }
+    Some(out + &name)
+}
+/// Every key that belongs to a row, after the keys of the app itself.
+fn row_key(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
+    let act = spelled(e).and_then(|k| actions::by_key(s, &actions::current(s), &k));
+    let Some(act) = act else { return false };
+    s.pointer = false;
+    tx.instant();
+    s.run(act, tx);
+    true
+}
+
 /// `on_key_capture`: true means the key is used up.
 pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     let k = key(e);
@@ -85,7 +122,7 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     if e.mods.cmd || e.mods.ctrl || e.mods.alt {
-        return false;
+        return row_key(s, e, tx);
     }
     // A focused button keeps its own Enter and Space.
     let on_button = tx.focused().is_some() && matches!(k, K::Enter | K::Char(" "));
@@ -150,15 +187,12 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
         _ => {}
     }
     if s.screen == Screen::Inbox && s.open.is_none() {
-        return inbox(s, &k, tx);
+        return inbox(s, &k, tx) || row_key(s, e, tx);
     }
     if s.on_contacts() && s.open.is_none() {
-        return contacts(s, &k, tx);
+        return contacts(s, &k, tx) || row_key(s, e, tx);
     }
-    if s.is_list() {
-        return list(s, &k, e.mods.shift, tx);
-    }
-    false
+    (s.is_list() && list(s, &k, e.mods.shift, tx)) || row_key(s, e, tx)
 }
 
 fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool {
