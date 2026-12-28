@@ -495,33 +495,6 @@ impl State {
             .flat_map(|(_, l)| l.into_iter().map(|c| c.id.clone()))
             .collect()
     }
-    /// Contacts that match, the ones called `q` first.
-    pub(super) fn contact_results(&self, q: &str, hit: &dyn Fn(&str) -> bool) -> Vec<PalItem> {
-        let mut found: Vec<&Contact> = self
-            .db
-            .contacts
-            .iter()
-            .filter(|c| hit(&format!("{} {} {}", c.name, c.company, c.email)))
-            .collect();
-        found.sort_by_key(|c| !c.name.to_lowercase().starts_with(q));
-        found
-            .into_iter()
-            .take(6)
-            .map(|c| PalItem {
-                glyph: Glyph::Icon(&icons::USER),
-                text: if c.company.is_empty() {
-                    c.name.clone()
-                } else {
-                    format!("{}, {}", c.name, c.company)
-                },
-                number: String::new(),
-                draft: false,
-                keys: "",
-                act: Act::Contact(ContactAct::Open(c.id.clone())),
-            })
-            .collect()
-    }
-
     // ── Typed text ─────────────────────────────────────────────────────────
 
     /// Write back what was typed in the open contact once the person leaves the field. Only the
