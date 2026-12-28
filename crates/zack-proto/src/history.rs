@@ -113,8 +113,14 @@ pub fn sentence(event: &Event, names: &dyn Names) -> Vec<Part> {
         }
         "key.set" => l.key_set(),
         "key.request" | "key.grant" => l.access(),
-        "key.extend" => l.say("{actor} gave more time to use keys", &[]),
-        "key.revoke" => l.say("{actor} ended access to keys", &[]),
+        "key.extend" => l.lease(
+            "{actor} gave {person} more time to use keys",
+            "{actor} gave more time to use keys",
+        ),
+        "key.revoke" => l.lease(
+            "{actor} ended key access for {person}",
+            "{actor} ended access to keys",
+        ),
         "key.redeem" => {
             let n = l.after("redeemed").and_then(Value::as_array);
             l.count(
@@ -579,7 +585,7 @@ impl Line<'_> {
             Some("issue") => {}
             Some("comment") => return say("{actor} took back a comment"),
             Some("page") if self.before("title").is_some() && self.after("title").is_none() => {
-                return say("{actor} took back a new wiki page");
+                return say("{actor} undid creating a wiki page");
             }
             Some(kind) => {
                 let thing = text(self.names.say(one_of(kind)));
@@ -588,7 +594,7 @@ impl Line<'_> {
             None => return say("{actor} undid a change"),
         }
         if self.before("title").is_some() && self.after("title").is_none() {
-            return say("{actor} took back creating {it}");
+            return say("{actor} undid creating {it}");
         }
         if let Some(s) = self
             .after("status")
@@ -785,6 +791,12 @@ impl Line<'_> {
         let n = field("refs").and_then(Value::as_array).map_or(1, Vec::len);
         let to = field("target").and_then(|t| t.get("actor")).and_then(id_of);
         match field("state").and_then(Value::as_str) {
+            // Granted to the one who did it: nobody hands themselves anything.
+            Some("approved") if to == Some(self.event.actor) => self.count(
+                n,
+                "{actor} got access to a key",
+                "{actor} got access to {n} keys",
+            ),
             Some("approved") => {
                 let person = to.map_or(text(self.names.say("someone")), |p| self.person(p));
                 let template = if n == 1 {
@@ -803,6 +815,14 @@ impl Line<'_> {
                 "{actor} asked for access to a key",
                 "{actor} asked for access to {n} keys",
             ),
+        }
+    }
+
+    fn lease(&self, named: &'static str, unnamed: &'static str) -> Vec<Part> {
+        let target = self.after("lease").and_then(|l| l.get("target"));
+        match target.and_then(|t| t.get("actor")).and_then(id_of) {
+            Some(p) => self.say(named, &[("person", self.person(p))]),
+            None => self.say(unnamed, &[]),
         }
     }
 

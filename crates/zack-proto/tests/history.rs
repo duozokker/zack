@@ -150,6 +150,7 @@ fn examples() -> Vec<(Event, &'static str)> {
             "target": {"actor": who(ADA), "connection": who(5)},
         }]])
     };
+    let lease = || json!([["lease", null, {"state": "active", "target": {"actor": who(ADA)}}]]);
     let key =
         |version: &str| json!([["key_ref", null, {"ref": "deploy/API_TOKEN", "version": version}]]);
     vec![
@@ -380,7 +381,7 @@ fn examples() -> Vec<(Event, &'static str)> {
         ),
         (
             undo(json!([["title", "x", null]])),
-            "Mira took back creating it",
+            "Mira undid creating it",
         ),
         (
             undo(json!([["status", "done", "todo"]])),
@@ -417,7 +418,7 @@ fn examples() -> Vec<(Event, &'static str)> {
         ),
         (
             event("event.undo", "page", 30, json!([["title", "a", null]])),
-            "Mira took back a new wiki page",
+            "Mira undid creating a wiki page",
         ),
         (
             event("event.undo", "label", 30, json!([["name", "a", "b"]])),
@@ -681,6 +682,21 @@ fn examples() -> Vec<(Event, &'static str)> {
         (
             request("key.revoke", json!([])),
             "Mira ended access to keys",
+        ),
+        (
+            request("key.extend", lease()),
+            "Mira gave Ada more time to use keys",
+        ),
+        (
+            request("key.revoke", lease()),
+            "Mira ended key access for Ada",
+        ),
+        (
+            request(
+                "key.request",
+                json!([["access", null, {"state": "approved", "refs": ["x"], "target": {"actor": who(MIRA)}}]]),
+            ),
+            "Mira got access to a key",
         ),
         (
             request("key.redeem", json!([["redeemed", null, ["a"]]])),
@@ -951,7 +967,7 @@ fn no_text_of_a_change_is_ever_shown() {
                     json!([FIELDS[*field], value, value])
                 })
                 .collect();
-            let e = event(ops[*op], kinds[*kind], PRIVATE, json!(changes));
+            let e = event(ops[op], kinds[kind], PRIVATE, json!(changes));
             for reader in [FEED, ON_Z12] {
                 let line = plain(&sentence(&e, &reader));
                 assert!(!line.contains(SECRET), "{line}");
