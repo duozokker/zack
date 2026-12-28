@@ -34,7 +34,7 @@ async fn a_refused_archive_names_the_open_question() {
     assert_ne!(refused.is(409).json()["error"]["message"], sentence);
 
     let answer =
-        json!({"id":asked["id"],"expected":asked["rev"],"reply":{"type":"text","text":"Red"}});
+        json!({"id":asked["id"],"expected":asked["rev"],"reply":{"type":"answer","text":"Red"}});
     person
         .op(&lab, "request.answer", answer, &key())
         .await

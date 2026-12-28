@@ -630,7 +630,7 @@ async fn an_open_question_keeps_an_issue_here() {
         Err(InvalidTransition)
     );
     let answer =
-        json!({"id":asked["id"],"expected":asked["rev"],"reply":{"type":"text","text":"Red"}});
+        json!({"id":asked["id"],"expected":asked["rev"],"reply":{"type":"answer","text":"Red"}});
     w.ok(w.bob, "request.answer", answer).await;
     let i = w.get(&i).await;
     let gone = w.patch(&i, json!({"archived":true})).await.unwrap();
@@ -1168,8 +1168,7 @@ async fn whatever_happens_inside_brings_a_project_back() {
     let milestone = json!({"id":id(),"expected":"0","project":project["id"],"name":"Beta"});
     let page = json!({"id":id(),"expected":"0","slug":"notes","title":"Notes","markdown":"Hello","project":project["id"],
         "purpose":"knowledge","scope":"workspace"});
-    let fact = json!({"id":id(),"page":page["id"],"kind":"fact","text":"It is blue","source_ref":format!("issue:{}",s(&i["id"])),
-        "scope":"workspace"});
+    let fact = json!({"id":id(),"page":page["id"],"kind":"fact","text":"It is blue","source_ref":format!("issue:{}",s(&i["id"])),"valid_from":hour(-1)});
     let ask = json!({"id":id(),"to":w.bob.actor,"issue":i["id"],"question":"Blue?","fallback":"Blue","deadline":hour(2)});
     let draft = json!({"id":id(),"fields":inside,"mode":"draft"});
     let mut ada = Client::load(&w, w.ada).await;
