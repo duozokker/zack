@@ -17,7 +17,7 @@ use sqlx::{
 use std::{
     collections::{BTreeSet, HashSet},
     io::Write,
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
 };
 use tower::ServiceExt;
 use zack_core::Core;
@@ -216,6 +216,30 @@ fn form(fields: &[(&str, &str)]) -> String {
         .into()
 }
 
+/// Everything that any test here makes the server log. One collector for the whole process: with
+/// one per thread, `tracing` lets the first thread to reach a line decide whether anybody listens.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+static LOG: LazyLock<Log> = LazyLock::new(|| {
+    let log = Log::default();
+    let writer = log.clone();
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .init();
+    log
+});
+impl Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 struct Lab {
     router: Router,
     core: Arc<Core>,
@@ -230,6 +254,7 @@ struct Person {
 }
 impl Lab {
     async fn new() -> Self {
+        LazyLock::force(&LOG);
         let url = std::env::var("DATABASE_URL").expect("live DATABASE_URL");
         let pool = PgPoolOptions::new()
             .max_connections(2)
@@ -1441,29 +1466,8 @@ async fn a_binding_lives_as_long_as_its_person() {
     assert_eq!(lab.outcomes("l-2").await, ["unchanged"]);
 }
 
-/// Everything the server logs while the test runs.
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>);
-impl Write for Log {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 #[tokio::test]
 async fn secrets_and_strangers_leave_no_trace() {
-    let log = Log::default();
-    let writer = log.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(move || writer.clone())
-        .finish();
-    // The test runtime has one thread, so this sees all of it.
-    let _guard = tracing::subscriber::set_default(subscriber);
     let site = site().await;
     let (lab, mira) = (&site.lab, &site.mira);
     let issue = site.issue().await;
@@ -1477,7 +1481,7 @@ async fn secrets_and_strangers_leave_no_trace() {
     lab.deliver("x-2", &pull.merged()).await;
     assert_eq!(lab.status(&issue).await, "done");
 
-    let mut seen = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    let mut seen = String::from_utf8(LOG.0.lock().unwrap().clone()).unwrap();
     assert!(
         seen.contains("GitHub app connected"),
         "the log was recorded"
@@ -1522,7 +1526,8 @@ async fn secrets_and_strangers_leave_no_trace() {
         "hidden-member",
     ] {
         let hexed = hex::encode(secret);
-        assert!(!seen.contains(secret) && !seen.contains(&hexed), "{secret}");
+        let found = |line: &&str| line.contains(secret) || line.contains(&hexed);
+        assert_eq!(seen.lines().find(found), None, "{secret}");
     }
 
     // A new root key: the check at the start needs the old one, sealing again frees it.
