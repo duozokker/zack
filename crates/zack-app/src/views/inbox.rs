@@ -463,7 +463,11 @@ fn facts(s: &State, a: &Ask, tight: bool) -> El {
                 META_M.lh(20.0),
                 t.ink2,
             )))
-            .child(txt("Value stays in the vault", META, t.ink3));
+            .child(txt(
+                format!("{} {}", a.to, zack_proto::receives(1)),
+                META,
+                t.ink3,
+            ));
         rows.push(("Key", key));
         rows.push(("Access", access(s, a, false, tight)));
     }

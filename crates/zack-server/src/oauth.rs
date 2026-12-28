@@ -42,6 +42,11 @@ impl From<ErrorCode> for Refusal {
     fn from(code: ErrorCode) -> Self {
         match code {
             ErrorCode::Unauthenticated => PROOF,
+            ErrorCode::Forbidden => Self(
+                403,
+                "access_denied",
+                "A browser can only do this from a page of this server.",
+            ),
             ErrorCode::RateLimited => Self(429, "slow_down", "Wait before you try again."),
             ErrorCode::InvalidInput => Self(
                 400,
@@ -95,6 +100,15 @@ pub(crate) struct Purpose {
     /// The agents' request from the same computer, decided together with this one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub with: Option<Id>,
+    /// What the computer calls itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    /// Where the request came from. It goes as soon as somebody decided.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// The code that the computer shows, sealed, for the page to show next to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 #[derive(Deserialize)]
 struct DeviceInput {
@@ -113,9 +127,11 @@ struct DeviceInput {
     /// Device code of a waiting request for agents. One approval then answers both. Only
     /// who started that request knows the code, and the approval page names both.
     with: Option<String>,
+    /// The name of the computer. The approval page and the list of computers show it.
+    host: Option<String>,
 }
 fn label(text: &str) -> bool {
-    (1..=120).contains(&text.trim().chars().count()) && !text.chars().any(char::is_control)
+    (1..=120).contains(&text.trim().chars().count()) && !crate::deceives(text)
 }
 
 async fn device_code(State(app): AppRef, request: Request) -> Response {
@@ -138,6 +154,7 @@ async fn start_device(app: &App, request: Request) -> Result<Response, Refusal> 
     if !client
         || !label(&input.device_label)
         || input.agent.as_deref().is_some_and(|a| !label(a))
+        || input.host.as_deref().is_some_and(|h| !label(h))
         || input.code_challenge_method.is_some_and(|m| m != "S256")
         || input.client_id == auth::WEB_CLIENT
     {
@@ -165,6 +182,9 @@ async fn start_device(app: &App, request: Request) -> Result<Response, Refusal> 
         scopes,
         pinned: input.workspace.is_some(),
         with: None,
+        host: input.host.map(|host| host.trim().to_owned()),
+        address: auth::network(app, &parts),
+        code: None,
     };
     let workspace = match input.workspace {
         // The approval page and the poll look in the home workspace only, so a code
@@ -206,10 +226,15 @@ async fn start_device(app: &App, request: Request) -> Result<Response, Refusal> 
             break code;
         }
     };
+    let id = Id::new_v4();
+    let sealed = app
+        .keys
+        .seal("user code", &[id.as_bytes()], user.as_bytes());
+    purpose.code = Some(b64(&sealed));
     sqlx::query(
         "INSERT INTO auth_challenges(workspace_id,kind,purpose,lookup_digest,verifier_digest,
-            pkce_challenge,client_id,proof_public_key,expires_at)
-         VALUES($1,'device',$2,$3,$4,$5,$6,$7,now()+interval '10 minutes')",
+            pkce_challenge,client_id,proof_public_key,expires_at,id)
+         VALUES($1,'device',$2,$3,$4,$5,$6,$7,now()+interval '10 minutes',$8)",
     )
     .bind(workspace)
     .bind(serde_json::to_string(&purpose).map_err(|_| ErrorCode::Unavailable)?)
@@ -218,11 +243,13 @@ async fn start_device(app: &App, request: Request) -> Result<Response, Refusal> 
     .bind(b64(&challenge))
     .bind(&input.client_id)
     .bind(key)
+    .bind(id)
     .execute(&mut *tx)
     .await
     .map_err(db)?;
     tx.commit().await.map_err(db)?;
-    let uri = format!("{}/connect/{user}", app.core.public_origin);
+    // The link does not carry the code. Whoever gets it from somebody else has to ask them for it.
+    let uri = format!("{}/connect/{}", app.core.public_origin, id.simple());
     let body = serde_json::json!({
         "device_code": device, "user_code": user, "verification_uri": uri,
         "verification_uri_complete": uri, "interval": 2, "expires_in": 600,
@@ -262,9 +289,12 @@ fn user_code() -> String {
     let digits: String = (0..4).map(|_| pick(b"0123456789")).collect();
     format!("{letters}-{digits}")
 }
-/// The form a person may have typed: any case, with or without the hyphen.
+/// The form a person may have typed: any case, with or without the hyphen or a space.
 pub(crate) fn normal_code(text: &str) -> Option<String> {
-    let code: String = text.chars().filter(|c| *c != '-').collect();
+    let code: String = text
+        .chars()
+        .filter(|c| *c != '-' && !c.is_whitespace())
+        .collect();
     let code = code.to_ascii_uppercase();
     let (letters, digits) = code.split_at_checked(4)?;
     (code.len() == 8
@@ -494,8 +524,8 @@ async fn redeem_device(
         actor,
     };
     sqlx::query(
-        "INSERT INTO connections(workspace_id,id,actor_id,device_label,client_id,proof_public_key,scopes)
-         VALUES($1,$2,$3,$4,$5,$6,$7)",
+        "INSERT INTO connections(workspace_id,id,actor_id,device_label,client_id,proof_public_key,scopes,host)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
     )
     .bind(workspace)
     .bind(family.connection)
@@ -504,6 +534,7 @@ async fn redeem_device(
     .bind(row.get::<&str, _>("client_id"))
     .bind(&key)
     .bind(&purpose.scopes)
+    .bind(&purpose.host)
     .execute(&mut *tx)
     .await
     .map_err(db)?;
@@ -913,6 +944,62 @@ async fn sign_out(app: &App, parts: &Parts, body: &[u8]) -> Result<Response, Ref
         );
     }
     Ok(reply)
+}
+/// Signs out a computer, a browser or an agent of this person from elsewhere: the refresh token,
+/// the access token and open streams end at once. Everything else is `NotFound`.
+pub(crate) async fn end_own(
+    app: &App,
+    caller: &auth::Caller,
+    connection: Id,
+) -> Result<(), ErrorCode> {
+    let p = caller.principal;
+    let mut tx = app.scoped(p.workspace, p.actor).await?;
+    lock_workspace(&mut tx, p.workspace).await?;
+    // A token of version 1 has the id of its connection, which exists once it was used.
+    let token: Option<Id> = sqlx::query_scalar(
+        "UPDATE api_tokens t SET revoked_at=now() FROM actors a
+         WHERE t.workspace_id=$1 AND t.id=$2 AND t.revoked_at IS NULL
+           AND a.workspace_id=t.workspace_id AND a.id=t.actor_id AND $3 IN (a.id,a.owner_id)
+         RETURNING a.id",
+    )
+    .bind(p.workspace)
+    .bind(connection)
+    .bind(p.actor)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?;
+    let live: Option<(Option<Id>, Id)> = sqlx::query_as(
+        "SELECT f.id,a.id FROM connections c
+         JOIN actors a ON a.workspace_id=c.workspace_id AND a.id=c.actor_id
+         LEFT JOIN token_families f ON f.workspace_id=c.workspace_id AND f.connection_id=c.id
+         WHERE c.workspace_id=$1 AND c.id=$2 AND c.revoked_at IS NULL AND $3 IN (a.id,a.owner_id)",
+    )
+    .bind(p.workspace)
+    .bind(connection)
+    .bind(p.actor)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?;
+    let actor = live.map(|(_, actor)| actor).or(token);
+    let mut subjects = vec![("actor", actor.ok_or(ErrorCode::NotFound)?)];
+    if let Some((family, _)) = live {
+        let family = family.unwrap_or_default();
+        subjects.extend(end_connection(&mut tx, p.workspace, family, connection).await?);
+    }
+    let hint = record(
+        &mut tx,
+        p.workspace,
+        p.actor,
+        Some(p.connection),
+        "connection.revoke",
+        &subjects,
+    )
+    .await?;
+    tx.commit().await.map_err(db)?;
+    app.forget(connection);
+    app.core.publish_hint(hint);
+    tracing::info!(target: "security", workspace = %p.workspace, actor = %p.actor, %connection, "signed out from elsewhere");
+    Ok(())
 }
 pub(crate) async fn end_session(app: &App, caller: &auth::Caller) -> Result<(), Refusal> {
     if caller.via == Via::Bearer && !caller.principal.private {

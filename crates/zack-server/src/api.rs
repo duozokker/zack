@@ -2,9 +2,9 @@
 use crate::{
     App, AppRef, Problem,
     auth::{self, Caller, Needs},
-    db, json,
+    db, is_json, json,
     keys::{b64, sha256, unb64},
-    problem, read, text,
+    not_json, problem, read, text,
 };
 use axum::{
     Router,
@@ -314,7 +314,7 @@ pub(crate) async fn failure(
             ),
             (Needs::NotSaved, ..) => (
                 "A saved sign-in cannot decide who releases a key.",
-                format!("Decide it with a browser session at {origin}, or let an agent make a collection that names you as writer and approver."),
+                format!("Make or change the collection in the browser: {origin}/keys"),
             ),
             _ => (
                 "Only a signed-in person can decide this.",
@@ -322,6 +322,28 @@ pub(crate) async fn failure(
             ),
         };
         (error.message, error.next_step) = (message.into(), next);
+    }
+    if let (true, false, Some(message)) = (
+        code == ErrorCode::Forbidden,
+        caller.human,
+        match op.name {
+            "key.collection" => Some(
+                "An agent makes a collection for its own person, who then approves, and names nobody else in it. It never changes who may see, add or approve.",
+            ),
+            "key.set" => Some(
+                "An agent adds new keys where it may write. It never replaces a key that is there.",
+            ),
+            _ => None,
+        },
+    ) {
+        error.message = message.into();
+        let page = format!("{}/keys", app.core.public_origin);
+        error.next_step = match &caller.of {
+            Some(name) if op.name == "key.collection" => {
+                format!("{name} can add people on the Keys page: {page}")
+            }
+            _ => format!("Ask a person to do it in the browser: {page}"),
+        };
     }
     let told = match (op.name, code) {
         ("contact.save", ErrorCode::Forbidden) if !caller.meets(Needs::Person) => Some((
@@ -417,6 +439,9 @@ async fn op(
     Path(name): Path<String>,
     request: Request,
 ) -> Result<Response, Problem> {
+    if !is_json(request.headers()) {
+        return Ok(not_json());
+    }
     let (parts, body) = read(request).await?;
     let caller = auth::authenticate(&app, &parts, &body).await?;
     let op = operation(&name).ok_or_else(|| Problem(unknown_op(&name)))?;

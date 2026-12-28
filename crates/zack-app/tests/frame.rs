@@ -323,6 +323,7 @@ fn issues_can_leave_their_project() {
     ui.update(|s, _| {
         let i = s.db.issue_mut(&all[0]).unwrap();
         (i.milestone, i.parent, i.cycle) = ("m-launch".into(), String::new(), String::new());
+        i.sided = true;
     });
     let last = ui.state.db.active().count();
     assert!(last < 9, "the row has a number");
@@ -376,7 +377,7 @@ fn issues_can_leave_their_project() {
             let id = &all[0];
             assert_eq!(
                 *text,
-                format!("{id} taken out of the project, milestone cleared")
+                format!("{id} taken out of the project, milestone and side cleared")
             );
         }
     }
@@ -441,11 +442,63 @@ fn moving_says_what_the_issue_lost() {
             .map(|i| i.id.clone())
             .unwrap();
     let i = s.db.issue_mut(&id).unwrap();
-    (i.milestone, i.parent) = ("m-launch".into(), String::new());
+    (i.milestone, i.parent, i.sided) = ("m-launch".into(), String::new(), true);
+    let to = s.db.projects.iter_mut().find(|p| p.id == "importer");
+    let to = to.unwrap();
+    to.product = true;
+    let name = to.name.clone();
+    // Every product has sides.
     s.apply(Act::Move(vec![id.clone()], "importer".into()));
-    let name = s.db.project("importer").unwrap().name.clone();
     let text = s.toast.as_ref().unwrap().text.clone();
     assert_eq!(text, format!("{id} moved to {name}, milestone cleared"));
+    s.apply(Act::Undo { sure: true });
+    let to = s.db.projects.iter_mut().find(|p| p.id == "importer");
+    to.unwrap().product = false;
+    s.apply(Act::Move(vec![id.clone()], "importer".into()));
+    let text = s.toast.as_ref().unwrap().text.clone();
+    let lost = "milestone and side cleared";
+    assert_eq!(text, format!("{id} moved to {name}, {lost}"));
+}
+
+/// Right-click, Cmd K and the keys read one table, so a key never offers what the others do not.
+#[test]
+fn the_keys_offer_what_the_rows_offer() {
+    let env = rune::Env::new(true, 1.0);
+    let mut ui = rune::Runtime::new(State::mock(), views::view, (1440.0, 900.0), env);
+    ui.hooks.on_key_capture = Some(keys::capture);
+    let find = |ui: &rune::Runtime<State>, draft: bool| {
+        let all = ui.state.db.issues.iter();
+        all.clone().find(|i| i.draft == draft).unwrap().id.clone()
+    };
+    let (plain, draft) = (find(&ui, false), find(&ui, true));
+    // On the row of a list, and with the issue open where there is no list.
+    for (screen, open) in [(Screen::Issues, false), (Screen::Inbox, true)] {
+        for (id, offered) in [(&plain, true), (&draft, false)] {
+            for key in ["s", "p", "a"] {
+                ui.update(|s, tx| {
+                    s.run(Act::Go(screen), tx);
+                    s.cur = id.clone();
+                    if open {
+                        s.run(Act::Open(id.clone()), tx);
+                    }
+                });
+                ui.frame(0.2);
+                ui.key(rune::KeyEvent {
+                    key: rune::Key::Text(key.into()),
+                    mods: rune::Mods::default(),
+                });
+                let menu = matches!(&ui.state.ov, Some(Overlay::Menu(_) | Overlay::Props(_)));
+                assert_eq!(menu, offered, "{key} on {id}, {screen:?}");
+                ui.update(|s, tx| {
+                    if s.ov.is_some() {
+                        s.run(Act::CloseOverlay, tx);
+                    }
+                    s.run(Act::Close, tx);
+                });
+                ui.frame(0.2);
+            }
+        }
+    }
 }
 
 #[test]
