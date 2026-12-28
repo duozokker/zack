@@ -4132,6 +4132,7 @@ dependencies = [
  "ed25519-dalek",
  "reqwest",
  "rune",
+ "rune-core",
  "rune-highlights",
  "rune-markdown",
  "rune-mermaid",

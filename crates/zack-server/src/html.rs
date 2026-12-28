@@ -2279,7 +2279,7 @@ pub(crate) fn browser_label(parts: &Parts) -> &'static str {
 }
 /// The files of a release that a person may want to fetch by hand. The names are fixed and
 /// carry no version. `install.sh` and `install.ps1` pick their own.
-const FILES: [(&str, &str); 10] = [
+const FILES: [(&str, &str); 11] = [
     ("Mac app, disk image", "Zack.dmg"),
     ("Mac app, archive", "Zack-macos.zip"),
     ("Linux app, AppImage", "Zack-linux-x64.AppImage"),
@@ -2289,6 +2289,7 @@ const FILES: [(&str, &str); 10] = [
     ("Command, Mac with Apple chip", "zack-aarch64-apple-darwin"),
     ("Command, Mac with Intel chip", "zack-x86_64-apple-darwin"),
     ("Command, Linux", "zack-x86_64-unknown-linux-gnu"),
+    ("Command, Linux on ARM", "zack-aarch64-unknown-linux-gnu"),
     ("Command, Windows", "zack-x86_64-pc-windows-msvc.exe"),
 ];
 /// Both settings together. A download without a pinned key is not offered.
@@ -2356,7 +2357,7 @@ async fn download(State(app): AppRef, request: Request) -> Response {
             "<h1>Get Zack for Mac</h1><p>Open Terminal, paste this line and press Return. Zack installs itself and opens.</p>{line}{signs}"
         ),
         (Machine::Linux, _) => format!(
-            "<h1>Get Zack for Linux</h1><p>Paste this line into a terminal. Zack installs itself for your user and opens. On a server it installs the command only.</p>{line}{signs}"
+            "<h1>Get Zack for Linux</h1><p>Paste this line into a terminal. Zack installs itself for your user and opens. On a server and on ARM it installs the command only.</p>{line}{signs}"
         ),
         (Machine::Windows, _) => format!(
             "<h1>Get Zack for Windows</h1><p>Open PowerShell from the Start menu, paste this line and press Enter. Zack installs itself for your user and opens.</p>{shell}{signs}{refused}<details><summary>Download the installer instead</summary><p>Windows does not know this file yet. If it says that it protected your PC, press <b>More info</b>, then <b>Run anyway</b>. The line above does not lead to that question.</p>{}{address}</details>",

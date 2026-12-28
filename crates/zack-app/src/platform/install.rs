@@ -411,6 +411,7 @@ pub(super) use os::refresh;
 #[cfg(windows)]
 mod os {
     use super::*;
+    use crate::platform::desk;
     use rune_update::win_install::{self as win, ProductSpec};
     use std::fs;
     use std::process::Command;
@@ -512,7 +513,7 @@ mod os {
         // Made a moment ago, under a name nobody else has.
         win::remove_dir(&tree);
         done.map_err(|e| format!("Zack was not installed: {e}"))?;
-        win::register(&named(spec), &root, f.desktop)?;
+        enter(spec, &root, f.desktop)?;
         if !f.stay {
             let mut start = Command::new(root.join(EXE));
             start.current_dir(win::folders::profile().unwrap_or(std::env::temp_dir()));
@@ -538,6 +539,8 @@ mod os {
             let name: Vec<_> = rel.iter().map(|p| p.to_string_lossy()).collect();
             out.push((name.join("/"), fs::read(top.join(&rel))?, false));
         }
+        // What comes first is written last, and that is the app.
+        out.sort_by_key(|(name, ..)| (name != EXE, !name.ends_with(".exe")));
         Ok(out)
     }
     /// The archive holds the files, or one folder with them.
@@ -547,28 +550,41 @@ mod os {
             .chain(below)
             .find(|d| d.join(EXE).is_file())
     }
-    /// With a shortcut name nothing else has. Rune writes over whatever is there.
-    fn named(spec: ProductSpec) -> ProductSpec {
-        let root = win::installed_root(&spec).or_else(|| win::default_root(&spec));
-        let taken = |name: &str| {
-            [win::folders::programs(), win::folders::desktop()]
-                .into_iter()
-                .flatten()
-                .map(|dir| dir.join(format!("{name}.lnk")))
-                .filter(|link| owned::there(link))
-                .any(|link| {
-                    let to = win::shortcut::target_of(&link);
-                    !root
-                        .as_ref()
-                        .is_some_and(|r| to.is_some_and(|to| win::same_path(&to, &r.join(EXE))))
-                })
+    /// Tells Windows about the installation: the Start menu, Apps & features, links, the search path.
+    fn enter(spec: ProductSpec, root: &Path, desktop: bool) -> Result<(), String> {
+        let io = |e: std::io::Error| format!("{}: {e}", root.display());
+        let mut r = owned::Record::of(root).ok_or("the receipt is gone")?;
+        let exe = root.join(EXE);
+        let dirs = [
+            win::folders::programs(),
+            win::folders::desktop().filter(|_| desktop),
+        ];
+        let links = |name: &str| -> Vec<PathBuf> {
+            let dirs = dirs.iter().flatten();
+            dirs.map(|dir| dir.join(format!("{name}.lnk"))).collect()
         };
-        match NAMES.iter().find(|n| !taken(n)) {
-            Some(name) => spec.with_shortcut_basename(*name),
-            None => spec,
+        // Rune writes over whatever has the name, so it gets one that is free or Zack's.
+        let free = |link: &PathBuf| {
+            !owned::there(link) || r.desk.shortcuts.contains(link) && desk::leads(link, &exe)
+        };
+        let name = names()
+            .find(|name| links(name).iter().all(free))
+            .ok_or("every name for a shortcut is taken")?;
+        r.desk.shortcuts.extend(links(&name));
+        r.write(root).map_err(io)?;
+        win::register(&spec.with_shortcut_basename(name), root, desktop)?;
+        if let Err(e) = desk::claim(&desk::Hive::default(), root, EXE) {
+            eprintln!("zack-app: links or the search path: {e}");
         }
+        win::folders::associations_changed();
+        Ok(())
     }
-    const NAMES: [&str; 3] = [crate::platform::NAME, "Zack (app)", "Zack (app 2)"];
+    fn names() -> impl Iterator<Item = String> {
+        let more = (2..100).map(|n| format!("Zack (app {n})"));
+        [crate::platform::NAME.into(), "Zack (app)".into()]
+            .into_iter()
+            .chain(more)
+    }
 
     fn uninstall(f: Flags) -> Result<String, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -615,26 +631,29 @@ mod os {
             }
         }
         let root = f.root.ok_or("--root is missing")?;
-        if owned::Record::of(&root).is_none() {
+        let Some(record) = owned::Record::of(&root) else {
             return Err(format!(
                 "There is no Zack in {}. Nothing was changed.",
                 root.display()
             ));
-        }
+        };
         let alone = owned::lock(&root).map_err(|e| e.to_string())?;
         if !win::close_running(&root, Duration::from_secs(10)) {
             return Err("Zack is still running. Quit it and try again.".into());
-        }
-        for name in NAMES {
-            win::unregister(&update::product().with_shortcut_basename(name), &root);
         }
         // Rune's own note names what it left beside the folder: a downloaded update.
         if let Some(ready) = win::read_stage_receipt(&root) {
             win::remove_dir(&root.with_file_name(ready.dir));
             win::clear_stage_receipt(&root, None);
         }
+        // The files first. If one cannot go, Zack is still in Apps & features for another try.
         let left = owned::remove(&root)?;
+        desk::release(&desk::Hive::default(), &record.desk, &root.join(EXE));
+        // Shortcuts are done, so Rune gets a name that none has.
+        let spec = update::product().with_shortcut_basename(uuid::Uuid::new_v4().to_string());
+        win::unregister(&spec, &root);
         drop(alone);
+        owned::sweep_around(&root, &record);
         if left != owned::Left::default() && !f.quiet {
             use rune_update::dialog::{Kind, alert};
             alert(Kind::Info, "Zack", &gone(&root, &left));

@@ -4526,7 +4526,7 @@ async fn download_links_name_released_files() {
         .map(|rest| rest.split('"').next().unwrap())
         .collect();
     println!("downloads: {files:?}");
-    assert_eq!(files.len(), 12);
+    assert_eq!(files.len(), 13);
     let workflow = include_str!("../../../.github/workflows/desktop-release.yml");
     // The list of the job that signs them.
     let list = workflow.split_once("files=(").unwrap().1;

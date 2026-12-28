@@ -123,7 +123,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo install $RUNE rune-cli
       - run: cargo build --locked --release -p zack-app
-      - run: scripts/desktop/package.sh windows target/release/zack-app.exe
+      # Until the command itself builds for Windows, something small has its place in the package.
+      - run: ZACK_VERSION=stand-in rustc --edition 2024 -o target/release/zack.exe scripts/desktop/stand-in.rs
+      - run: scripts/desktop/package.sh windows target/release/zack-app.exe target/release/zack.exe
       - name: Install, open, uninstall
         shell: pwsh
         run: scripts/desktop/capture-windows.ps1 dist/Zack-windows-x64-setup.exe shots

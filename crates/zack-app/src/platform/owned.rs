@@ -5,6 +5,7 @@
 //! An update replaces a whole folder, and the updater deletes the old one with everything in it. So
 //! only a copy that is exactly what was installed is updated by itself. Any other one gets the
 //! download offered. An installer works file by file and leaves the rest alone.
+use super::desk::Desk;
 use crate::store::hex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,6 +22,7 @@ pub const NOTE: &str = "install.json";
 
 /// Path below the folder, always with `/`, and the SHA-256 of what Zack wrote.
 type Files = BTreeMap<String, String>;
+const LOCK: &str = ".zack.lock";
 /// The digest of nothing.
 const THEIRS: &str = "";
 
@@ -54,6 +56,9 @@ pub struct Record {
     /// Empty files in it for the updater's locks.
     #[serde(default)]
     locks: Vec<PathBuf>,
+    /// What is not in files: links, the search path, shortcuts on Windows.
+    #[serde(default, skip_serializing_if = "Desk::is_empty")]
+    pub desk: Desk,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Step {
@@ -184,7 +189,7 @@ impl Record {
     pub fn stale(&self) -> bool {
         self.shown != self.version
     }
-    fn write(&self, root: &Path) -> io::Result<()> {
+    pub fn write(&self, root: &Path) -> io::Result<()> {
         put(&root.join(RECORD), &serde_json::to_vec_pretty(self)?)
     }
     /// What is there of ours, as we wrote it, also after an installation that was cut short.
@@ -290,7 +295,7 @@ pub fn lock(root: &Path) -> io::Result<(Held, bool)> {
     let made = !there(dir);
     fs::create_dir_all(dir)?;
     let file = if cfg!(windows) {
-        lock_file(&dir.join(".zack.lock"))?
+        lock_file(&dir.join(LOCK))?
     } else {
         fs::File::open(dir)?
     };
@@ -325,7 +330,8 @@ pub fn may_take(root: &Path, chose: bool) -> Result<(), String> {
 /// Removes our files and the folders that leaves empty. The programs go last, because only they can
 /// finish what did not work.
 fn take_apart(root: &Path, files: &Files) -> io::Result<()> {
-    let program = |name: &String| name.starts_with("bin/");
+    let program =
+        |name: &String| name.starts_with("bin/") || cfg!(windows) && name.ends_with(".exe");
     let rest = files.iter().filter(|(name, _)| !program(name));
     for (name, sum) in rest.chain(files.iter().filter(|(name, _)| program(name))) {
         if let Some(path) = at(root, name).filter(|path| is(path, sum)) {
@@ -566,6 +572,26 @@ pub fn remove(root: &Path) -> Result<Left, String> {
         r.write(root).map_err(|e| e.to_string())?;
     }
     Ok(Left { inside, outside })
+}
+
+/// What is left beside the folder once it is gone: on Windows locks are files, and nobody can look at
+/// one while it is held.
+#[cfg(windows)]
+pub fn sweep_around(root: &Path, r: &Record) {
+    let (Some(dir), Some(name)) = (root.parent(), root.file_name()) else {
+        return;
+    };
+    let name = name.to_string_lossy();
+    let updater = ["install", "stage"].map(|kind| format!(".{name}.{kind}.lock"));
+    for lock in updater.into_iter().chain([LOCK.into()]) {
+        let lock = dir.join(lock);
+        if is(&lock, &hex("")) {
+            let _ = patiently(|| fs::remove_file(&lock));
+        }
+    }
+    if r.around {
+        let _ = fs::remove_dir(dir);
+    }
 }
 
 /// Puts a link in a free place and says whether it is there. One that was there before is somebody

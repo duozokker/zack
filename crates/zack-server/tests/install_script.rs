@@ -57,6 +57,7 @@ fi"#;
         let app = note("zack-app");
         let release = dir.join("release");
         program(&release.join("zack-x86_64-unknown-linux-gnu"), &zack);
+        program(&release.join("zack-aarch64-unknown-linux-gnu"), &zack);
         program(&release.join("Zack/bin/zack"), &zack);
         program(&release.join("Zack/bin/zack-app"), &app);
         let bundle = release.join("mac/Zack.app/Contents");
@@ -205,6 +206,17 @@ fn the_new_command_installs_and_connects_and_the_app_opens() {
     let install = setup(&lab, "new/Zack.app", ".zprofile");
     let open = format!("open -a {}/apps/Zack.app", lab.dir.display());
     assert_eq!(calls(&lab), ["zack --version", &install, CONNECT, &open]);
+}
+#[test]
+fn linux_on_arm_gets_the_command_also_with_a_screen() {
+    let lab = Lab::new("Linux");
+    program(
+        &lab.dir.join("bin/uname"),
+        "case $1 in -s) echo Linux;; *) echo aarch64;; esac",
+    );
+    lab.ok(&[], &SCREEN);
+    let install = setup(&lab, "zack-aarch64-unknown-linux-gnu", ".profile");
+    assert_eq!(calls(&lab), ["zack --version", &install, CONNECT]);
 }
 #[test]
 fn nothing_is_installed_without_a_valid_signature_and_checksum() {

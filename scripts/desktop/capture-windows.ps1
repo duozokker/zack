@@ -51,32 +51,85 @@ function Entry {
     Get-ItemProperty | Where-Object DisplayName -like 'Zack*' | Select-Object -First 1
 }
 
-# What another program or a person had here before Zack: a handler for zack: links, a shortcut with
-# the same name, a folder beside the installation whose name looks like a leftover.
-$menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
-$programs = "$env:LOCALAPPDATA\Programs"
-$handler = 'HKCU:\Software\Classes\zack\shell\open\command'
+# Everything Windows knows about zack: links and the search path, to the letter.
+$links = 'HKCU:\Software\Classes\zack'
+$handler = "$links\shell\open\command"
 function Handler { (Get-ItemProperty $handler -ErrorAction SilentlyContinue).'(default)' }
-function Leads($path) { (New-Object -ComObject WScript.Shell).CreateShortcut($path).TargetPath }
+function Links { "$(reg query 'HKCU\Software\Classes\zack' /s 2>$null)" }
+function Search {
+  $key = Get-Item HKCU:\Environment
+  if ($key.Property -notcontains 'Path') { return 'none' }
+  "$($key.GetValueKind('Path')) $($key.GetValue('Path', '', 'DoNotExpandEnvironmentNames'))"
+}
+function Shortcut($path) { (New-Object -ComObject WScript.Shell).CreateShortcut($path) }
+function Leads($path) { (Shortcut $path).TargetPath }
+function Point($path, $to) { $link = Shortcut $path; $link.TargetPath = $to; $link.Save() }
+function Uninstall {
+  cmd /c "$((Entry).UninstallString) --quiet"
+  foreach ($i in 1..60) { if (-not (Entry)) { break }; Start-Sleep -Milliseconds 500 }
+  Start-Sleep 2
+}
+$menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
+$desktop = [Environment]::GetFolderPath('Desktop')
+$programs = "$env:LOCALAPPDATA\Programs"
+$home1 = "$programs\Zack\app"
 $theirs = '"C:\Windows\notepad.exe" "%1"'
-New-Item $handler -Force | Out-Null
-Set-ItemProperty 'HKCU:\Software\Classes\zack' 'URL Protocol' ''
-Set-ItemProperty $handler '(default)' $theirs
-$foreign = (New-Object -ComObject WScript.Shell).CreateShortcut("$menu\Zack.lnk")
-$foreign.TargetPath = 'C:\Windows\notepad.exe'; $foreign.Save()
+function Take {
+  New-Item $handler -Force | Out-Null
+  Set-ItemProperty $links '(default)' 'URL:Another program'
+  Set-ItemProperty $links 'URL Protocol' ''
+  Set-ItemProperty $handler '(default)' $theirs
+}
+
+# What another program or a person had here before Zack: a handler for zack: links, a shortcut with
+# the same name, a search path of their own, a folder beside the installation whose name looks like a
+# leftover.
+Take
+Point "$menu\Zack.lnk" 'C:\Windows\notepad.exe'
+New-ItemProperty HKCU:\Environment Path -PropertyType ExpandString -Force -Value '%USERPROFILE%\my tools;;C:\Something;' | Out-Null
 New-Item -ItemType Directory -Force "$programs\.Zack.old-notes" | Out-Null
 Set-Content "$programs\.Zack.old-notes\notes.txt" 'mine'
+$hadLinks = Links; $hadSearch = Search
 Check 'Zack installs beside them' (Run $Setup '--quiet', '--no-launch')
-Check 'their link handler stays' ((Handler) -eq $theirs)
+if (-not (Entry)) { exit 1 }
+Check 'their link handler stays' ((Handler) -eq $theirs -and (Links) -eq $hadLinks)
 Check 'their shortcut stays' ((Leads "$menu\Zack.lnk") -like '*notepad.exe')
 Check 'Zack has a shortcut of its own' ((Leads "$menu\Zack (app).lnk") -like '*zack-app.exe')
-if (-not (Entry)) { exit 1 }
-cmd /c "$((Entry).UninstallString) --quiet"
-foreach ($i in 1..40) { if (-not (Entry)) { break }; Start-Sleep -Milliseconds 500 }
-Check 'uninstalling leaves all of it' (((Handler) -eq $theirs) -and (Test-Path "$menu\Zack.lnk") -and
-  (Test-Path "$programs\.Zack.old-notes\notes.txt") -and -not (Test-Path "$menu\Zack (app).lnk"))
-Start-Sleep 3
-Remove-Item 'HKCU:\Software\Classes\zack' -Recurse; Remove-Item "$menu\Zack.lnk"
+Check 'the folder of Zack is on the search path once, behind theirs' ((Search) -eq "ExpandString %USERPROFILE%\my tools;;C:\Something;$home1;")
+Check 'a new window finds the command zack' ("$(cmd /c "set PATH=$([Environment]::GetEnvironmentVariable('Path', 'User'))&& zack --version")" -like 'zack *')
+# Their own way to Zack is theirs as well.
+Point "$desktop\Zack.lnk" "$home1\zack-app.exe"
+Check 'installing again changes none of it' ((Run $Setup '--quiet', '--no-launch') -and (Links) -eq $hadLinks -and
+  (Search) -eq "ExpandString %USERPROFILE%\my tools;;C:\Something;$home1;" -and -not (Test-Path "$menu\Zack (app 2).lnk"))
+Uninstall
+Check 'uninstalling leaves all of it' ((Links) -eq $hadLinks -and (Search) -eq $hadSearch -and (Test-Path "$menu\Zack.lnk") -and
+  (Test-Path "$desktop\Zack.lnk") -and (Test-Path "$programs\.Zack.old-notes\notes.txt") -and -not (Test-Path "$menu\Zack (app).lnk"))
+Check 'and nothing of Zack' (-not (Test-Path "$programs\Zack"))
+Remove-Item $links -Recurse; Remove-Item "$menu\Zack.lnk", "$desktop\Zack.lnk"
+
+# Somebody takes the links over after Zack had them, and puts Zack on the search path themselves.
+Check 'Zack takes links nobody has' ((Run $Setup '--quiet', '--no-launch') -and (Handler) -like '*zack-app.exe*')
+Uninstall
+Check 'and gives them back' (-not (Test-Path $links))
+Remove-ItemProperty HKCU:\Environment Path
+$ok = Run $Setup '--quiet', '--no-launch'
+Remove-Item $links -Recurse; Take
+$hadLinks = Links
+Uninstall
+Check 'somebody who took the links over after Zack keeps them' ($ok -and (Links) -eq $hadLinks)
+Check 'a search path that was not there is gone again' ((Search) -eq 'none')
+Remove-Item $links -Recurse
+# A program for everybody on this computer has them.
+New-Item 'HKLM:\Software\Classes\zack\shell\open\command' -Force | Out-Null
+Set-ItemProperty 'HKLM:\Software\Classes\zack' 'URL Protocol' ''
+Set-ItemProperty 'HKLM:\Software\Classes\zack\shell\open\command' '(default)' $theirs
+Check 'nor from a program for all users' ((Run $Setup '--quiet', '--no-launch') -and -not (Test-Path $links))
+Uninstall
+Remove-Item 'HKLM:\Software\Classes\zack' -Recurse
+New-ItemProperty HKCU:\Environment Path -PropertyType ExpandString -Force -Value "C:\Something;$home1" | Out-Null
+$ok = Run $Setup '--quiet', '--no-launch'
+Uninstall
+Check 'a search path that named the folder already stays' ($ok -and (Search) -eq "ExpandString C:\Something;$home1")
 
 $ok = Run $Setup '--quiet', '--no-launch'
 Check 'the installer ends well' $ok
@@ -148,12 +201,12 @@ Start-Sleep 1
 # A picture somebody replaced is theirs from then on.
 $picture = Get-ChildItem "$root\Assets" -File -Recurse | Select-Object -First 1
 Set-Content $picture.FullName 'my own'
-cmd /c "$($entry.UninstallString) --quiet"
-foreach ($i in 1..40) { if (-not (Test-Path $target)) { break }; Start-Sleep -Milliseconds 500 }
+Uninstall
 Check 'uninstalling removes the program' (-not (Test-Path $target))
 Check 'and leaves a foreign file' ((Get-Content "$root\notes.txt") -eq 'mine')
 Check 'and a picture somebody replaced' ((Get-Content $picture.FullName) -eq 'my own')
 Check 'and the folder beside it' (Test-Path "$programs\.Zack.old-notes\notes.txt")
+Check 'and the command' (-not (Test-Path "$root\zack.exe"))
 Check 'and the Start menu entry' (-not (Test-Path $link.FullName))
 Check 'and the entry in Apps & features' ($null -eq (Entry))
 Check "and keeps a person's own files" (Test-Path $data)

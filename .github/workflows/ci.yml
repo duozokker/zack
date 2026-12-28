@@ -48,6 +48,18 @@ jobs:
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+  # The command is released for Linux on ARM, too.
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked -p zack-cli --no-fail-fast -- --test-threads=4
+
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -261,7 +273,7 @@ jobs:
   # cancelled, because GitHub counts a skipped required check as passed. A draft
   # leaves out the image, so this fails on a draft until a full run has passed.
   check:
-    needs: [lint, test, image, day]
+    needs: [lint, arm, test, image, day]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

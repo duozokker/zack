@@ -2,7 +2,7 @@
 # Turns built binaries into what people download. Runs on the system it packages for.
 #
 #   scripts/desktop/package.sh macos   <zack-app> <zack>       Zack.dmg, Zack-macos.zip
-#   scripts/desktop/package.sh windows <zack-app.exe>          Zack-windows-x64-setup.exe, Zack-windows-x64.zip
+#   scripts/desktop/package.sh windows <zack-app.exe> <zack.exe>  Zack-windows-x64-setup.exe, .zip
 #   scripts/desktop/package.sh linux   <zack-app> <zack>       Zack-linux-x64.tar.gz, .tar.zst, .AppImage
 #
 # Files land in dist/. Needs `rune` (rune-cli of the pinned revision) on PATH, on macOS also
@@ -53,7 +53,9 @@ macos)
   fi
   ;;
 windows)
-  bundle --format win-zip,win-setup --icon "$assets/icon/zack.ico" \
+  # The command lies beside the app. The folder is on the search path of whoever installs it.
+  cp "${3:?path of zack.exe}" "$work/zack.exe"
+  bundle --format win-zip,win-setup --icon "$assets/icon/zack.ico" --resource "$work/zack.exe:zack.exe" \
     --resource "$assets/icon/notification-icon.png:notification-icon.png"
   cp "$work"/out/*setup*.exe "$dist/Zack-windows-x64-setup.exe"
   cp "$work"/out/*.zip "$dist/Zack-windows-x64.zip"

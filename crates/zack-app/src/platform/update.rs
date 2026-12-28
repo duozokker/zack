@@ -125,10 +125,10 @@ pub(super) fn linux() -> rune_update::linux::LinuxUpdateConfig {
         .with_wm_class(super::APP_ID)
         .with_appimage_inner_bin(Some("zack-app".into()))
 }
-/// What the Windows installer registers: Start menu, Apps & features, `zack://`.
+/// What the Windows installer registers: Start menu, Apps & features, the name on notifications.
 #[cfg(windows)]
 pub(super) fn product() -> rune_update::win_install::ProductSpec {
-    let spec = rune_update::win_install::ProductSpec::new(
+    rune_update::win_install::ProductSpec::new(
         super::NAME,
         super::APP_ID,
         "zack-app.exe",
@@ -141,33 +141,19 @@ pub(super) fn product() -> rune_update::win_install::ProductSpec {
     .with_channels(CHANNEL, CHANNEL)
     .with_publisher("Zack")
     .with_homepage("https://github.com/duozokker/zack")
-    .with_protected_data_dirs(crate::app::data_dir().into_iter().collect());
-    if scheme_is_ours(&spec) {
-        spec.with_scheme(super::SCHEME)
-    } else {
-        spec
-    }
+    .with_protected_data_dirs(crate::app::data_dir().into_iter().collect())
+    // Rune would take the links from whoever has them, also after an update. `desk` does it.
+    .with_scheme("")
 }
 /// Whether a `zack:` link leads to an installed Zack.
 pub(super) fn answers_links() -> bool {
     #[cfg(windows)]
     {
-        use rune_update::win_install::{installed_root, registry};
-        let spec = product();
-        return !spec.scheme.is_empty()
-            && registry::scheme_command(super::SCHEME).is_some()
-            && installed_root(&spec).is_some();
+        let root = rune_update::win_install::installed_root(&product());
+        root.is_some_and(|root| super::desk::leads_to(&root))
     }
     #[cfg(not(windows))]
     true
-}
-/// False if another program answers `zack:` links. It keeps them.
-#[cfg(windows)]
-fn scheme_is_ours(spec: &rune_update::win_install::ProductSpec) -> bool {
-    use rune_update::win_install::{command_points_inside, default_root, installed_root, registry};
-    let root = installed_root(spec).or_else(|| default_root(spec));
-    let has = registry::scheme_command(super::SCHEME);
-    has.is_none_or(|c| root.is_some_and(|r| command_points_inside(&c, &r)))
 }
 
 /// Steps of an installer or a running update, which are this same binary with a flag. They exit.

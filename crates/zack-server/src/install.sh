@@ -36,6 +36,8 @@ platform() {
   if [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]; then
     if [ "$os" = apple-darwin ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then screen=1; fi
   fi
+  # For Linux on ARM there is only the command.
+  if [ "$arch-$os" = aarch64-unknown-linux-gnu ]; then screen=; fi
   root="${ZACK_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/zack}"
   if [ "$os" = apple-darwin ]; then
     profile="$HOME/.zprofile" data="$HOME/Library/Application Support/zack-app"
@@ -86,7 +88,6 @@ install_mac() {
   install "$tmp/new/Zack.app/Contents/Resources/bin/zack" "$tmp/new/Zack.app"
 }
 install_linux() {
-  [ "$arch" = x86_64 ] || fail "there is no Linux build for $arch yet. See $ORIGIN/download"
   # With the app, the command is a link into it.
   if [ -n "$screen" ] || [ -h "$BIN/zack" ]; then
     download Zack-linux-x64.tar.gz

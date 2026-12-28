@@ -5,6 +5,7 @@
 mod alone;
 mod bench;
 pub mod context;
+mod desk;
 pub mod frame;
 mod install;
 pub mod leave;
