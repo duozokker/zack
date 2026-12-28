@@ -111,7 +111,9 @@ fn date(y: i32, m: u32, d: u32) -> NaiveDate {
 fn name_and_goal_are_typed_where_they_stand() {
     let mut ui = Ui::page("checkout");
     ui.click("plan-name-text");
-    assert_eq!(ui.0.focused_key().as_deref(), Some("plan-name"));
+    let all = ui.0.elements();
+    let field = all.iter().find(|e| e.focused).and_then(|e| e.key.clone());
+    assert_eq!(field.as_deref(), Some("plan-name"));
     ui.write("Card checkout");
     ui.key(Key::Enter);
     let p = ui.project("checkout");
@@ -486,22 +488,18 @@ fn the_roadmap_fits_at_every_zoom() {
 /// The room between two months is made for the longest name in both languages.
 #[test]
 fn german_month_names_fit_as_well() {
-    let names = "Jan. Febr. März Apr. Mai Juni Juli Aug. Sept. Okt. Nov. Dez.";
-    let t = zack_app::theme::Tokens::new(
-        zack_app::theme::Theme::Light,
-        zack_app::theme::Accent::Steel,
-    );
-    let ink = t.ink;
-    let view = move |_: &(), _: &mut rune::Cx<()>| {
-        rune::row().children(
-            names
-                .split(' ')
-                .map(|n| views::widgets::txt(n, views::widgets::META, ink).key(n.to_string())),
-        )
-    };
+    const NAMES: [&str; 12] = [
+        "Jan.", "Febr.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.",
+        "Dez.",
+    ];
+    fn view(_: &(), _: &mut rune::Cx<()>) -> rune::El {
+        use views::widgets::{META, txt};
+        let ink = rune::Color::BLACK;
+        rune::row().children(NAMES.map(|n| txt(n, META, ink).key(n)))
+    }
     let mut rt = Runtime::new((), view, (1200.0, 100.0), Env::new(true, 1.0));
     rt.frame(0.0);
-    for n in names.split(' ') {
+    for n in NAMES {
         let all = rt.elements();
         let e = all.iter().find(|e| e.key.as_deref() == Some(n)).unwrap();
         // 8 stand before the name.
