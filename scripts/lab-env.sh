@@ -323,17 +323,19 @@ def connect(lab, who):
     link = None
     for _ in range(200):
         link = re.search(r"Open http://127\.0\.0\.1:\d+(/connect/\S+)\n", out.read_text())
-        if link or child.poll() is not None:
+        typed = re.search(r"Code (\S+)\n", out.read_text())
+        if link and typed or child.poll() is not None:
             break
         time.sleep(0.05)
-    if not link:
+    if not (link and typed):
         child.kill()
         raise Fail(f"zack connect: {out.read_text()}")
     _, _, page = lab.browser("GET", link[1])
-    status, _, body = lab.form(link[1], csrf=hidden(page, "csrf"), action="approve")
+    status, _, body = lab.form(link[1], csrf=hidden(page, "csrf"), action="approve", code=typed[1])
     if status != 303 or child.wait(timeout=30):
         raise Fail(f"zack connect: HTTP {status}\n{out.read_text()}")
-    if "MCP server answers" not in out.read_text():
+    # One line for each client, once its MCP server has answered.
+    if not re.search(r"Claude Code +connected\n", out.read_text()):
         raise Fail(f"zack connect: {out.read_text()}")
     wrapper = lab.dir / f"work-{who}/zack"
     env = " ".join(f'{k}="{v}"' for k, v in lab.cli_env(who).items() if k != "PATH")

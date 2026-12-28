@@ -2,6 +2,7 @@
 //! workspace that the first released importer brought over.
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -44,8 +45,10 @@ async fn between_databases<F: Future<Output = ()> + Send + 'static>(test: impl F
         .await
         .unwrap();
     let result = tokio::spawn(test(world)).await;
-    for name in &names {
-        run(&server, &format!("DROP DATABASE {name} WITH (FORCE)")).await;
+    // A test that stopped between two renames leaves the other name.
+    for name in names.iter().flat_map(|n| [n.clone(), format!("{n}_b")]) {
+        let sql = format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+        run(&server, &sql).await;
     }
     result.unwrap();
 }
@@ -405,7 +408,7 @@ async fn previewed(w: World) {
         run(&w.v1, back).await;
     }
     // The same rows in a database with another name.
-    w.v1.close().await;
+    closed(&w.v1).await;
     let name = w.source.rsplit_once('/').unwrap().1;
     let other = format!("{name}_b");
     renamed(&w.v2, name, &other).await;
@@ -428,16 +431,60 @@ async fn previewed(w: World) {
     )));
     assert_eq!(everything(&w.v2).await, done);
 }
-/// Waits until the last connection to it is gone.
+/// Waits until the last connection to it is gone. The pools have to be [`closed`] before.
 async fn renamed(server: &PgPool, from: &str, to: &str) {
-    let sql = format!("ALTER DATABASE {from} RENAME TO {to}");
-    for _ in 0..100 {
-        if sqlx::raw_sql(&sql).execute(server).await.is_ok() {
+    nobody_left(server, "datname", from).await;
+    run(server, &format!("ALTER DATABASE {from} RENAME TO {to}")).await;
+}
+/// `close` alone can leave a connection open for as long as the pool lives: one that comes back to the
+/// pool while `close` waits for it. A second call finds it.
+async fn closed(pool: &PgPool) {
+    pool.close().await;
+    while pool.size() > 0 {
+        pool.close().await;
+    }
+}
+/// The server needs a moment to end a session. If one stays, say whose it is.
+async fn nobody_left(server: &PgPool, column: &str, name: &str) {
+    let sql = format!(
+        "SELECT concat_ws(' | ',pid,backend_type,application_name,state,backend_start,left(query,200)) FROM pg_stat_activity WHERE {column}=$1"
+    );
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        let left: Vec<String> = sqlx::query_scalar(&sql)
+            .bind(name)
+            .fetch_all(server)
+            .await
+            .unwrap();
+        if left.is_empty() {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(Instant::now() < until, "still in {name}: {left:#?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    run(server, &sql).await;
+}
+#[tokio::test]
+async fn a_closed_pool_holds_no_session() {
+    let url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://zack:zack@127.0.0.1:54517/zack_v2".into());
+    let options: PgConnectOptions = url.parse().unwrap();
+    let server = PgPool::connect_with(options.clone()).await.unwrap();
+    let name = format!("zack-test-{}", Id::new_v4().simple());
+    // Its connection is on the way back for longer than usual.
+    let pool = PgPoolOptions::new()
+        .after_release(|_, _| {
+            Box::pin(async {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                Ok(true)
+            })
+        })
+        .connect_with(options.application_name(&name))
+        .await
+        .unwrap();
+    run(&pool, "SELECT 1").await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    closed(&pool).await;
+    nobody_left(&server, "application_name", &name).await;
 }
 
 /// The columns that v2 holds itself, unless the import changed the value. Everything else has to be in
@@ -1980,7 +2027,7 @@ async fn only_the_database_that_was_named_is_touched() {
 
         // The same data in a database with another name: its own preview is needed.
         let (options, second) = ((*w.v2.connect_options()).clone(), format!("{name}_b"));
-        w.v2.close().await;
+        closed(&w.v2).await;
         renamed(&w.v1, name, &second).await;
         let moved = PgPool::connect_with(options.clone().database(&second))
             .await
@@ -1991,7 +2038,7 @@ async fn only_the_database_that_was_named_is_touched() {
                 && refused.blockers[0].contains("not the database it was previewed for")
         );
         assert_eq!(everything(&moved).await, before);
-        moved.close().await;
+        closed(&moved).await;
         renamed(&w.v1, &second, name).await;
         let back = PgPool::connect_with(options).await.unwrap();
         assert!(

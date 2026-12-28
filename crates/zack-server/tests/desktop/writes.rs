@@ -1,6 +1,6 @@
 use super::*;
 use zack_app::{
-    state::{Act, Overlay, Screen, State, ToastAct},
+    state::{Act, Overlay, Screen, State, ToastAct, wiki::Do},
     sync, views,
 };
 
@@ -166,15 +166,16 @@ async fn desktop_writes() {
     ui.state.comment.text = "Looks good".into();
     act!(Act::Comment);
     assert_eq!(ui.state.db.issue(&id).unwrap().act[0].text, "Looks good");
-    // The second comment must never leave the device, even though the
-    // preceding comment has already been acknowledged and is undoable.
-    proxy.abort();
-    assert!(proxy.await.unwrap_err().is_cancelled());
+    // The preceding comment is still in the window's undo history.
+    // Cancelling the second comment must never send it to the server.
+    disconnect(&mut ui, proxy, &login, &file).await;
+    assert!(ui.state.can_undo());
     ui.state.comment.text = "Cancelled".into();
     ui.state.apply(Act::Comment);
     until(&mut ui, "offline comment", |s| s.offline && s.queued == 1).await;
+    let cancelled = store::unsent(&file).unwrap().pop().unwrap();
     ui.state.apply(Act::Undo { sure: false });
-    until(&mut ui, "offline undo", |s| s.offline && s.queued != 1).await;
+    until(&mut ui, "offline undo", |s| s.offline && s.queued == 0).await;
     assert!(store::unsent(&file).unwrap().is_empty());
     ui.state.comment.text = "Replay me".into();
     ui.state.apply(Act::Comment);
@@ -219,15 +220,17 @@ async fn desktop_writes() {
         .map(|c| text(&c["body"]))
         .collect();
     assert_eq!(bodies, ["Looks good", "Replay me"]);
-    let receipts: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM operation_receipts WHERE workspace_id=$1 AND idempotency_key=$2",
-    )
-    .bind(stack.ws)
-    .bind(pending.key)
-    .fetch_one(&stack.pool)
-    .await
-    .unwrap();
-    assert_eq!(receipts, 1);
+    for (comment, expected) in [(cancelled, 0), (pending, 1)] {
+        let receipts: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM operation_receipts WHERE workspace_id=$1 AND idempotency_key=$2",
+        )
+        .bind(stack.ws)
+        .bind(comment.key)
+        .fetch_one(&stack.pool)
+        .await
+        .unwrap();
+        assert_eq!(receipts, expected);
+    }
     ui.state.apply(Act::Close);
 
     ui.state.apply(Act::NewProject);
@@ -284,18 +287,13 @@ async fn desktop_writes() {
     assert!(ui.state.board);
     assert_eq!(ui.state.filter, filter);
 
-    ui.state.apply(Act::NewPage);
-    ui.state.apply(Act::Edit(usize::MAX));
-    ui.state.block_edit.text = "Notes".into();
-    act!(Act::EndEdit);
+    act!(Act::Wiki(Do::New(None)));
+    title_page(&mut ui, "Notes");
+    act!(Act::Go(Screen::Wiki));
     ui.state.apply(Act::OpenPage("notes".into()));
-    ui.state.apply(Act::Edit(0));
-    ui.state.block_edit.text = "Check tax".into();
-    act!(Act::EndEdit);
-    assert_eq!(
-        ui.state.db.page("notes").unwrap().body[0].source(),
-        "Check tax"
-    );
+    type_page(&mut ui, "Check tax");
+    act!(Act::Go(Screen::Wiki));
+    assert_eq!(ui.state.db.page("notes").unwrap().md, "Check tax");
 
     ui.state.question.text = "Which invoice?".into();
     act!(Act::Ask(id.clone()));
@@ -362,6 +360,33 @@ async fn desktop_writes() {
         .insert(q.clone(), rune::TextEdit::new("July"));
     act!(Act::Reply(q.clone()));
     assert!(ui.state.ask(&q).is_none());
+    let card = format!("d-{q}");
+    let card = ui.state.db.quiet.iter().find(|c| c.id == card).unwrap();
+    assert!(card.text.contains("July"));
+    assert!(
+        card.receipt == zack_app::model::Receipt::None,
+        "no undo of a later change"
+    );
+    ui.state.apply(Act::Undo { sure: true });
+    until(&mut ui, "the refusal", |s| {
+        let said = s.toast.as_ref().map_or("", |t| &t.text);
+        said.contains("An answer is final") && s.ask(&q).is_none()
+    })
+    .await;
+    let input = json!({"id":q,"expected":"2","reason":"Changed my mind"});
+    let request = stack
+        .browser(Method::POST, "/api/v1/op/request.stop")
+        .header(CONTENT_TYPE, JSON)
+        .header("idempotency-key", format!("owner-{}", Id::new_v4()));
+    let refused = stack.send(request.body(input.to_string())).await.is(409);
+    let refused = refused.json()["error"].take();
+    assert!(
+        refused["message"]
+            .as_str()
+            .unwrap()
+            .contains("An answer is final")
+    );
+    assert!(refused["next_step"].as_str().unwrap().contains("comment"));
     ui.state.question.text = "Still needed?".into();
     act!(Act::Ask(id.clone()));
     let q = ui.state.db.inbox[0].id.clone();
@@ -444,11 +469,94 @@ async fn desktop_writes() {
         s.db.issue(&id).unwrap().prio == 1
     })
     .await;
+    // Only the title changes below. The proposal has the text as somebody wrote it.
+    let written = "# Invoices\n\nFirst line  \nsecond line\\\nthird line\nfourth line\n\n\
+        ```sql\nselect 1;\n\n  -- two\n```\n";
+    let page = stack.op("page.get", json!({"ref": "wiki:notes"})).await;
+    stack
+        .op(
+            "page.save",
+            json!({"id": page["id"], "expected": page["rev"], "slug": "notes", "title": "Notes",
+                "markdown": written, "purpose": page["purpose"], "scope": page["scope"]}),
+        )
+        .await;
+    until(&mut agent, "page", |s| {
+        s.db.page("notes").is_some_and(|p| p.md == written)
+    })
+    .await;
     agent.state.apply(Act::OpenPage("notes".into()));
-    agent.state.apply(Act::Edit(usize::MAX));
-    agent.state.block_edit.text = "Invoice notes".into();
-    agent.state.apply(Act::EndEdit);
+    title_page(&mut agent, "Invoice notes");
+    // Nobody is asked while they write. The edit waits here, and closing the question keeps it.
+    agent.state.apply(Act::Go(Screen::Wiki));
+    assert!(agent.state.ov.is_none());
+    let why = |s: &State| s.kept().and_then(|k| k.why.clone());
+    let reason = why(&agent.state);
+    assert!(reason.is_some());
+    agent.state.wiki_save();
+    agent.state.live.as_mut().unwrap().settle().unwrap();
+    agent = window(
+        &sync::Login::from_profile(&a.profile_path()).unwrap(),
+        &home.0.join("agent"),
+    );
+    until(&mut agent, "page", |s| s.db.page("notes").is_some()).await;
+    agent.state.apply(Act::OpenPage("notes".into()));
+    until(&mut agent, "words", |s| s.kept().is_some()).await;
+    assert_eq!(why(&agent.state), reason);
+    agent.state.apply(Act::Wiki(Do::Again));
+    assert!(matches!(agent.state.ov, Some(Overlay::Evidence)));
+    agent.state.apply(Act::CloseOverlay);
+    let mine = |s: &State| s.kept().map(|k| k.mine.title.clone());
+    assert_eq!(mine(&agent.state).as_deref(), Some("Invoice notes"));
+    // Putting the page away is another matter. The server says no, and the words are still here.
+    agent.state.apply(Act::Wiki(Do::Archive("notes".into())));
+    assert!(matches!(agent.state.ov, Some(Overlay::Evidence)));
+    agent.state.source_ref.text = "Z-1".into();
+    agent.state.evidence.text = "Check invoice details".into();
+    agent.state.apply(Act::SubmitEvidence);
+    until(&mut agent, "refused", |s| {
+        matches!(s.ov, Some(Overlay::Evidence))
+    })
+    .await;
+    agent.state.apply(Act::CloseOverlay);
+    until(&mut agent, "page", |s| s.db.page("notes").is_some()).await;
+    agent.state.apply(Act::OpenPage("notes".into()));
+    assert_eq!(mine(&agent.state).as_deref(), Some("Invoice notes"));
+    assert_eq!(agent.state.wiki.title.text, "Invoice notes");
+    // It leaves with a proof, and comes back when the server refuses that one.
+    agent.state.apply(Act::Wiki(Do::Again));
+    agent.state.source_ref.text = "Z-999".into();
+    agent.state.evidence.text = "Check invoice details".into();
+    agent.state.apply(Act::SubmitEvidence);
+    assert_eq!(mine(&agent.state), None);
+    until(&mut agent, "words", |s| s.kept().is_some()).await;
+    assert_eq!(mine(&agent.state).as_deref(), Some("Invoice notes"));
+    // The page is still there. What nobody found is the source.
+    let reason = why(&agent.state);
+    assert_eq!(reason.as_deref(), Some("Z-999 was not found"));
+    // They are in the editor too, so the next letter goes behind them and not in their place.
+    assert_eq!(agent.state.wiki.title.text, "Invoice notes");
+    type_page(&mut agent, "!");
+    agent.state.wiki_save();
+    agent.state.live.as_mut().unwrap().settle().unwrap();
+    let on_disk = Store::open(Some(&home.0.join("agent"))).unwrap();
+    let kept = on_disk.conflicts().unwrap().into_iter();
+    let on_disk = kept
+        .map(|c| c.1["input"].clone())
+        .rfind(|input| input["archived"].is_null())
+        .unwrap();
+    assert_eq!(on_disk["title"], "Invoice notes");
+    assert_eq!(
+        on_disk["markdown"],
+        written.replacen("Invoices", "Invoices!", 1)
+    );
+    let first = agent.state.wiki.ed.doc.blocks[0].id;
+    agent.update(|s, tx| {
+        s.wiki.ed.field(first.into()).unwrap().text.pop();
+        s.wiki_typed(first.into(), tx);
+    });
+    agent.state.apply(Act::Wiki(Do::Again));
     send_proof(&mut agent, "Sent for review").await;
+    assert_eq!(mine(&agent.state), None);
     assert_eq!(
         stack
             .count("SELECT count(*) FROM proposals WHERE workspace_id=$1 AND state='pending'")
@@ -456,6 +564,15 @@ async fn desktop_writes() {
         1
     );
     assert_eq!(agent.state.db.page("notes").unwrap().name, "Notes");
+    let (title, markdown): (String, String) = sqlx::query_as(
+        "SELECT frozen_input->>'title',frozen_input->>'markdown' FROM proposals
+         WHERE workspace_id=$1 AND state='pending'",
+    )
+    .bind(stack.ws)
+    .fetch_one(&stack.pool)
+    .await
+    .unwrap();
+    assert_eq!((&*title, &*markdown), ("Invoice notes", written));
     act!(Act::Block("Z-2".into(), id.clone()));
     assert_eq!(ui.state.db.issue("Z-2").unwrap().st, St::Blocked);
 
@@ -469,10 +586,22 @@ async fn desktop_writes() {
         !s.db.vault.is_empty() && !s.db.agents.is_empty()
     })
     .await;
-    ui.state.apply(Act::AddKey);
-    ui.state.key_name.text = "BUILD".into();
-    ui.state.key_value.insert(CANARY);
-    act!(Act::SaveKey);
+    // The app opens the page and takes no value itself.
+    ui.update(|s, tx| s.run(Act::AddKey, tx));
+    assert!(ui.state.ov.is_none());
+    let csrf = stack.get("/keys").await.is(200).hidden("csrf");
+    let fields = [
+        ("csrf", csrf.as_str()),
+        ("action", "save"),
+        ("collection", "ci"),
+        ("name", "BUILD"),
+        ("value", CANARY),
+    ];
+    stack.submit("/keys", &fields).await.is(303);
+    until(&mut ui, "the stored key", |s| {
+        s.db.vault.iter().any(|c| !c.keys.is_empty())
+    })
+    .await;
     assert_eq!(ui.state.db.vault[0].keys[0].0, "BUILD");
     let key = json!({"ref":"ci/BUILD","version":"1"});
     let request = json!({"refs":[key],"target":{"actor":agents[0],"connection":a.field("connection_id")},"minutes":30,"reason":"Build"});
@@ -482,7 +611,19 @@ async fn desktop_writes() {
     let ask = ui.state.ask(&batch).unwrap();
     assert_eq!(ask.keys.len(), 1);
     assert_eq!(ui.state.access_of(ask), 30);
-    act!(Act::Choose(batch, 0));
+    release(&stack, &mut ui, &batch, "approve").await;
+    check(&stack, &mut ui, "released").await;
+    // Everything the app wrote, SQLite's log included, while the key is in use: its name is there,
+    // the value typed in the browser and the sign-in are not.
+    let disk: Vec<u8> = fs::read_dir(&home.0)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|path| path.is_file())
+        .flat_map(|path| fs::read(path).unwrap())
+        .collect();
+    let on_disk = |text: &str| disk.windows(text.len()).any(|w| w == text.as_bytes());
+    assert!(on_disk("BUILD"));
+    assert!(!on_disk(CANARY) && !on_disk(&login.token));
     let root = ui.state.db.leases[0].id.clone();
     let runner = ui
         .state
@@ -493,8 +634,12 @@ async fn desktop_writes() {
         .unwrap()
         .id
         .clone();
-    act!(Act::ExtendTo(root.clone(), runner.clone()));
-    assert_eq!(ui.state.db.leases.len(), 2);
+    // Letting another agent use it too is a release as well, so the browser does that.
+    let lease = stack.op("key.list", json!({})).await["items"][0]["leases"][0].clone();
+    let extend = json!({"id":root,"expected":lease["rev"],
+        "target":{"actor":agents[1],"connection":b.field("connection_id")}});
+    stack.op("key.extend", extend).await;
+    until(&mut ui, "second agent", |s| s.db.leases.len() == 2).await;
     act!(Act::RevokeAgent(runner));
     assert_eq!(ui.state.db.leases.len(), 1);
     act!(Act::Revoke(root));
@@ -516,7 +661,12 @@ async fn desktop_writes() {
         if with_key {
             assert_eq!(ui.state.access_of(ask), 60);
         }
-        act!(Act::Choose(request_id.clone(), 0));
+        if with_key {
+            release(&stack, &mut ui, &request_id, "with_key").await;
+            check(&stack, &mut ui, "released with key").await;
+        } else {
+            act!(Act::Choose(request_id.clone(), 0));
+        }
         assert!(ui.state.ask(&request_id).is_none());
         assert_eq!(ui.state.db.leases.len(), usize::from(with_key));
     }
@@ -547,6 +697,31 @@ async fn write(stack: &Stack, ui: &mut Window, file: &Path, act: Act) {
     .await;
     check(stack, ui, &what).await;
 }
+
+/// The card of the app opens the page, and a click there decides. The app sends nothing itself.
+async fn release(stack: &Stack, ui: &mut Window, id: &str, button: &str) {
+    let path = format!("/approve/{id}");
+    let page = ui.state.release_page(id).unwrap();
+    assert!(page.starts_with("http://127.0.0.1:") && page.ends_with(&path));
+    let (id, before) = (id.to_owned(), stack.count(LEASES).await);
+    let act = Act::Choose(id.clone(), 0);
+    ui.update(|s, tx| s.run(act, tx));
+    assert!(ui.state.ask(&id).is_some(), "it waits for the decision");
+    assert_eq!(stack.count(LEASES).await, before);
+    let page = stack.get(&path).await.is(200);
+    let (csrf, rev) = (page.hidden("csrf"), page.hidden("rev"));
+    let minutes = ui.state.access_of(ui.state.ask(&id).unwrap()).to_string();
+    let press = [
+        ("csrf", csrf.as_str()),
+        ("rev", &rev),
+        ("action", button),
+        ("minutes", &minutes),
+    ];
+    stack.submit(&path, &press).await.is(303);
+    assert_eq!(stack.count(LEASES).await, before + 1);
+    until(ui, "the decision", |s| s.ask(&id).is_none()).await;
+}
+const LEASES: &str = "SELECT count(*) FROM key_leases WHERE workspace_id=$1";
 
 async fn check(stack: &Stack, ui: &mut Window, what: &str) {
     let snapshot = stack
@@ -581,7 +756,29 @@ async fn check(stack: &Stack, ui: &mut Window, what: &str) {
         chrono::Local::now().date_naive(),
         Some(text(&actor["actor"]).parse().unwrap()),
     );
-    until(ui, what, |s| s.db == expected).await;
+    // An answered card stays until its receipt arrives. Only the app knows it that long.
+    until(ui, what, |s| {
+        let mut db = s.db.clone();
+        db.quiet.retain(|q| expected.quiet.contains(q));
+        db == expected
+    })
+    .await;
+}
+
+/// Keep the window and its undo stack, but start sync with an empty connection pool.
+/// A failed pull alone leaves other sockets usable. With the relay down the new
+/// worker cannot confirm the login, so it queues edits without attempting a POST.
+async fn disconnect(
+    ui: &mut Window,
+    proxy: tokio::task::JoinHandle<()>,
+    login: &sync::Login,
+    file: &Path,
+) {
+    proxy.abort();
+    assert!(proxy.await.unwrap_err().is_cancelled());
+    ui.state.live = None;
+    ui.state.live = Some(sync::start(login.clone(), Some(file.into()), || {}).unwrap());
+    until(ui, "offline", |s| s.offline).await;
 }
 
 /// Only forwards bytes. Dropping this task cuts existing TCP connections too.
@@ -606,6 +803,22 @@ async fn relay(origin: &str, port: u16) -> (u16, tokio::task::JoinHandle<()>) {
     )
 }
 
+fn title_page(ui: &mut Window, title: &str) {
+    ui.update(|s, tx| {
+        s.wiki.title = rune::TextEdit::new(title);
+        s.wiki_titled(tx);
+    });
+}
+/// Type at the end of the first block.
+fn type_page(ui: &mut Window, words: &str) {
+    ui.update(|s, tx| {
+        let id = s.wiki.ed.doc.blocks[0].id;
+        let field = s.wiki.ed.field(id.into()).unwrap();
+        field.set_caret(field.text.len());
+        field.insert(words);
+        s.wiki_typed(id.into(), tx);
+    });
+}
 async fn send_proof(ui: &mut Window, outcome: &str) {
     assert!(matches!(ui.state.ov, Some(Overlay::Evidence)));
     ui.state.source_ref.text = "Z-1".into();

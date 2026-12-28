@@ -708,7 +708,7 @@ async fn render(app: &App, tx: &mut Tx<'_>, j: &Job, existing: bool) -> Result<V
             "key" => "Zack key request",
             _ => return Err(Skip("unsupported")),
         };
-        let text = if target
+        let mut text = if target
             && category == "ask"
             && (state == "fallback" || (state == "pending" && r.get::<bool, _>("timely")))
         {
@@ -760,6 +760,10 @@ async fn render(app: &App, tx: &mut Tx<'_>, j: &Job, existing: bool) -> Result<V
         } else {
             return Err(Skip("superseded"));
         };
+        if target && category == "ask" && state == "fallback" {
+            // Without the words of the fallback, as for every other detail here.
+            text.push_str(" The deadline has passed. If the agent already went on, an answer now does not reach it by itself.");
+        }
         // The approval page belongs to the target, not the requester.
         let path = if target {
             format!("approve/{id}")

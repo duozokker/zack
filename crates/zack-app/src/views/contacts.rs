@@ -55,13 +55,13 @@ pub fn header_end(s: &State, p: &Project, head: El) -> El {
     ))
 }
 
-pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     let lists = s.stage_rows();
     let body = if lists.iter().all(Vec::is_empty) {
         let hint = "Type a name above, or paste a line from an email.";
         scroll("contacts").child(empty(&s.t, "No contacts yet", hint, None))
     } else if s.contacts.board {
-        board(s, cx.window_size().0, lists)
+        board(s, room.width, lists)
     } else {
         list(s, cx, lists)
     };
@@ -223,7 +223,7 @@ fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
         .items_center()
         .radius(6.0);
     if cur {
-        e = e.fill(t.cursor).child(tick(t));
+        e = e.fill(t.cursor);
     }
     let half = || row().grow(1.0).w(0.0).min_w(0.0).gap(8.0).items_center();
     let mut who = half()
@@ -233,7 +233,7 @@ fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
         who = who.child(cut(&c.company, BODY, t.ink3));
     }
     // The names stand under the name of their stage.
-    let e = e
+    let mut e = e
         .child(el().w(16.0))
         .child(who)
         .child(half().children(next.map(|i| step(s, c, i, BODY))))
@@ -244,13 +244,17 @@ fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
                 .justify_end()
                 .child(txt(&c.up, num(META), t.ink3)),
         );
+    if cur {
+        // Last and with a key, so the rest of the row keeps its place and its identity.
+        e = e.child(tick(t).key("tick"));
+    }
     interactive(e, s, c)
 }
 
 fn board(s: &State, width: f32, lists: [Rows; 5]) -> El {
     let t = &s.t;
     let rail = s.contacts.fold.contains(&Stage::Lost);
-    let line = title_width(s, width, Stage::ALL.len(), rail);
+    let line = title_width(width, Stage::ALL.len(), rail);
     columns("contact-board").children(Stage::ALL.into_iter().zip(lists).map(|(stage, l)| {
         let mut e = col().key(format!("stage-col-{stage:?}")).radius(8.0);
         if s.contacts.drop_on == Some(stage) {

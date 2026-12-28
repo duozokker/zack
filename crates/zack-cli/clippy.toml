@@ -1,0 +1,15 @@
+# Removing and replacing goes through `src/door.rs`, which looks first whose the thing is.
+disallowed-methods = [
+  { path = "std::fs::remove_file", reason = "use door::take" },
+  { path = "std::fs::remove_dir", reason = "use door::take" },
+  { path = "std::fs::remove_dir_all", reason = "use door::take" },
+  { path = "std::fs::rename", reason = "use door::shift" },
+  { path = "std::fs::write", reason = "use Receipt::place or door::edit_file" },
+  { path = "std::fs::copy", reason = "use Receipt::place" },
+  { path = "tokio::fs::remove_file", reason = "use door::take" },
+  { path = "tokio::fs::remove_dir", reason = "use door::take" },
+  { path = "tokio::fs::remove_dir_all", reason = "use door::take" },
+  { path = "tokio::fs::rename", reason = "use door::shift" },
+  { path = "tokio::fs::write", reason = "use Receipt::place or door::edit_file" },
+  { path = "tokio::fs::copy", reason = "use Receipt::place" },
+]

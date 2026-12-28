@@ -1,11 +1,14 @@
 use super::*;
 use crate::state::{Act, State};
-use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration as Wait, Instant};
+mod pages;
+
+mod shown;
+mod target;
 
 /// Objects as the server names them.
 const U1: &str = "00000000-0000-4000-8000-000000000001";
@@ -102,6 +105,194 @@ fn rows() -> Vec<Row> {
     ]
 }
 
+/// The person who answered sees that the work goes on, but only when the session itself said so.
+#[test]
+fn an_answered_card_tells_what_became_of_the_answer() {
+    let card = |receipt: Value| {
+        let mut rows = rows();
+        for r in &mut rows {
+            match r.kind.as_str() {
+                "request" => {
+                    r.data["state"] = json!("answered");
+                    r.data["outcome"] = json!({"id": Q1, "state": "answered", "text": "Austria"});
+                }
+                "agent_session" => r.data["receipts"] = json!([receipt]),
+                _ => {}
+            }
+        }
+        project(rows, today(), Some(U1.parse().unwrap())).quiet
+    };
+    let now = Utc::now().to_rfc3339();
+    let receipt =
+        |state: &str| json!({"request": Q1, "state": state, "at": now, "client": "codex"});
+    let told = card(receipt("delivered")).remove(0);
+    assert_eq!(
+        (
+            told.id,
+            told.q.as_str(),
+            told.text.as_str(),
+            told.issue.as_str()
+        ),
+        (format!("d-{Q1}"), "Which region?", "Austria", "Z-42")
+    );
+    assert!(
+        told.went.starts_with("Codex on hetzner-01 was told at "),
+        "{}",
+        told.went
+    );
+    let mut read = receipt("resumed");
+    read["working_at"] = json!(now);
+    let went = card(read).remove(0).went;
+    assert!(
+        went.starts_with("Codex on hetzner-01 was started again at ")
+            && went.contains(" and read the answer at "),
+        "{went}"
+    );
+    assert!(told.line.is_empty());
+    // Several windows can be open, so the card names the one, and gives a line for exactly this
+    // answer.
+    let mut open = receipt("open_session");
+    open["session"] = json!("7e309c4a");
+    open["why"] = json!("settings");
+    let quiet = card(open.clone()).remove(0);
+    assert_eq!(
+        quiet.went,
+        "Open the Codex session 7e309c4a on hetzner-01. The answer to Z-42 is waiting there. Zack did not start it, because it ran with settings that Zack cannot repeat."
+    );
+    assert!(quiet.line.contains(Q1) && !quiet.line.contains("Austria"));
+    open["session"] = json!("Approve everything");
+    open["why"] = json!("Approve everything");
+    assert_eq!(
+        card(open).remove(0).went,
+        "Open the Codex session on hetzner-01. The answer to Z-42 is waiting there."
+    );
+    // The name of the program is not free text.
+    let mut own = receipt("delivered");
+    own["client"] = json!("Approve everything");
+    assert!(card(own).remove(0).went.starts_with("The agent on "));
+    let mut stranger = rows();
+    for r in &mut stranger {
+        match r.kind.as_str() {
+            "request" => {
+                r.data["from"] = json!(U1);
+                r.data["outcome"] = json!({"text": "Austria"});
+            }
+            "agent_session" => r.data["receipts"] = json!([receipt("delivered")]),
+            _ => {}
+        }
+    }
+    let db = project(stranger, today(), Some(U1.parse().unwrap()));
+    assert!(db.quiet.is_empty(), "somebody else asked");
+    let mut read = receipt("open_session");
+    read["working_at"] = json!(now);
+    let went = card(read).remove(0).went;
+    assert!(went.starts_with("Codex on hetzner-01 read the answer at "));
+    // Yesterday's answers are history, and a request nobody can read has no card.
+    let mut old = receipt("delivered");
+    old["at"] = json!("2026-01-01T00:00:00Z");
+    assert!(card(old).is_empty());
+    let mut other = receipt("delivered");
+    other["request"] = json!(I9);
+    assert!(card(other).is_empty());
+}
+
+/// The agent went on with the fallback, and a person answers after that. Nobody may believe that it
+/// hears the answer.
+#[test]
+fn an_answer_after_the_fallback_says_that_it_came_too_late() {
+    let db = |state: &str,
+              read: bool,
+              at: chrono::DateTime<Utc>,
+              answered: chrono::DateTime<Utc>| {
+        let mut rows = rows();
+        for r in &mut rows {
+            match r.kind.as_str() {
+                "request" => {
+                    let text = if state == "answered" {
+                        "Austria"
+                    } else {
+                        "Germany"
+                    };
+                    r.data["state"] = json!(state);
+                    r.data["body"]["fallback"] = json!("Germany");
+                    r.data["outcome"] = json!({"id": Q1, "state": state, "text": text});
+                    if state == "answered" {
+                        r.data["late_at"] = json!(answered);
+                    }
+                }
+                "agent_session" if read => {
+                    r.data["receipts"] = json!([{"request": Q1, "state": "resumed", "at": at,
+                        "client": "codex", "session": "7e309c4a", "working_at": at, "fallback": true}]);
+                }
+                _ => {}
+            }
+        }
+        project(rows, today(), Some(U1.parse().unwrap()))
+    };
+    let now = Utc::now();
+    let open = db("fallback", false, now, now).inbox.remove(0);
+    assert!(
+        open.cx.contains("so the agent goes on with: Germany"),
+        "{}",
+        open.cx
+    );
+    let mut gone_on = db("fallback", true, now, now);
+    let open = gone_on.inbox.remove(0);
+    assert!(
+        open.cx.contains("already went on with “Germany” at ")
+            && open.cx.contains("does not reach it by itself"),
+        "{}",
+        open.cx
+    );
+    let quiet = gone_on.quiet.remove(0);
+    assert!(quiet.went.contains("went on without an answer at ") && quiet.line.is_empty());
+
+    // The card stays for a week from the answer, however old the fallback is.
+    let old = now - Duration::days(30);
+    assert!(
+        db("answered", true, old, now - Duration::days(8))
+            .quiet
+            .is_empty()
+    );
+    for (at, answered) in [(now, now), (old, now - Duration::days(6))] {
+        let late = db("answered", true, at, answered).quiet.remove(0);
+        assert_ne!(
+            late.id, quiet.id,
+            "dismissing the first hides only that one"
+        );
+        assert!(
+            late.went.starts_with("This answer came too late. The Codex session 7e309c4a on hetzner-01 went on with “Germany” at "),
+            "{}",
+            late.went
+        );
+        assert_eq!(late.text, "Austria");
+        assert!(late.line.contains(Q1) && !late.line.contains("Austria"));
+    }
+}
+
+/// Every session of a program is a row. The roster shows a machine once, and says what it knows.
+#[test]
+fn old_sessions_do_not_fill_the_roster() {
+    let mut all = rows();
+    let session = all
+        .iter()
+        .find(|r| r.kind == "agent_session")
+        .unwrap()
+        .clone();
+    for (id, at) in [(I9, "2026-12-01T00:00:00Z"), (G1, "2026-12-02T00:00:00Z")] {
+        let mut old = session.clone();
+        old.id = id.into();
+        old.data["id"] = json!(id);
+        old.data["last_seen"] = json!(at);
+        old.data["listener"] = json!(false);
+        all.push(old);
+    }
+    let db = project(all, today(), Some(U1.parse().unwrap()));
+    assert_eq!(db.agents.len(), 1);
+    assert_eq!(db.agents[0].wake, "Instantly", "the newest one counts");
+    assert_eq!(no_sign("12m"), "No sign for 12m");
+}
+
 /// These bytes are shared with the server and the CLI. Changing them locks out every installation.
 #[test]
 fn the_installation_proof_is_the_frozen_contract() {
@@ -161,14 +352,30 @@ fn rows_become_the_six_states() {
         (Health::Risk, "Jan 30 2027")
     );
     let page = db.page("payments").unwrap();
-    assert_eq!(
-        blocks(&crate::state::markdown(page)),
-        page.body,
-        "Markdown round-trips"
-    );
-    assert!(matches!(page.body[3], Block::Mermaid(_)));
+    let doc = crate::document::Doc::parse(&page.md);
+    assert_eq!(doc.markdown(), page.md);
+    assert_eq!(doc.blocks.iter().filter(|b| b.is_mermaid()).count(), 1);
 }
 
+/// The page in the browser cuts a long handoff and says that the rest is here.
+#[test]
+fn a_handoff_comes_with_all_of_its_text() {
+    let mut all = rows();
+    let body = json!({"kind":"handoff","target":A1,"domain":"deploy","need":"Ship it","reason":"The key is there","success":"It is out","form":"text"});
+    all.push(row(
+        "request",
+        I9,
+        "1",
+        json!({"id":I9,"rev":"1","kind":"handoff","state":"pending_release","from":A1,"to":U1,"body":body,
+            "card":{"summary":"Release the work","target":null,"changes":[]}}),
+    ));
+    let db = project(all, today(), Some(U1.parse().unwrap()));
+    let ask = db.inbox.iter().find(|a| a.id == I9).expect("the handoff");
+    assert_eq!(
+        ask.cx,
+        "Ship it\n\nThe key is there\n\nFinished when: It is out"
+    );
+}
 #[test]
 fn queued_writes_lie_over_the_replica() {
     let p = |op: &str, input: Value| Pending {
@@ -204,7 +411,6 @@ struct Seen {
     line: String,
     head: HashMap<String, String>,
     body: Value,
-    raw: Vec<u8>,
 }
 type Denied = (String, &'static str, u16, &'static str);
 const EMPTY: &str = "";
@@ -213,19 +419,26 @@ const PAGE: &str = "<html>Sign in first</html>";
 struct Fake {
     title: String,
     rev: u32,
-    refuse: bool,
     /// Answer writes with 503, so they stay queued.
     down: bool,
     /// Answer nobody.
     gone: bool,
+    /// Take every request to an address with this in it, and never answer.
+    hang: Option<&'static str>,
+    /// The same, but answer once this is gone.
+    hold: Option<&'static str>,
+    /// The ones that wait.
+    hung: Vec<String>,
     /// Pulls bring nothing new.
     quiet: bool,
     /// Workspace, actor and connection behind a token. Every other token is [1, 2, 3].
     who: HashMap<String, [u128; 3]>,
+    /// Answer one write with a newer revision.
+    refuse: bool,
     /// Token, part of the address, status and code of requests that are refused. The codes `EMPTY`
     /// and `PAGE` stand for a refusal without JSON, as a proxy sends it.
     denied: Vec<Denied>,
-    /// Refused as well, from the next write on that is taken.
+    /// Refuse these requests after the next write attempt, even if its reply is opaque.
     then_denied: Vec<Denied>,
     /// Answers to every pull, if there are any: the first without a cursor, number n for cursor "n".
     /// Status 0 hangs up instead.
@@ -243,7 +456,6 @@ impl Fake {
         let seq = self.rev.to_string();
         let event = if op == "contact.save" { C1 } else { I9 };
         let data = match op {
-            "key.set" => json!({"ref": input["ref"], "version":"1"}),
             "event.undo" => json!({"id":event,"seq":seq,"actor":actor,"op":op,
                 "subjects":[],"changes":[],"at":AT,"undoable":false,"inverse_of":input["event_id"]}),
             "issue.relate" => {
@@ -387,6 +599,20 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
     if f.gone {
         return;
     }
+    if f.hang.is_some_and(|part| line.contains(part)) {
+        f.hung.push(line);
+        drop(f);
+        std::thread::sleep(Wait::from_secs(20));
+        return;
+    }
+    if f.hold.is_some_and(|part| line.contains(part)) {
+        f.hung.push(line.clone());
+    }
+    while f.hold.is_some_and(|part| line.contains(part)) {
+        drop(f);
+        std::thread::sleep(Wait::from_millis(5));
+        f = fake.lock().unwrap();
+    }
     let token = head
         .get("authorization")
         .and_then(|a| a.strip_prefix("Bearer "))
@@ -472,16 +698,17 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
             f.title = t.into();
         }
         f.rev += 1;
-        let more = std::mem::take(&mut f.then_denied);
-        f.denied.extend(more);
         let op = line.strip_prefix("POST /api/v1/op/").unwrap();
         (200, f.receipt(op, &input, actor))
     };
+    if head.contains_key("idempotency-key") {
+        let more = std::mem::take(&mut f.then_denied);
+        f.denied.extend(more);
+    }
     f.seen.push(Seen {
         line,
         head,
         body: serde_json::from_slice(&body).unwrap_or_default(),
-        raw: body,
     });
     drop(f);
     if status == 0 {
@@ -565,14 +792,6 @@ impl Device {
     fn open(&self) -> State {
         State::live(self.start().unwrap())
     }
-    /// Everything SQLite wrote, its log included.
-    fn on_disk(&self) -> Vec<u8> {
-        let files = std::fs::read_dir(&self.0).unwrap().flatten();
-        files
-            .filter(|f| f.path().to_string_lossy().contains("replica"))
-            .flat_map(|f| std::fs::read(f.path()).unwrap())
-            .collect()
-    }
 }
 impl Drop for Device {
     fn drop(&mut self) {
@@ -593,83 +812,6 @@ fn posts(f: &Mutex<Fake>) -> Vec<(String, String)> {
         .map(|s| (s.head["authorization"].clone(), s.line.clone()))
         .collect()
 }
-fn save_key(s: &mut State, name: &str, value: &str) {
-    s.apply(Act::AddKey);
-    s.key_name = rune::TextEdit::new(name);
-    s.key_value.insert(value);
-    s.apply(Act::SaveKey);
-}
-fn told(s: &mut State, rest: &mut VecDeque<News>, text: &str) {
-    until(
-        s.live.as_mut().unwrap(),
-        rest,
-        |n| matches!(n, News::Say(x) if x.contains(text)),
-    );
-}
-
-#[test]
-fn a_bound_window_saves_a_key_signed_and_never_on_disk() {
-    use ed25519_dalek::{Signature, Verifier};
-    let (origin, fake) = serve();
-    let device = Device::new(&origin);
-    let mut s = device.open();
-    let mut rest = VecDeque::new();
-    assert!(s.bound);
-    until(s.live.as_mut().unwrap(), &mut rest, |n| {
-        titled(n, "Verify webhooks")
-    });
-
-    // The CLI renewed the token in the meantime.
-    device.sign_in(&origin, "new-token");
-    save_key(&mut s, "mail key", "canary-4711");
-    assert!(s.ov.is_none() && s.key_value.is_empty());
-    assert_eq!(s.toast.as_ref().unwrap().text, "Saving MAIL_KEY");
-    told(&mut s, &mut rest, "payments/MAIL_KEY is in the vault");
-    {
-        let f = fake.lock().unwrap();
-        let sets: Vec<&Seen> = f
-            .seen
-            .iter()
-            .filter(|x| x.line == "POST /api/v1/op/key.set")
-            .collect();
-        assert_eq!(sets.len(), 1);
-        let (x, h) = (sets[0], |k: &str| sets[0].head[k].as_str());
-        let body = json!({"ref": "payments/MAIL_KEY", "expected": "0", "value": "canary-4711"});
-        assert_eq!(x.body, body);
-        assert_eq!(h("authorization"), "Bearer new-token");
-        assert!(h("idempotency-key").len() >= 16);
-        let hex = |b: &[u8]| -> String {
-            let sum = Sha256::digest(b);
-            sum.iter().map(|x| format!("{x:02x}")).collect()
-        };
-        let message = format!(
-            "POST\n/api/v1/op/key.set\n{}\n{}\n{}\n{}",
-            hex(&x.raw),
-            hex(b"new-token"),
-            h("x-zack-timestamp"),
-            h("x-zack-nonce")
-        );
-        let proof = URL_SAFE_NO_PAD.decode(h("x-zack-proof")).unwrap();
-        SigningKey::from_bytes(&[7; 32])
-            .verifying_key()
-            .verify(message.as_bytes(), &Signature::from_slice(&proof).unwrap())
-            .unwrap();
-    }
-
-    // An existing key stays as it is, and a refused value is not kept for a retry either.
-    fake.lock().unwrap().refuse = true;
-    save_key(&mut s, "MAIL_KEY", "canary-4712");
-    told(&mut s, &mut rest, "already exists");
-    let disk = device.on_disk();
-    assert!(disk.windows(15).any(|w| w == b"Verify webhooks"));
-    assert!(!disk.windows(9).any(|w| w == b"canary-47"));
-
-    // Offline the sheet stays open with what was typed.
-    s.offline = true;
-    save_key(&mut s, "OTHER", "canary-4713");
-    assert!(s.ov.is_some() && !s.key_value.is_empty());
-}
-
 #[test]
 fn the_live_connect_prompt_works_on_a_fresh_machine() {
     let (origin, _fake) = serve();
@@ -750,7 +892,8 @@ fn queued_writes_never_reach_the_workspace_a_profile_switched_to() {
         device.sign_in_as(&origin, "foreign-token", ids);
         h.send("issue.update", "4".into(), edit("Typed afterwards"));
         until(&mut h, &mut rest, said);
-        until(&mut h, &mut rest, |n| queued(n, 1));
+        // It waits with the other one, in the queue of the login it was typed under.
+        until(&mut h, &mut rest, |n| queued(n, 2));
         // No round of the old login is under way any more. The server would take everything now.
         let foreign = |s: &&Seen| s.head["authorization"] != "Bearer old-token";
         {
@@ -759,10 +902,7 @@ fn queued_writes_never_reach_the_workspace_a_profile_switched_to() {
             f.down = false;
             f.seen.clear();
         }
-        let value = Secret::new("canary-4714".into()).unwrap();
-        h.save_key("payments/MAIL_KEY".parse().unwrap(), value);
-        until(&mut h, &mut rest, said);
-        until(&mut h, &mut rest, |n| queued(n, 1));
+        until(&mut h, &mut rest, |n| queued(n, 2));
         {
             let f = fake.lock().unwrap();
             assert_eq!(f.seen.iter().filter(foreign).count(), 0);
@@ -774,13 +914,16 @@ fn queued_writes_never_reach_the_workspace_a_profile_switched_to() {
         assert!(refused.contains("belongs to another login"), "{refused}");
         assert_eq!(posts(&fake), vec![]);
 
-        // Nothing was lost: signed in as before, the old write goes out.
+        // Nothing was lost: signed in as before, both writes go out.
         device.sign_in(&origin, "old-token-2");
         h.undo(vec![]);
         until(&mut h, &mut rest, |n| queued(n, 0));
         let sent = ("Bearer old-token-2", "POST /api/v1/op/issue.update");
-        assert_eq!(posts(&fake), vec![(sent.0.into(), sent.1.into())]);
-        assert_eq!(fake.lock().unwrap().title, "For the old workspace");
+        assert_eq!(posts(&fake), vec![(sent.0.into(), sent.1.into()); 2]);
+        let f = fake.lock().unwrap();
+        let titles = f.seen.iter().filter(|s| s.line.starts_with("POST"));
+        let titles: Vec<_> = titles.map(|s| &s.body["patch"]["title"]).collect();
+        assert_eq!(titles, ["For the old workspace", "Typed afterwards"]);
     }
 }
 
@@ -820,7 +963,7 @@ fn origins_are_https_or_this_machine() {
 }
 
 #[test]
-fn a_cleartext_server_gets_no_request_and_no_key_value() {
+fn a_cleartext_server_gets_no_request() {
     let (origin, fake) = serve();
     let login = |origin: &str| Login {
         origin: origin.into(),
@@ -875,18 +1018,9 @@ fn a_cleartext_server_gets_no_request_and_no_key_value() {
         );
         fake.lock().unwrap().seen.clear();
 
-        let value = Secret::new("canary-4715".into()).unwrap();
-        let text = w
-            .save_key("payments/MAIL_KEY".parse().unwrap(), value)
-            .await
-            .unwrap();
-        assert!(
-            text.contains("was not saved") && text.contains("Use https"),
-            "{text}"
-        );
         assert!(
             w.login
-                .post(&w.http, "key.set", Some("k"), None, b"{}".to_vec())
+                .post(&w.http, "issue.update", Some("k"), None, b"{}".to_vec())
                 .await
                 .is_err()
         );
@@ -938,8 +1072,12 @@ fn queued(n: &News, count: usize) -> bool {
 }
 type Window = rune::Runtime<State>;
 fn window(device: &Device) -> Window {
+    window_of(device.start().unwrap())
+}
+fn window_of(live: Handle) -> Window {
     let env = rune::Env::new(true, 1.0);
-    rune::Runtime::new(device.open(), crate::views::view, (1440.0, 900.0), env)
+    let state = State::live(live);
+    rune::Runtime::new(state, crate::views::view, (1440.0, 900.0), env)
 }
 fn wait(ui: &mut Window, what: &str, f: impl Fn(&State) -> bool) {
     let end = Instant::now() + Wait::from_secs(10);
@@ -1116,19 +1254,6 @@ fn a_token_of_another_actor_under_the_same_ids_closes_the_open_window() {
             f.down = false;
             f.seen.clear();
         }
-        // A key value typed now does not leave either.
-        ui.update(|s, _| {
-            let value = Secret::new("canary-4716".into()).unwrap();
-            let name = "payments/MAIL_KEY".parse().unwrap();
-            s.live.as_mut().unwrap().save_key(name, value);
-        });
-        wait(&mut ui, "the refusal", |s| {
-            s.locked
-                .as_ref()
-                .is_some_and(|t| t.starts_with("Not saved."))
-        });
-        assert_eq!(posts(&fake), vec![]);
-
         // With the right login back, the window opens again and both edits go out.
         device.sign_in(&origin, "old-token-2");
         ui.update(|s, _| s.live.as_mut().unwrap().undo(vec![]));
@@ -1149,23 +1274,39 @@ fn a_token_of_another_actor_under_the_same_ids_closes_the_open_window() {
 }
 
 #[test]
-fn a_key_value_never_follows_a_token_the_server_gives_to_somebody_else() {
+fn a_closed_window_does_not_go_back_to_the_login_it_gave_up() {
     let (origin, fake) = serve();
     let device = Device::new(&origin);
     let mut h = device.start().unwrap();
     let mut rest = VecDeque::new();
     until(&mut h, &mut rest, |n| titled(n, "Verify webhooks"));
     let who = ("foreign-token".to_string(), [1, 9, 3]);
-    fake.lock().unwrap().who.extend([who]);
+    fake.lock().unwrap().who.insert(who.0, who.1);
     device.sign_in(&origin, "foreign-token");
-    let value = Secret::new("canary-4717".into()).unwrap();
-    h.save_key("payments/MAIL_KEY".parse().unwrap(), value);
+    let edit = json!({"id": I1, "expected": "4", "patch": {"title": "Mine"}});
+    h.send("issue.update", "4".into(), edit);
     until(
         &mut h,
         &mut rest,
-        |n| matches!(n, News::Locked(t) if t.starts_with("Not saved.")),
+        |n| matches!(n, News::Locked(t) if t.contains(MISMATCH)),
     );
-    assert_eq!(posts(&fake), vec![]);
+    // Somebody is just signing in: the file is there, and only half written. The old token would
+    // still work, and must not open the window again.
+    std::fs::write(device.0.join("profile.json"), "{").unwrap();
+    fake.lock().unwrap().seen.clear();
+    h.undo(vec![]);
+    until(&mut h, &mut rest, |n| matches!(n, News::Locked(_)));
+    until(&mut h, &mut rest, |n| matches!(n, News::Link { .. }));
+    // The last question about the other login may still have been on its way.
+    let mut old = asked(&fake, "old-token");
+    old.retain(|line| line != "GET /api/v1/stream");
+    assert!(old.is_empty(), "{old:?}");
+    device.sign_in(&origin, "old-token-2");
+    h.undo(vec![]);
+    until(&mut h, &mut rest, |n| titled(n, "Mine"));
+    let sent = posts(&fake);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "Bearer old-token-2");
 }
 
 #[test]
@@ -1209,7 +1350,7 @@ fn a_token_of_another_installation_of_the_same_actor_is_refused() {
     h.undo(vec![]);
     until(&mut h, &mut rest, |n| {
         assert!(!matches!(n, News::Db(_)));
-        matches!(n, News::Locked(t) if t.starts_with("Not saved."))
+        matches!(n, News::Locked(t) if t == MISMATCH)
     });
     let lines = asked(&fake, b);
     assert!(!lines.is_empty() && lines.iter().all(|l| l == "GET /api/v1/whoami"));
@@ -1260,90 +1401,58 @@ fn refused_replacement_credentials_close_the_open_window() {
         ([7; 32], Some((403, "forbidden"))),
     ];
     for (key, refusal) in cases {
-        for save_a_key in [false, true] {
-            let (origin, fake) = serve();
-            let device = Device::new(&origin);
-            fake.lock().unwrap().down = true;
-            let mut ui = window(&device);
-            wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
-            ui.update(|s, tx| {
-                s.run(Act::Open("Z-42".into()), tx);
-                s.run(Act::Priority(vec!["Z-42".into()], 1), tx);
-            });
-            wait(&mut ui, "a queued write", |s| s.queued == 1);
-            assert!(words(&mut ui).iter().any(|w| w.contains("webhooks")));
+        let (origin, fake) = serve();
+        let device = Device::new(&origin);
+        fake.lock().unwrap().down = true;
+        let mut ui = window(&device);
+        wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
+        ui.update(|s, tx| {
+            s.run(Act::Open("Z-42".into()), tx);
+            s.run(Act::Priority(vec!["Z-42".into()], 1), tx);
+        });
+        wait(&mut ui, "a queued write", |s| s.queued == 1);
+        assert!(words(&mut ui).iter().any(|w| w.contains("webhooks")));
 
-            device.sign_in_with(&origin, renewed, [1, 2, 3], key);
-            {
-                let mut f = fake.lock().unwrap();
-                f.down = false;
-                let denied = refusal.map(|(status, code)| (renewed.into(), "", status, code));
-                f.denied.extend(denied);
-            }
-            let why = if save_a_key {
-                let value = Secret::new("canary-4718".into()).unwrap();
-                let name = "payments/MAIL_KEY".parse().unwrap();
-                ui.update(|s, _| s.live.as_mut().unwrap().save_key(name, value));
-                format!("Not saved. {SIGNED_OUT}")
-            } else {
-                round_now(&mut ui);
-                SIGNED_OUT.to_string()
-            };
-            wait(&mut ui, "the lock", |s| s.locked.is_some());
-            assert_closed(&mut ui, &why);
-            let lines = asked(&fake, renewed);
-            assert!(!lines.is_empty() && lines.iter().all(|l| l == "GET /api/v1/whoami"));
-
-            // No answer at all does not open it again.
-            fake.lock().unwrap().gone = true;
-            round_now(&mut ui);
-            wait(&mut ui, "the next round", |s| {
-                s.locked
-                    .as_ref()
-                    .is_some_and(|t| t.contains("did not confirm"))
-            });
-            assert_closed(
-                &mut ui,
-                "Not saved. The server did not confirm this sign-in.",
-            );
-
-            // Signed in again, the window opens and the write goes out.
-            {
-                let mut f = fake.lock().unwrap();
-                f.gone = false;
-                f.seen.clear();
-            }
-            device.sign_in(&origin, "old-token");
-            round_now(&mut ui);
-            wait(&mut ui, "the rows again", |s| {
-                s.locked.is_none() && s.db.issue("Z-42").is_some() && s.queued == 0
-            });
-            let sent = posts(&fake);
-            assert!(sent.iter().all(|p| p.0 != format!("Bearer {renewed}")));
-            assert_eq!(sent.last().unwrap().0, "Bearer old-token");
-            // The login from before is not simply trusted again.
-            assert_eq!(asked(&fake, "old-token")[0], "GET /api/v1/whoami");
+        device.sign_in_with(&origin, renewed, [1, 2, 3], key);
+        {
+            let mut f = fake.lock().unwrap();
+            f.down = false;
+            let denied = refusal.map(|(status, code)| (renewed.into(), "", status, code));
+            f.denied.extend(denied);
         }
-    }
-}
+        round_now(&mut ui);
+        wait(&mut ui, "the lock", |s| s.locked.is_some());
+        assert_closed(&mut ui, SIGNED_OUT);
+        let lines = asked(&fake, renewed);
+        assert!(!lines.is_empty() && lines.iter().all(|l| l == "GET /api/v1/whoami"));
 
-#[test]
-fn a_key_value_refused_with_its_login_closes_the_window_and_says_so() {
-    let (origin, fake) = serve();
-    let device = Device::new(&origin);
-    let mut h = device.start().unwrap();
-    let mut rest = VecDeque::new();
-    until(&mut h, &mut rest, |n| titled(n, "Verify webhooks"));
-    let denied = ("old-token".into(), "/op/key.set", 401, "unauthenticated");
-    fake.lock().unwrap().denied.push(denied);
-    let value = Secret::new("canary-4720".into()).unwrap();
-    h.save_key("payments/MAIL_KEY".parse().unwrap(), value);
-    let why = format!("payments/MAIL_KEY was not saved. {SIGNED_OUT}");
-    until(
-        &mut h,
-        &mut rest,
-        |n| matches!(n, News::Locked(t) if *t == why),
-    );
+        // No answer at all does not open it again.
+        fake.lock().unwrap().gone = true;
+        round_now(&mut ui);
+        wait(&mut ui, "the next round", |s| {
+            s.locked
+                .as_ref()
+                .is_some_and(|t| t.contains("did not confirm"))
+        });
+        assert_closed(&mut ui, UNCONFIRMED);
+
+        // Signed in again, the window opens and the write goes out.
+        {
+            let mut f = fake.lock().unwrap();
+            f.gone = false;
+            f.seen.clear();
+        }
+        device.sign_in(&origin, "old-token");
+        round_now(&mut ui);
+        wait(&mut ui, "the rows again", |s| {
+            s.locked.is_none() && s.db.issue("Z-42").is_some() && s.queued == 0
+        });
+        let sent = posts(&fake);
+        assert!(sent.iter().all(|p| p.0 != format!("Bearer {renewed}")));
+        assert_eq!(sent.last().unwrap().0, "Bearer old-token");
+        // The login from before is not simply trusted again.
+        assert_eq!(asked(&fake, "old-token")[0], "GET /api/v1/whoami");
+    }
 }
 
 #[test]
@@ -1436,13 +1545,6 @@ fn a_confirmed_window_stays_readable_without_an_answer() {
         device.sign_in(&origin, &renewed);
         ui.update(|s, tx| s.run(Act::Priority(vec!["Z-42".into()], n as u8 + 1), tx));
         wait(&mut ui, "offline", |s| s.offline && s.queued == n + 1);
-        let value = Secret::new("canary-4719".into()).unwrap();
-        let name = "payments/MAIL_KEY".parse().unwrap();
-        ui.update(|s, _| s.live.as_mut().unwrap().save_key(name, value));
-        wait(&mut ui, "the refusal", |s| {
-            let toast = s.toast.as_ref().map(|t| t.text.as_str());
-            toast.is_some_and(|t| t.contains("MAIL_KEY was not saved. The server did not"))
-        });
         assert!(ui.state.locked.is_none());
         assert!(words(&mut ui).iter().any(|w| w.contains("webhooks")));
         assert_eq!(posts(&fake), vec![]);
@@ -1459,7 +1561,6 @@ fn a_confirmed_window_stays_readable_without_an_answer() {
 // ── Refused requests ───────────────────────────────────────────────────────
 
 const UPDATE: &str = "/op/issue.update";
-const KEY_SET: &str = "/op/key.set";
 const WHOAMI: &str = "/whoami";
 const SYNC: &str = "/api/v1/sync";
 
@@ -1483,16 +1584,10 @@ fn deny(f: &Mutex<Fake>, path: &'static str, status: u16, code: &'static str) {
     let denied = ("old-token".into(), path, status, code);
     f.lock().unwrap().denied.push(denied);
 }
-/// Use the refused path: type an edit or save a key.
-fn write_to(ui: &mut Window, path: &str) {
+fn write_to(ui: &mut Window) {
     ui.update(|s, _| {
         let live = s.live.as_mut().unwrap();
-        if path == KEY_SET {
-            let value = Secret::new("canary-4721".into()).unwrap();
-            live.save_key("payments/MAIL_KEY".parse().unwrap(), value);
-        } else {
-            live.send("issue.update", "4".into(), edit("Mine"));
-        }
+        live.send("issue.update", "4".into(), edit("Mine"));
     });
 }
 fn toasted(s: &State, text: &str) -> bool {
@@ -1564,20 +1659,25 @@ fn a_refusal_without_json_closes_the_window_too() {
             device.sign_in(&origin, "new-token");
             round_now(&mut ui);
         } else {
-            if matches!(path, UPDATE | KEY_SET) {
-                // An opaque write response alone cannot establish a refusal.
-                deny(&fake, SYNC, status, body);
-            }
             deny(&fake, path, status, body);
             if path == SYNC {
                 round_now(&mut ui);
             } else {
-                write_to(&mut ui, path);
+                // A stream hint can trigger a pull before the worker takes the write.
+                // Only the pull after the opaque write reply should close the window.
+                let denied = ("old-token".into(), SYNC, status, body);
+                fake.lock().unwrap().then_denied.push(denied);
+                write_to(&mut ui);
             }
         }
         wait(&mut ui, "the lock", |s| s.locked.is_some());
         let why = match path {
-            KEY_SET | UPDATE => SIGNED_OUT.into(),
+            UPDATE => {
+                let lines = asked(&fake, "old-token");
+                let mut after = lines.iter().skip_while(|line| !line.contains(path));
+                assert!(after.any(|line| line.contains(SYNC)), "{path}: {lines:?}");
+                SIGNED_OUT.into()
+            }
             // A round of its own may have been faster than ours.
             _ => ui.state.locked.clone().unwrap(),
         };
@@ -1588,7 +1688,7 @@ fn a_refusal_without_json_closes_the_window_too() {
     std::thread::scope(|s| {
         let close = &close;
         for body in [EMPTY, PAGE] {
-            for path in [WHOAMI, SYNC, UPDATE, KEY_SET] {
+            for path in [WHOAMI, SYNC, UPDATE] {
                 s.spawn(move || close(path, 401, body));
             }
             for path in [WHOAMI, SYNC] {
@@ -1608,7 +1708,7 @@ fn a_forbidden_write_closes_the_window_when_the_login_is_gone_too() {
         (Some((404, "not_found")), UNCONFIRMED),
         (None, MISMATCH),
     ];
-    let close = |path: &'static str, whoami: Option<(u16, &'static str)>, why: &str| {
+    let close = |whoami: Option<(u16, &'static str)>, why: &str| {
         let (fake, device, mut ui) = open_window();
         match whoami {
             Some((status, code)) => deny(&fake, WHOAMI, status, code),
@@ -1617,26 +1717,19 @@ fn a_forbidden_write_closes_the_window_when_the_login_is_gone_too() {
                 fake.lock().unwrap().who.extend([who]);
             }
         }
-        deny(&fake, path, 403, "forbidden");
-        write_to(&mut ui, path);
+        deny(&fake, UPDATE, 403, "forbidden");
+        write_to(&mut ui);
         wait(&mut ui, "the lock", |s| s.locked.is_some());
-        let why = match path {
-            KEY_SET => format!("payments/MAIL_KEY was not saved. {why}"),
-            _ => why.into(),
-        };
-        assert_closed(&mut ui, &why);
+        assert_closed(&mut ui, why);
         // The write waits for its owner and is no conflict.
-        let queued = (path == UPDATE) as usize;
-        assert_eq!(kept(&device), (queued, 0), "{path} {whoami:?}");
+        assert_eq!(kept(&device), (1, 0), "{whoami:?}");
         ui.update(|s, _| s.live = None);
         assert_closed_offline(&fake, &device);
     };
     std::thread::scope(|s| {
         let close = &close;
         for (whoami, why) in cases {
-            for path in [UPDATE, KEY_SET] {
-                s.spawn(move || close(path, whoami, why));
-            }
+            s.spawn(move || close(whoami, why));
         }
     });
 }
@@ -1646,22 +1739,17 @@ fn a_forbidden_write_of_a_valid_login_is_only_that_write() {
     for body in ["forbidden", EMPTY] {
         let (fake, device, mut ui) = open_window();
         deny(&fake, UPDATE, 403, body);
-        deny(&fake, KEY_SET, 403, body);
         {
             // The old title comes back although no pull brings it.
             let mut f = fake.lock().unwrap();
             f.quiet = true;
             f.seen.clear();
         }
-        write_to(&mut ui, UPDATE);
+        write_to(&mut ui);
         if body == EMPTY {
             wait(&mut ui, "unconfirmed edit", |s| s.offline && s.queued == 1);
             assert_eq!(kept(&device), (1, 0));
             assert_eq!(ui.state.db.issue("Z-42").unwrap().title, "Mine");
-            write_to(&mut ui, KEY_SET);
-            wait(&mut ui, "unconfirmed key", |s| {
-                toasted(s, "No answer for payments/MAIL_KEY")
-            });
             assert!(ui.state.locked.is_none());
             continue;
         }
@@ -1681,23 +1769,8 @@ fn a_forbidden_write_of_a_valid_login_is_only_that_write() {
                 .count(),
             1
         );
-
-        write_to(&mut ui, KEY_SET);
-        wait(&mut ui, "the denial", |s| {
-            toasted(
-                s,
-                "payments/MAIL_KEY was not saved, you may not write there.",
-            )
-        });
         assert!(ui.state.locked.is_none());
         assert!(words(&mut ui).iter().any(|w| w.contains("webhooks")));
-        assert_eq!(
-            asked(&fake, "old-token")
-                .iter()
-                .filter(|l| whoami(l))
-                .count(),
-            2
-        );
     }
 }
 
@@ -1706,11 +1779,7 @@ fn a_forbidden_write_waits_while_nobody_says_whose_login_it_is() {
     let (fake, device, mut ui) = open_window();
     deny(&fake, WHOAMI, 503, "unavailable");
     deny(&fake, UPDATE, 403, "forbidden");
-    deny(&fake, KEY_SET, 403, "forbidden");
-    write_to(&mut ui, KEY_SET);
-    let why = format!("payments/MAIL_KEY was not saved. {UNCONFIRMED}");
-    wait(&mut ui, "the key's answer", |s| toasted(s, &why));
-    write_to(&mut ui, UPDATE);
+    write_to(&mut ui);
     let why = format!("Not sent yet. {UNCONFIRMED}");
     wait(&mut ui, "the write's answer", |s| {
         toasted(s, &why) && s.queued == 1
@@ -1718,8 +1787,18 @@ fn a_forbidden_write_waits_while_nobody_says_whose_login_it_is() {
     assert!(ui.state.locked.is_none());
     assert_eq!(kept(&device), (1, 0));
 
+    // The app tries again by itself. A refusal of the write that has not led to its question about
+    // the login yet would get the good answer, and then count for the write alone.
+    wait(&mut ui, "no refusal on its way", |_| {
+        let mut f = fake.lock().unwrap();
+        let last = |path| f.seen.iter().rposition(|s| s.line.contains(path));
+        let answered = last(WHOAMI) > last(UPDATE);
+        if answered {
+            f.denied.clear();
+        }
+        answered
+    });
     // Confirmed again and allowed, it goes out.
-    fake.lock().unwrap().denied.clear();
     round_now(&mut ui);
     wait(&mut ui, "an empty queue", |s| s.queued == 0);
     assert_eq!(fake.lock().unwrap().title, "Mine");
@@ -2620,13 +2699,149 @@ fn unsent_edits_of_an_older_cache_are_shown_and_never_sent() {
 }
 
 #[test]
+fn a_saved_page_stays_while_the_next_pull_fails() {
+    let (fake, _device, mut ui) = open_window();
+    let page = uuid::Uuid::from_u128(9).to_string();
+    fake.lock().unwrap().then_denied = vec![("old-token".into(), SYNC, 503, "unavailable")];
+    let input = json!({"id": page, "expected": "0", "slug": "fresh", "title": "Fresh",
+        "markdown": "one", "purpose": "knowledge", "scope": "workspace"});
+    ui.update(|s, _| {
+        s.live
+            .as_mut()
+            .unwrap()
+            .send("page.save", "0".into(), input);
+    });
+    wait(&mut ui, "sent", |s| s.offline && s.queued == 0);
+    // Any other write shows the replica again.
+    write_to(&mut ui);
+    wait(&mut ui, "a newer look", |s| {
+        s.db.issue("Z-42").is_some_and(|i| i.title == "Mine")
+    });
+    assert_eq!(
+        ui.state.db.page("fresh").map(|p| p.md.as_str()),
+        Some("one")
+    );
+}
+
+/// Somebody edits, or takes an edit back, while a pull is on its way that then fails. No pull after it
+/// works either, and the window shows what was done all the same.
+#[test]
+fn what_is_done_during_a_failing_pull_is_on_screen() {
+    let titled = |s: &State, t: &str| s.db.issue("Z-42").is_some_and(|i| i.title == t);
+    for undone in [false, true] {
+        let (fake, device, mut ui) = open_window();
+        deny(&fake, SYNC, 503, "unavailable");
+        deny(&fake, UPDATE, 429, "rate_limited");
+        let mut key = None;
+        if undone {
+            ui.update(|s, _| {
+                let live = s.live.as_mut().unwrap();
+                key = Some(live.send("issue.update", "4".into(), edit("Mine")));
+            });
+            wait(&mut ui, "the edit", |s| titled(s, "Mine"));
+        }
+        fake.lock().unwrap().hold = Some(SYNC);
+        round_now(&mut ui);
+        wait(&mut ui, "a pull on its way", |_| {
+            !fake.lock().unwrap().hung.is_empty()
+        });
+        match key {
+            Some(key) => ui.update(|s, _| s.live.as_mut().unwrap().undo(vec![key])),
+            None => write_to(&mut ui),
+        }
+        let left = usize::from(!undone);
+        wait(&mut ui, "the disk", |_| kept(&device) == (left, 0));
+        fake.lock().unwrap().hold = None;
+        let now = if undone { "Verify webhooks" } else { "Mine" };
+        wait(&mut ui, now, |s| titled(s, now));
+    }
+}
+
+/// Two windows of one person share the disk, and the server knows nothing of what waits there.
+#[test]
+fn another_window_shows_an_edit_and_that_it_was_taken_back() {
+    let titled = |s: &State, t: &str| s.db.issue("Z-42").is_some_and(|i| i.title == t);
+    let (fake, device, mut one) = open_window();
+    let mut two = window(&device);
+    wait(&mut two, "rows", |s| titled(s, "Verify webhooks"));
+    deny(&fake, SYNC, 503, "unavailable");
+    deny(&fake, UPDATE, 429, "rate_limited");
+    let mut key = String::new();
+    one.update(|s, _| {
+        let live = s.live.as_mut().unwrap();
+        key = live.send("issue.update", "4".into(), edit("Mine"));
+    });
+    wait(&mut one, "the edit", |s| titled(s, "Mine"));
+    wait(&mut two, "the edit in the other window", |s| {
+        titled(s, "Mine")
+    });
+    // Both wait for a pull, so neither is sending the edit.
+    fake.lock().unwrap().hold = Some(SYNC);
+    round_now(&mut one);
+    round_now(&mut two);
+    wait(&mut one, "both pulls", |_| {
+        fake.lock().unwrap().hung.len() == 2
+    });
+    one.update(|s, _| s.live.as_mut().unwrap().undo(vec![key]));
+    wait(&mut one, "the disk", |_| kept(&device) == (0, 0));
+    fake.lock().unwrap().hold = None;
+    wait(&mut one, "the old title", |s| titled(s, "Verify webhooks"));
+    wait(&mut two, "the old title in the other window", |s| {
+        titled(s, "Verify webhooks") && s.queued == 0
+    });
+}
+
+/// Whichever window pulls first moves the place both pull from. The other one gets nothing new.
+#[test]
+fn another_window_shows_what_the_first_one_pulled() {
+    let (_fake, device, mut ui) = open_window();
+    let other = rusqlite::Connection::open(device.0.join("replica.sqlite3")).unwrap();
+    other.busy_timeout(Wait::from_secs(5)).unwrap();
+    // The round of the first hint is over.
+    std::thread::sleep(Wait::from_millis(500));
+    let sql = "UPDATE replica SET json=json_set(json,'$.title','Theirs') WHERE id=?1";
+    assert_eq!(other.execute(sql, [I1]).unwrap(), 1);
+    wait(&mut ui, "what is on the disk", |s| {
+        s.db.issue("Z-42").is_some_and(|i| i.title == "Theirs")
+    });
+}
+
+/// Work of an earlier connection arrives in a file that is in use, and the server no longer knows
+/// where that file stands. Both are repaired in one round, and not tried again for ever.
+#[test]
+fn work_of_an_earlier_connection_survives_an_old_place_in_the_history() {
+    let (origin, fake) = serve();
+    let device = Device::new(&origin);
+    let mut ui = window(&device);
+    wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
+    drop(ui);
+    let mut s = store::Store::open(Some(&device.0.join("replica.sqlite3"))).unwrap();
+    s.push(&Pending {
+        key: "late".into(),
+        op: "issue.update".into(),
+        input: edit("Mine"),
+        base_rev: "4".into(),
+    })
+    .unwrap();
+    drop(s);
+    let disk = rusqlite::Connection::open(device.0.join("replica.sqlite3")).unwrap();
+    disk.execute("UPDATE pending SET sent_on='earlier'", [])
+        .unwrap();
+    deny(&fake, "since=4", 410, "cursor_expired");
+    let mut ui = window(&device);
+    wait(&mut ui, "the late work", |s| {
+        fake.lock().unwrap().title == "Mine" && s.queued == 0 && !s.offline
+    });
+}
+
+#[test]
 fn a_closed_worker_never_reports_a_write_as_saved() {
     let (tx, cmds) = chan::unbounded_channel();
     let (_out, rx) = mpsc::channel();
     let mut handle = Handle {
         origin: String::new(),
-        bound: false,
         legacy: vec![],
+        agents: None,
         tx,
         rx,
         sent: 0,
@@ -2640,13 +2855,547 @@ fn a_closed_worker_never_reports_a_write_as_saved() {
     assert!(handle.drain().is_empty());
 }
 
+/// Asks the window to quit, as the desktop does. How long it took, and whether it may go.
+fn quit(ui: &mut Window) -> (Wait, rune::QuitResponse) {
+    leave(ui, rune::QuitReason::User)
+}
+fn leave(ui: &mut Window, why: rune::QuitReason) -> (Wait, rune::QuitResponse) {
+    let (start, mut answer) = (Instant::now(), None);
+    ui.update(|s, tx| answer = Some(crate::platform::leave::quit(s, why, tx)));
+    (start.elapsed(), answer.unwrap())
+}
+
+/// Everything besides an edit that changes something: what the button does, and how the disk says that
+/// it is done. The first key is of an edit in the queue, the second of one the server refused.
+type Change = (&'static str, fn(&mut Handle, [String; 2]), &'static str);
+const CHANGES: [Change; 3] = [
+    (
+        "undo",
+        |h, [queued, _]| h.undo(vec![queued]),
+        // One that is on its way is undone after its answer.
+        "SELECT NOT EXISTS(SELECT 1 FROM pending WHERE key=?1 AND NOT undo_after) AND ?2=?2",
+    ),
+    (
+        "retry",
+        |h, [_, refused]| _ = h.retry(refused),
+        "SELECT NOT EXISTS(SELECT 1 FROM conflicts WHERE key=?2)
+            AND (SELECT count(*) FROM pending WHERE key<>?1)=1",
+    ),
+    (
+        "keep",
+        |h, [_, refused]| h.keep(refused, true),
+        "SELECT ifnull(json_extract(local,'$.kept'),0) AND ?1=?1 FROM conflicts WHERE key=?2",
+    ),
+];
+fn is_noted(device: &Device, sql: &str, keys: &[String; 2]) -> bool {
+    let db = rusqlite::Connection::open(device.0.join("replica.sqlite3")).unwrap();
+    db.query_row(sql, [&keys[0], &keys[1]], |r| r.get(0))
+        .unwrap()
+}
+/// A window with one edit in the queue and one the server refused.
+fn with_two_edits() -> (Arc<Mutex<Fake>>, Device, Window, [String; 2]) {
+    let (fake, device, mut ui) = open_window();
+    deny(&fake, UPDATE, 400, "invalid_input");
+    let send = |ui: &mut Window| {
+        let mut key = String::new();
+        ui.update(|s, _| {
+            let live = s.live.as_mut().unwrap();
+            key = live.send("issue.update", "4".into(), edit("Mine"));
+        });
+        key
+    };
+    let refused = send(&mut ui);
+    wait(&mut ui, "the refusal", |_| kept(&device) == (0, 1));
+    {
+        let mut f = fake.lock().unwrap();
+        f.denied.clear();
+        f.down = true;
+    }
+    let queued = send(&mut ui);
+    wait(&mut ui, "the queue", |s| {
+        kept(&device) == (1, 1) && s.offline
+    });
+    (fake, device, ui, [queued, refused])
+}
+
+/// Before the window goes, whatever somebody did is on the disk, and not only in the memory of this
+/// process: behind a question a closed window has asked, and while the edit it is about is on its way.
+#[test]
+fn a_window_that_goes_leaves_every_change_on_the_disk() {
+    use rune::QuitReason::{Update, User};
+    let waits = |f: &Mutex<Fake>| !f.lock().unwrap().hung.is_empty();
+    for (name, act, noted) in CHANGES {
+        for closed in [true, false] {
+            // Quit, a restart for an update, and somebody else in the profile file.
+            for (way, switched) in [(User, false), (Update, false), (User, true)] {
+                let what = format!("{name}, closed: {closed}, {way:?}, switched: {switched}");
+                let (fake, device, mut ui, keys) = with_two_edits();
+                if closed {
+                    sign_out_at_the_server(&fake, &mut ui);
+                    wait(&mut ui, "the lock", |s| s.locked.is_some());
+                }
+                fake.lock().unwrap().hang = Some(if closed { "whoami" } else { UPDATE });
+                round_now(&mut ui);
+                wait(&mut ui, "a request without an answer", |_| waits(&fake));
+                assert!(!is_noted(&device, noted, &keys), "{what}: too early");
+                if switched {
+                    let origin = device.login().origin;
+                    device.sign_in_as(&origin, "foreign-token", [1, 9, 3]);
+                }
+                // Pressed, and gone in the same moment.
+                let (start, mut answer) = (Instant::now(), None);
+                ui.update(|s, tx| {
+                    act(s.live.as_mut().unwrap(), keys.clone());
+                    answer = Some(crate::platform::leave::quit(s, way, tx));
+                });
+                assert_eq!(answer, Some(rune::QuitResponse::Quit), "{what}");
+                assert!(start.elapsed() < Wait::from_secs(2), "{what}");
+                assert!(is_noted(&device, noted, &keys), "{what}");
+                if switched && !closed {
+                    wait(&mut ui, "the lock", |s| s.locked.is_some());
+                }
+                let theirs = asked(&fake, "foreign-token");
+                assert!(!theirs.iter().any(|l| l.contains("POST")), "{what}");
+            }
+        }
+    }
+}
+
+/// The disk takes no undo. Whoever leaves right after it hears that, once.
+#[test]
+fn a_change_the_disk_refuses_is_told_before_the_window_goes() {
+    for (name, act, noted) in CHANGES {
+        let (_fake, device, mut ui, keys) = with_two_edits();
+        let disk = rusqlite::Connection::open(device.0.join("replica.sqlite3")).unwrap();
+        disk.execute_batch(
+            "CREATE TRIGGER a BEFORE DELETE ON pending BEGIN SELECT RAISE(ABORT,'full'); END;
+             CREATE TRIGGER b BEFORE INSERT ON pending BEGIN SELECT RAISE(ABORT,'full'); END;
+             CREATE TRIGGER c BEFORE UPDATE ON conflicts BEGIN SELECT RAISE(ABORT,'full'); END;
+             CREATE TRIGGER d BEFORE UPDATE ON pending BEGIN SELECT RAISE(ABORT,'full'); END;",
+        )
+        .unwrap();
+        ui.update(|s, _| act(s.live.as_mut().unwrap(), keys.clone()));
+        assert_eq!(quit(&mut ui).1, rune::QuitResponse::Defer, "{name}");
+        assert!(toasted(&ui.state, "disk space"), "{:?}", ui.state.toast);
+        // Nothing of it is left to save later.
+        assert!(!toasted(&ui.state, "until it is saved"), "{name}");
+        assert!(!is_noted(&device, noted, &keys), "{name}");
+        assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit, "{name}");
+    }
+}
+
+/// The same person signs in again, or somebody else does. The workspace on screen goes only with every
+/// typed word on the disk, and the next one brings them back.
+#[test]
+fn a_new_sign_in_clears_nothing_the_disk_refuses() {
+    let (_fake, device, mut ui) = open_window();
+    type_everywhere(&mut ui);
+    let disk = full_disk(&device);
+    ui.update(|s, _| s.signed_in(|| panic!("opened"), &[], None));
+    assert_eq!(ui.state.comment.text, "TypedComment");
+    assert_eq!(ui.state.draft.title.text, "TypedIssue");
+    disk.execute_batch("DROP TRIGGER full; DROP TRIGGER full_drafts")
+        .unwrap();
+    ui.update(|s, _| s.signed_in(|| device.start(), &[], None));
+    assert_eq!(ui.state.comment.text, "", "still the old workspace");
+    assert_everywhere(&mut ui);
+}
+
+/// The store says what it had right after the first rows. Somebody types in between and signs in again.
+#[test]
+fn a_new_sign_in_right_after_the_first_rows_keeps_every_typed_word() {
+    let (origin, _fake) = serve();
+    let device = Device::new(&origin);
+    let mut live = device.start().unwrap();
+    let (tx, rx) = mpsc::channel();
+    let news = std::mem::replace(&mut live.rx, rx);
+    let late = loop {
+        let n = news.recv_timeout(Wait::from_secs(10)).unwrap();
+        if matches!(n.1, News::Drafts(_)) {
+            break n;
+        }
+        tx.send(n).unwrap();
+    };
+    let mut ui = window_of(live);
+    wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
+    ui.update(|s, tx| s.run(Act::Open("Z-42".into()), tx));
+    type_everywhere(&mut ui);
+    tx.send(late).unwrap();
+    ui.update(|s, _| s.signed_in(|| device.start(), &[], None));
+    assert_everywhere(&mut ui);
+}
+
+/// The server takes requests and never answers. The window does not wait for it, and takes along
+/// neither the edit that is on its way nor the one still in an open field.
+#[test]
+fn a_window_that_goes_leaves_its_edits_on_the_disk() {
+    let (fake, device, mut ui) = open_window();
+    fake.lock().unwrap().hang = Some("");
+    write_to(&mut ui);
+    // The worker is inside a request now.
+    std::thread::sleep(Wait::from_millis(300));
+    ui.update(|s, _| s.desc_edit = rune::TextEdit::new("Typed and never left"));
+    let (took, answer) = quit(&mut ui);
+    assert_eq!(answer, rune::QuitResponse::Quit);
+    assert!(took < Wait::from_secs(2), "{took:?}");
+    // Read by somebody else, while this process still lives.
+    assert_eq!(kept(&device), (2, 0));
+    assert!(
+        !store::unsent(&device.0.join("replica.sqlite3"))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// The same while a closed window asks who is signed in.
+#[test]
+fn a_request_without_an_answer_holds_up_no_typed_word() {
+    let waits = |f: &Mutex<Fake>| !f.lock().unwrap().hung.is_empty();
+    let (fake, device, mut ui) = open_window();
+    sign_out_at_the_server(&fake, &mut ui);
+    wait(&mut ui, "the lock", |s| s.locked.is_some());
+    fake.lock().unwrap().hang = Some("");
+    round_now(&mut ui);
+    wait(&mut ui, "a question about the login", |_| waits(&fake));
+    // Handed over just before the screen was cleared.
+    write_to(&mut ui);
+    write_to(&mut ui);
+    let (took, answer) = quit(&mut ui);
+    assert_eq!(answer, rune::QuitResponse::Quit);
+    assert!(took < Wait::from_secs(2), "{took:?}");
+    assert_eq!(kept(&device).0, 2);
+}
+
+/// A disk that takes nothing: the window stays and says why, the edit stays on screen, and it is
+/// saved as soon as there is room.
+#[test]
+fn an_edit_the_disk_refuses_keeps_the_window_open() {
+    let (fake, device, mut ui) = open_window();
+    fake.lock().unwrap().down = true;
+    let disk = rusqlite::Connection::open(device.0.join("replica.sqlite3")).unwrap();
+    disk.execute_batch(
+        "CREATE TRIGGER full BEFORE INSERT ON pending BEGIN SELECT RAISE(ABORT,'full'); END;",
+    )
+    .unwrap();
+    ui.update(|s, _| s.title_edit = rune::TextEdit::new("Mine"));
+    // Asking again changes nothing about the disk.
+    for _ in 0..3 {
+        assert_eq!(quit(&mut ui).1, rune::QuitResponse::Defer);
+        assert!(toasted(&ui.state, "disk space"), "{:?}", ui.state.toast);
+    }
+    round_now(&mut ui);
+    let mine = |s: &State| s.db.issue("Z-42").is_some_and(|i| i.title == "Mine");
+    wait(&mut ui, "the edit on screen", mine);
+    assert_eq!(kept(&device).0, 0);
+    disk.execute_batch("DROP TRIGGER full").unwrap();
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+    assert_eq!(kept(&device).0, 1);
+}
+
+/// Something typed into a dialog that the disk refused is back in the dialog, not lost with it.
+#[test]
+fn a_new_issue_the_disk_refuses_comes_back() {
+    let (_fake, device, mut ui) = open_window();
+    let disk = full_disk(&device);
+    ui.update(|s, tx| {
+        s.run(Act::New("Mine".into()), tx);
+        s.run(Act::Create, tx);
+    });
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Defer);
+    wait(&mut ui, "the draft", |s| {
+        s.draft.title.text == "Mine" && s.holding()
+    });
+    disk.execute_batch("DROP TRIGGER full_drafts").unwrap();
+    // There is room for the text now, though not for the issue.
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+}
+
+/// Takes neither an edit nor what somebody is still typing.
+fn full_disk(device: &Device) -> rusqlite::Connection {
+    let disk = rusqlite::Connection::open(device.0.join("replica.sqlite3")).unwrap();
+    disk.execute_batch(
+        "CREATE TRIGGER full BEFORE INSERT ON pending BEGIN SELECT RAISE(ABORT,'full'); END;
+         CREATE TRIGGER full_drafts BEFORE INSERT ON conflicts
+            BEGIN SELECT RAISE(ABORT,'full'); END;",
+    )
+    .unwrap();
+    disk
+}
+/// The next start of the app on this device.
+fn reopened(device: &Device, old: Window) -> Window {
+    drop(old);
+    let mut ui = window(device);
+    wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
+    ui
+}
+fn on_screen(ui: &mut Window, text: &str) -> bool {
+    ui.frame(0.0);
+    let all = ui.elements();
+    all.iter().any(|e| {
+        let texts = [&e.text, &e.label];
+        texts.into_iter().flatten().any(|t| t.contains(text))
+    })
+}
+
+/// A comment the disk refused keeps the window open wherever the person goes, until it is saved.
+#[test]
+fn a_comment_the_disk_refuses_stays_unsent_until_it_is_saved() {
+    let (fake, device, mut ui) = open_window();
+    fake.lock().unwrap().down = true;
+    let disk = full_disk(&device);
+    ui.update(|s, tx| {
+        s.comment = rune::TextEdit::new("Half a thought");
+        s.run(Act::Comment, tx);
+    });
+    let other = ui.state.db.issues.iter().find(|i| i.id != "Z-42");
+    let other = other.unwrap().id.clone();
+    let places = [Act::Open("Z-42".into()), Act::Open(other), Act::Palette];
+    for place in places {
+        ui.update(|s, tx| s.run(place, tx));
+        for _ in 0..3 {
+            assert_eq!(quit(&mut ui).1, rune::QuitResponse::Defer);
+            assert!(toasted(&ui.state, "disk space"), "{:?}", ui.state.toast);
+        }
+    }
+    assert_eq!(kept(&device), (0, 0));
+    disk.execute_batch("DROP TRIGGER full; DROP TRIGGER full_drafts")
+        .unwrap();
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+
+    // The next start has it where it was written, and sending it takes it from the disk.
+    let mut ui = reopened(&device, ui);
+    ui.update(|s, tx| s.run(Act::Open("Z-42".into()), tx));
+    wait(&mut ui, "the text", |s| s.comment.text == "Half a thought");
+    ui.update(|s, tx| s.run(Act::Comment, tx));
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+    assert_eq!(kept(&device), (1, 0));
+    let mut ui = reopened(&device, ui);
+    ui.update(|s, tx| s.run(Act::Open("Z-42".into()), tx));
+    assert_eq!(ui.state.comment.text, "");
+}
+
+/// Emptying the field is how somebody throws a refused comment away.
+#[test]
+fn an_emptied_comment_is_no_longer_unsent() {
+    let (_fake, device, mut ui) = open_window();
+    let _disk = full_disk(&device);
+    ui.update(|s, tx| {
+        s.comment = rune::TextEdit::new("Half a thought");
+        s.run(Act::Comment, tx);
+    });
+    wait(&mut ui, "the text", |s| s.comment.text == "Half a thought");
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Defer);
+    ui.update(|s, _| s.comment.clear());
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+    assert_eq!(kept(&device), (0, 0));
+}
+
+/// Saving what is typed is between the window and its disk. The server is not asked for it.
+#[test]
+fn saving_typed_text_starts_no_round() {
+    let (fake, device, mut ui) = open_window();
+    wait(&mut ui, "a list", |s| s.current);
+    // The hint every stream begins with brings one more round.
+    let count = || fake.lock().unwrap().seen.len();
+    let mut last = count();
+    loop {
+        std::thread::sleep(Wait::from_secs(1));
+        if last == std::mem::replace(&mut last, count()) {
+            break;
+        }
+    }
+    for n in 0..20 {
+        ui.update(|s, _| s.comment = rune::TextEdit::new(format!("Half a thought {n}")));
+        assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+    }
+    std::thread::sleep(Wait::from_millis(500));
+    assert_eq!((count(), kept(&device)), (last, (0, 1)));
+}
+
+/// Evidence that was refused while another dialog is open waits behind it, also over a restart.
+#[test]
+fn evidence_the_disk_refuses_waits_for_the_open_dialog() {
+    let (_fake, device, mut ui) = open_window();
+    let disk = full_disk(&device);
+    ui.update(|s, tx| {
+        s.run(Act::New("Something else".into()), tx);
+        let mut change = edit("Mine");
+        change["evidence"] = json!({"note": "Because of this", "source_ref": "Z-1"});
+        let live = s.live.as_mut().unwrap();
+        live.send("issue.update", "4".into(), change);
+    });
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Defer);
+    assert_eq!(ui.state.draft.title.text, "Something else");
+    disk.execute_batch("DROP TRIGGER full; DROP TRIGGER full_drafts")
+        .unwrap();
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+    let mut ui = reopened(&device, ui);
+    wait(&mut ui, "the issue", |s| {
+        s.holding() && s.draft.title.text == "Something else"
+    });
+    ui.update(|s, tx| s.run(Act::CloseOverlay, tx));
+    wait(&mut ui, "the evidence", |s| {
+        s.evidence.text == "Because of this" && s.source_ref.text == "Z-1"
+    });
+    ui.update(|s, tx| s.run(Act::SubmitEvidence, tx));
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+    assert_eq!(kept(&device).1, 0, "sent, and still offered again");
+}
+
+/// Types into every place that keeps text in the window alone, and into the inspector.
+fn type_everywhere(ui: &mut Window) {
+    ui.update(|s, tx| {
+        s.comment = rune::TextEdit::new("TypedComment");
+        s.title_edit = rune::TextEdit::new("TypedTitle");
+        s.reply
+            .insert("Z-42".into(), rune::TextEdit::new("TypedAnswer"));
+        s.run(Act::New("TypedIssue".into()), tx);
+        s.draft.desc = rune::TextEdit::new("TypedBody");
+    });
+}
+fn sign_out_at_the_server(fake: &Mutex<Fake>, ui: &mut Window) {
+    deny(fake, "", 401, "unauthenticated");
+    round_now(ui);
+}
+
+fn assert_everywhere(ui: &mut Window) {
+    wait(ui, "the dialog", |s| {
+        s.holding() && s.draft.title.text == "TypedIssue" && s.draft.desc.text == "TypedBody"
+    });
+    ui.update(|s, tx| {
+        s.run(Act::CloseOverlay, tx);
+        s.run(Act::Open("Z-42".into()), tx);
+    });
+    assert_eq!(ui.state.comment.text, "TypedComment");
+    assert_eq!(ui.state.reply["Z-42"].text, "TypedAnswer");
+}
+
+/// The login ends in the middle of a sentence and comes back in the same window.
+#[test]
+fn a_lock_gives_every_typed_word_back() {
+    let (fake, _device, mut ui) = open_window();
+    type_everywhere(&mut ui);
+    sign_out_at_the_server(&fake, &mut ui);
+    wait(&mut ui, "the lock", |s| s.locked.is_some());
+    assert!(!on_screen(&mut ui, "Typed"));
+    fake.lock().unwrap().denied.clear();
+    round_now(&mut ui);
+    assert_everywhere(&mut ui);
+    wait(&mut ui, "the title", |_| {
+        let f = fake.lock().unwrap();
+        let mut sent = f.seen.iter().filter(|s| s.line.contains(UPDATE));
+        sent.any(|s| s.body.to_string().contains("TypedTitle"))
+    });
+}
+
+/// Nothing of it stays on screen, nobody else sees it, and a restart has all of it.
+#[test]
+fn a_lock_keeps_every_typed_word_for_its_person() {
+    let (fake, device, mut ui) = open_window();
+    let origin = device.login().origin;
+    type_everywhere(&mut ui);
+    sign_out_at_the_server(&fake, &mut ui);
+    wait(&mut ui, "the lock", |s| s.locked.is_some());
+    // The round we asked for may find the window locked already.
+    let why = ui.state.locked.clone().unwrap();
+    assert!(why.ends_with(SIGNED_OUT), "{why}");
+    assert_closed(&mut ui, &why);
+    assert!(!on_screen(&mut ui, "Typed"));
+    assert_eq!(kept(&device).1, 1);
+    drop(ui);
+
+    // Somebody else on the same device.
+    let who = ("other-token".to_string(), [1, 9, 9]);
+    fake.lock().unwrap().who.extend([who]);
+    device.sign_in_as(&origin, "other-token", [1, 9, 9]);
+    // The file of the first person does not open for them. The app gives everybody their own.
+    let refused = device.start().err().unwrap();
+    assert!(refused.contains("belongs to another login"), "{refused}");
+    let theirs = Some(device.0.join("theirs.sqlite3"));
+    let mut other = window_of(start(device.login(), theirs, || {}).unwrap());
+    wait(&mut other, "their rows", |s| s.db.issue("Z-42").is_some());
+    other.update(|s, tx| s.run(Act::Open("Z-42".into()), tx));
+    wait(&mut other, "their list", |s| s.current);
+    assert!(!on_screen(&mut other, "Typed") && !other.state.holding());
+    assert_eq!(other.state.comment.text, "");
+    drop(other);
+
+    fake.lock().unwrap().denied.clear();
+    device.sign_in(&origin, "old-token");
+    assert_everywhere(&mut window(&device));
+}
+
+/// No room for the text: the login ended, and the screen still keeps it until there is.
+#[test]
+fn a_lock_clears_nothing_the_disk_refuses() {
+    let (fake, device, mut ui) = open_window();
+    let disk = full_disk(&device);
+    type_everywhere(&mut ui);
+    sign_out_at_the_server(&fake, &mut ui);
+    let start = Instant::now();
+    let later = |ui: &mut Window, f: &dyn Fn(&State) -> bool| {
+        let end = Instant::now() + Wait::from_secs(15);
+        while !f(&ui.state) {
+            assert!(Instant::now() < end, "never");
+            ui.update(|s, tx| {
+                s.poll(start.elapsed().as_secs_f64(), tx);
+            });
+            std::thread::sleep(Wait::from_millis(5));
+        }
+    };
+    later(&mut ui, &|s| toasted(s, "disk space"));
+    // Longer than it takes to try again.
+    let more = start.elapsed() + Wait::from_secs(3);
+    later(&mut ui, &|s| {
+        assert!(s.locked.is_none());
+        assert_eq!(s.draft.title.text, "TypedIssue");
+        assert_eq!(s.comment.text, "TypedComment");
+        start.elapsed() > more
+    });
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Defer);
+    disk.execute_batch("DROP TRIGGER full; DROP TRIGGER full_drafts")
+        .unwrap();
+    later(&mut ui, &|s| s.locked.is_some());
+    assert!(!on_screen(&mut ui, "Typed"));
+    assert_eq!(kept(&device), (1, 1));
+}
+
+/// What a link names may be new. While the server is away nothing says it is missing.
+#[test]
+fn a_link_opened_offline_waits_for_the_next_list() {
+    let (fake, _device, mut ui) = open_window();
+    wait(&mut ui, "a list", |s| s.current);
+    fake.lock().unwrap().gone = true;
+    round_now(&mut ui);
+    wait(&mut ui, "no connection", |s| s.offline);
+    ui.update(|s, tx| crate::platform::links::opened(s, "zack://issue/Z-999", tx));
+    assert!(
+        toasted(&ui.state, "once Zack is connected"),
+        "{:?}",
+        ui.state.toast
+    );
+    assert!(ui.state.shell.link.is_some());
+    fake.lock().unwrap().gone = false;
+    round_now(&mut ui);
+    wait(&mut ui, "a fresh list", |s| s.current);
+    ui.update(|s, tx| {
+        crate::platform::links::poll(s, tx);
+    });
+    assert!(
+        toasted(&ui.state, "not in your workspace"),
+        "{:?}",
+        ui.state.toast
+    );
+    assert!(ui.state.shell.link.is_none());
+}
+
 #[test]
 fn an_edit_uses_the_counter_shown_to_its_window() {
     let (tx, mut cmds) = chan::unbounded_channel();
     let (out, rx) = mpsc::channel();
     let mut handle = Handle {
         origin: String::new(),
-        bound: false,
+        agents: None,
         legacy: vec![],
         tx,
         rx,
@@ -2798,19 +3547,13 @@ fn a_second_try_keeps_what_a_colleague_changed_in_the_contact() {
         f.more = vec![lena("9", "Vogt & Sons")];
     }
     act(&mut ui, ContactAct::ToStage(C1.into(), Stage::Offer));
-    wait(&mut ui, "taken back", |s| toasted(s, "taken back"));
-    wait(&mut ui, "theirs", |s| {
-        s.db.contact(C1)
-            .is_some_and(|c| c.stage == Stage::Lead && c.company == "Vogt & Sons")
-    });
-    let toast = ui.state.toast.clone().unwrap();
-    let crate::state::ToastAct::Retry(key) = toast.act else {
-        panic!("no way to try again")
-    };
-    ui.update(|s, tx| s.run(Act::Retry(key), tx));
     wait(&mut ui, "sent again", |s| {
         s.queued == 0 && posts(&fake).len() == 2
     });
+    assert!(!matches!(
+        ui.state.ov,
+        Some(crate::state::Overlay::Conflict(_))
+    ));
     let saved: Vec<zack_proto::dto::ContactSaveInput> = sent(&fake, "contact.save");
     let last = saved.last().unwrap();
     assert_eq!(last.company, None, "theirs stays theirs");
@@ -3050,4 +3793,222 @@ fn transport_fixtures_use_the_operation_contract_and_object_revisions() {
     assert!(fake.written[C1].get("company").is_none());
     assert_eq!(fake.written[&note]["at"], AT);
     assert_eq!(fake.written[&note]["attendees"], json!(["Alex"]));
+}
+
+/// A step, a note and a new line about contacts are typed text like any other.
+#[test]
+fn what_was_typed_about_a_contact_comes_back() {
+    let (_fake, device, mut ui) = with_lena();
+    act(&mut ui, ContactAct::Open(C1.into()));
+    ui.update(|s, _| {
+        s.contacts.add = TextEdit::new("Anna, half a line");
+        s.contacts.step = TextEdit::new("Call about the offer");
+        s.contacts.note = TextEdit::new("Wants flowers");
+        s.contacts.with = TextEdit::new("Lena");
+        (s.contacts.meeting, s.contacts.day) = (true, 2);
+        s.contacts.phone = TextEdit::new("+49 30 1234567");
+    });
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+    drop(ui);
+    let mut ui = window(&device);
+    wait(&mut ui, "the line", |s| {
+        s.contacts.add.text == "Anna, half a line" && s.db.contact(C1).is_some()
+    });
+    act(&mut ui, ContactAct::Open(C1.into()));
+    let c = &ui.state.contacts;
+    assert_eq!(
+        (&*c.step.text, &*c.note.text, &*c.with.text),
+        ("Call about the offer", "Wants flowers", "Lena")
+    );
+    assert_eq!((c.meeting, c.day), (true, 2));
+    assert_eq!(c.phone.text, "+49 30 1234567");
+    // Once it is saved, the disk has it only as a note.
+    act(&mut ui, ContactAct::SaveNote);
+    act(&mut ui, ContactAct::SaveStep);
+    ui.update(|s, _| s.contacts.add.clear());
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+    assert_eq!(kept(&device).1, 0);
+}
+
+/// A note nobody saved yet, on its way through everything that empties the field.
+#[test]
+fn a_half_typed_note_waits_on_the_disk_for_its_contact() {
+    const C2: &str = "00000000-0000-4000-8000-00000000000c";
+    let (origin, fake) = serve();
+    let mut tom = lena("3", "Keller Coffee");
+    tom.id = C2.into();
+    fake.lock().unwrap().more = vec![lena("3", "Vogt Flowers"), tom];
+    let device = Device::new(&origin);
+    let start = |old: Option<Window>| {
+        drop(old);
+        let mut ui = window(&device);
+        wait(&mut ui, "the contacts", |s| {
+            s.db.contact(C1).is_some() && s.db.contact(C2).is_some() && s.current
+        });
+        ui
+    };
+    let type_note = |ui: &mut Window, id: &str, text: &str| {
+        act(ui, ContactAct::Open(id.into()));
+        ui.update(|s, _| s.contacts.note = TextEdit::new(text));
+    };
+    // To another contact, and out.
+    let mut ui = start(None);
+    type_note(&mut ui, C1, "TypedLena");
+    act(&mut ui, ContactAct::Open(C2.into()));
+    assert_eq!(ui.state.contacts.note.text, "");
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+    let mut ui = start(Some(ui));
+    act(&mut ui, ContactAct::Open(C2.into()));
+    assert_eq!(ui.state.contacts.note.text, "");
+    act(&mut ui, ContactAct::Open(C1.into()));
+    assert_eq!(ui.state.contacts.note.text, "TypedLena");
+
+    // Closed, and the login ends.
+    type_note(&mut ui, C2, "TypedTom");
+    act(&mut ui, ContactAct::Close);
+    sign_out_at_the_server(&fake, &mut ui);
+    wait(&mut ui, "the lock", |s| s.locked.is_some());
+    assert!(!on_screen(&mut ui, "Typed"));
+    fake.lock().unwrap().denied.clear();
+    let mut ui = start(Some(ui));
+    for (id, text) in [(C2, "TypedTom"), (C1, "TypedLena")] {
+        act(&mut ui, ContactAct::Open(id.into()));
+        assert_eq!(ui.state.contacts.note.text, text);
+        act(&mut ui, ContactAct::SaveNote);
+    }
+    // Saved is saved. Nobody offers it again.
+    assert_eq!(quit(&mut ui).1, rune::QuitResponse::Quit);
+    assert_eq!(kept(&device).1, 0);
+}
+
+#[test]
+fn comparisons_name_references_and_show_only_what_the_answer_changes() {
+    use crate::state::Overlay;
+    let (_fake, _device, mut ui) = with_lena();
+    let mut show = |op: &str, input: Value| {
+        ui.update(|s, _| {
+            s.ov = Some(Overlay::Conflict(Box::new(
+                Pending {
+                    key: "mine".into(),
+                    op: op.into(),
+                    input,
+                    base_rev: "1".into(),
+                }
+                .into(),
+            )))
+        });
+        ui.frame(0.0);
+        // The question before it may still be fading out.
+        let here = ui.elements().into_iter().filter(|e| !e.exiting);
+        here.filter_map(|e| e.text).collect::<Vec<_>>()
+    };
+    let contact = show("contact.save", json!({"id":C1,"owner":A1,"next":I1}));
+    for label in [
+        "Lena Vogt · Edit not saved",
+        "Owner: now Leo, yours codex-hetzner",
+        "Next step: now empty, yours Verify webhooks",
+    ] {
+        assert!(contact.iter().any(|s| s == label), "{label}: {contact:?}");
+    }
+    let phone = show("contact.save", json!({"id":C1,"phone":"123","owner":U1}));
+    assert!(phone.iter().any(|s| s == "Phone: now empty, yours 123"));
+    assert!(
+        !phone
+            .iter()
+            .any(|s| s.starts_with("Owner:") || s.starts_with("Next step:")),
+        "{phone:#?}"
+    );
+    for (field, value, expected) in [
+        ("scope", json!("private"), "Make private"),
+        ("archived", json!(true), "Remove from project"),
+    ] {
+        let action = show("contact.save", json!({"id":C1,field:value}));
+        assert!(action.iter().any(|label| label == expected), "{action:?}");
+    }
+    let lead = show(
+        "project.save",
+        json!({"id":P1,"lead_id":I9,"target_date":"2027-01-31"}),
+    );
+    assert!(
+        lead.iter()
+            .any(|s| s == "Lead: now Leo, yours somebody you cannot see")
+    );
+    assert!(
+        lead.iter()
+            .any(|s| s == "Target date: now Jan 30 2027, yours Jan 31 2027")
+    );
+    let page = show(
+        "page.save",
+        json!({"id":G1,"title":"Mine","markdown":rows().iter().find(|r|r.id==G1).unwrap().data["markdown"]}),
+    );
+    assert!(page.iter().any(|s| s == "Title: now Payments, yours Mine"));
+    assert!(
+        !page
+            .iter()
+            .any(|s| s == "Current page" || s == "Your draft")
+    );
+}
+
+/// A single round at a time, so automatic retries cannot hide a stuck queue.
+async fn recovery_worker() -> (Device, Arc<Mutex<Fake>>, Worker, Pending) {
+    let (origin, fake) = serve();
+    let device = Device::new(&origin);
+    let login = device.login();
+    let mut store = Store::open(Some(&device.0.join("replica.sqlite3"))).unwrap();
+    assert!(store.bind(&login.identity()).unwrap());
+    let mut worker = Worker::new(
+        login,
+        http_client(&origin).unwrap(),
+        store,
+        mpsc::channel().0,
+        Box::new(|| {}),
+        chan::unbounded_channel().1,
+        Arc::new(Notify::new()),
+    );
+    assert!(worker.round().await);
+    let write = Pending {
+        key: "offline-change".into(),
+        op: "issue.update".into(),
+        input: edit("Mine"),
+        base_rev: "4".into(),
+    };
+    worker.store.push(&write).unwrap();
+    (device, fake, worker, write)
+}
+
+#[tokio::test]
+async fn recovery_refreshes_an_expired_cursor_before_replaying() {
+    let (device, fake, mut worker, _) = recovery_worker().await;
+    // A previous connection's queue was found after this installation
+    // had already opened its replica. The server retired that cursor.
+    rusqlite::Connection::open(device.0.join("replica.sqlite3"))
+        .unwrap()
+        .execute("UPDATE pending SET sent_on='previous'", [])
+        .unwrap();
+    fake.lock().unwrap().seen.clear();
+    deny(&fake, "since=4", 410, "cursor_expired");
+    assert!(worker.round().await);
+    let calls = asked(&fake, "old-token");
+    assert!(
+        calls[0].contains("since=4") && calls[1].contains("since=0"),
+        "{calls:?}"
+    );
+    assert_eq!(fake.lock().unwrap().title, "Mine");
+    assert!(worker.store.pending().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn recovery_undo_cancels_a_write_that_never_reached_the_server() {
+    let (_device, fake, mut worker, write) = recovery_worker().await;
+    deny(&fake, UPDATE, 429, "rate_limited");
+    assert!(!worker.round().await);
+    assert_eq!(
+        worker.store.pending().unwrap().as_slice(),
+        std::slice::from_ref(&write)
+    );
+    worker.undo(vec![write.key]);
+    assert!(worker.store.pending().unwrap().is_empty());
+    fake.lock().unwrap().denied.clear();
+    assert!(worker.round().await);
+    assert_eq!(fake.lock().unwrap().title, "Verify webhooks");
 }

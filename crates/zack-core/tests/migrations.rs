@@ -188,7 +188,127 @@ async fn competing_migration(deadlock: bool) -> Result<(), Box<dyn std::error::E
         "0"
     );
     pool.close().await;
-    sqlx::query(&format!("DROP DATABASE {name}"))
+    // A closed pool can still hold a connection that was just coming back.
+    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
+        .execute(&admin)
+        .await?;
+    std::fs::remove_dir_all(dir)?;
+    Ok(())
+}
+
+/// An installation with collections that agents made: each goes to the agent's person, nobody
+/// loses a right, and nothing else changes.
+#[tokio::test]
+async fn collections_of_agents_go_to_their_person() -> Result<(), Box<dyn std::error::Error>> {
+    use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+    use uuid::Uuid;
+    let Ok(url) = std::env::var("DATABASE_URL") else {
+        return Ok(());
+    };
+    let name = format!("zack_owners_{}", Uuid::new_v4().simple());
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await?;
+    sqlx::query(&format!("CREATE DATABASE {name}"))
+        .execute(&admin)
+        .await?;
+    let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+    let dir = std::env::temp_dir().join(&name);
+    std::fs::create_dir(&dir)?;
+    for file in std::fs::read_dir(&all)? {
+        let file = file?;
+        if file.file_name().to_string_lossy().as_ref() < "0069" {
+            std::fs::copy(file.path(), dir.join(file.file_name()))?;
+        }
+    }
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(url.parse::<PgConnectOptions>()?.database(&name))
+        .await?;
+    zack_core::run_migrations(&pool, &dir).await?;
+
+    let [ada, gone, agent, orphan] = [(); 4].map(|()| Uuid::new_v4());
+    let mut spaces = vec![];
+    // Two workspaces, since the migration has to pass the wall between them.
+    for n in 0..2 {
+        let ws: Uuid = sqlx::query_scalar("INSERT INTO workspaces(slug) VALUES($1) RETURNING id")
+            .bind(format!("w{n}"))
+            .fetch_one(&pool)
+            .await?;
+        for (id, kind, owner, enabled) in [
+            (ada, "human", None, true),
+            (gone, "human", None, false),
+            (agent, "agent", Some(ada), true),
+            (orphan, "agent", Some(gone), true),
+        ] {
+            sqlx::query(
+                "INSERT INTO actors(workspace_id,id,name,handle,kind,owner_id,enabled) VALUES($1,$2,$3,$3,$4,$5,$6)",
+            )
+            .bind(ws)
+            .bind(id)
+            .bind(id.to_string())
+            .bind(kind)
+            .bind(owner)
+            .bind(enabled)
+            .execute(&pool)
+            .await?;
+        }
+        for (slug, owner, writers) in [
+            ("person", ada, vec![]),
+            ("made", agent, vec![]),
+            ("writes", agent, vec![agent, ada]),
+            ("alone", orphan, vec![]),
+        ] {
+            sqlx::query(
+                "INSERT INTO key_collections(workspace_id,slug,owner_id,purpose,visible_to,writers,approvers)
+                 VALUES($1,$2,$3,'As before',$4,$5,$6)",
+            )
+            .bind(ws)
+            .bind(slug)
+            .bind(owner)
+            .bind(vec![orphan])
+            .bind(writers)
+            .bind(vec![ada])
+            .execute(&pool)
+            .await?;
+        }
+        spaces.push(ws);
+    }
+    let rest = "SELECT array_agg(to_jsonb(c)-'owner_id'-'writers'-'rev'-'updated_at' ORDER BY workspace_id,id) FROM key_collections c";
+    let before: Vec<serde_json::Value> = sqlx::query_scalar(rest).fetch_one(&pool).await?;
+    zack_core::run_migrations(&pool, &all).await?;
+    let after: Vec<serde_json::Value> = sqlx::query_scalar(rest).fetch_one(&pool).await?;
+    assert_eq!(before, after);
+    for ws in spaces {
+        let rows: Vec<(String, Uuid, Vec<Uuid>, i64)> = sqlx::query_as(
+            "SELECT slug,owner_id,writers,rev FROM key_collections WHERE workspace_id=$1 ORDER BY slug",
+        )
+        .bind(ws)
+        .fetch_all(&pool)
+        .await?;
+        let row = |slug: &str, owner, writers: &[Uuid], rev| {
+            (slug.to_owned(), owner, writers.to_vec(), rev)
+        };
+        assert_eq!(
+            rows,
+            [
+                row("alone", orphan, &[], 1),
+                row("made", ada, &[agent], 2),
+                row("person", ada, &[], 1),
+                row("writes", ada, &[agent, ada], 2),
+            ]
+        );
+    }
+    let open: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_class WHERE relname IN ('key_collections','actors','connections') AND NOT relforcerowsecurity",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(open, 0);
+    pool.close().await;
+    // A closed pool can still hold a connection that was just coming back.
+    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
         .execute(&admin)
         .await?;
     std::fs::remove_dir_all(dir)?;

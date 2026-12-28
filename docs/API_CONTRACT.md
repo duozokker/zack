@@ -4,7 +4,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 
 ## Wire
 
-- POST `/api/v1/op/{name}` with the input object and bearer or same-origin authenticated session. GET `/api/v1/ops` is the query-string projection of `ops`. A CLI command uses dot-separated parts as words. The public CLI spells the key namespace `keys`.
+- POST `/api/v1/op/{name}` with the input object and bearer or same-origin authenticated session. A body that is not `application/json` is answered with 415. A session cookie alone is not enough for a change: without our own `Origin` or `Sec-Fetch-Site: same-origin` the answer is 403. GET `/api/v1/ops` is the query-string projection of `ops`. A CLI command uses dot-separated parts as words. The public CLI spells the key namespace `keys`.
 - Replies are `{data:T,seq:Seq,event_id?:Id}` or `{error:{code:ErrorCode,message:str,next_step:str,retry_after_ms?:uint,current_rev?:Rev}}`. A staged mutation returns HTTP 202 with `data:Card`. A pending key batch already contains its card. Every call derives workspace, actor and caller connection from auth. Reject unknown fields, wrong variants and duplicate JSON keys in requests, including nested patches. Clients ignore unfamiliar response fields and skip unknown replica kinds while advancing the checkpoint. Fetch a new snapshot when support for a kind is added. A successful response with data and a valid sequence acknowledges the write even if the payload has grown.
 - Every write or destructive call carries `Idempotency-Key` (16–128 opaque ASCII characters), or MCP `idempotency_key`. Generate before first send and persist through retries. Match canonical typed input and operation within the authenticated connection. The same key with changed input returns 409. Recheck access on replay. Secret-bearing calls have special receipts below. Reads cannot advance delivery state.
 - Every snapshot and delta includes `restores` as a decimal string, initially `"0"`. Older servers omit it. Only restoring a backup changes it. A queued REST write may include `If-Zack-Restore` with the original value. Under the workspace lock a different restore generation rejects fresh work with HTTP 410 `cursor_expired`, even if the revision matches. Keep the edit for review and reload the snapshot. Never silently substitute the new generation. An authorized replay still returns its receipt. A malformed or repeated header is HTTP 400 `invalid_input`. Omitting the header preserves existing behavior.
@@ -14,15 +14,15 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 
 ## Registry
 
-58 operations. 21 reads, 33 writes, 4 destructive. The last column names the grouped tool and Code Mode tool. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. Row 39 exposes only the text variant through MCP.
+58 operations. 21 reads, 33 writes, 4 destructive. The last column names the grouped tool and Code Mode tool. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. `key.grant` with `approve`, `key.extend`, `key.ssh` with `verified` and `request.answer` with `release_with_key` need a browser session. `key.collection` and `key.set` need one too when a person acts, and `key.set` then runs from the page `/keys`. See `docs/ARCHITECTURE.md`, "Who releases a key". Row 39 exposes only the text variant through MCP.
 
 | # | Operation | Kind | Input fields | Output T | MCP grouped / code |
 |---:|---|---|---|---|---|
-| 1 | `prime` | read | `since?:Seq,project?:Id,session_id?:Id` | `Brief` | zack_workspace / execute |
+| 1 | `prime` | read | `since?:Seq,project?:Id,session_id?:Id,lines?:bool` | `Brief` | zack_workspace / execute |
 | 2 | `ops` | read | `name?:str,kind?:Kind,P` | `List<OpSpec>` | zack_workspace / execute |
 | 3 | `search` | read | `query:str,project?:Id,kinds?:EntityKind[],as_of?:Time,vector?:Vector,P` | `List<Hit>` | zack_workspace / execute |
 | 4 | `directory` | read | `actor?:Id,P` | `List<ActorDetail>` | zack_workspace / execute |
-| 5 | `session.beat` | write | `session_id:Id,state:Presence,issue?:Id,listener:bool` | `AgentSession` | zack_workspace / apply |
+| 5 | `session.beat` | write | `session_id:Id,state:Presence,issue?:Id,listener:bool,receipts?:AnswerReceipt[1..20]` | `AgentSession` | zack_workspace / apply |
 | 6 | `inbox.list` | read | `resolved?:bool,P` | `List<Card>` | zack_workspace / execute |
 | 7 | `event.list` | read | `subject?:Ref,P` | `List<Event>` | zack_workspace / execute |
 | 8 | `event.undo` | destructive | `event_id:Id` | `Event` | zack_workspace / apply |
@@ -45,7 +45,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 25 | `proposal.list` | read | `subject?:Ref,state?:ProposalState,P` | `List<Proposal>` | zack_issue / execute |
 | 26 | `proposal.resolve` | write | `V,decision:Review` | `Resolution` | zack_issue / apply |
 | 27 | `page.get` | read | `ref:Ref,version?:Rev` | `Page` | zack_memory / execute |
-| 28 | `page.save` | write | `S,slug:str,title:str,markdown:str,project?:Id,purpose:Purpose,scope:Scope,evidence?:Proof` | `PageOrProposal` | zack_memory / apply |
+| 28 | `page.save` | write | `S,slug:str,title:str,markdown:str,project?:Id,purpose:Purpose,scope:Scope,evidence?:Proof,archived?:bool` | `PageOrProposal` | zack_memory / apply |
 | 29 | `page.history` | read | `page:Id,P` | `List<PageVersion>` | zack_memory / execute |
 | 30 | `fact.list` | read | `page:Id,as_of?:Time,history?:bool,P` | `List<Fact>` | zack_memory / execute |
 | 31 | `fact.record` | write | `id:Id,page:Id,kind:FactKind,text:str,source_ref:Ref,valid_from:Time,valid_until?:Time,supersedes?:VersionedRef` | `Fact` | zack_memory / apply |
@@ -54,7 +54,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 34 | `memory.embed` | write | `source:VersionedRef,vector:Vector` | `EmbeddingReceipt` | zack_memory / apply |
 | 35 | `skill.export` | read | `project?:Id,pages?:Id[],as_of?:Time` | `Bundle` | zack_memory / execute |
 | 36 | `request.list` | read | `id?:Id,state?:RequestState,available?:bool,P` | `List<Request>` | zack_request / execute |
-| 37 | `request.ask` | write | `id:Id,to:Id,issue?:Id,question:str,options?:str[],recommended?:str,fallback?:str,deadline:Time` | `Request` | zack_request / apply |
+| 37 | `request.ask` | write | `id:Id,to:Id,issue?:Id,question:str,options?:str[],recommended?:str,fallback?:str,notice?:bool,deadline:Time` | `Request` | zack_request / apply |
 | 38 | `request.handoff` | write | `id:Id,issue?:Id,target?:Id,capability?:str,domain:str,need:str,reason:str,success:str,form:Form,deadline:Time,key_batch?:HandoffKeyBatch` | `Request` | zack_request / apply |
 | 39 | `request.claim` | write | `V` | `Request` | zack_request / apply |
 | 40 | `request.answer` | write | `V,reply:Reply` | `Request` | zack_request / apply |
@@ -89,8 +89,9 @@ Kind = read | write | destructive
 Presence = working | waiting_for_human | handing_off | idle
 Actor = Row + {name:str,handle:str,kind:human|agent,owner?:Id,capabilities:str[],enabled:bool}
 ActorDetail = Actor + {targets:Destination[],sessions:AgentSession[],keys:PublicKey[]}
-AgentSession = Row + {connection:Id,actor:Id,state:Presence,issue?:Id,listener:bool,last_seen:Time,acked:Seq}
-Brief = {actor:Id,through:Seq,open:Id[],unread:Id[],changes:Ref[],more:bool}
+AgentSession = Row + {connection:Id,actor:Id,state:Presence,issue?:Id,listener:bool,last_seen:Time,acked:Seq,receipts?:AnswerReceipt[],undecided?:Id[]}
+AnswerReceipt = {request:Id,state:"delivered"|"resumed"|"open_session"|"working",at:Time,client?:claude|codex|opencode,session?:str,why?:settings|hosted|stopped|unread,working_at?:Time,fallback?:bool}
+Brief = {actor:Id,through:Seq,open:Id[],unread:Id[],changes:Ref[],more:bool,lines?:string[]}
 OpSpec = {name:str,kind:Kind,input_schema:JSONSchema,output_schema:JSONSchema,group?:str,channel:public|private|mixed}
 Hit = {source:VersionedRef,title:str,excerpt:str,source_ref?:Ref,rrf:number,at:Time}
 Event = {id:Id,seq:Seq,actor:Id,op:str,subjects:Ref[],at:Time,changes:Change[],undoable:bool,inverse_of?:Id}
@@ -162,7 +163,7 @@ Form = text | credential
 RequestState = pending | open | pending_release | released | fallback | answered | delivered
   | approved | rejected | expired | withdrawn | revoked
 Request = Row + {kind:ask|handoff|takeover|approval|key,state:RequestState,from:Id,
-  to?:Id,issue?:Id,deadline?:Time,body:RequestBody,card?:Card,outcome?:Outcome,url:str,
+  to?:Id,issue?:Id,deadline?:Time,body:RequestBody,card?:Card,outcome?:Outcome,late_at?:Time,url:str,
   key_batch_id?:Id,snoozed_until?:Time}
 RequestBody = ask(question:str,options?:str[],recommended?:str,fallback?:str)
   | handoff(target?:Id,capability?:str,domain:str,need:str,reason:str,success:str,form:Form)
@@ -204,7 +205,7 @@ Config = github(installation_id:str,repo_id:str,project:Id,on_open?:Status,on_me
   | slack(team_id:str,channel_id:str,project:Id,events:str[])
 ```
 
-Only ASCII uppercase identifier names with digits after the first character and underscores are valid env names. Collection slugs are immutable lowercase ASCII letters, digits and hyphens. Target selection always resolves a specific authenticated installation. `key.grant` uses the batch revision. `key.extend` and `key.revoke` use lease revisions. `key.receive` uses the one-use receipt revision. Require matching provider and config tag. See [connector configuration](CONNECTOR_SPEC.md) for event names and provider credential handling.
+A collection belongs to a person: `key.collection` from an agent makes one for its person, who approves, and changes none. It names only this person and itself in `visible_to` and `writers`. `key.set` from an agent adds a new key and replaces none. Both refusals are `forbidden` and name `/keys`. Every person who approves in all collections of a batch may decide `key.grant`. Only ASCII uppercase identifier names with digits after the first character and underscores are valid env names. Collection slugs are immutable lowercase ASCII letters, digits and hyphens. Target selection always resolves a specific authenticated installation. `key.grant` uses the batch revision. `key.extend` and `key.revoke` use lease revisions. `key.receive` uses the one-use receipt revision. Require matching provider and config tag. See [connector configuration](CONNECTOR_SPEC.md) for event names and provider credential handling.
 
 ## Errors
 

@@ -1,6 +1,8 @@
 //! The real `zack-server` process over TCP, as the runtime role under row security,
 //! driven by the real `zack` binary and the sync client of `zack-app`.
 //! Needs `DATABASE_URL`. Every test owns a workspace, a server and a home directory.
+#[path = "../../zack-cli/tests/common/script.rs"]
+mod script;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{TimeDelta, Utc};
 use ed25519_dalek::{Signer, SigningKey};
@@ -193,19 +195,22 @@ impl Stack {
         };
         stack.get("/api/health").await.is(200);
         // The first person of an empty development workspace becomes its owner.
-        let ask = json!({ "email": OWNER }).to_string();
-        let sent = stack.post("/api/auth/email", JSON, ask).await.is(200);
-        let code = seen(&stack.log, "the sign-in code", |log| {
-            after(log, &format!("Sign-in code for {OWNER}: "))
+        stack.cookie = stack.session(OWNER).await;
+        stack
+    }
+    /// A new browser session of the person with this address.
+    async fn session(&self, email: &str) -> String {
+        let ask = json!({ "email": email }).to_string();
+        let sent = self.post("/api/auth/email", JSON, ask).await.is(200);
+        let code = seen(&self.log, "the sign-in code", |log| {
+            after(log, &format!("Sign-in code for {email}: "))
         })
         .await;
         let answer = json!({ "challenge_id": sent.json()["challenge_id"], "code": code });
-        let done = stack
+        let done = self
             .post("/api/auth/verify", JSON, answer.to_string())
-            .await
-            .is(200);
-        stack.cookie = done.cookie;
-        stack
+            .await;
+        done.is(200).cookie
     }
     async fn send(&self, request: reqwest::RequestBuilder) -> Res {
         let reply = request.send().await.unwrap();
@@ -252,20 +257,47 @@ impl Stack {
         let input = json!({ "id": Id::new_v4(), "fields": { "title": title }, "mode": "commit" });
         self.op("issue.create", input).await["value"].take()
     }
-    /// Presses Approve on `/connect/:code`, like a person with the link.
-    async fn approve_connection(&self, path: &str) {
+    /// Presses Approve on `/connect/:id`, like a person with the link. `code` is what the program
+    /// shows. The page asks for it only when the browser cannot go back to the program.
+    /// Says whether it did.
+    async fn approve_connection(&self, path: &str, code: &str) -> bool {
         let page = self.get(path).await.is(200);
         assert!(page.body.contains("Approve connection"), "{}", page.body);
         assert!(!page.body.to_lowercase().contains("<script"));
         let csrf = page.hidden("csrf");
-        let done = self
-            .submit(path, &[("csrf", &csrf), ("action", "approve")])
-            .await
-            .is(303);
-        assert_eq!(done.location, path);
+        let mut press = vec![("csrf", &*csrf), ("action", "approve")];
+        if page.body.contains("name=\"code\"") {
+            press.push(("code", code));
+            let done = self.submit(path, &press).await.is(303);
+            assert_eq!(done.location, path);
+            return true;
+        }
+        let page = self.submit(path, &press).await.is(200);
+        let to = after(&page.body, "class=\"p\" href=\"").expect("a way back");
+        let to = to.replace("&amp;", "&");
+        // Another program on this computer finds the port and does not know the state.
+        let (address, _) = to.split_once("&state=").unwrap();
+        for wrong in [
+            format!("{address}&state={}", "x".repeat(43)),
+            address.into(),
+        ] {
+            let reply = self.send(self.http.get(wrong)).await.is(404);
+            assert!(reply.body.is_empty() && reply.location.is_empty());
+        }
+        let back = self.send(self.http.get(to)).await.is(303);
+        assert_eq!(back.location, format!("{}{path}", self.origin));
+        let end = self.get(path).await.is(200);
+        assert!(end.body.contains("Zack is connected"), "{}", end.body);
+        false
     }
     /// `zack connect` in a home of its own, approved in the browser.
     async fn cli(&self, label: &str) -> Cli {
+        let (cli, typed) = self.cli_at(label, &[]).await;
+        assert!(typed, "there is no browser to come back from");
+        cli
+    }
+    /// `env` says at which kind of screen. Also returns whether the page asked for the code.
+    async fn cli_at(&self, label: &str, env: &[(&str, &str)]) -> (Cli, bool) {
         let home = Temp::new();
         fs::create_dir(home.0.join(".claude")).unwrap();
         let mut cli = Cli {
@@ -280,23 +312,35 @@ impl Stack {
             label,
             "--no-daemon",
         ];
-        let mut child = cli.command(&args).await.spawn().unwrap();
+        // A desktop has a program that opens pages. This one opens nothing.
+        let opener = cli.home.0.join("xdg-open");
+        fs::write(&opener, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&opener, fs::Permissions::from_mode(0o700)).unwrap();
+        let path = std::env::var("PATH").unwrap_or_default();
+        let path = format!("{}:{path}", cli.home.0.display());
+        let mut command = cli.command(&args).await;
+        command.env("PATH", path).envs(env.iter().copied());
+        let mut child = command.spawn().unwrap();
         let log = Log::default();
         follow(child.stdout.take().unwrap(), log.clone());
         follow(child.stderr.take().unwrap(), log.clone());
         let link = seen(&log, "the approval link", |log| after(log, "Open ")).await;
         let path = link.strip_prefix(&self.origin).expect("the pinned origin");
         assert!(path.starts_with("/connect/"), "{path}");
-        self.approve_connection(path).await;
+        let code = seen(&log, "the code", |log| after(log, "\nCode ")).await;
+        let typed = self.approve_connection(path, &code).await;
         let status = child.wait().await.unwrap();
         let text = seen(&log, "the briefing", |log| {
             log.contains("\"through\"").then(|| log.to_owned())
         })
         .await;
         assert!(status.success(), "{text}");
-        assert!(text.contains("MCP server answers"), "{text}");
+        assert!(
+            text.contains("Claude Code  connected") && !text.contains("does not start"),
+            "{text}"
+        );
         cli.profile = serde_json::from_slice(&fs::read(cli.profile_path()).unwrap()).unwrap();
-        cli
+        (cli, typed)
     }
     /// The owner's own installation, signed in as `zack-app` does it.
     async fn desktop(&self) -> (SigningKey, Value) {
@@ -312,8 +356,10 @@ impl Stack {
             ("code_challenge_method", "S256"),
         ];
         let asked = self.submit("/oauth/device/code", &ask).await.is(200).json();
-        let path = format!("/connect/{}", text(&asked["user_code"]));
-        self.approve_connection(&path).await;
+        let link = text(&asked["verification_uri_complete"]);
+        let path = link.strip_prefix(&self.origin).expect("our own link");
+        self.approve_connection(path, text(&asked["user_code"]))
+            .await;
         let redeem = [
             ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
             ("client_id", "zack-app"),
@@ -475,8 +521,13 @@ fn signed(
         keys::b64(&keys::random::<16>()),
     );
     let message = proof_message("POST", path, body.as_bytes(), token, &time, &nonce);
+    let kind = if path.starts_with("/oauth/") {
+        FORM
+    } else {
+        JSON
+    };
     http.post(format!("{origin}{path}"))
-        .header(CONTENT_TYPE, FORM)
+        .header(CONTENT_TYPE, kind)
         .header("x-zack-timestamp", time)
         .header("x-zack-nonce", nonce)
         .header(
@@ -562,6 +613,17 @@ async fn a_handoff_releases_its_key_into_one_child_process() {
     ];
     let early = worker.run(&use_key, "").await;
     assert!(!early.status.success() && !show(&early.stdout).contains("LEAK"));
+
+    // The command names the page where a person releases it.
+    let release = json!({ "id": id, "expected": claimed["rev"],
+        "reply": { "type": "release_with_key", "minutes": 60 } });
+    let refused = worker
+        .run(&["op", "request.answer"], &release.to_string())
+        .await;
+    let said = show(&refused.stderr);
+    assert!(!refused.status.success(), "{said}");
+    let page = format!("Release keys in the browser: {}/approve/{id}", stack.origin);
+    assert!(said.contains(&page), "{said}");
 
     // The recipient sleeps in request.wait while the owner opens the card on a phone.
     let head = "SELECT sync_seq FROM workspaces WHERE id=$1";
@@ -834,7 +896,9 @@ async fn the_desktop_replica_hydrates_and_follows() {
                 for news in handle.drain() {
                     match news {
                         sync::News::Db(db) => latest = Some(db),
-                        sync::News::Say(text) => panic!("{what}: {text}"),
+                        sync::News::Say(text) | sync::News::Refused(text) => {
+                            panic!("{what}: {text}")
+                        }
                         _ => {}
                     }
                 }
@@ -883,6 +947,361 @@ async fn the_desktop_replica_hydrates_and_follows() {
     assert!(!bytes.windows(canary.len()).any(|w| w == canary));
 }
 
+/// Presses the button on the first screen of the app and approves in the browser, once.
+async fn app_sign_in(stack: &Stack, home: &Temp) -> SignedIn {
+    app_sign_in_by(stack, home, Some("")).await
+}
+type SignedIn = (
+    zack_app::sync::Login,
+    Vec<zack_app::signin::Agent>,
+    Option<String>,
+);
+/// `first` is what a shell does before it becomes the command. Without it there is no command.
+async fn app_sign_in_by(stack: &Stack, home: &Temp, first: Option<&str>) -> SignedIn {
+    use zack_app::signin;
+    // Says in the output of a failed test why the command did not start.
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .with_test_writer()
+        .try_init();
+    fs::create_dir_all(home.0.join(".claude")).unwrap();
+    fs::create_dir_all(home.0.join(".codex")).unwrap();
+    let root = home.0.join("zack");
+    // The app starts the command with its own environment. This one replaces it, so that the
+    // command never sees the files of whoever runs the tests.
+    let cli = home.0.join("sealed-zack");
+    let script = format!(
+        "#!/bin/sh\n{3}\nexec env -i PATH=/usr/bin:/bin HOME='{0}' ZACK_HOME='{1}' ZACK_TEST_HOME='{0}' '{2}' \"$@\"\n",
+        home.0.display(),
+        root.display(),
+        zack_binary().await.display(),
+        first.unwrap_or_default()
+    );
+    script::program(&cli, &script);
+    let options = signin::Options {
+        origin: stack.origin.clone(),
+        root,
+        cli: first.map(|_| cli),
+        browser: first.is_some(),
+        second: Duration::from_secs(1),
+    };
+    let handle = signin::start(options, || {}).unwrap();
+    let until = Instant::now() + Duration::from_secs(60);
+    let mut approved = 0;
+    loop {
+        for news in handle.drain() {
+            match news {
+                signin::News::Step(signin::Step::Approve { link, code }) => {
+                    let path = link.strip_prefix(&stack.origin).unwrap();
+                    assert!(!code.is_empty() && !path.contains(&code), "{link} {code}");
+                    stack.approve_connection(path, &code).await;
+                    approved += 1;
+                }
+                signin::News::Step(signin::Step::Failed(why)) => panic!("{why}"),
+                signin::News::Step(_) => {}
+                signin::News::Done(login, agents, note) => {
+                    assert_eq!(approved, 1);
+                    return (*login, agents, note);
+                }
+            }
+        }
+        assert!(Instant::now() < until, "the sign-in did not finish");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// At a screen of this computer one press is enough. Over SSH the browser is somewhere else.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_browser_on_this_computer_comes_back_to_the_command() {
+    let stack = Stack::new().await;
+    let screen = ("DISPLAY", ":0");
+    let (_, typed) = stack.cli_at("Codex", &[screen]).await;
+    assert!(!typed, "the page asked for the code");
+    let far = [screen, ("SSH_CONNECTION", "192.0.2.1 50000 192.0.2.2 22")];
+    let (_, typed) = stack.cli_at("Codex", &far).await;
+    assert!(typed, "the page did not ask for the code");
+}
+
+/// The app and the agents on one computer never act for two people without a word.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn another_person_in_the_app_takes_the_agents_along() {
+    let mut stack = Stack::new().await;
+    let home = Temp::new();
+    let root = home.0.join("zack");
+    let profile = || -> Value {
+        let id = fs::read_to_string(root.join("default-profile")).unwrap();
+        let path = root.join("profiles").join(id.trim()).join("profile.json");
+        serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+    };
+    let owner = async |agent: &Value| -> Id {
+        sqlx::query_scalar("SELECT owner_id FROM actors WHERE workspace_id=$1 AND id=$2")
+            .bind(stack.ws)
+            .bind(text(&agent["actor_id"]).parse::<Id>().unwrap())
+            .fetch_one(&stack.pool)
+            .await
+            .unwrap()
+    };
+    let alive = "SELECT count(*) FROM connections WHERE workspace_id=$1 AND client_id='zack-cli' AND revoked_at IS NULL";
+    let (first, _, note) = app_sign_in(&stack, &home).await;
+    assert_eq!(note, None);
+    let first = first.profile.unwrap().actor_id;
+    let before = profile();
+    assert_eq!(owner(&before).await, first);
+
+    // The same person again: the agents keep the sign-in they have.
+    let (_, agents, note) = app_sign_in(&stack, &home).await;
+    assert_eq!(note, None);
+    assert!(
+        agents.iter().all(|a| a.text == "already connected"),
+        "{agents:?}"
+    );
+    assert_eq!(profile()["connection_id"], before["connection_id"]);
+    assert_eq!(stack.count(alive).await, 1);
+
+    // Somebody else, with the one approval that the app needs anyway.
+    let person: Id = sqlx::query_scalar(
+        "INSERT INTO actors(workspace_id,name,handle,kind,role,verified_email)
+         VALUES($1,'noor','noor','human','member','noor@example.test') RETURNING id",
+    )
+    .bind(stack.ws)
+    .fetch_one(&stack.pool)
+    .await
+    .unwrap();
+    let name: String = sqlx::query_scalar("SELECT name FROM actors WHERE id=$1")
+        .bind(first)
+        .fetch_one(&stack.pool)
+        .await
+        .unwrap();
+    let session = stack.session("noor@example.test").await;
+    let theirs = std::mem::replace(&mut stack.cookie, session);
+    let (second, agents, note) = app_sign_in(&stack, &home).await;
+    assert_eq!(second.profile.unwrap().actor_id, person);
+    assert_eq!(
+        note.as_deref(),
+        Some(&*format!(
+            "Your agents act for you now, no longer for {name}."
+        ))
+    );
+    assert!(
+        agents.iter().all(|a| a.ok && a.text == "connected"),
+        "{agents:?}"
+    );
+    let now = profile();
+    let owned: Id = sqlx::query_scalar("SELECT owner_id FROM actors WHERE id=$1")
+        .bind(text(&now["actor_id"]).parse::<Id>().unwrap())
+        .fetch_one(&stack.pool)
+        .await
+        .unwrap();
+    assert_eq!(owned, person);
+    for file in [".claude.json", ".codex/config.toml"] {
+        let entry = fs::read_to_string(home.0.join(file)).unwrap();
+        assert!(entry.contains(text(&now["profile_id"])), "{entry}");
+        assert!(!entry.contains(text(&before["profile_id"])), "{entry}");
+    }
+    // The earlier sign-in of the agents has ended, here and on the server.
+    let old = root.join("profiles").join(text(&before["profile_id"]));
+    let old: Value = serde_json::from_slice(&fs::read(old.join("profile.json")).unwrap()).unwrap();
+    assert_eq!(old["refresh_token"], "");
+    let ended: bool =
+        sqlx::query_scalar("SELECT revoked_at IS NOT NULL FROM connections WHERE id=$1")
+            .bind(text(&before["connection_id"]).parse::<Id>().unwrap())
+            .fetch_one(&stack.pool)
+            .await
+            .unwrap();
+    assert!(ended);
+    assert_eq!(stack.count(alive).await, 1);
+
+    // The first person comes back and gets the agents back.
+    stack.cookie = theirs;
+    let (_, _, note) = app_sign_in(&stack, &home).await;
+    assert!(note.unwrap().ends_with("no longer for noor."));
+    assert_eq!(profile()["profile_id"], before["profile_id"]);
+    assert_eq!(stack.count(alive).await, 1);
+}
+
+/// Adds somebody to the workspace whose browser approves from now on.
+async fn noor(stack: &mut Stack) -> Id {
+    let person = sqlx::query_scalar(
+        "INSERT INTO actors(workspace_id,name,handle,kind,role,verified_email)
+         VALUES($1,'noor','noor','human','member','noor@example.test') RETURNING id",
+    )
+    .bind(stack.ws)
+    .fetch_one(&stack.pool)
+    .await
+    .unwrap();
+    stack.cookie = stack.session("noor@example.test").await;
+    person
+}
+/// The command that connects the agents may end early, hang or be missing. Then the app does not
+/// know for whom the agents act, and it says so until a later sign-in settles it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unclear_answer_about_the_agents_is_never_taken_for_nobody() {
+    use zack_app::signin::still_open;
+    let mut stack = Stack::new().await;
+    let home = Temp::new();
+    let own = home.0.join("zack/app/profile.json");
+    // Nobody had agents here, so there is nobody else to name.
+    let (_, _, note) = app_sign_in_by(&stack, &home, Some("exit 1")).await;
+    let text = "The agents on this computer are not connected yet.";
+    assert_eq!(
+        (note.as_deref(), still_open(&own).as_deref()),
+        (Some(text), Some(text))
+    );
+    let (_, _, note) = app_sign_in(&stack, &home).await;
+    assert_eq!((note, still_open(&own)), (None, None));
+
+    let person = noor(&mut stack).await;
+    let text = "The agents on this computer may still belong to somebody else.";
+    // Before its first line, after it, and no command at all.
+    let speaks = "echo '{\"event\":\"cleaned\",\"text\":\"x\"}'; exit 1";
+    for first in [Some("exit 1"), Some(speaks), None] {
+        let (login, agents, note) = app_sign_in_by(&stack, &home, first).await;
+        assert_eq!(login.profile.as_ref().unwrap().actor_id, person);
+        assert!(agents.is_empty());
+        assert_eq!(note.as_deref(), Some(text), "{first:?}");
+        // The window reads the same at the next start.
+        let handle = zack_app::sync::start(login, None, || {}).unwrap();
+        assert_eq!(handle.agents.as_deref(), Some(text), "{first:?}");
+    }
+    // The button starts the sign-in again, and this time the agents come along.
+    let (_, agents, note) = app_sign_in(&stack, &home).await;
+    assert!(agents.iter().all(|a| a.ok), "{agents:?}");
+    let note = note.unwrap();
+    assert!(
+        note.starts_with("Your agents act for you now, no longer for "),
+        "{note}"
+    );
+    assert_eq!(still_open(&own), None);
+}
+/// Whatever the command could not do reaches the person, and stays until it is done.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn problems_of_the_command_stay_in_the_app_until_they_are_solved() {
+    use zack_app::signin::still_open;
+    let stack = Stack::new().await;
+    let home = Temp::new();
+    let root = home.0.join("zack");
+    fs::create_dir_all(&root).unwrap();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+    // Where the old file should go is something else.
+    let (place, old) = (
+        root.join("v1-backup"),
+        root.join("ops-0123456789abcdef01234567.json"),
+    );
+    fs::write(&place, "not a folder").unwrap();
+    fs::write(&old, "old").unwrap();
+    let (login, agents, note) = app_sign_in(&stack, &home).await;
+    assert!(agents.iter().all(|a| a.ok), "{agents:?}");
+    let note = note.unwrap();
+    assert!(
+        note.starts_with("Old files of version 1 were not moved."),
+        "{note}"
+    );
+    let handle = zack_app::sync::start(login, None, || {}).unwrap();
+    assert_eq!(handle.agents, Some(note));
+
+    fs::remove_file(&place).unwrap();
+    let (_, _, note) = app_sign_in(&stack, &home).await;
+    assert_eq!(
+        (note, still_open(&root.join("app/profile.json"))),
+        (None, None)
+    );
+    assert!(!old.exists());
+}
+
+/// The button on the first screen of the app: one approval in the browser, then the person is
+/// signed in and the agents on this computer are connected, each with a sign-in of their own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_approval_opens_the_app_and_connects_the_agents() {
+    use zack_app::{signin, sync};
+    let stack = Stack::new().await;
+    let home = Temp::new();
+    let root = home.0.join("zack");
+    let (login, agents, note) = app_sign_in(&stack, &home).await;
+    assert_eq!(note, None);
+    let named: Vec<_> = agents.iter().map(|a| (&*a.name, &*a.text, a.ok)).collect();
+    assert_eq!(
+        named,
+        [
+            ("Claude Code", "connected", true),
+            ("Codex", "connected", true)
+        ]
+    );
+    let file = signin::file(&root);
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!((mode(&file), mode(file.parent().unwrap())), (0o600, 0o700));
+    let agent = Cli {
+        home,
+        profile: Value::Null,
+    };
+    let profile: Value = serde_json::from_slice(&fs::read(agent.profile_path()).unwrap()).unwrap();
+    let person = login.profile.clone().unwrap();
+    assert_ne!(profile["actor_id"], person.actor_id.to_string());
+    assert_ne!(profile["connection_id"], person.connection_id.to_string());
+
+    // The agent suggests. Only the person decides.
+    let draft = json!({ "id": Id::new_v4(), "mode": "draft", "fields": { "title": "Rotate keys" },
+        "evidence": { "note": "Audit", "source_ref": format!("actor:{}", text(&profile["actor_id"])) } });
+    let draft = agent.run(&["op", "issue.create"], &draft.to_string()).await;
+    let draft: Value = serde_json::from_slice(&draft.stdout).unwrap();
+    let decision = json!({ "id": draft["data"]["id"], "expected": draft["data"]["rev"], "decision": "approve" });
+    let refused = agent
+        .run(&["op", "proposal.resolve"], &decision.to_string())
+        .await;
+    assert!(!refused.status.success(), "an agent decided");
+    let decide = async |token: &str| {
+        let key = login.key.clone().unwrap();
+        let path = "/api/v1/op/proposal.resolve";
+        let request = signed(
+            &stack.http,
+            &stack.origin,
+            &key,
+            path,
+            decision.to_string(),
+            token,
+        );
+        let request = request
+            .header("idempotency-key", format!("person-{}", Id::new_v4()))
+            .bearer_auth(token);
+        stack.send(request).await
+    };
+
+    // The app renews its own token, and only when it is due.
+    let http = sync::http_client(&stack.origin).unwrap();
+    let read = || -> Value { serde_json::from_slice(&fs::read(&file).unwrap()).unwrap() };
+    // An access token names its second, so only the refresh token always differs.
+    let first = read()["refresh_token"].clone();
+    signin::renew(&http, &file, None).await;
+    signin::renew(&http, &file, Some("another token")).await;
+    assert_eq!(read()["refresh_token"], first);
+    // An earlier version left the lock readable for everybody.
+    let lock = file.with_file_name("profile.lock");
+    fs::write(&lock, "").unwrap();
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o644)).unwrap();
+    signin::renew(&http, &file, Some(&login.token)).await;
+    assert_eq!(mode(&lock), 0o600);
+    fs::remove_file(&lock).unwrap();
+    let renewed = read();
+    assert!(renewed["refresh_token"] != first && renewed["refresh_token"] != "");
+    decide(text(&renewed["access_token"])).await.is(200);
+
+    // A sign-in that ended stays ended, and says so by having no token left to renew.
+    let revoke = form(&[("token", text(&renewed["refresh_token"]))]);
+    let key = login.key.clone().unwrap();
+    let token = text(&renewed["refresh_token"]);
+    let request = signed(
+        &stack.http,
+        &stack.origin,
+        &key,
+        "/oauth/revoke",
+        revoke,
+        token,
+    );
+    stack.send(request).await.is(200);
+    signin::renew(&http, &file, Some(text(&renewed["access_token"]))).await;
+    assert_eq!(read()["refresh_token"], "");
+    assert_eq!(mode(&lock), 0o600, "a new one too");
+}
+
 #[tokio::test]
 async fn overdue_work_ends_at_startup_and_sigterm_stops_the_server() {
     let backlog = Id::new_v4();
@@ -928,5 +1347,7 @@ async fn overdue_work_ends_at_startup_and_sigterm_stops_the_server() {
 #[path = "desktop/contacts.rs"]
 mod contacts;
 
+#[path = "desktop/wiki.rs"]
+mod wiki;
 #[path = "desktop/writes.rs"]
 mod writes;

@@ -1,0 +1,28 @@
+{
+  "lint": {
+    "enabled": true,
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npm run lint"
+          }
+        ]
+      }
+    ]
+  },
+  "zack": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/home/ada/.nvm/versions/node/v22.11.0/bin/node' '/home/ada/.nvm/versions/node/v22.11.0/bin/zack' 'hook' 'session-start' 'antigravity' '--profile' 'default'"
+          }
+        ]
+      }
+    ]
+  }
+}

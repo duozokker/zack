@@ -287,3 +287,34 @@ fn project_and_workspace_cycle_fields() {
         filter
     );
 }
+
+/// Released listeners refuse a field they do not know. So the new fields travel only when there
+/// is something in them, and the reply to a beat never has any.
+#[test]
+fn receipts_and_lines_are_optional() {
+    let session = json!({"id":Id::nil(),"rev":"1","connection":Id::nil(),"actor":Id::nil(),
+        "state":"idle","listener":true,"last_seen":"2027-01-02T03:04:05Z","acked":"0"});
+    assert_eq!(
+        to_value(from_value::<AgentSession>(session.clone()).unwrap()).unwrap(),
+        session
+    );
+    let receipt = json!({"request":Id::nil(),"state":"open_session",
+        "at":"2027-01-02T03:04:05Z","client":"codex"});
+    let mut row = session;
+    row["receipts"] = json!([receipt]);
+    assert_eq!(
+        to_value(from_value::<AgentSession>(row.clone()).unwrap()).unwrap(),
+        row
+    );
+    let beat = json!({"session_id":Id::nil(),"state":"working","listener":false});
+    assert_eq!(
+        to_value(from_value::<SessionBeatInput>(beat.clone()).unwrap()).unwrap(),
+        beat
+    );
+    let brief =
+        json!({"actor":Id::nil(),"through":"0","open":[],"unread":[],"changes":[],"more":false});
+    assert_eq!(
+        to_value(from_value::<Brief>(brief.clone()).unwrap()).unwrap(),
+        brief
+    );
+}

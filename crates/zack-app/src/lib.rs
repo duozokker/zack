@@ -1,10 +1,13 @@
 //! Zack desktop: a native Rune app over a local replica.
 pub mod app;
 pub mod demo;
+pub mod document;
 pub mod icons;
 pub mod keys;
 pub mod model;
+pub mod platform;
 pub mod scenes;
+pub mod signin;
 pub mod state;
 pub mod store;
 pub mod sync;

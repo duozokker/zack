@@ -4,6 +4,11 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 fn main() -> std::process::ExitCode {
+    zack_app::platform::boot();
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("{}", zack_app::platform::update::version());
+        return std::process::ExitCode::SUCCESS;
+    }
     let run = zack_app::app::Args::parse(std::env::args().skip(1)).and_then(zack_app::app::run);
     match run {
         Ok(()) => std::process::ExitCode::SUCCESS,

@@ -1,15 +1,15 @@
 //! Projects: overview, roadmap, cycles, project page. Also the list of saved views.
 use super::contacts;
-use super::issues::groups;
+use super::issues::{capsule, groups};
 use super::widgets::*;
 use crate::icons;
 use crate::model::*;
 use crate::state::{Act, PTab, Screen, State};
 use rune::{Cx, El, col, el, row};
 
-pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     if let Some(p) = s.proj.as_ref().and_then(|p| s.db.project(p)) {
-        return page(s, p, cx);
+        return page(s, p, cx, room);
     }
     let t = &s.t;
     let mut tabs = vec![("Overview", PTab::Overview), ("Roadmap", PTab::Roadmap)];
@@ -37,6 +37,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             PTab::Roadmap => roadmap(s),
             PTab::Cycles => cycles(s, cx),
         })
+        .children((!s.sel.is_empty()).then(|| capsule(s)))
 }
 
 /// Centered page column: 28 above, 32 beside, at most `w` wide.
@@ -395,7 +396,7 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
 
 // ── Project page ───────────────────────────────────────────────────────────
 
-fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
+fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
     let t = &s.t;
     let (d, n) = s.db.progress(&p.id);
     let health = Health::SET
@@ -423,7 +424,7 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
             .grow(1.0)
             .min_h(0.0)
             .child(top)
-            .child(contacts::view(s, cx));
+            .child(contacts::view(s, cx, room));
     }
     let facts = row()
         .flex_wrap()
@@ -510,19 +511,24 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>) -> El {
             vec![part(Side::Sales, "Sales"), part(Side::Product, "Product")],
         )));
     }
-    col().grow(1.0).min_h(0.0).child(top).child(
-        scroll(&format!("project-{}", p.id))
-            .items_center()
-            .child(inner)
-            .child(
-                col()
-                    .w_full()
-                    .max_w(824.0)
-                    .px(16.0)
-                    .pb(64.0)
-                    .child(groups(s, cx)),
-            ),
-    )
+    col()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(top)
+        .child(
+            scroll(&format!("project-{}", p.id))
+                .items_center()
+                .child(inner)
+                .child(
+                    col()
+                        .w_full()
+                        .max_w(824.0)
+                        .px(16.0)
+                        .pb(64.0)
+                        .child(groups(s, cx)),
+                ),
+        )
+        .children((!s.sel.is_empty()).then(|| capsule(s)))
 }
 
 pub fn saved_views(s: &State) -> El {

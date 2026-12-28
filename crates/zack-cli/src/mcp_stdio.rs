@@ -1,17 +1,21 @@
 //! MCP over stdin and stdout, one JSON-RPC message per line.
 use crate::{
+    asks::{self, Read},
+    bridge::Bridge,
     client::{Client, MAX_RESULT, Reply},
     dir::{Dir, effective_uid},
+    door::own,
     error::{Error, Result},
     jsonc,
     profile::Store,
+    seat::{self, Host},
 };
 use serde_json::{Map, Value, json};
 use std::{
     collections::HashMap,
     os::unix::fs::MetadataExt,
     path::Path,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
     time::Duration,
 };
 use tokio::{
@@ -36,11 +40,36 @@ const MAX_LINE: u64 = 16 * 1024 * 1024;
 /// Longest wait that still leaves room to answer inside the execute deadline.
 const EXECUTE_WAIT: u64 = 8;
 
+/// The client name of `zack connect` when it checks an installed entry.
+pub const CHECK: &str = "zack-connect";
+/// What a client shows its model when a session starts. The text never changes, because clients
+/// keep the first one they saw. What waits right now is in `prime`.
+fn instructions(woken: bool) -> String {
+    let answer = match woken {
+        true => "Zack wakes this session when the answer is there.",
+        false => "The answer waits in prime when this session continues.",
+    };
+    format!(
+        "Zack holds this team's issues, decisions, approvals and knowledge. Start with the operation prime: it lists what waits for you. When a person or another agent has to answer, send the request, save your state in the issue's Stand and end your turn. {answer} Only request.list with its id proves an answer."
+    )
+}
+
+/// One call of a tool.
+struct Turn<'a> {
+    /// What the client says about it.
+    meta: &'a Value,
+    /// What the agent gets to know with the reply.
+    reads: Mutex<Vec<Read>>,
+}
+
 pub struct Server {
     store: Store,
     profile: Option<String>,
     code: bool,
     client: Mutex<Option<Arc<Client>>>,
+    /// The client that started this process, if Zack can wake its sessions.
+    host: OnceLock<Host>,
+    bridge: Mutex<Option<Arc<Bridge>>>,
 }
 
 impl Server {
@@ -50,6 +79,8 @@ impl Server {
             profile,
             code,
             client: Mutex::new(None),
+            host: OnceLock::new(),
+            bridge: Mutex::new(None),
         }
     }
     /// Opened on first use, so the handshake works before anyone has signed in.
@@ -62,6 +93,21 @@ impl Server {
         let client = Arc::new(Client::open(self.store.clone(), &id)?);
         *slot = Some(client.clone());
         Ok(client)
+    }
+
+    /// The line to the listener. Starts as soon as somebody is signed in.
+    fn bridge(&self) -> Option<Arc<Bridge>> {
+        let host = *self.host.get()?;
+        let mut slot = self.bridge.lock().unwrap_or_else(PoisonError::into_inner);
+        if slot.is_none() {
+            let bridge = Bridge::new(host, self.client().ok()?);
+            // Without it everything works except being woken.
+            let bridge = bridge.map_err(|e| eprintln!("Zack cannot wake this session: {e}"));
+            let bridge = bridge.ok()?;
+            tokio::spawn(bridge.clone().run());
+            *slot = Some(bridge);
+        }
+        slot.clone()
     }
 
     /// Removes expired results of the profile this process opened, if any.
@@ -134,7 +180,15 @@ impl Server {
                 continue;
             };
             if method != "tools/call" {
-                write_line(&output, &self.answer(&id, &method, &message["params"])).await?;
+                if method == "initialize" {
+                    let name = message["params"]["clientInfo"]["name"].as_str();
+                    if let Some(host) = name.and_then(Host::of_client) {
+                        let _ = self.host.set(host);
+                        self.bridge();
+                    }
+                }
+                let reply = self.answer(&id, &method, &message["params"]);
+                write_line(&output, &reply).await?;
                 continue;
             }
             // Calls run side by side, so a long wait never blocks a ping or a cancellation.
@@ -144,14 +198,21 @@ impl Server {
             let handle = calls.spawn({
                 let name = name.clone();
                 async move {
-                    let reply = match server.call(&message["params"]).await {
-                        Ok(result) => success(&id, &result.to_string()),
-                        Err(why) => failure(&id, -32602, &why),
+                    let (reply, reads) = match server.call(&message["params"]).await {
+                        Ok((result, reads)) => (success(&id, &result.to_string()), reads),
+                        Err(why) => (failure(&id, -32602, &why), vec![]),
                     };
                     done.lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .remove(&name);
-                    let _ = write_line(&output, &reply).await;
+                    // An agent has read only what reached its client.
+                    if write_line(&output, &reply).await.is_ok()
+                        && let Some(bridge) = server.bridge()
+                    {
+                        for read in reads {
+                            bridge.read(read).await;
+                        }
+                    }
                 }
             });
             entries.insert(name, handle);
@@ -172,8 +233,10 @@ impl Server {
                     .iter()
                     .find(|v| Some(**v) == asked)
                     .unwrap_or(&VERSIONS[0]);
+                let woken = self.host.get().is_some_and(|host| !seat::hosted(*host));
                 let result = json!({"protocolVersion":version,"capabilities":{"tools":{}},
-                    "serverInfo":{"name":"zack","version":SERVER_VERSION}});
+                    "serverInfo":{"name":"zack","version":SERVER_VERSION},
+                    "instructions":instructions(woken)});
                 success(id, &result.to_string())
             }
             "ping" => success(id, "{}"),
@@ -190,7 +253,8 @@ impl Server {
     }
 
     /// `Err` is a protocol error. Failures of the operation are results the model can read.
-    async fn call(&self, params: &Value) -> Result<Value, String> {
+    /// With it comes what the agent learns, once the result is written out.
+    async fn call(&self, params: &Value) -> Result<(Value, Vec<Read>), String> {
         let name = params["name"].as_str().ok_or("params.name is required")?;
         let empty = json!({});
         let arguments = params.get("arguments").unwrap_or(&empty);
@@ -204,18 +268,28 @@ impl Server {
         if !known {
             return Err(format!("Unknown tool: {name}"));
         }
+        let turn = &Turn {
+            meta: &params["_meta"],
+            reads: Mutex::default(),
+        };
         let result = match name {
-            "execute" => self.execute(arguments).await,
-            "apply" => self.apply(arguments).await,
-            group => self.grouped(group, arguments).await,
+            "execute" => self.execute(arguments, turn).await,
+            "apply" => self.apply(arguments, turn).await,
+            group => self.grouped(group, arguments, turn).await,
         };
         self.sweep();
-        Ok(result
-            .and_then(|value| self.fit(value))
-            .unwrap_or_else(|e| tool_result(&json!({"error":e.to_api()}), true)))
+        let mut reads = turn.reads.lock().unwrap_or_else(PoisonError::into_inner);
+        let reads = std::mem::take(&mut *reads);
+        // Somebody waited for this one, so it is worth its place.
+        let most = OFFLOAD_ABOVE * if reads.is_empty() { 1 } else { 4 };
+        let (result, whole) = result
+            .and_then(|value| self.fit(value, most))
+            .unwrap_or_else(|e| (tool_result(&json!({"error":e.to_api()}), true), false));
+        // Of a long result the agent has only the name of a file so far.
+        Ok((result, if whole { reads } else { vec![] }))
     }
 
-    async fn grouped(&self, group: &str, arguments: &Value) -> Result<Value> {
+    async fn grouped(&self, group: &str, arguments: &Value, turn: &Turn<'_>) -> Result<Value> {
         let arguments = closed(arguments, &["op", "input", "idempotency_key"])?;
         let (op, input) = item(arguments)?;
         if op.group != Some(group) {
@@ -225,18 +299,58 @@ impl Server {
             }));
         }
         let key = optional_key(arguments)?;
-        Ok(self.dispatch(op, input, key).await?.body)
+        Ok(self.dispatch(op, input, key, turn).await?.body)
     }
-    async fn dispatch(&self, op: &Operation, input: &Value, key: Option<&str>) -> Result<Reply> {
+    async fn dispatch(
+        &self,
+        op: &Operation,
+        input: &Value,
+        key: Option<&str>,
+        turn: &Turn<'_>,
+    ) -> Result<Reply> {
         refuse_private(op, input)?;
-        let mut reply = self.client()?.call_op(op.name, input, key).await?;
-        if op.name == "ops" {
-            hide_private_ops(&mut reply.body, input);
+        let client = self.client()?;
+        let call = async {
+            // An older server does not know the field.
+            if op.name == "prime" && input.get("lines").is_none() {
+                let mut input = input.clone();
+                input["lines"] = true.into();
+                match client.call_op(op.name, &input, key).await {
+                    Err(e) if e.api_code() == Some(ErrorCode::InvalidInput) => {}
+                    reply => return reply,
+                }
+            }
+            client.call_op(op.name, input, key).await
+        };
+        let Some(bridge) = self.bridge() else {
+            let mut reply = call.await?;
+            if self.host.get().is_some() {
+                asks::note(op.name, input, &mut reply.body);
+            }
+            return Ok(shown(op, input, reply));
+        };
+        let noted = bridge.before(turn.meta, &[(op.name, input)]).await;
+        let reply = match asks::asks_for_all(op.name, input) {
+            true => bridge.waiting(turn.meta).await.map(Reply::from),
+            false => call.await,
+        };
+        // Without an answer it may have arrived.
+        let refused = match &reply {
+            Ok(reply) => reply.staged,
+            Err(e) => e.api_code().is_some(),
+        };
+        let data = reply.as_ref().map(Reply::data);
+        let replies: Vec<_> = data.iter().map(|data| (op.name, input, *data)).collect();
+        let after = bridge.after(turn.meta, noted, refused, &replies).await;
+        let mut reply = reply?;
+        turn.learns(after, &mut reply.body);
+        if op.name == "prime" {
+            bridge.own_lines(turn.meta, &mut reply.body["data"]).await;
         }
-        Ok(reply)
+        Ok(shown(op, input, reply))
     }
 
-    async fn execute(&self, arguments: &Value) -> Result<Value> {
+    async fn execute(&self, arguments: &Value, turn: &Turn<'_>) -> Result<Value> {
         let arguments = closed(arguments, &["reads"])?;
         let reads = items(arguments, "reads", Kind::Read)?;
         let deadline = Instant::now() + EXECUTE_DEADLINE;
@@ -248,21 +362,21 @@ impl Server {
                     input["seconds"] = json!(EXECUTE_WAIT);
                 }
             }
-            let result = tokio::time::timeout_at(deadline, self.dispatch(op, &input, None))
+            let result = tokio::time::timeout_at(deadline, self.dispatch(op, &input, None, turn))
                 .await
                 .unwrap_or_else(|_| Err(Error::Network("No answer within 10 seconds.".into())));
             result.map_or_else(|e| json!({"error":e.to_api()}), |reply| reply.body)
         });
         Ok(json!({"results":join_all(calls).await}))
     }
-    async fn apply(&self, arguments: &Value) -> Result<Value> {
+    async fn apply(&self, arguments: &Value, turn: &Turn<'_>) -> Result<Value> {
         let outer = closed(arguments, &["writes", "idempotency_key"])?;
         let writes = items(outer, "writes", Kind::Write)?;
         let key = optional_key(outer)?.ok_or_else(|| {
             Error::invalid("apply needs an idempotency_key of 16 to 128 characters.")
         })?;
         if let [(op, input)] = writes.as_slice() {
-            let reply = self.dispatch(op, input, Some(key)).await?;
+            let reply = self.dispatch(op, input, Some(key), turn).await?;
             return Ok(if reply.staged {
                 json!({"pending":reply.data()})
             } else {
@@ -273,25 +387,39 @@ impl Server {
             refuse_private(op, input)?;
         }
         // Several writes commit together or not at all, which only the server can do.
-        let result = self
-            .client()?
-            .mcp_tool("/mcp/code", "apply", arguments)
-            .await?;
-        let text = result["content"][0]["text"].as_str().unwrap_or_default();
-        let value: Value = serde_json::from_str(text)
-            .map_err(|_| Error::Network("The server sent an unreadable MCP result.".into()))?;
-        match serde_json::from_value(value["error"].clone()) {
-            Ok(error) => Err(Error::Api(Box::new(error))),
-            Err(_) => Ok(value),
+        let client = self.client()?;
+        let named: Vec<(&str, &Value)> = writes.iter().map(|(op, i)| (op.name, *i)).collect();
+        let bridge = self.bridge();
+        let noted = match &bridge {
+            Some(bridge) => Some(bridge.before(turn.meta, &named).await),
+            None => None,
+        };
+        let result = client.mcp_tool("/mcp/code", "apply", arguments).await;
+        let mut result = result.and_then(|result| applied(&result));
+        if let (Some(bridge), Some(noted)) = (bridge, noted) {
+            let (refused, results) = match &result {
+                Ok(value) => (value.get("results").is_none(), value["results"].as_array()),
+                Err(e) => (e.api_code().is_some(), None),
+            };
+            let results = results.into_iter().flatten();
+            let replies: Vec<(&str, &Value, &Value)> = (named.iter().zip(results))
+                .map(|((op, input), reply)| (*op, *input, &reply["data"]))
+                .collect();
+            let after = bridge.after(turn.meta, noted, refused, &replies).await;
+            if let Ok(value) = &mut result {
+                turn.learns(after, value);
+            }
         }
+        result
     }
 
     /// The result itself, or a private file with a short preview when it would flood the
-    /// context. Like the server, this measures the whole result object before framing.
-    fn fit(&self, value: Value) -> Result<Value> {
+    /// context. Like the server, this measures the whole result object before framing. Returns
+    /// whether it is the whole result.
+    fn fit(&self, value: Value, most: usize) -> Result<(Value, bool)> {
         let result = tool_result(&value, false);
-        if result.to_string().len() <= OFFLOAD_ABOVE {
-            return Ok(result);
+        if result.to_string().len() <= most {
+            return Ok((result, true));
         }
         let text = value.to_string();
         if text.len() > MAX_RESULT {
@@ -313,7 +441,33 @@ impl Server {
         );
         dir.create_new(&name, text.as_bytes(), 0o600)?;
         let file = dir.path().join(name);
-        Ok(tool_result(&preview(&file, &value), false))
+        Ok((tool_result(&preview(&file, &value), false), false))
+    }
+}
+impl Turn<'_> {
+    fn learns(&self, (read, lost): (Option<Read>, bool), reply: &mut Value) {
+        if lost {
+            asks::say_lost(reply);
+        }
+        let mut reads = self.reads.lock().unwrap_or_else(PoisonError::into_inner);
+        reads.extend(read);
+    }
+}
+
+fn shown(op: &Operation, input: &Value, mut reply: Reply) -> Reply {
+    if op.name == "ops" {
+        hide_private_ops(&mut reply.body, input);
+    }
+    reply
+}
+/// The server puts a refusal of all writes into the text of its result.
+fn applied(result: &Value) -> Result<Value> {
+    let text = result["content"][0]["text"].as_str().unwrap_or_default();
+    let value: Value = serde_json::from_str(text)
+        .map_err(|_| Error::Network("The server sent an unreadable MCP result.".into()))?;
+    match serde_json::from_value(value["error"].clone()) {
+        Ok(error) => Err(Error::Api(Box::new(error))),
+        Err(_) => Ok(value),
     }
 }
 
@@ -543,7 +697,7 @@ pub fn purge_offloads(profile: &Dir, max_age: Duration) {
         // An unreadable or future timestamp counts as new.
         let age = meta.modified().ok().and_then(|t| t.elapsed().ok());
         if age.unwrap_or_default() >= max_age {
-            let _ = dir.remove(&name);
+            let _ = own::remove(&dir, &name);
         }
     }
 }

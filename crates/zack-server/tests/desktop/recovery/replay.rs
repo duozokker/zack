@@ -59,8 +59,7 @@ async fn play(trace: Vec<u8>) {
         };
         let local = format!("Local {n}-{flags}");
         let remote = format!("Remote {n}-{flags}");
-        relay_task.abort();
-        assert!(relay_task.await.unwrap_err().is_cancelled());
+        disconnect(&mut offline, relay_task, &a, &left).await;
 
         // Cancel a local action before sending anything. This also proves the link is down.
         offline.state.apply(Act::Open(id.into()));

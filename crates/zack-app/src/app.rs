@@ -1,8 +1,8 @@
 //! Window, fonts and wiring.
 use crate::state::State;
 use crate::sync::Login;
-use crate::{keys, scenes, store, sync, views};
-use rune::{App, AppSpec, Tx, Waker};
+use crate::{keys, platform, scenes, signin, store, sync, views};
+use rune::{App, AppSpec, KeyEvent, Tx, Waker};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
@@ -30,8 +30,8 @@ pub struct Args {
 pub enum Start {
     /// The demo workspace, asked for by a flag. Always looks the same.
     Mock,
-    /// Nothing is connected yet: the demo workspace, and it says so. With what went wrong, if anything did.
-    Demo(Option<String>),
+    /// Nobody is signed in. With the server the agents here use, and what went wrong, if anything did.
+    Welcome(Option<String>, Option<String>),
     Live(Box<Login>),
 }
 impl Args {
@@ -62,7 +62,7 @@ impl Args {
         }
         Ok(out)
     }
-    /// Flags win. Without any, the workspace `zack connect` saved on this device opens. `still` is
+    /// Flags win. Without any, the person's own sign-in on this device opens. `still` is
     /// set for scenes and snapshots, which must not depend on this device.
     pub fn start(
         self,
@@ -92,11 +92,7 @@ impl Args {
             if still {
                 return Ok(Start::Mock);
             }
-            return Ok(match discover(env) {
-                Ok(Some(login)) => Start::Live(login.into()),
-                Ok(None) => Start::Demo(None),
-                Err(e) => Start::Demo(Some(e)),
-            });
+            return Ok(discover(env));
         };
         let origin = sync::canonical_origin(&origin)?;
         let token = self
@@ -114,30 +110,24 @@ impl Args {
     }
 }
 
-/// The profile `zack connect` saved here, looked up in the same places as the CLI.
-fn discover(env: impl Fn(&str) -> Option<OsString>) -> Result<Option<Login>, String> {
-    let dir = |k: &str, tail: &str| {
-        env(k)
-            .filter(|v| !v.is_empty())
-            .map(|v| PathBuf::from(v).join(tail))
+/// The person's sign-in on this device. The profiles of agents never open here, because the app
+/// would act as an agent. They only tell which server to ask.
+fn discover(env: impl Fn(&str) -> Option<OsString>) -> Start {
+    let Some(root) = signin::root(env) else {
+        return Start::Welcome(None, None);
     };
-    let homes = match dir("ZACK_HOME", "") {
-        Some(home) => vec![home],
-        None => [
-            dir("XDG_CONFIG_HOME", "zack"),
-            dir("HOME", ".config/zack"),
-            dir("HOME", ".zack"),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
+    let origin = || {
+        let agent = || Login::from_profile(&saved(&root).ok()??).ok();
+        agent().map(|a| a.origin).or_else(|| signin::server(&root))
     };
-    for home in homes {
-        if let Some(file) = saved(&home)? {
-            return Login::from_profile(&file).map(Some);
-        }
+    let file = signin::file(&root);
+    if !file.exists() {
+        return Start::Welcome(origin(), None);
     }
-    Ok(None)
+    match Login::from_profile(&file) {
+        Ok(login) => Start::Live(login.into()),
+        Err(e) => Start::Welcome(origin(), Some(e)),
+    }
 }
 /// The default profile below `home`, or the only one. The CLI writes `default-profile` and
 /// `profiles/<id>/profile.json`; the flat `default` and `profiles/<id>.json` work too.
@@ -173,7 +163,7 @@ fn saved(home: &Path) -> Result<Option<PathBuf>, String> {
     }
 }
 
-fn data_dir() -> Option<PathBuf> {
+pub(crate) fn data_dir() -> Option<PathBuf> {
     let env = |k: &str| {
         std::env::var_os(k)
             .filter(|v| !v.is_empty())
@@ -188,12 +178,23 @@ fn data_dir() -> Option<PathBuf> {
     };
     Some(base.join("zack-app"))
 }
-/// One replica per server, workspace, actor and connection, wherever the profile file is.
+/// One replica per server, workspace, and actor, wherever the profile file is.
 fn replica(login: &Login) -> Option<PathBuf> {
-    Some(data_dir()?.join(login.identity().file_name()))
+    Some(data_dir()?.join(login.identity().work_file()))
 }
 
 static WAKER: OnceLock<Waker> = OnceLock::new();
+/// Asks the window to look for news. Runs on worker threads.
+pub fn wake() {
+    if let Some(w) = WAKER.get() {
+        w();
+    }
+}
+/// Starts the replica of this login.
+pub fn open(login: Login) -> Result<sync::Handle, String> {
+    let path = replica(&login);
+    sync::start(login, path, wake)
+}
 
 fn setup(_: &mut State, waker: Waker) {
     // The first poll arms timers and drains what the worker already has.
@@ -201,7 +202,11 @@ fn setup(_: &mut State, waker: Waker) {
     let _ = WAKER.set(waker);
 }
 fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
-    s.poll(now, tx)
+    let changed = s.poll(now, tx);
+    platform::poll(s, now, tx) | changed
+}
+fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
+    platform::context::keys(s, e, tx) || platform::menu::keys(s, e, tx) || keys::capture(s, e, tx)
 }
 
 pub fn spec() -> AppSpec<State> {
@@ -216,17 +221,27 @@ pub fn spec() -> AppSpec<State> {
     }
 }
 
-/// The queued writes of a cache file as JSON, for a person to read or keep.
+/// What a cache file holds that no server has, as JSON for a person to read or keep: the queued writes
+/// and those a server refused, with what it said.
 fn export(file: &Path) -> Result<String, String> {
     let broken = |e: &dyn std::fmt::Display| format!("{}: {e}", file.display());
-    let edits: Vec<_> = store::unsent(file)
-        .map_err(|e| broken(&e))?
-        .into_iter()
-        .map(|p| {
-            serde_json::json!({"key": p.key, "op": p.op, "input": p.input, "base_rev": p.base_rev})
-        })
-        .collect();
+    let edits = store::export(file).map_err(|e| broken(&e))?;
     serde_json::to_string_pretty(&edits).map_err(|e| broken(&e))
+}
+
+/// What there is one window of. The first screen turns into the workspace without another start, so
+/// both have the name of the file that the person's own sign-in is in.
+fn window_name(start: &Start, own: Option<&Path>) -> Option<String> {
+    let of = |file: &Path| format!("own {}", file.display());
+    match start {
+        Start::Mock => None,
+        Start::Welcome(..) => Some(own.map(of).unwrap_or_default()),
+        Start::Live(login) => {
+            let file = login.profile.as_ref().map(|p| p.path.as_path());
+            let file = file.filter(|f| Some(*f) == own);
+            Some(file.map_or_else(|| login.identity().work_file(), of))
+        }
+    }
 }
 
 pub fn run(args: Args) -> Result<(), String> {
@@ -235,29 +250,37 @@ pub fn run(args: Args) -> Result<(), String> {
         return writeln!(std::io::stdout(), "{}", export(file)?).map_err(|e| e.to_string());
     }
     // Snapshots and scripts must not depend on this machine's saved theme.
-    let still = std::env::args()
-        .any(|a| matches!(a.as_str(), "--snap" | "--tree" | "--scene" | "--script"));
+    let still = platform::still();
+    let start = args.start(still, |k| std::env::var_os(k))?;
+    let own = signin::root(|k| std::env::var_os(k)).map(|root| signin::file(&root));
+    let what = window_name(&start, own.as_deref());
+    if !platform::claim(what.as_deref(), data_dir().as_deref())? {
+        return Ok(());
+    }
     let prefs = data_dir().filter(|_| !still).map(|d| d.join("theme"));
-    let mut state = match args.start(still, |k| std::env::var_os(k))? {
-        Start::Mock => State::mock(),
-        Start::Demo(problem) => State::demo(problem),
-        Start::Live(login) => {
-            let path = replica(&login);
-            let handle = sync::start(*login, path, || {
-                if let Some(w) = WAKER.get() {
-                    w();
-                }
-            })?;
-            State::live(handle)
+    let mut state = match start {
+        Start::Mock => {
+            let mut s = State::mock();
+            if !still {
+                s.shell.rehearsal = platform::notify::Rehearsal::from_env();
+            }
+            s
         }
+        Start::Welcome(origin, problem) => State::welcome(origin, problem),
+        Start::Live(login) => State::live(open(*login)?),
     };
     if let Some(p) = prefs {
         state = state.with_prefs(p);
     }
-    App::new(spec())
+    state.shell.pretend = std::env::var("ZACK_FRAME")
+        .ok()
+        .filter(|_| still)
+        .and_then(|f| platform::frame::pretend(&f));
+    let app = App::new(spec())
+        .color_scheme(platform::frame::scheme(state.t.theme))
         .with_state(state)
-        .on_key_capture(keys::capture)
-        .run();
+        .on_key_capture(capture);
+    platform::attach(app, data_dir()).run();
     Ok(())
 }
 
@@ -308,54 +331,71 @@ mod tests {
         match start {
             Start::Live(l) => *l,
             Start::Mock => panic!("mock"),
-            Start::Demo(e) => panic!("demo: {e:?}"),
+            Start::Welcome(_, e) => panic!("welcome: {e:?}"),
         }
     }
     /// 32 bytes of 7.
     const KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
 
     #[test]
-    fn a_bare_launch_opens_the_saved_workspace() {
+    fn a_bare_launch_opens_the_persons_own_sign_in() {
         let home = Home::new();
-        home.profile("profiles/one-00000001/profile.json", "first", KEY);
-        // The only profile needs no default.
-        assert_eq!(live(home.start("")).token, "first");
-        home.profile("profiles/two-00000002/profile.json", "second", KEY);
-        assert!(matches!(home.start(""), Start::Demo(Some(e)) if e.contains("--profile")));
-        home.write("default-profile", "two-00000002");
+        // What an agent uses never opens as the person. It only names the server.
+        home.profile("profiles/one-00000001/profile.json", "agent", KEY);
+        let start = home.start("");
+        let Start::Welcome(origin, None) = start else {
+            panic!("opened an agent's profile")
+        };
+        assert_eq!(origin.as_deref(), Some("http://127.0.0.1:1"));
+        home.profile("app/profile.json", "person", KEY);
         let login = live(home.start(""));
         assert_eq!(
             (login.token.as_str(), login.key.is_some()),
-            ("second", true)
+            ("person", true)
         );
         let s = State::live(sync::start(login, None, || {}).unwrap());
-        assert!(s.live.is_some() && s.bound && !s.demo);
+        assert!(s.live.is_some() && !s.demo && s.welcome.is_none());
+        // The window that asked for the sign-in is still the only one of this workspace.
+        let own = home.0.join("app/profile.json");
+        let name = |start: &Start| window_name(start, Some(&own)).unwrap();
+        assert_eq!(name(&home.start("")), name(&Start::Welcome(None, None)));
+        let agent = home.0.join("profiles/one-00000001/profile.json");
+        let agent = home.start(&format!("--profile {}", agent.display()));
+        assert_ne!(name(&agent), name(&home.start("")));
     }
     #[test]
-    fn flat_profiles_work_and_no_installation_key_means_unbound() {
+    fn a_named_profile_opens_without_an_installation_key() {
         let home = Home::new();
         home.profile("profiles/work.json", "flat", "");
-        home.profile("profiles/other.json", "other", KEY);
-        home.write("default", "work\n");
-        let login = live(home.start(""));
+        let file = home.0.join("profiles/work.json");
+        let login = live(home.start(&format!("--profile {}", file.display())));
         assert_eq!(login.token, "flat");
         let s = State::live(sync::start(login, None, || {}).unwrap());
-        assert!(s.live.is_some() && !s.bound);
+        assert!(s.live.is_some());
     }
     #[test]
-    fn without_a_profile_the_demo_says_so() {
+    fn the_first_start_asks_for_a_sign_in_and_invents_nothing() {
         let home = Home::new();
         // Zack v1 kept its files in the same folder.
         home.write("config.json", "{}");
-        assert!(matches!(home.start(""), Start::Demo(None)));
-        assert!(State::demo(None).demo);
-        home.write("profiles/bad.json", "{");
-        assert!(matches!(home.start(""), Start::Demo(Some(e)) if e.contains("bad.json")));
+        assert!(matches!(home.start(""), Start::Welcome(None, None)));
+        // The installer leaves the address of the server it came from. Garbage is no address.
+        home.write("server", "https://zack.example/\n");
+        let known =
+            |s: Start| matches!(s, Start::Welcome(Some(o), None) if o == "https://zack.example");
+        assert!(known(home.start("")));
+        home.write("server", "ftp://zack.example");
+        assert!(matches!(home.start(""), Start::Welcome(None, None)));
+        let s = State::welcome(None, None);
+        assert!(s.db.issues.is_empty() && s.db.who.is_empty() && !s.demo);
+        assert!(State::demo().demo);
+        home.write("app/profile.json", "{");
+        assert!(matches!(home.start(""), Start::Welcome(_, Some(e)) if e.contains("profile.json")));
     }
     #[test]
     fn mock_and_scenes_never_look_at_this_device() {
         let home = Home::new();
-        home.profile("profiles/work.json", "t", KEY);
+        home.profile("app/profile.json", "t", KEY);
         assert!(matches!(home.start("--mock"), Start::Mock));
         assert!(matches!(
             home.start("--mock --url https://z.example"),
@@ -368,7 +408,7 @@ mod tests {
     }
     #[test]
     fn a_replica_belongs_to_an_identity_not_to_a_file_name() {
-        const FILE: &str = "profiles/work.json";
+        const FILE: &str = "app/profile.json";
         let origin = "https://z.example";
         let open = |origin: &str, ids| {
             let home = Home::new();
@@ -378,11 +418,11 @@ mod tests {
         let mine = open(origin, [1, 2, 3]);
         // Another spelling of the same server in another home is still the same login.
         assert_eq!(mine, open("https://Z.example:443/", [1, 2, 3]));
+        assert_eq!(mine, open(origin, [1, 2, 9]));
         let mut files = vec![
             mine,
             open(origin, [9, 2, 3]),
             open(origin, [1, 9, 3]),
-            open(origin, [1, 2, 9]),
             // One lossy name before: every character but letters and digits became a dash.
             open("https://z-example", [1, 2, 3]),
         ];
@@ -392,14 +432,16 @@ mod tests {
         }
         files.sort();
         files.dedup();
-        assert_eq!(files.len(), 7);
+        assert_eq!(files.len(), 6);
 
         let home = Home::new();
         home.write(
             FILE,
             r#"{"origin": "https://z.example", "access_token": "t"}"#,
         );
-        assert!(matches!(home.start(""), Start::Demo(Some(e)) if e.contains("no workspace_id")));
+        assert!(
+            matches!(home.start(""), Start::Welcome(_, Some(e)) if e.contains("no workspace_id"))
+        );
     }
     #[test]
     fn a_profile_keeps_its_server_and_cleartext_stays_on_this_machine() {
@@ -445,9 +487,18 @@ mod tests {
             input: serde_json::json!({"id": "i1", "patch": {"title": "Kept"}}),
             base_rev: "4".into(),
         };
-        store::Store::open(Some(&file))
+        let mut cache = store::Store::open(Some(&file)).unwrap();
+        cache.push(&write).unwrap();
+        // Words of a page that waits for a decision, or is no longer there.
+        let page = serde_json::json!({"op": "page.save", "input": {"markdown": "My words"}});
+        let why = serde_json::json!({"code": "not_found"});
+        drop(cache);
+        rusqlite::Connection::open(&file)
             .unwrap()
-            .push(&write)
+            .execute(
+                "INSERT INTO conflicts(key,local,remote) VALUES('p',?1,?2)",
+                [page.to_string(), why.to_string()],
+            )
             .unwrap();
         let flags = ["--unsent".into(), file.display().to_string()];
         let asked = Args::parse(flags).unwrap().unsent.unwrap();
@@ -456,6 +507,10 @@ mod tests {
         assert_eq!(
             (&edits[0]["op"], &edits[0]["input"]),
             (&"issue.update".into(), &write.input)
+        );
+        assert_eq!(
+            (&edits[1]["op"], &edits[1]["input"], &edits[1]["refused"]),
+            (&page["op"], &page["input"], &why)
         );
         // A wrong name is an error, not a new empty file.
         let missing = home.0.join("missing.sqlite3");

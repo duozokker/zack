@@ -1,9 +1,10 @@
 //! Keyboard. Every shortcut ends in the same [`Act`] a click would send, and lands in the next frame.
 use crate::model::*;
+use crate::signin::Step;
 use crate::state::contacts::ContactAct;
 use crate::state::*;
 use crate::theme::{Accent, Theme};
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent, KeyFallback, Mods, Tx};
 
 enum K<'a> {
     Char(&'a str),
@@ -44,9 +45,98 @@ fn digit(k: &K) -> Option<usize> {
     }
 }
 
+/// Fields in which Enter starts a new line.
+const LINES: [&str; 3] = ["new-details", "issue-desc", "block-edit"];
+/// Whether this key runs a command here. A held key may type and move, but it runs nothing twice:
+/// Enter would answer one question after the other.
+fn commands(s: &State, k: &K, e: &KeyEvent, tx: &Tx) -> bool {
+    // These layers take the keys themselves, whatever field lies behind them.
+    let layer = matches!(
+        s.ov,
+        Some(Overlay::Menu(_) | Overlay::Peek { .. } | Overlay::Theme | Overlay::Keys)
+    );
+    if e.is_command('k') {
+        true
+    } else if tx.text_focused() && !layer {
+        let line = tx.focused().is_some_and(|f| LINES.contains(&f));
+        matches!(k, K::Esc) || (matches!(k, K::Enter) && (e.mods.cmd || !line))
+    } else {
+        step(k) == 0 && !matches!(k, K::Left | K::Right | K::Tab | K::Other)
+    }
+}
+/// A layer uses up every key. One that was meant for the question behind it says so.
+fn behind(s: &mut State, k: &K, tx: &mut Tx) -> bool {
+    let answers = digit(k).is_some() || matches!(k, K::Enter | K::Char("e" | "E" | "h" | "H"));
+    if answers && s.screen == Screen::Inbox && s.open.is_none() {
+        s.tell_covered(tx);
+    }
+    true
+}
+
+/// The only keys that go through while a broken-off reply holds the keyboard: they close or hide the
+/// window, or are nothing but a modifier or a lock. Any other key does nothing, known here or not.
+fn passes(e: &KeyEvent, tx: &Tx) -> bool {
+    let window = matches!(
+        tx.key_fallback(),
+        Some(KeyFallback::Close | KeyFallback::Minimize | KeyFallback::WindowMenu)
+    );
+    let app = matches!(e.key, Key::Command('q' | 'w' | 'h' | 'm'));
+    let alone = matches!(
+        e.key,
+        Key::Modifier { .. } | Key::CapsLock | Key::NumLock | Key::ScrollLock
+    );
+    window || app || alone
+}
+
 /// `on_key_capture`: true means the key is used up.
 pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     let k = key(e);
+    if s.ov.is_none()
+        && let Some(w) = &s.welcome
+    {
+        let idle = matches!(w.step, Step::Ready | Step::Failed(_));
+        let act = match k {
+            K::Enter if idle && tx.focused().is_none() => Act::SignIn,
+            K::Esc if !idle || s.live.is_some() => Act::SignInCancel,
+            _ => return false,
+        };
+        s.pointer = false;
+        tx.instant();
+        s.run(act, tx);
+        return true;
+    }
+    if s.broken().is_some() && !passes(e, tx) {
+        if matches!(k, K::Esc) && e.mods == Mods::default() && !tx.key_repeat() {
+            tx.instant();
+            s.go_on();
+        } else {
+            s.held_back(e.is_command('c'), tx);
+        }
+        return true;
+    }
+    // News took the field away in which somebody was writing. What they go on typing is no command.
+    let chord = e.mods.cmd || e.mods.ctrl || e.mods.alt;
+    let letter = matches!(k, K::Char(_));
+    if !matches!(k, K::Other)
+        && !chord
+        && !passes(e, tx)
+        && s.astray(letter, matches!(k, K::Esc), tx)
+    {
+        return true;
+    }
+    // A menu went away under the finger: the key that was meant for it lands nowhere. A key that is
+    // still held does not count as that one.
+    if s.menu_lost && !matches!(k, K::Other) && !passes(e, tx) {
+        s.menu_lost = tx.key_repeat();
+        let arrow = matches!(k, K::Up | K::Down | K::Left | K::Right);
+        let aimed = arrow || matches!(k, K::Enter | K::Esc) || digit(&k).is_some();
+        if aimed && !tx.text_focused() {
+            return true;
+        }
+    }
+    if tx.key_repeat() && commands(s, &k, e, tx) {
+        return true;
+    }
     let mut go = |s: &mut State, a: Act| {
         s.pointer = false;
         tx.instant();
@@ -66,20 +156,23 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if let Some(ov) = s.ov.clone() {
         if matches!(k, K::Esc) {
+            // Let the drawn dialog handle Escape with the same guard as its buttons.
+            if matches!(ov, Overlay::Conflict(_)) {
+                return false;
+            }
             return go(s, Act::CloseOverlay);
         }
         return overlay(s, ov, &k, e, tx);
+    }
+    if s.screen == Screen::Wiki && s.open.is_none() && s.wiki_key(e, tx) {
+        return true;
     }
     if tx.text_focused() {
         // Enter is handled by the field itself. Everything else is typing.
         if matches!(k, K::Esc) {
             tx.instant();
             tx.blur();
-            if s.editing.is_some() {
-                s.run(Act::EndEdit, tx);
-            } else {
-                s.commit_inspector();
-            }
+            s.commit_inspector();
             return true;
         }
         return false;
@@ -91,6 +184,10 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     let on_button = tx.focused().is_some() && matches!(k, K::Enter | K::Char(" "));
     if on_button {
         return false;
+    }
+    // The team sheet is a layer like the others: what lies behind it takes no keys.
+    if s.team && !matches!(k, K::Esc | K::Left | K::Right | K::Tab | K::Other) {
+        return behind(s, &k, tx);
     }
     let now = tx.clock();
     if s.chord_take(now)
@@ -158,7 +255,8 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     if s.is_list() {
         return list(s, &k, e.mods.shift, tx);
     }
-    false
+    // An issue can be open over any screen.
+    s.open.is_some() && issue(s, &k, tx)
 }
 
 fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool {
@@ -171,15 +269,21 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
     let turn =
         |sel: usize, n: usize, down: bool| (sel + if down { 1 } else { n.max(1) - 1 }) % n.max(1);
     match ov {
-        Overlay::Palette { sel } => match k {
+        Overlay::Palette { pick } => match k {
             K::Down | K::Up => {
-                let sel = turn(sel, s.result_count(), matches!(k, K::Down));
-                s.ov = Some(Overlay::Palette { sel });
-                tx.instant();
-                tx.scroll_into_view(format!("pal-{sel}"));
+                let all = s.result_ids();
+                let down = matches!(k, K::Down);
+                // Nothing is marked when the marked result went away. Then it starts at an end.
+                let at = all.iter().position(|id| *id == pick);
+                let at = at.unwrap_or(if down { all.len().max(1) - 1 } else { 0 });
+                if let Some(pick) = all.get(turn(at, all.len(), down)).cloned() {
+                    tx.instant();
+                    tx.scroll_into_view(format!("pal-{pick}"));
+                    s.ov = Some(Overlay::Palette { pick });
+                }
                 true
             }
-            K::Enter => go(s, Act::PaletteRun(sel)),
+            K::Enter => go(s, Act::PaletteRun(pick)),
             K::Tab => true,
             _ => false,
         },
@@ -191,10 +295,10 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
                     tx.scroll_into_view(format!("menu-{}", m.sel));
                     s.ov = Some(Overlay::Menu(m));
                 }
-                K::Enter => return go(s, Act::MenuRun(m.sel)),
+                K::Enter => s.menu_key(m.sel, tx),
                 _ => {
                     if let Some(n) = digit(k).filter(|n| *n <= m.items.len()) {
-                        return go(s, Act::MenuRun(n - 1));
+                        s.menu_key(n - 1, tx);
                     }
                 }
             }
@@ -209,13 +313,14 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
                     let o = s.order();
                     let at = o.iter().position(|x| *x == id).map(|n| n as i32 + d);
                     if let Some(next) = at.and_then(|n| o.get(usize::try_from(n).ok()?)) {
-                        s.cur = next.clone();
+                        s.go_to(next.clone());
                         s.ov = Some(Overlay::Peek { id: next.clone() });
                         tx.instant();
                         tx.scroll_into_view(format!("row-{next}"));
                     }
+                    return true;
                 }
-                true
+                behind(s, k, tx)
             }
         },
         Overlay::Theme => {
@@ -237,7 +342,7 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
             if matches!(k, K::Char("?")) {
                 return go(s, Act::CloseOverlay);
             }
-            true
+            behind(s, k, tx)
         }
         Overlay::Conflict(_) if matches!(k, K::Char("z" | "Z")) && s.can_restore_conflict() => {
             go(s, Act::Undo { sure: true })
@@ -247,7 +352,6 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
         Overlay::NewProject if matches!(k, K::Enter) && e.mods.cmd => go(s, Act::CreateProject),
         Overlay::NewIssue
         | Overlay::NewProject
-        | Overlay::AddKey { .. }
         | Overlay::Connect
         | Overlay::Conflict(_)
         | Overlay::Evidence
@@ -267,6 +371,9 @@ fn inbox(s: &mut State, k: &K, tx: &mut Tx) -> bool {
         let mut all: Vec<String> = s.db.inbox.iter().map(|a| a.id.clone()).collect();
         if !s.fold_quiet {
             all.extend(s.db.quiet.iter().map(|q| q.id.clone()));
+        }
+        if all.is_empty() {
+            return true;
         }
         let at = s
             .item
@@ -291,7 +398,7 @@ fn inbox(s: &mut State, k: &K, tx: &mut Tx) -> bool {
         return false;
     };
     match k {
-        K::Char("r" | "R") => {
+        K::Char("r" | "R") if ask.kind != AskKind::Notice => {
             tx.instant();
             tx.focus("reply", false);
             true
@@ -324,7 +431,7 @@ fn contacts(s: &mut State, k: &K, tx: &mut Tx) -> bool {
         K::Char("n" | "N") => return go(s, ContactAct::Start),
         _ => {}
     }
-    let cur = s.contacts.cur.clone();
+    let cur = s.meant();
     let to = if step(k) != 0 {
         let order = s.contact_order();
         let at = order.iter().position(|x| *x == cur);
@@ -346,6 +453,11 @@ fn contacts(s: &mut State, k: &K, tx: &mut Tx) -> bool {
         .map(|c| c.id.clone())
     } else if s.db.contact(&cur).is_some() {
         return match k {
+            K::Enter if s.contacts.open.is_none() => {
+                let open = Act::Contact(ContactAct::Open(cur));
+                s.row_key(tx, move |s, tx| s.run(open, tx));
+                true
+            }
             K::Enter => go(s, ContactAct::Open(cur)),
             K::Char("s" | "S") => go(s, ContactAct::StageMenu(cur)),
             K::Char("a" | "A") => go(s, ContactAct::OwnerMenu(cur)),
@@ -381,21 +493,20 @@ fn list(s: &mut State, k: &K, shift: bool, tx: &mut Tx) -> bool {
         if order.is_empty() {
             return true;
         }
-        let at = order
-            .iter()
-            .position(|x| *x == s.cur)
-            .map_or(-1, |n| n as i32);
+        let from = s.meant();
+        let at = order.iter().position(|x| *x == from);
+        let at = at.map_or(-1, |n| n as i32);
         let next = order[(at + d).clamp(0, order.len() as i32 - 1) as usize].clone();
         if shift {
-            let cur = s.cur.clone();
-            s.sel.extend([cur, next.clone()]);
+            s.sel.extend((at >= 0).then_some(from));
+            s.sel.insert(next.clone());
         }
         let row = format!("row-{next}");
         if s.open.is_some() {
             go(s, Act::Open(next));
         } else {
             s.pointer = false;
-            s.cur = next;
+            s.go_to(next);
             tx.instant();
         }
         tx.scroll_into_view(row);
@@ -404,7 +515,7 @@ fn list(s: &mut State, k: &K, shift: bool, tx: &mut Tx) -> bool {
     if s.is_board() && matches!(k, K::Left | K::Right) {
         let pool = s.pool();
         let at =
-            s.db.issue(&s.cur)
+            s.db.issue(&s.meant())
                 .and_then(|i| St::ORDER.iter().position(|x| *x == i.st))
                 .unwrap_or(0);
         let first = |st: &St| {
@@ -418,24 +529,47 @@ fn list(s: &mut State, k: &K, shift: bool, tx: &mut Tx) -> bool {
             _ => St::ORDER[..at].iter().rev().find_map(first),
         };
         if let Some(id) = next {
-            tx.instant();
-            tx.scroll_into_view(format!("row-{id}"));
-            s.cur = id;
+            let row = format!("row-{id}");
+            if s.open.is_some() {
+                go(s, Act::Open(id));
+            } else {
+                s.go_to(id);
+                tx.instant();
+            }
+            tx.scroll_into_view(row);
         }
         return true;
     }
-    if s.db.issue(&s.cur).is_none() {
+    issue(s, k, tx)
+}
+
+/// The keys for one issue: the open one, else the row under the cursor.
+fn issue(s: &mut State, k: &K, tx: &mut Tx) -> bool {
+    let mut go = |s: &mut State, a: Act| {
+        s.pointer = false;
+        tx.instant();
+        s.run(a, tx);
+        true
+    };
+    let cur = s.meant();
+    if s.db.issue(&cur).is_none() {
         return false;
     }
-    let cur = s.open.clone().unwrap_or_else(|| s.cur.clone());
     match k {
-        K::Char(" ") if s.open.is_none() => {
-            s.ov = Some(Overlay::Peek { id: cur });
-            tx.instant();
+        K::Char(" " | "x" | "X") | K::Enter if s.open.is_none() => {
+            let act = match k {
+                K::Enter => Some(Act::Open(cur.clone())),
+                K::Char(" ") => None,
+                _ => Some(Act::Pick(cur.clone())),
+            };
+            s.row_key(tx, move |s, tx| match act {
+                Some(a) => s.run(a, tx),
+                None => s.ov = Some(Overlay::Peek { id: cur }),
+            });
             true
         }
+        // In the inspector it saves what was written there.
         K::Enter => go(s, Act::Open(cur)),
-        K::Char("x" | "X") => go(s, Act::Pick(cur)),
         K::Char("s" | "S") => go(s, Act::PropMenu(Prop::Status, cur)),
         K::Char("p" | "P") => go(s, Act::PropMenu(Prop::Priority, cur)),
         K::Char("a" | "A") => go(s, Act::PropMenu(Prop::Who, cur)),
