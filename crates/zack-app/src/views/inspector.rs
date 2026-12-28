@@ -116,7 +116,12 @@ pub fn view(s: &State) -> El {
         .pb(12.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.line)
         .children(history::mentions(s))
-        .child(field(t, input, s.comment.focused).child(txt(send, META, t.ink3)));
+        .child(
+            field(t, input, s.comment.focused)
+                // Several lines keep their distance from the border, as one line does.
+                .py(7.0)
+                .child(txt(send, META, t.ink3)),
+        );
     let label = format!("{} {}", i.number(), i.title);
     drawer(s, "inspector", label, [head, body, foot])
 }

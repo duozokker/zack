@@ -98,7 +98,9 @@ fn enter_makes_a_line_and_the_primary_key_with_enter_sends() {
 #[test]
 fn the_at_list_takes_digits_arrows_and_still_sends() {
     let mut ui = Ui::open(&first());
-    let names: Vec<String> = ui.state().db.who.iter().map(|w| w.name.clone()).collect();
+    let db = &ui.state().db;
+    let others = db.who.iter().filter(|w| w.id != db.me);
+    let names: Vec<String> = others.map(|w| w.name.clone()).collect();
     ui.click("comment");
     ui.keys("@");
     assert_eq!(ui.state().mentions().len(), names.len().min(9));

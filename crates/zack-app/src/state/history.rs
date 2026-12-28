@@ -477,6 +477,8 @@ impl State {
         self.db
             .who
             .iter()
+            // Nobody calls themselves.
+            .filter(|w| w.id != self.db.me)
             .filter(|w| {
                 let name = w.name.to_lowercase();
                 name.starts_with(&query) || name.split_whitespace().any(|p| p.starts_with(&query))
