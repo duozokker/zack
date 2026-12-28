@@ -5,9 +5,9 @@ use super::widgets::*;
 use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
-use crate::state::plan::{Do, End, Part, Said, Sheet, Tier, Typing, Zoom, days_left};
+use crate::state::plan::{Do, End, Part, Said, Sheet, Typing, Zoom, days_left};
 use crate::state::{Act, State};
-use rune::{Align, Edge, El, TextEdit, TextStyle, col, el, row, text_input};
+use rune::{Align, El, Side as Edge, TextEdit, TextStyle, col, el, row, text_input};
 
 fn act(d: Do) -> Act {
     Act::Plan(d)
@@ -244,12 +244,7 @@ pub fn own_cycles(s: &State, p: &Project) -> Option<El> {
     let e = col()
         .mt(24.0)
         .mx(-6.0)
-        .child(
-            txt("Cycles", BOLD, s.t.ink)
-                .mx(6.0)
-                .mb(8.0)
-                .role("heading"),
-        )
+        .child(txt("Cycles", BOLD, s.t.ink).mx(6.0).mb(8.0).role("heading"))
         .children(open.into_iter().map(|c| cycle_row(s, c, false, 6.0)));
     Some(e.children(earlier(s, over, false, 6.0)))
 }
@@ -435,7 +430,10 @@ pub fn archived(s: &State) -> Option<El> {
             .child(name)
             .child(txt(away_since(p, ""), num(BODY), t.ink3))
             .child(gap())
-            .child(ghost(t, "Restore", t.ink2, act(Do::Restore(id.clone()))).key(format!("restore-{id}")));
+            .child(
+                ghost(t, "Restore", t.ink2, act(Do::Restore(id.clone())))
+                    .key(format!("restore-{id}")),
+            );
         actions::menu(e, move |_| On::Project(id.clone()))
     });
     Some(col().mt(8.0).child(head).children(rows))
@@ -488,15 +486,24 @@ pub fn sheet(s: &State, x: &Sheet) -> El {
     };
     let said = s.said(x);
     let (line, ok) = match (&said, x) {
-        (_, Sheet::Sides { project, to }) => (sides(s, project, *to), true),
+        (_, Sheet::Sides { project, .. }) => (sides(s, project), true),
         (Said::No(why), _) => (why.clone(), false),
-        (Said::Nothing, Sheet::NewMilestone { .. }) => ("A name, and a day if there is one".into(), true),
-        (Said::Nothing, Sheet::Day { .. } | Sheet::Milestone { part: Part::Day, .. }) => {
-            ("A day in words, like “friday” or “Jan 30”".into(), true)
+        (Said::Nothing, Sheet::NewMilestone { .. }) => {
+            ("A name, and a day if there is one".into(), true)
         }
+        (
+            Said::Nothing,
+            Sheet::Day { .. }
+            | Sheet::Milestone {
+                part: Part::Day, ..
+            },
+        ) => ("A day in words, like “friday” or “Jan 30”".into(), true),
         (Said::Nothing, _) => (String::new(), true),
         (Said::Day(d), _) => (long(*d), true),
-        (Said::Named(name, Some(d)), _) => (format!("{}, {}", crate::state::plan::brief(name), long(*d)), true),
+        (Said::Named(name, Some(d)), _) => (
+            format!("{}, {}", crate::state::plan::brief(name), long(*d)),
+            true,
+        ),
         (Said::Named(..), Sheet::NewMilestone { .. }) => ("No day yet".into(), true),
         (Said::Named(..), _) => (String::new(), true),
         (Said::Span(_, a, b), _) => {
@@ -557,11 +564,19 @@ pub fn sheet(s: &State, x: &Sheet) -> El {
     };
     let mut foot = row().gap(4.0).items_center();
     if set {
-        foot = foot.child(button(t, Kind::Quiet, None, "No day", "", act(Do::NoDay)).key("plan-none"));
+        foot =
+            foot.child(button(t, Kind::Quiet, None, "No day", "", act(Do::NoDay)).key("plan-none"));
     }
     foot = foot.child(gap());
     if sides {
-        foot = foot.child(button(t, Kind::Quiet, None, "Cancel", "", Act::CloseOverlay));
+        foot = foot.child(button(
+            t,
+            Kind::Quiet,
+            None,
+            "Cancel",
+            "",
+            Act::CloseOverlay,
+        ));
     }
     let word = match x {
         Sheet::NewMilestone { .. } | Sheet::NewCycle { .. } => "Add",
@@ -581,7 +596,7 @@ pub fn sheet(s: &State, x: &Sheet) -> El {
             .anchored(x.anchor(), Edge::Bottom, Align::Start, 4.0),
     )
 }
-fn sides(s: &State, project: &str, _: Tier) -> String {
+fn sides(s: &State, project: &str) -> String {
     match s.sided(project).len() {
         1 => "1 issue is marked Sales or Product. Clear it?".into(),
         n => format!("{n} issues are marked Sales or Product. Clear them?"),

@@ -520,7 +520,12 @@ fn a_project_shows_contacts_once_it_has_one() {
         "a project without contacts says nothing of them"
     );
     ui.click("project-menu");
-    ui.key(Key::Enter);
+    let Some(Overlay::Menu(menu)) = &ui.s().ov else {
+        panic!("no menu")
+    };
+    let add = menu.items.iter().find(|i| i.text == "Add contact");
+    let add = add.unwrap().act.clone();
+    ui.0.update(|s, tx| s.run(add, tx));
     ui.0.frame(1.0 / 60.0);
     // The caret is in the line already.
     ui.keys("Anna Berg, anna@example.com, Example GmbH");
@@ -551,7 +556,13 @@ fn a_project_shows_contacts_once_it_has_one() {
     });
     ui.0.frame(0.0);
     assert_eq!(tabs(&ui), 1, "from now on the tab is there");
-    assert!(!ui.has("project-menu"));
+    ui.click("project-menu");
+    assert!(
+        !ui.0
+            .elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some("Add contact"))
+    );
 }
 
 #[test]

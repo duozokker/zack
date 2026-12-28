@@ -1,5 +1,6 @@
 //! Named still states for `--scene`. Each one is reached through the same actions a person would use.
 use crate::state::contacts::ContactAct;
+use crate::state::plan::{Do, End, Part, Tier, Zoom};
 use crate::state::*;
 use crate::theme::{Accent, Theme};
 use rune::TextEdit;
@@ -32,6 +33,14 @@ fn accent(s: &mut State, a: Accent) {
 }
 fn projects(s: &mut State, t: PTab) {
     at(s, [Act::Go(Screen::Projects), Act::ProjectTab(t)]);
+}
+
+/// The page of a project, with one of its small forms and what is typed in it.
+fn plan(s: &mut State, act: Do, text: &str) {
+    at(s, [Act::OpenProject("checkout".into()), Act::Plan(act)]);
+    if !text.is_empty() {
+        s.plan.text = TextEdit::new(text);
+    }
 }
 
 fn contacts(s: &mut State, acts: impl IntoIterator<Item = ContactAct>) {
@@ -85,6 +94,57 @@ pub static SCENES: &[Scene] = &[
     }),
     ("projects-overview", |s| projects(s, PTab::Overview)),
     ("projects-roadmap", |s| projects(s, PTab::Roadmap)),
+    ("projects-year", |s| {
+        projects(s, PTab::Roadmap);
+        at(s, [Act::Plan(Do::Zoom(Zoom::Year))]);
+    }),
+    ("projects-quarter", |s| {
+        projects(s, PTab::Roadmap);
+        at(s, [Act::Plan(Do::Zoom(Zoom::Quarter))]);
+    }),
+    ("projects-cycles", |s| {
+        projects(s, PTab::Cycles);
+        at(s, [Act::Plan(Do::FoldEarlier)]);
+    }),
+    ("projects-archived", |s| {
+        let away = Do::Archive("importer".into());
+        at(s, [Act::Go(Screen::Projects), Act::Plan(away)]);
+        at(s, [Act::Plan(Do::FoldArchived)]);
+        s.toast = None;
+    }),
+    ("project-page", |s| {
+        at(s, [Act::OpenProject("checkout".into())])
+    }),
+    ("project-away", |s| {
+        at(s, [Act::Plan(Do::Archive("importer".into()))]);
+        at(s, [Act::OpenProject("importer".into())]);
+        s.toast = None;
+    }),
+    ("project-menu", |s| plan(s, Do::Menu("checkout".into()), "")),
+    ("project-name", |s| plan(s, Do::Name("checkout".into()), "")),
+    ("project-lead", |s| {
+        plan(s, Do::LeadMenu("checkout".into()), "")
+    }),
+    ("project-day", |s| {
+        plan(s, Do::Day("checkout".into(), End::Start), "feb 20")
+    }),
+    ("project-milestone", |s| {
+        plan(s, Do::NewMilestone("checkout".into()), "Beta friday")
+    }),
+    ("project-milestone-menu", |s| {
+        let id = s.db.projects[0].ms[1].id.clone();
+        plan(s, Do::MilestoneMenu(id), "")
+    }),
+    ("project-milestone-day", |s| {
+        let id = s.db.projects[0].ms[1].id.clone();
+        plan(s, Do::EditMilestone(id, Part::Day), "")
+    }),
+    ("project-cycle", |s| {
+        plan(s, Do::NewCycle("checkout".into()), "")
+    }),
+    ("project-kind", |s| {
+        plan(s, Do::Kind("checkout".into(), Tier::Company), "")
+    }),
     ("vault-dark", |s| at(s, [Act::OpenVault])),
     ("contacts-list", |s| contacts(s, [])),
     ("contacts-board", |s| contacts(s, [ContactAct::Board(true)])),

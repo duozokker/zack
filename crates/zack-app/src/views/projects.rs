@@ -309,10 +309,7 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
             e = e.child(cut(&c.name, META, t.ink2));
         }
         let e = e.role("button").label(&*name).help(name);
-        chart = chart.child(focusable(
-            e.on_press(on(Act::ProjectTab(PTab::Cycles))),
-            t,
-        ));
+        chart = chart.child(focusable(e.on_press(on(Act::ProjectTab(PTab::Cycles))), t));
     }
     for (n, p) in s.db.active().enumerate() {
         let top = first + ROW_H * n as f32;

@@ -333,7 +333,12 @@ pub fn rows(s: &State, on: &On) -> Vec<Row> {
             away("cycle.archive", Do::ArchiveCycle(id.clone())),
         ],
         On::Nothing if s.screen == Screen::Projects && s.proj.is_none() => {
-            let mut all = vec![row("cycle.new", "New cycle", 2, Do::NewCycle(String::new()))];
+            let mut all = vec![row(
+                "cycle.new",
+                "New cycle",
+                2,
+                Do::NewCycle(String::new()),
+            )];
             if !s.db.cycles.is_empty() {
                 all.push(row(
                     "cycle.change",
@@ -371,7 +376,12 @@ fn project(s: &State, p: &Project) -> Vec<Row> {
                 .collect(),
             ..row("project.kind", "Kind…", 1, Do::KindMenu(id()))
         },
-        row("project.milestone", "New milestone", 2, Do::NewMilestone(id())),
+        row(
+            "project.milestone",
+            "New milestone",
+            2,
+            Do::NewMilestone(id()),
+        ),
         row("project.cycle", "New cycle", 2, Do::NewCycle(id())),
     ];
     if p.ms.len() + p.undated.len() > 0 {
@@ -383,12 +393,7 @@ fn project(s: &State, p: &Project) -> Vec<Row> {
         ));
     }
     if s.db.cycles.iter().any(|c| c.project == p.id) {
-        all.push(row(
-            "project.cycles",
-            "Change cycle…",
-            1,
-            Do::Cycles(id()),
-        ));
+        all.push(row("project.cycles", "Change cycle…", 1, Do::Cycles(id())));
     }
     if !s.db.contacts.iter().any(|c| c.project == p.id) {
         all.push(Row {
@@ -485,7 +490,9 @@ impl State {
 
     pub fn zoom(&self) -> Zoom {
         *self.plan.zoom.get_or_init(|| {
-            let saved = self.zoom_file().and_then(|f| std::fs::read_to_string(f).ok());
+            let saved = self
+                .zoom_file()
+                .and_then(|f| std::fs::read_to_string(f).ok());
             let word = saved.unwrap_or_default();
             Zoom::ALL
                 .into_iter()
@@ -554,7 +561,8 @@ impl State {
                 self.save_project(&p, msg, patch, |p| p.name = name);
             }
             Typing::Goal => {
-                let patch = json!({"goal": if text.is_empty() { Value::Null } else { json!(text) }});
+                let patch =
+                    json!({"goal": if text.is_empty() { Value::Null } else { json!(text) }});
                 let msg = format!("Goal of {} changed", brief(&p.name));
                 self.save_project(&p, msg, patch, |p| p.goal = text);
             }
@@ -608,9 +616,10 @@ impl State {
             Sheet::Milestone {
                 part: Part::Day, ..
             } => read_day(text, today).map_or_else(no_day, Said::Day),
-            Sheet::Milestone { .. } | Sheet::Cycle { part: Part::Name, .. } => {
-                Said::Named(first(text, 180), None)
-            }
+            Sheet::Milestone { .. }
+            | Sheet::Cycle {
+                part: Part::Name, ..
+            } => Said::Named(first(text, 180), None),
             Sheet::NewMilestone { .. } => match zack_proto::when::find(text, today) {
                 Some(f) => {
                     let name: Vec<&str> = f.rest.split_whitespace().collect();
@@ -622,7 +631,9 @@ impl State {
                 }
                 None => Said::Named(first(text, 180), None),
             },
-            Sheet::Cycle { part: Part::Day, .. } => self.said_days(String::new(), text),
+            Sheet::Cycle {
+                part: Part::Day, ..
+            } => self.said_days(String::new(), text),
             Sheet::NewCycle { .. } => self.said_days(first(text, 180), &self.plan.days.text),
         }
     }
@@ -866,7 +877,12 @@ impl State {
                 let Some(c) = self.cycle(&id).filter(|c| (c.from, c.to) != (from, to)) else {
                     return;
                 };
-                let msg = format!("{} is from {} to {}", brief(&c.name), self.say_day(a), self.say_day(b));
+                let msg = format!(
+                    "{} is from {} to {}",
+                    brief(&c.name),
+                    self.say_day(a),
+                    self.say_day(b)
+                );
                 let dates = self.short_days(a, b);
                 let patch = json!({"start": a.to_string(), "end": b.to_string()});
                 self.save_cycle(&id, msg, patch, |c| {
@@ -938,14 +954,17 @@ impl State {
         let new = Milestone {
             id: id.clone(),
             name: name.clone(),
-            date: day.map(|d| d.format("%b %-d").to_string()).unwrap_or_default(),
+            date: day
+                .map(|d| d.format("%b %-d").to_string())
+                .unwrap_or_default(),
             day: day.map_or(0, |d| self.day_at(d)),
             remote: Some(Remote {
                 id: id.clone(),
                 rev: "0".into(),
             }),
         };
-        let mut input = json!({"id": id, "expected": "0", "project": self.project_id(project), "name": name});
+        let mut input =
+            json!({"id": id, "expected": "0", "project": self.project_id(project), "name": name});
         if let Some(d) = day {
             input["due_on"] = json!(d.to_string());
         }
@@ -1136,17 +1155,16 @@ impl State {
                 let Some(p) = self.db.project(&id) else {
                     return;
                 };
-                let items = p
-                    .ms
-                    .iter()
-                    .chain(&p.undated)
-                    .map(|m| MenuItem {
-                        glyph: Glyph::Icon(&icons::MILESTONE),
-                        text: m.name.clone(),
-                        on: false,
-                        act: Act::Plan(Do::MilestoneMenu(m.id.clone())),
-                    })
-                    .collect();
+                let items =
+                    p.ms.iter()
+                        .chain(&p.undated)
+                        .map(|m| MenuItem {
+                            glyph: Glyph::Icon(&icons::MILESTONE),
+                            text: m.name.clone(),
+                            on: false,
+                            act: Act::Plan(Do::MilestoneMenu(m.id.clone())),
+                        })
+                        .collect();
                 self.menu("Change milestone", "project-menu", items);
             }
             Do::MilestoneMenu(id) => {
@@ -1215,7 +1233,11 @@ impl State {
                         act: Act::Plan(Do::CycleMenu(c.id.clone())),
                     })
                     .collect();
-                let anchor = if id.is_empty() { "new-cycle" } else { "project-menu" };
+                let anchor = if id.is_empty() {
+                    "new-cycle"
+                } else {
+                    "project-menu"
+                };
                 self.menu("Change cycle", anchor, items);
             }
             Do::CycleMenu(id) => {
