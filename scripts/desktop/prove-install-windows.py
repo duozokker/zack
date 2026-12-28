@@ -249,7 +249,8 @@ def prove(work, packages, server, cli, shots):
 
         # An agent keeps the command open all the time, and Windows writes over no running program.
         def an_agent():
-            opened = subprocess.Popen([entry["command"], *entry["args"]], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, env=person())
+            mine = json.loads((HOME / ".cursor/mcp.json").read_text())["mcpServers"]["zack"]
+            opened = subprocess.Popen([mine["command"], *mine["args"]], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, env=person())
             time.sleep(2)
             check(opened.poll() is None, "an agent has the command open")
             return opened
@@ -275,8 +276,8 @@ def prove(work, packages, server, cli, shots):
         receipt.write_bytes(kept)
 
         # What "Apps" in Settings starts.
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, ENTRY) as entry:
-            apps = winreg.QueryValueEx(entry, "QuietUninstallString")[0]
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, ENTRY) as listed:
+            apps = winreg.QueryValueEx(listed, "QuietUninstallString")[0]
         for way in ("the line", "Apps"):
             if way == "Apps":
                 line(site, work, "powershell")
@@ -285,7 +286,7 @@ def prove(work, packages, server, cli, shots):
                 soon("Apps removes the app", lambda: not APP.exists(), 60)
             else:
                 line(site, work, "powershell", command=remove, says="Zack is removed")
-            print(f"the command of the open agent: {agent.poll()}")
+            check(agent.poll() is None, "the command that an agent has open is not ended")
             agent.stdin.close()
             agent.wait(30)
             soon("no program of Zack runs", lambda: not processes("zack") and not processes("zack-app"))
