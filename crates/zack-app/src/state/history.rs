@@ -5,6 +5,7 @@ use chrono::{DateTime, Local as Here};
 use rune::{Key, KeyEvent};
 use std::collections::{HashMap, HashSet};
 use std::iter::once;
+use std::ops::Range;
 use zack_proto::history::{Names, Part, folded, plain, sentence};
 use zack_proto::{Change as Field, Event, Id, Ref, Time};
 
@@ -64,6 +65,8 @@ pub struct Line {
     pub name: String,
     /// The whole sentence, or the text of a comment.
     pub text: String,
+    /// Where the sentence names its actor.
+    pub strong: Range<usize>,
     pub at: String,
     pub say: bool,
     pub undone: bool,
@@ -259,6 +262,7 @@ pub fn lines(db: &Db, issue: &Issue, events: &[Event], now: DateTime<Here>) -> V
             who: a.who.clone(),
             name: db.name(&a.who).to_string(),
             text: a.text.clone(),
+            strong: 0..0,
             at: at.map_or_else(|| a.at.clone(), |at| clock(at, now)),
             say: true,
             undone: false,
@@ -266,16 +270,20 @@ pub fn lines(db: &Db, issue: &Issue, events: &[Event], now: DateTime<Here>) -> V
             parts: vec![],
         }
     };
-    let change = |e: &Event| {
-        let who = names
-            .handle(e.actor)
+    // The handle whose badge a sentence gets.
+    let badge = |id: Option<Id>| {
+        id.and_then(|id| names.handle(id))
             .map(|w| w.id.clone())
-            .unwrap_or_default();
+            .unwrap_or_default()
+    };
+    let change = |e: &Event| {
         let parts = sentence(e, &names);
+        let (id, name, strong) = actor(&parts);
         Line {
             key: e.id.to_string(),
-            name: actor(&parts),
-            who,
+            name,
+            strong,
+            who: badge(id),
             text: plain(&parts, &Here),
             at: clock(e.at, now),
             say: false,
@@ -318,10 +326,12 @@ pub fn lines(db: &Db, issue: &Issue, events: &[Event], now: DateTime<Here>) -> V
             _ => {
                 let together: Vec<Event> = run.iter().map(|e| (*e).clone()).collect();
                 let parts = folded(&together, &names);
+                let (id, name, strong) = actor(&parts);
                 out.push(Line {
                     key: format!("fold-{}", run[0].id),
-                    name: actor(&parts),
-                    who: change(run[0]).who,
+                    name,
+                    strong,
+                    who: badge(id),
                     text: plain(&parts, &Here),
                     at: clock(run[run.len() - 1].at, now),
                     say: false,
@@ -361,11 +371,17 @@ pub fn lines(db: &Db, issue: &Issue, events: &[Event], now: DateTime<Here>) -> V
     out
 }
 
-fn actor(parts: &[Part]) -> String {
-    match parts.first() {
-        Some(Part::Actor { name, .. }) => name.clone(),
-        _ => String::new(),
-    }
+/// Who a sentence is about: its actor, the name as it reads and where it stands. A sentence
+/// without one, such as a sweep's, gets no badge and nothing bold.
+fn actor(parts: &[Part]) -> (Option<Id>, String, Range<usize>) {
+    let found = parts.iter().enumerate().find_map(|(n, part)| match part {
+        Part::Actor { id, name } => {
+            let start = plain(&parts[..n], &Here).len();
+            Some((Some(*id), name.clone(), start..start + name.len()))
+        }
+        _ => None,
+    });
+    found.unwrap_or_default()
 }
 
 /// The log of this device, for an issue no server knows: the demo.
@@ -380,6 +396,7 @@ fn local(db: &Db, issue: &Issue) -> Vec<Line> {
             Line {
                 key: format!("{n}"),
                 who: a.who.clone(),
+                strong: if a.say { 0..0 } else { 0..name.len() },
                 text: if a.say {
                     a.text.clone()
                 } else {

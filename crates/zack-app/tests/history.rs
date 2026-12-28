@@ -334,6 +334,26 @@ fn changes_close_together_by_one_actor_are_one_line() {
     assert!(all[0].parts.iter().all(|p| p.undo.is_some()));
 }
 
+/// The badge and the bold name come from the sentence's actor, not from how it begins.
+#[test]
+fn only_a_sentence_with_an_actor_has_a_badge_and_a_bold_name() {
+    let (db, issue) = workspace();
+    let line = |events: &[Event]| lines(&db, &issue, events, at(0).with_timezone(&Local)).remove(0);
+    // Zack did this, although the event carries the person who answers for it.
+    let swept = line(&[event(1, 0, ME, "sweep.lease", vec![])]);
+    assert_eq!(
+        (swept.who.as_str(), swept.strong),
+        ("", 0..0),
+        "{}",
+        swept.text
+    );
+    // In a line for several changes the name stands at the end.
+    let folded = line(&[title(3, 1, OTHER), title(2, 0, OTHER)]);
+    assert_eq!(folded.who, db.who[1].id);
+    assert!(folded.text.ends_with(&folded.name), "{}", folded.text);
+    assert_eq!(folded.text[folded.strong.clone()], folded.name);
+}
+
 #[test]
 fn a_change_taken_back_offers_no_undo() {
     let (db, issue) = workspace();

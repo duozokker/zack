@@ -80,12 +80,7 @@ fn words(s: &State, line: &Line) -> El {
             .child(para(&line.text, BODY, t.ink).selectable(true));
     }
     let ink = if line.undone { t.ink3 } else { t.ink2 };
-    let bold = if line.text.starts_with(&line.name) {
-        line.name.len()
-    } else {
-        0
-    };
-    let who = rune::Span::new(0, bold)
+    let who = rune::Span::new(line.strong.start, line.strong.end)
         .weight(500.0)
         .color(if line.undone { t.ink3 } else { t.ink });
     let mut e = rune::rich(line.text.clone(), vec![who])
