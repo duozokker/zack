@@ -1,7 +1,10 @@
 //! Every action exists once, as a [`Row`]. Right-click, Cmd K and one key read the same rows.
 //!
 //! Each part writes its rows in its own `state/<part>.rs`. This file only puts them together.
-use crate::state::{Act, Screen, State, capture, history, lists, palette, plan, proposals, props};
+use crate::model::St;
+use crate::state::{
+    Act, Prop, Screen, State, capture, history, lists, palette, plan, proposals, props,
+};
 use rune::El;
 
 /// What an action is about. The strings are the `id` of the thing in [`crate::model::Db`].
@@ -41,6 +44,7 @@ pub struct Row {
 /// The rows of all parts for one thing, sorted by group. Inside a group the parts keep this order.
 pub fn rows(s: &State, on: &On) -> Vec<Row> {
     let parts = [
+        today,
         props::rows,
         history::rows,
         capture::rows,
@@ -52,6 +56,86 @@ pub fn rows(s: &State, on: &On) -> Vec<Row> {
     let mut all: Vec<Row> = parts.iter().flat_map(|rows| rows(s, on)).collect();
     all.sort_by_key(|r| r.group);
     all
+}
+
+/// What the app could do before the parts came.
+fn today(s: &State, on: &On) -> Vec<Row> {
+    let row = |id, name: &str, group, act| Row {
+        id,
+        name: name.into(),
+        words: &[],
+        keys: None,
+        group,
+        danger: false,
+        act,
+        more: vec![],
+    };
+    let ids = match on {
+        On::Issues(ids) => ids,
+        On::Project(p) => return vec![row("project.open", "Open", 0, Act::OpenProject(p.clone()))],
+        On::Page(p) => return vec![row("page.open", "Open", 0, Act::OpenPage(p.clone()))],
+        _ => return vec![],
+    };
+    let found: Vec<_> = ids.iter().filter_map(|i| s.db.issue(i)).collect();
+    if found.is_empty() {
+        return vec![];
+    }
+    let mut out = vec![];
+    if let [i] = found[..] {
+        if s.open.as_ref() != Some(&i.id) {
+            out.push(Row {
+                keys: Some("enter"),
+                ..row("issue.open", "Open", 0, Act::Open(i.id.clone()))
+            });
+        }
+        out.push(row(
+            "issue.link",
+            "Copy link",
+            3,
+            Act::CopyLink(i.id.clone()),
+        ));
+        if i.draft {
+            out.push(row(
+                "issue.approve",
+                "Approve",
+                1,
+                Act::Approve(i.id.clone()),
+            ));
+            out.push(Row {
+                words: &["delete", "remove", "löschen", "verwerfen"],
+                danger: true,
+                ..row(
+                    "issue.discard",
+                    "Discard draft",
+                    9,
+                    Act::Discard(i.id.clone()),
+                )
+            });
+        }
+    }
+    // A draft only waits for a yes or a no.
+    let ids: Vec<String> = found
+        .iter()
+        .filter(|i| !i.draft)
+        .map(|i| i.id.clone())
+        .collect();
+    if ids.is_empty() {
+        return out;
+    }
+    let choose = |id, name, p, keys| Row {
+        keys,
+        ..row(id, name, 1, Act::IssueMenu(p, ids.clone()))
+    };
+    out.extend([
+        choose("issue.priority", "Priority…", Prop::Priority, Some("p")),
+        choose("issue.assign", "Assign to…", Prop::Who, Some("a")),
+        choose("issue.move", "Move to project…", Prop::Project, None),
+    ]);
+    if let [id] = &ids[..] {
+        let act = Act::Status(vec![id.clone()], St::Blocked);
+        out.push(row("issue.block", "Blocked by…", 1, act));
+    }
+    out
 }
 
 /// The action behind a key, also when its row stands in a submenu.
