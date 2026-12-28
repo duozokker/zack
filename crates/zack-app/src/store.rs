@@ -185,6 +185,7 @@ pub(crate) fn whole(op: &str) -> Option<Whole> {
                 ("end", false),
             ],
         ),
+        "label.save" => ("label", &[("name", false), ("color", false)]),
         "page.save" => (
             "page",
             &[
