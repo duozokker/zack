@@ -78,7 +78,6 @@ cut | inbox > route-to.machine | stress
 cut | inbox > route-to.who | ordinary-long
 cut | inbox > route-to.who | stress
 cut | inbox > unblocks | stress
-cut | inbox > welcome-sample.label | stress
 cut | inspector > activity.name | stress
 cut | inspector > activity.text | stress
 cut | inspector > prop-project.label | ordinary-long
@@ -154,6 +153,7 @@ cut | team > team-line.name | ordinary-long
 cut | team > team-line.name | stress
 cut | team > team-line.what | ordinary-long
 cut | team > team-line.what | stress
+cut | welcome > welcome-sample.label | stress
 cut | wiki > block-text | stress
 cut | wiki > block-title | ordinary-long
 cut | wiki > block-title | stress
@@ -195,7 +195,6 @@ outside | inbox > interrupted.copy at the end | stress
 outside | inbox > recommended | stress
 outside | inbox > reply | stress
 outside | inbox > snooze at the end | stress
-outside | inbox > welcome-sample | stress
 outside | inspector > activity.undo at the end | stress
 outside | inspector > prop-project | ordinary-long
 outside | inspector > prop-project | stress
@@ -226,6 +225,7 @@ outside | sidebar > nav-wiki-&-memory | stress
 outside | sidebar > presence | ordinary-long
 outside | sidebar > presence | stress
 outside | team > team-line | stress
+outside | welcome > welcome-sample | stress
 outside | wiki > diagram-view.choice | stress
 outside | wiki > wiki-backlinks | stress
 outside | wiki > wiki-history | stress

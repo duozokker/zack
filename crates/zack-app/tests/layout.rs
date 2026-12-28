@@ -236,6 +236,8 @@ fn findings(case: &Case) -> Vec<Finding> {
         };
         // My Issues is the issue list with a filter.
         let screen = match rt.state.screen {
+            // The sign-in screen takes the place of all others.
+            _ if rt.state.welcome.is_some() => "welcome".into(),
             Screen::My => "issues".into(),
             x => word(format!("{x:?}")),
         };
