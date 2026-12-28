@@ -40,6 +40,15 @@ enum Rule {
 async fn rule(tx: &mut Tx<'_>, viewer: &Viewer, input: &Input) -> Result<Rule, ErrorCode> {
     let free = |yes| if yes { Rule::Free } else { Rule::Closed };
     Ok(match input {
+        // The pull request for its own issue is what the person then looks at. On another issue it
+        // would only bring in what nobody asked for, and a link cannot be undone.
+        Input::IssueComment(v) if v.link_pr.is_some() => {
+            if !assigned(tx, viewer, v.issue).await? {
+                because(Why::Link);
+                return Err(Forbidden);
+            }
+            Rule::Free
+        }
         Input::IssueComment(_) | Input::RequestAsk(_) | Input::RequestAnswer(_) => Rule::Free,
         // What was said about a contact is a comment on it. An older note is not.
         Input::NoteSave(v) => free(v.expected == Rev::ZERO),
@@ -75,6 +84,18 @@ pub async fn gate(tx: &mut Tx<'_>, viewer: &Viewer, input: &Input) -> Result<boo
         }
     }
 }
+/// Whether the issue is this agent's own now.
+async fn assigned(tx: &mut Tx<'_>, viewer: &Viewer, issue: Id) -> Result<bool, ErrorCode> {
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM issues WHERE workspace_id=$1 AND id=$2 AND assignee_id=$3)",
+    )
+    .bind(viewer.workspace)
+    .bind(issue)
+    .bind(viewer.actor)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)
+}
 /// The moves of its own issue that an agent makes behind the switch: it starts and hands in. It
 /// finishes only if its person allowed exactly that.
 pub(crate) fn moves_alone(viewer: &Viewer, to: Status) -> bool {
@@ -91,12 +112,14 @@ pub(crate) fn own_step(viewer: &Viewer, op: &str, output: &Output) -> bool {
         && value["assignee"] == viewer.actor.to_string()
         && status.is_ok_and(|to| moves_alone(viewer, to))
 }
-/// Whether the event is something that this agent did and may do behind the switch.
+/// Whether the event is something that this agent did and may do behind the switch. An issue that
+/// somebody else has by now is not its own any more.
 async fn undoes_own_step(tx: &mut Tx<'_>, viewer: &Viewer, event: Id) -> Result<bool, ErrorCode> {
-    let found: Option<(String, bool, Option<serde_json::Value>)> = sqlx::query_as(
+    let found: Option<(String, bool, Option<serde_json::Value>, bool)> = sqlx::query_as(
         "SELECT op,
             EXISTS(SELECT FROM jsonb_array_elements(safe_changes) c WHERE c->>'field'='text' AND c->'before' IS NULL),
-            (SELECT c->'after' FROM jsonb_array_elements(safe_changes) c WHERE c->>'field'='status' LIMIT 1)
+            (SELECT c->'after' FROM jsonb_array_elements(safe_changes) c WHERE c->>'field'='status' LIMIT 1),
+            EXISTS(SELECT FROM issues i WHERE i.workspace_id=$1 AND i.assignee_id=$3 AND 'issue:'||i.id=ANY(subjects))
          FROM audit_events WHERE workspace_id=$1 AND id=$2 AND actor_id=$3",
     )
     .bind(viewer.workspace)
@@ -106,12 +129,13 @@ async fn undoes_own_step(tx: &mut Tx<'_>, viewer: &Viewer, event: Id) -> Result<
     .await
     .map_err(db)?;
     Ok(match found {
-        Some((op, new, to)) => match op.as_str() {
+        Some((op, new, to, holds)) => match op.as_str() {
             "issue.comment" => true,
             "note.save" => new,
-            "issue.transition" => to
-                .and_then(|to| serde_json::from_value(to).ok())
-                .is_some_and(|to| moves_alone(viewer, to)),
+            "issue.transition" => {
+                let to = to.and_then(|to| serde_json::from_value(to).ok());
+                holds && to.is_some_and(|to| moves_alone(viewer, to))
+            }
             _ => false,
         },
         None => false,

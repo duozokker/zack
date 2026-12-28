@@ -389,7 +389,7 @@ pub(crate) async fn failure(
     }
     let told = match (op.name, code) {
         // The switch decides before any rule about the record does.
-        _ if why() == Some(Why::Switch) => None,
+        _ if matches!(why(), Some(Why::Switch | Why::Link)) => None,
         ("contact.save", ErrorCode::Forbidden) if !caller.is_person() => Some((
             "An agent changes only contacts of its own person and ones without an owner, and only whoever added a contact decides who sees it.",
             "Leave a note on the contact with note.save.",
@@ -516,6 +516,13 @@ fn refused(app: &App, op: &Operation, code: ErrorCode, error: &mut ApiError) {
             "Ask them to do it, or to change the switch at {}/agents.",
             app.core.public_origin
         );
+        return;
+    }
+    if why() == Some(Why::Link) {
+        error.message = "While “Require my approval” is on, an agent links a pull request only on an issue that is assigned to it.".into();
+        error.next_step =
+            "Send the comment without link_pr, or ask your person to assign the issue to you."
+                .into();
         return;
     }
     let (message, next) = match (code, op.name) {

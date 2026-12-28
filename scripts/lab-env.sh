@@ -932,7 +932,10 @@ def probe(path, fault=None):
 
     for name, work in zip(CASES, (t1, t2, t3, t4, t5, s1, s2, s3, secret)):
         first, began = len(lab.calls), time.monotonic()
-        work()
+        try:
+            work()
+        except Fail as why:
+            raise Fail(f"case {name}: {why}") from why
         timing[name] = {"ms": round((time.monotonic() - began) * 1000), "calls": len(lab.calls) - first}
     write(lab.op / "probe.json", json.dumps({"timing": timing, "calls": lab.calls}, indent=1), 0o600)
     return timing

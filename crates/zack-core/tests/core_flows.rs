@@ -1486,30 +1486,188 @@ async fn keys_travel_with_a_handoff_in_one_commit() {
     }
 }
 
+/// Work is proven by the request it was done for, on an issue or not. Whoever has no part in the
+/// request does not see that proof.
 #[tokio::test]
-async fn work_without_an_issue_may_prove_itself_with_its_own_request() {
+async fn whoever_works_on_a_request_may_cite_it() {
     let w = World::new().await;
-    let made = w.handoff(w.ada_agent, json!({"target":w.bob.actor})).await;
+    let cara = w.actor("cara", None, &[]).await;
+    let task = w
+        .issue_with(w.ada, json!({"title":"Mail","assignee":w.bob.actor}))
+        .await;
     // Between two others, so the requester could never check it.
     let other = w.handoff(w.bob_agent, json!({"target":w.bob.actor})).await;
-    let claim = json!({"id":made["id"],"expected":"1"});
-    w.ok(w.bob, "request.claim", claim).await;
-    let deliver = |cited: &Value| {
-        json!({"id":made["id"],"expected":"2","result":{"type":"text","text":"It is out"},
-            "evidence":{"note":"The mailer confirmed it","source_ref":format!("request:{}", s(&cited["id"]))}})
-    };
-    assert_eq!(
-        w.err(w.bob, "request.deliver", deliver(&other)).await,
-        InvalidInput
-    );
-    let done = w.ok(w.bob, "request.deliver", deliver(&made)).await;
-    assert_eq!(done["state"], "delivered");
-    let seen = w.request(w.ada_agent, &made).await;
-    assert_eq!(seen["outcome"]["text"], "It is out");
-    assert_eq!(
-        seen["outcome"]["evidence"]["note"],
-        "The mailer confirmed it"
-    );
+    // By the requester, but on an issue that became private to Bob.
+    let shut = w.issue(w.bob, "Payroll").await;
+    let on = json!({"target":w.bob.actor,"issue":shut["id"]});
+    let hidden = w.handoff(w.ada_agent, on).await;
+    let hide = json!({"id":shut["id"],"expected":"1","patch":{"scope":"private"}});
+    w.ok(w.bob, "issue.update", hide).await;
+    for on in [json!({}), json!({"issue":task["id"]})] {
+        let mut extra = on.clone();
+        extra["target"] = json!(w.bob.actor);
+        let made = w.handoff(w.ada_agent, extra).await;
+        let cites = |cited: &Value| json!({"note":"The mailer confirmed it","source_ref":format!("request:{}", s(&cited["id"]))});
+        let claim = json!({"id":made["id"],"expected":"1"});
+        w.ok(w.bob, "request.claim", claim).await;
+        let comment = json!({"id":id(),"issue":task["id"],"body":"Sent","evidence":cites(&made)});
+        w.ok(w.bob, "issue.comment", comment).await;
+        let deliver = |cited: &Value| json!({"id":made["id"],"expected":"2","result":{"type":"text","text":"It is out"},"evidence":cites(cited)});
+        for cited in [&other, &hidden] {
+            assert_eq!(
+                w.err(w.bob, "request.deliver", deliver(cited)).await,
+                InvalidInput
+            );
+        }
+        let done = w.ok(w.bob, "request.deliver", deliver(&made)).await;
+        assert_eq!(done["state"], "delivered");
+        let seen = w.request(w.ada_agent, &made).await;
+        assert_eq!(
+            (
+                &seen["outcome"]["text"],
+                &seen["outcome"]["evidence"]["note"]
+            ),
+            (&json!("It is out"), &json!("The mailer confirmed it"))
+        );
+        assert_eq!(w.request(cara, &made).await, Value::Null, "{on}");
+
+        let ended = w
+            .issue_with(w.ada, json!({"title":"Send it","assignee":w.bob.actor}))
+            .await;
+        let done = json!({"id":ended["id"],"expected":"1","status":"done","evidence":cites(&made)});
+        w.ok(w.bob, "issue.transition", done).await;
+        for issue in [&task, &ended] {
+            let reference = format!("issue:{}", s(&issue["id"]));
+            for (who, told) in [(w.bob, true), (w.ada, true), (cara, false)] {
+                let text = w.get(who, &reference).await.to_string();
+                for word in [
+                    "The mailer confirmed it",
+                    s(&made["id"]),
+                    "Review the parser",
+                ] {
+                    assert!(told || !text.contains(word), "{on}: {word} in {text}");
+                }
+                assert_eq!(
+                    text.contains("The mailer confirmed it"),
+                    told,
+                    "{on}: {text}"
+                );
+            }
+        }
+    }
+}
+
+/// Replicas start again when something is taken away that a text rests on. The proof of a finished
+/// issue is such a text.
+#[tokio::test]
+async fn what_an_issue_was_finished_on_does_not_go_unnoticed() {
+    let w = World::new().await;
+    let (_, anna) = customer(&w, w.ada).await;
+    for (cites, starts_again) in [(false, false), (true, true)] {
+        let note = noted(&anna, "She signed", json!({}));
+        w.ok(w.ada, "note.save", note.clone()).await;
+        if cites {
+            let task = w.issue(w.ada, "Contract").await;
+            let source = format!("contact_note:{}", s(&note["id"]));
+            let done = json!({"id":task["id"],"expected":"1","status":"done",
+                "evidence":{"note":"Signed","source_ref":source}});
+            w.ok(w.ada, "issue.transition", done).await;
+        }
+        let before = snapshot(&w, w.bob, 100).await.epoch;
+        let gone = json!({"id":note["id"],"expected":"1","archived":true});
+        w.ok(w.ada, "note.save", gone).await;
+        let after = snapshot(&w, w.bob, 100).await.epoch;
+        assert_eq!(after != before, starts_again);
+    }
+}
+
+/// Who else may read something is up to the person it belongs to: not to their agent, whatever that
+/// reads, and not to a colleague or theirs.
+#[tokio::test]
+async fn only_whose_it_is_changes_who_may_see_it() {
+    let w = World::new().await;
+    w.trust(w.ada_agent, true).await;
+    let area = id();
+    let project = json!({"id":area,"expected":"0","slug":"area","name":"Area","tier":"firma","health":"unknown","archived":false});
+    w.ok(w.ada, "project.save", project).await;
+    let kinds = [
+        ("contact.save", "contacts", "scope"),
+        ("issue.update", "issues", "scope"),
+        ("page.save", "pages", "scope"),
+        ("view.save", "saved_views", "visibility"),
+    ];
+    // What was said about a contact, on an issue or on a page is as open as that, and no write names
+    // the scope of a fact or an edge. The versions of a page keep what they had.
+    let known: Vec<(String, String)> = sqlx::query_as(
+        "SELECT table_name::text,column_name::text FROM information_schema.columns
+         WHERE table_schema='public' AND column_name IN ('scope','visibility') AND table_name<>ALL('{page_aliases,page_versions,memory_facts,memory_edges}') ORDER BY 1",
+    )
+    .fetch_all(&w.admin)
+    .await
+    .unwrap();
+    let listed: Vec<_> = kinds.map(|k| (k.1.to_owned(), k.2.to_owned())).to_vec();
+    assert_eq!(known, listed, "say here who may publish the new kind");
+    for (op, table, column) in kinds {
+        for (from, to) in [("private", "workspace"), ("workspace", "private")] {
+            for maker in [w.ada, w.ada_agent] {
+                // An agent only suggests a page.
+                if op == "page.save" && maker.actor == w.ada_agent.actor {
+                    continue;
+                }
+                let thing = id();
+                let input = |rev: &str, scope: &str| match op {
+                    "contact.save" => {
+                        json!({"id":thing,"expected":rev,"project":area,"name":"Anna","stage":"lead","scope":scope,"archived":false})
+                    }
+                    "view.save" => {
+                        json!({"id":thing,"expected":rev,"name":"Mine","filter":{},"layout":"list","visibility":scope})
+                    }
+                    "page.save" => {
+                        json!({"id":thing,"expected":rev,"slug":format!("p-{thing}"),"title":"Plan","markdown":"Text",
+                            "purpose":"knowledge","scope":scope,"evidence":{"note":"Seen","source_ref":format!("project:{area}")}})
+                    }
+                    _ if rev == "0" => {
+                        json!({"id":thing,"fields":{"title":"Mine","scope":scope},"mode":"commit"})
+                    }
+                    _ => {
+                        json!({"id":thing,"expected":rev,"patch":{"scope":scope},"evidence":{"note":"Seen","source_ref":format!("project:{area}")}})
+                    }
+                };
+                let make = if op == "issue.update" {
+                    "issue.create"
+                } else {
+                    op
+                };
+                w.ok(maker, make, input("0", from)).await;
+                let sql = format!("SELECT {column} FROM {table} WHERE id=$1::uuid");
+                let now = async || -> String {
+                    sqlx::query_scalar(&sql)
+                        .bind(&thing)
+                        .fetch_one(&w.admin)
+                        .await
+                        .unwrap()
+                };
+                let what = format!("{op} {from} by {}", maker.actor == w.ada.actor);
+                for who in [w.ada_agent, w.bob, w.bob_agent] {
+                    let sent = w.call(who, op, input("1", to)).await;
+                    // At most a question to a person comes of it.
+                    assert_eq!(now().await, from, "{what}: {sent:?}");
+                }
+                // A view that an agent keeps for itself is not even shown to its person.
+                if op == "view.save" && from == "private" && maker.actor == w.ada_agent.actor {
+                    assert_eq!(w.err(w.ada, op, input("1", to)).await, NotFound);
+                    continue;
+                }
+                w.ok(w.ada, op, input("1", to)).await;
+                assert_eq!(now().await, to, "{what}");
+                let changed = w.last_event(w.ada, op).await;
+                for who in [w.ada_agent, w.bob, w.bob_agent] {
+                    assert!(w.undo(who, &changed).await.is_err(), "{what}");
+                    assert_eq!(now().await, to, "{what}");
+                }
+            }
+        }
+    }
 }
 
 #[tokio::test]
@@ -5419,8 +5577,11 @@ async fn an_agent_locks_itself_out_of_no_contact() {
         assert_eq!(refused, Forbidden);
     }
     w.trust(w.bob_agent, true).await;
-    for input in [quiet, hide] {
-        let saved = w.ok(w.bob_agent, "contact.save", input).await;
+    // Even with it, only Bob takes away what everybody could read.
+    let refused = w.err(w.bob_agent, "contact.save", hide.clone()).await;
+    assert_eq!(refused, Forbidden);
+    for (who, input) in [(w.bob_agent, quiet), (w.bob, hide)] {
+        let saved = w.ok(who, "contact.save", input).await;
         let seen = w.ok(w.bob, "contact.list", json!({"id":saved["id"]})).await;
         assert_eq!(seen["items"][0]["contact"], saved);
     }

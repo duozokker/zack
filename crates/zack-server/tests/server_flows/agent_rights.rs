@@ -595,6 +595,45 @@ async fn projects_and_labels_of_others_are_only_suggested() {
         .await;
 }
 
+/// Two records can look the same in every word. The card says which of them it is about.
+#[tokio::test]
+async fn two_records_of_one_name_make_two_cards() {
+    let desk = Desk::new().await;
+    let agent = &desk.agent;
+    let source = desk.issue(&desk.person, "Payout schedule").await;
+    let (_, cookie, theirs, _) = desk.colleague().await;
+    let area = |id: Id, rev: &str, slug: &str| {
+        let mut input = project(id, rev, "Fees");
+        input["slug"] = json!(slug);
+        input
+    };
+    let page = |id: Id, rev: &str, slug: &str| json!({ "id": id, "expected": rev, "slug": slug, "title": "Fees", "markdown": "Text", "purpose": "knowledge", "scope": "workspace" });
+    let twins = [
+        ("fees-of-today", "fees-of-old"),
+        ("fees-of-old", "fees-of-today"),
+    ];
+    for op in ["project.save", "page.save"] {
+        for (slug, other) in twins {
+            let id = Id::new_v4();
+            let input = |rev: &str| match op {
+                "project.save" => area(id, rev, slug),
+                _ => page(id, rev, slug),
+            };
+            desk.ok(&theirs, op, input("0")).await;
+            let mut change = input("1");
+            match op {
+                "project.save" => change["health"] = json!("at_risk"),
+                _ => change["markdown"] = json!("Text of the agent"),
+            }
+            change["evidence"] = cites(&source);
+            let card = desk.staged(agent, op, change).await;
+            let path = format!("/approve/{}", card["id"].as_str().unwrap());
+            let shown = desk.lab.get(&path, &cookie).await.is(200).body;
+            assert!(shown.contains(slug) && !shown.contains(other), "{shown}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn the_same_suggestion_is_made_once() {
     let desk = Desk::new().await;
@@ -1498,6 +1537,35 @@ async fn an_agent_takes_over_the_work_of_its_person() {
         .await;
     let card = desk.staged(agent, "issue.update", take(&busy)).await;
     assert_eq!(card["recipient"], desk.owner.to_string());
+    // Stopping that work first would be the same in two steps.
+    for status in ["todo", "backlog"] {
+        let stop = moved(&busy, status, Some(cites(&source)));
+        let card = desk.staged(agent, "issue.transition", stop).await;
+        assert_eq!(card["recipient"], desk.owner.to_string());
+    }
+    // Finishing it is no question to anybody.
+    let done = moved(&busy, "done", Some(cites(&source)));
+    desk.refused(agent, 403, "issue.transition", done).await;
+    assert_eq!(desk.status(&busy).await, "in_progress");
+    // Nor does undoing what it did there itself.
+    let shifted = desk.issue(&desk.person, "Shifted").await;
+    let shifted = desk.assign(&desk.person, &shifted, me).await;
+    let shifted = desk
+        .ok(
+            agent,
+            "issue.transition",
+            moved(&shifted, "in_progress", None),
+        )
+        .await;
+    let (started, ..) = desk.event(&shifted, "issue.transition").await;
+    desk.assign(&desk.person, &shifted, sibling.id("actor_id"))
+        .await;
+    let res = desk.undo(agent, started).await;
+    assert!((400..500).contains(&res.status.as_u16()), "{}", res.body);
+    assert_eq!(desk.status(&shifted).await, "in_progress");
+    // Whoever holds it stops as they like, and so does their person.
+    desk.ok(&sibling, "issue.transition", moved(&busy, "todo", None))
+        .await;
     // What a colleague holds, or made and nobody holds, is a question to them.
     let held = desk.issue(&desk.person, "Held by Noor").await;
     let held = desk.assign(&desk.person, &held, noor).await;
@@ -1626,6 +1694,15 @@ async fn behind_the_switch_nothing_happens_without_the_person() {
         desk.undo(agent, event).await.is(200);
         assert_eq!(desk.status(&task).await, "triage");
     }
+    // Once somebody else has the issue, not even its own step.
+    let now = desk.ok(agent, "issue.get", get.clone()).await;
+    let step = moved(&now, "in_progress", None);
+    let now = desk.ok(agent, "issue.transition", step).await;
+    let (event, ..) = desk.event(&task, "issue.transition").await;
+    desk.assign(&desk.person, &now, sibling.id("actor_id"))
+        .await;
+    desk.undo(agent, event).await.is(403);
+    assert_eq!(desk.status(&task).await, "in_progress");
     // Not what its person did.
     desk.assign(&desk.person, &foreign, desk.owner).await;
     let (event, ..) = desk.event(&foreign, "issue.update").await;
@@ -1672,6 +1749,44 @@ async fn a_sub_issue_needs_the_owner_of_what_is_above_it() {
             "{error}"
         );
     }
+}
+
+/// A pull request on its own issue is work to look at. On any other issue it needs its person.
+#[tokio::test]
+async fn behind_the_switch_a_pull_request_belongs_on_its_own_issue() {
+    let desk = Desk::new().await;
+    let (agent, me) = (&desk.agent, desk.agent.id("actor_id"));
+    let b = bound(&desk.lab, &desk.cookie).await;
+    let connector: Id = sqlx::query_scalar("SELECT id FROM connectors WHERE workspace_id=$1")
+        .bind(desk.lab.ws)
+        .fetch_one(&desk.lab.pool)
+        .await
+        .unwrap();
+    let link = || {
+        json!({ "id": Id::new_v4(), "issue": b.issue, "body": "Here it is",
+            "link_pr": { "connector": connector, "repo_id": b.repo.to_string(), "number": 6 } })
+    };
+    desk.switch(&desk.cookie, me, "ask").await.is(303);
+    let error = desk.refused(agent, 403, "issue.comment", link()).await;
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("only on an issue that is assigned to it")
+            && error["next_step"].as_str().unwrap().contains("link_pr"),
+        "{error}"
+    );
+    let links = "SELECT count(*) FROM pr_links WHERE workspace_id=$1";
+    assert_eq!(desk.lab.count(links).await, 1);
+    let mut bare = link();
+    bare.as_object_mut().unwrap().remove("link_pr");
+    desk.ok(agent, "issue.comment", bare).await;
+
+    let get = json!({ "ref": format!("issue:{}", b.issue) });
+    let task = desk.ok(&desk.person, "issue.get", get).await;
+    desk.assign(&desk.person, &task, me).await;
+    desk.ok(agent, "issue.comment", link()).await;
+    assert_eq!(desk.lab.count(links).await, 2);
 }
 
 /// Nobody is asked about a change that could never be made.

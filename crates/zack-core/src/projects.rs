@@ -1,8 +1,8 @@
 //! Projects and the small records that structure issues.
 
 use crate::access::{
-    Cursor, Get, Viewer, Why, because, cited, db, json, object, page_size, person, total, wire,
-    wrong,
+    Cursor, Get, Viewer, Why, accountable, because, cited, db, json, object, page_size, person,
+    total, wire, wrong,
 };
 use crate::backlinks::Around;
 use crate::issues::{Draft, propose};
@@ -778,9 +778,15 @@ pub async fn view_save(
     guard(input.expected, before.as_ref().map(|v| v.rev))?;
     if let Some(old) = &before {
         let own = old.owner == viewer.actor || viewer.reads_private_of(old.owner);
-        // Anyone may tune a shared view. Only its owner takes it private or publishes it.
-        if !own && (!viewer.human || old.visibility != input.visibility) {
+        // Anyone may tune a shared view. Only whose it is takes it private or publishes it.
+        if !own && !viewer.human {
             return Err(Forbidden);
+        }
+        if old.visibility != input.visibility {
+            let owner = accountable(tx, viewer.workspace, old.owner).await?;
+            if !viewer.decides_audience(owner) {
+                return Err(Forbidden);
+            }
         }
     }
     let row = sqlx::query(

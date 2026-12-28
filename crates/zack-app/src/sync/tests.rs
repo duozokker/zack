@@ -7,6 +7,8 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration as Wait, Instant};
 
+mod shown;
+
 /// Objects as the server names them.
 const U1: &str = "00000000-0000-4000-8000-000000000001";
 const A1: &str = "00000000-0000-4000-8000-000000000002";
@@ -284,7 +286,14 @@ fn every_kind_of_suggestion_is_a_card_with_what_changes() {
             (AskKind::Proposal, q, "codex-hetzner")
         );
         let shown = lines(a);
-        assert_eq!(shown[0], "Reason: Seen in the audit");
+        let reason = shown.iter().position(|l| l == "Reason: Seen in the audit");
+        // What exists already is named first.
+        assert_eq!(
+            reason,
+            Some(usize::from(
+                input["expected"].as_str().is_some_and(|e| e != "0")
+            ))
+        );
         assert!(shown.iter().any(|l| l == line), "{op}: {shown:?}");
         assert_eq!(offered(a), [Does::Approve, Does::Reject]);
         assert_eq!(a.remote.as_ref().unwrap().rev, "7");
@@ -329,9 +338,63 @@ fn every_kind_of_suggestion_is_a_card_with_what_changes() {
     assert_eq!(
         lines(&asks(sly).remove(0)),
         [
+            "Issue: Z-42",
             "Reason: Typo↵\nStatus: todo → done",
             "Title: Verify webhooks → Pay\\u{202e}out"
         ]
+    );
+}
+
+/// Two records can look the same in every word. The card says which of them it is about.
+#[test]
+fn two_records_of_one_name_make_two_cards() {
+    let area = |id: &str, slug: &str| {
+        let data = json!({"id": id, "rev": "1", "archived": false, "slug": slug, "name": "Fees",
+            "health": "unknown", "tier": "firma"});
+        row("project", id, "1", data)
+    };
+    let text = |id: &str, slug: &str, scope: &str| {
+        let data = json!({"id": id, "rev": "1", "purpose": "knowledge", "scope": scope, "updated_at": AT, "links": [],
+            "backlinks": [], "slug": slug, "title": "Fees", "author": A1, "markdown": "One."});
+        row("page", id, "1", data)
+    };
+    let first = |op: &str, input: Value, twins: [Row; 2]| {
+        let mut more = twins.to_vec();
+        more.push(suggested(op, input));
+        lines(&asks_among(more)[0])[0].clone()
+    };
+    let project = |id: &str, slug: &str| {
+        let input = json!({"id": id, "expected": "1", "slug": slug, "name": "Fees", "tier": "firma",
+            "health": "at_risk", "archived": false});
+        first(
+            "project.save",
+            input,
+            [area(S1, "fees"), area(Q1, "fees-old")],
+        )
+    };
+    assert_eq!(project(S1, "fees"), "Project: fees");
+    assert_eq!(project(Q1, "fees-old"), "Project: fees-old");
+    let page = |id: &str, slug: &str, scope: &str, other: &str| {
+        let input = json!({"id": id, "expected": "1", "slug": slug, "title": "Fees", "markdown": "Two.",
+            "purpose": "knowledge", "scope": scope});
+        first(
+            "page.save",
+            input,
+            [text(S1, "fees", "workspace"), text(Q1, other, "private")],
+        )
+    };
+    assert_eq!(
+        page(S1, "fees", "workspace", "fees-old"),
+        "Page: /wiki/fees"
+    );
+    assert_eq!(
+        page(Q1, "fees-old", "private", "fees-old"),
+        "Page: /wiki/fees-old (private)"
+    );
+    // Even one address can stand for two pages.
+    assert_eq!(
+        page(Q1, "fees", "private", "fees"),
+        "Page: /wiki/fees (private)"
     );
 }
 
@@ -360,7 +423,7 @@ fn a_card_shows_every_change_that_approving_it_makes() {
     };
     let a = change("", json!({"title": "New", "project": Q1}));
     assert_eq!(
-        lines(&a)[1..],
+        lines(&a)[2..],
         [
             "Title: Old → New",
             "Project: Widgets (widgets) → Widgets (widgets-archive)"
@@ -373,7 +436,7 @@ fn a_card_shows_every_change_that_approving_it_makes() {
         json!({"body": "if paid:\n    ship()\nnotify()"}),
     );
     assert_eq!(
-        lines(&a)[1..],
+        lines(&a)[2..],
         ["Description: if paid:↵\n␣␣␣␣ship()↵\n␣␣␣␣notify() → if paid:↵\n␣␣␣␣ship()↵\nnotify()"]
     );
 }
@@ -626,8 +689,128 @@ struct Fake {
     cards: Vec<Value>,
     /// Rows besides the ones of `rows()`, part of every pull.
     more: Vec<Row>,
+    /// Full objects for follow-up partial writes in the transport tests.
+    written: HashMap<String, Value>,
     seen: Vec<Seen>,
 }
+impl Fake {
+    // Fault injection still needs a real wire shape. An object starts at
+    // revision 1 regardless of how far the workspace stream has advanced.
+    fn receipt(&mut self, op: &str, input: &Value, actor: Id) -> Value {
+        let seq = self.rev.to_string();
+        let event = if op == "contact.save" { C1 } else { I9 };
+        let data = match op {
+            "key.set" => json!({"ref": input["ref"], "version":"1"}),
+            "event.undo" => json!({"id":event,"seq":seq,"actor":actor,"op":op,
+                "subjects":[],"changes":[],"at":AT,"undoable":false,"inverse_of":input["event_id"]}),
+            "issue.relate" => {
+                let (mut from, mut to) =
+                    (input["id"].as_str().unwrap(), input["to"].as_str().unwrap());
+                if input["relation"] == "relates" && from > to {
+                    std::mem::swap(&mut from, &mut to);
+                }
+                json!({"from":from,"to":to,"relation":input["relation"],"removed":input["remove"]})
+            }
+            // The proposal itself. The app takes only the receipt from it.
+            "proposal.resolve" => {
+                let mut held = self.more.iter().filter(|r| r.kind == "proposal");
+                let mut p = held
+                    .find(|r| input["id"] == r.id.as_str())
+                    .unwrap()
+                    .data
+                    .clone();
+                let approved = input["decision"] == "approve";
+                p["state"] = json!(if approved { "accepted" } else { "rejected" });
+                p["rev"] = json!("8");
+                let mut data = json!({"proposal":p});
+                if approved {
+                    data["applied"] = json!({"ref":format!("issue:{I1}"),"rev":"5"});
+                }
+                data
+            }
+            _ => self.saved_object(op, input, actor),
+        };
+        let reply = json!({"data":data,"event_id":event,"seq":seq});
+        assert!(
+            (zack_proto::operation(op).unwrap().accepts_reply)(&reply),
+            "invalid {op} fixture"
+        );
+        reply
+    }
+
+    fn saved_object(&mut self, op: &str, input: &Value, actor: Id) -> Value {
+        let id = input["id"].as_str().unwrap();
+        let base = input["expected"]
+            .as_str()
+            .unwrap_or("0")
+            .parse::<u64>()
+            .unwrap();
+        let previous = || {
+            self.written.get(id).cloned().or_else(|| {
+                self.more
+                    .iter()
+                    .chain(rows().iter())
+                    .find(|r| r.id == id && Some(r.kind.as_str()) == store::replacement(op))
+                    .map(|r| r.data.clone())
+            })
+        };
+        let (mut row, fields) = match op {
+            "contact.save" => (previous().unwrap_or_else(|| json!({"stage":"lead","creator":actor,"scope":"workspace","archived":false})), input),
+            "note.save" => (previous().unwrap_or_else(|| json!({"kind":"note","at":AT,"author":actor,"attendees":[],"archived":false})), input),
+            "project.save" => (json!({}), input),
+            "page.save" => (json!({"author":actor,"updated_at":AT,"links":[],"backlinks":[]}), input),
+            "issue.create" => (json!({"number":45,"status":"triage","priority":"none","scope":"workspace",
+                "creator":actor,"updated_at":AT}), &input["fields"]),
+            "issue.update" => (previous().unwrap(), &input["patch"]),
+            "issue.transition" => (previous().unwrap(), input),
+            "issue.comment" => (json!({"author":actor,"at":AT}), input),
+            _ => panic!("missing reply fixture for {op}"),
+        };
+        for (k, v) in fields.as_object().unwrap() {
+            if matches!(k.as_str(), "expected" | "link_pr" | "renew_backlog")
+                || (k == "evidence" && op != "issue.comment")
+            {
+                continue;
+            }
+            row[k] = v.clone();
+        }
+        row["id"] = json!(id);
+        row["rev"] = json!((base + 1).to_string());
+        if op == "note.save" {
+            let at: zack_proto::Time = serde_json::from_value(row["at"].clone()).unwrap();
+            row["at"] = json!(at);
+            if row["attendees"].is_null() {
+                row["attendees"] = json!([]);
+            }
+            for name in row["attendees"].as_array_mut().unwrap() {
+                *name = json!(name.as_str().unwrap().trim());
+            }
+        }
+        if op == "contact.save" {
+            for field in ["name", "company", "email", "phone"] {
+                if let Some(text) = row[field].as_str().map(str::trim) {
+                    row[field] = json!((!text.is_empty()).then_some(text));
+                }
+            }
+        }
+        if op == "issue.create" && row["body"] == "" {
+            row["body"] = Value::Null;
+        }
+        if row["labels"].is_array() {
+            let ids: std::collections::BTreeSet<Id> =
+                serde_json::from_value(row["labels"].take()).unwrap();
+            row["labels"] = json!((!ids.is_empty()).then_some(ids));
+        }
+        row.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+        self.written.insert(id.to_owned(), row.clone());
+        match op {
+            "page.save" => json!({"type":"page","value":row}),
+            "issue.create" | "issue.update" => json!({"type":"issue","value":row}),
+            _ => row,
+        }
+    }
+}
+
 /// Requests signed by any other installation key than ours are refused, as in the real server.
 fn proof_holds(line: &str, head: &HashMap<String, String>, body: &[u8], token: &str) -> bool {
     use ed25519_dalek::{Signature, Verifier};
@@ -778,22 +961,8 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
         f.rev += 1;
         let more = std::mem::take(&mut f.then_denied);
         f.denied.extend(more);
-        let data = if line.ends_with("/key.set") {
-            json!({"ref": input["ref"],"version":"1"})
-        } else if input["id"].is_string() && !line.contains("/issue.") {
-            json!({"id": input["id"], "rev": f.rev.to_string()})
-        } else {
-            json!({"type":"issue","value":issue(&f)["data"]})
-        };
-        let event = if line.ends_with("/contact.save") {
-            C1
-        } else {
-            I9
-        };
-        (
-            200,
-            json!({"data":data,"event_id":event,"seq":f.rev.to_string()}),
-        )
+        let op = line.strip_prefix("POST /api/v1/op/").unwrap();
+        (200, f.receipt(op, &input, actor))
     };
     let read = refusal.is_none() && line.ends_with("/op/inbox.list");
     f.seen.extend((!read).then(|| Seen {
@@ -1069,6 +1238,7 @@ fn queued_writes_never_reach_the_workspace_a_profile_switched_to() {
         device.sign_in_as(&origin, "foreign-token", ids);
         h.send("issue.update", "4".into(), edit("Typed afterwards"));
         until(&mut h, &mut rest, said);
+        until(&mut h, &mut rest, |n| queued(n, 1));
         // No round of the old login is under way any more. The server would take everything now.
         let foreign = |s: &&Seen| s.head["authorization"] != "Bearer old-token";
         {
@@ -1077,7 +1247,6 @@ fn queued_writes_never_reach_the_workspace_a_profile_switched_to() {
             f.down = false;
             f.seen.clear();
         }
-        until(&mut h, &mut rest, |n| queued(n, 1));
         let value = Secret::new("canary-4714".into()).unwrap();
         h.save_key("payments/MAIL_KEY".parse().unwrap(), value);
         until(&mut h, &mut rest, said);
@@ -1166,7 +1335,15 @@ fn a_cleartext_server_gets_no_request_and_no_key_value() {
         base_rev: "4".into(),
     };
     store.push(&write).unwrap();
-    let mut w = Worker::new(login(&remote), client(), store, out, Box::new(|| {}));
+    let mut w = Worker::new(
+        login(&remote),
+        client(),
+        store,
+        out,
+        Box::new(|| {}),
+        chan::unbounded_channel().1,
+        Arc::new(Notify::new()),
+    );
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -1195,7 +1372,12 @@ fn a_cleartext_server_gets_no_request_and_no_key_value() {
             text.contains("was not saved") && text.contains("Use https"),
             "{text}"
         );
-        assert!(w.post("key.set", "k", b"{}".to_vec()).await.is_err());
+        assert!(
+            w.login
+                .post(&w.http, "key.set", Some("k"), None, b"{}".to_vec())
+                .await
+                .is_err()
+        );
         assert!(!w.round().await && w.pull().await.is_err());
     });
     assert!(fake.lock().unwrap().seen.is_empty());
@@ -1352,7 +1534,8 @@ fn a_start_with_credentials_of_somebody_else_shows_and_sends_nothing() {
                 n,
                 News::Link {
                     offline: true,
-                    queued: 1
+                    queued: 1,
+                    ..
                 }
             )
         });
@@ -2068,7 +2251,8 @@ fn a_refused_pull_after_a_sent_write_shows_nothing_more() {
                 n,
                 News::Link {
                     offline: true,
-                    queued: 0
+                    queued: 0,
+                    ..
                 }
             )
         });
@@ -2178,7 +2362,8 @@ fn a_cache_with_an_older_proof_waits_for_the_server_and_keeps_its_edits() {
                         n,
                         News::Link {
                             offline: true,
-                            queued: 1
+                            queued: 1,
+                            ..
                         }
                     )
                 });
@@ -2783,7 +2968,17 @@ fn a_sync_page_is_taken_whole_or_not_at_all() {
                 refused(&with(page.clone(), field, value));
             }
         }
+        assert!(
+            SyncPage::parse(
+                &with(page.clone(), "restores", Some(json!("0"))),
+                Seq::from(4)
+            )
+            .is_some()
+        );
+        refused(&with(page.clone(), "restores", Some(json!(0))));
         for (field, value) in [
+            ("restores", "-1"),
+            ("restores", "01"),
             ("epoch", "-1"),
             ("epoch", ""),
             ("through", "07"),
@@ -2923,6 +3118,8 @@ fn a_closed_worker_never_reports_a_write_as_saved() {
         tx,
         rx,
         sent: 0,
+        frame: Frame::default(),
+        hurry: Arc::new(Notify::new()),
         reported_stop: false,
     };
     drop(cmds);
@@ -2950,7 +3147,22 @@ fn finished_window() -> (Arc<Mutex<Fake>>, Device, Window) {
     let device = Device::new(&origin);
     let mut ui = window(&device);
     wait(&mut ui, "the card", |s| s.ask(I1).is_some());
+    face(&mut ui);
     (fake, device, ui)
+}
+/// The person walks to the finished work and has it before them for a moment.
+fn face(ui: &mut Window) {
+    ui.update(|s, tx| s.run(Act::Item(I1.into()), tx));
+    for secs in [0.0, 1.0 / 60.0, 0.0, 0.5, 0.0] {
+        ui.frame(secs);
+    }
+}
+fn say_what_is_missing(ui: &mut Window) {
+    ui.update(|s, tx| {
+        let card = s.card(s.ask(I1).unwrap());
+        s.write(&card).insert("The test is missing");
+        s.run(Act::Reply(I1.into()), tx);
+    });
 }
 /// Address and body of the writes that arrived.
 fn wrote(f: &Mutex<Fake>) -> Vec<(String, Value)> {
@@ -3008,18 +3220,33 @@ fn accept_moves_finished_work_to_done() {
 }
 
 #[test]
+fn accept_counts_only_for_the_proof_that_was_read() {
+    let (fake, _device, mut ui) = finished_window();
+    {
+        let mut f = fake.lock().unwrap();
+        f.cards[0]["changes"][2]["after"]["note"] = json!("Half of the checks pass");
+        f.rev += 1;
+    }
+    round_now(&mut ui);
+    wait(&mut ui, "the new proof", |s| {
+        s.ask(I1)
+            .is_some_and(|a| a.facts[0].1 == "Half of the checks pass")
+    });
+    ui.update(|s, tx| s.run(Act::Choose(I1.into(), 0), tx));
+    assert!(toasted(&ui.state, "just changed"));
+    assert!(wrote(&fake).is_empty());
+    face(&mut ui);
+    ui.update(|s, tx| s.run(Act::Choose(I1.into(), 0), tx));
+    wait(&mut ui, "the write", |_| !wrote(&fake).is_empty());
+}
+
+#[test]
 fn work_goes_back_with_the_sentence_first() {
     let (fake, _device, mut ui) = finished_window();
     // Without a sentence it stays.
     ui.update(|s, tx| s.run(Act::Reply(I1.into()), tx));
     assert!(toasted(&ui.state, "one sentence") && ui.state.ask(I1).is_some());
-    ui.update(|s, tx| {
-        s.reply
-            .entry(I1.into())
-            .or_default()
-            .insert("The test is missing");
-        s.run(Act::Reply(I1.into()), tx);
-    });
+    say_what_is_missing(&mut ui);
     wait(&mut ui, "both writes", |_| wrote(&fake).len() > 1);
     let all = wrote(&fake);
     let names: Vec<&str> = all.iter().map(|w| w.0.as_str()).collect();
@@ -3038,13 +3265,7 @@ fn work_goes_back_with_the_sentence_first() {
 fn work_never_goes_back_without_its_sentence() {
     let (fake, device, mut ui) = finished_window();
     deny(&fake, "/op/issue.comment", 400, "invalid_input");
-    ui.update(|s, tx| {
-        s.reply
-            .entry(I1.into())
-            .or_default()
-            .insert("The test is missing");
-        s.run(Act::Reply(I1.into()), tx);
-    });
+    say_what_is_missing(&mut ui);
     wait(&mut ui, "the refusal", |s| toasted(s, "Not saved"));
     wait(&mut ui, "the card again", |s| s.ask(I1).is_some());
     round_now(&mut ui);
@@ -3055,6 +3276,7 @@ fn work_never_goes_back_without_its_sentence() {
     // The words stand in the field again, and sending them once more takes the work along.
     assert_eq!(ui.state.reply[I1].text, "The test is missing");
     fake.lock().unwrap().denied.clear();
+    face(&mut ui);
     ui.update(|s, tx| s.run(Act::Reply(I1.into()), tx));
     wait(&mut ui, "both writes", |_| {
         wrote(&fake).len() > all.len() + 1
@@ -3073,6 +3295,52 @@ fn finished_work_is_neither_snoozed_nor_dismissed() {
         assert!(ui.state.ask(I1).is_some() && ui.state.ov.is_none());
     }
     assert!(wrote(&fake).is_empty());
+}
+
+#[test]
+fn an_edit_uses_the_counter_shown_to_its_window() {
+    let (tx, mut cmds) = chan::unbounded_channel();
+    let (out, rx) = mpsc::channel();
+    let mut handle = Handle {
+        origin: String::new(),
+        bound: false,
+        legacy: vec![],
+        tx,
+        rx,
+        sent: 0,
+        frame: Frame::default(),
+        hurry: Arc::new(Notify::new()),
+        reported_stop: false,
+    };
+    let frame = || News::Db(Box::new(project(vec![], today(), None)));
+    out.send((
+        0,
+        frame(),
+        Frame {
+            restores: Some("7".into()),
+            ..Frame::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(handle.drain().len(), 1);
+    // The newer replica was published, but skipped because the UI had already edited.
+    out.send((
+        0,
+        frame(),
+        Frame {
+            restores: Some("8".into()),
+            ..Frame::default()
+        },
+    ))
+    .unwrap();
+    handle.send("issue.update", "4".into(), edit("One"));
+    assert!(handle.drain().is_empty());
+    handle.send("issue.update", "4".into(), edit("Two"));
+    for _ in 0..2 {
+        assert!(
+            matches!(cmds.try_recv(), Ok(Cmd::Write(_, _, seen)) if seen.restores.as_deref() == Some("7"))
+        );
+    }
 }
 
 // ── Contacts ───────────────────────────────────────────────────────────────
@@ -3303,16 +3571,140 @@ fn a_note_edited_before_it_was_sent_arrives_once_and_whole() {
         notes.len() == 1 && notes[0].text == "Wants a call in May" && notes[0].who == s.db.me
     });
 
-    fake.lock().unwrap().down = false;
+    {
+        // Only what arrives from here on counts, not the tries it refused.
+        let mut f = fake.lock().unwrap();
+        f.down = false;
+        f.seen.clear();
+    }
     round_now(&mut ui);
     wait(&mut ui, "an empty queue", |s| s.queued == 0);
     let notes: Vec<zack_proto::dto::NoteSaveInput> = sent(&fake, "note.save");
     let last = notes.last().unwrap();
     assert_eq!(
         (last.id.to_string(), last.text.as_deref().unwrap()),
-        (id, "Wants a call in May")
+        (id.clone(), "Wants a call in May")
     );
     assert_eq!(notes[0].contact.unwrap().to_string(), C1);
     assert_eq!((last.contact, last.at), (None, None), "only the words");
-    assert_ne!(last.expected.to_string(), "0");
+    assert_eq!(last.expected.to_string(), "1");
+    assert_eq!(notes.len(), 2);
+    let fake = fake.lock().unwrap();
+    assert_eq!(fake.written[&id]["rev"], "2");
+    assert_eq!(fake.written[&id]["contact"], C1);
+    assert_eq!(fake.written[&id]["text"], "Wants a call in May");
+}
+
+#[test]
+fn a_merge_or_a_revision_gap_cannot_advance_an_unseen_edit() {
+    for (op, field) in [
+        ("page.save", "markdown"),
+        ("project.save", "goal"),
+        ("contact.save", "company"),
+    ] {
+        let p = Pending {
+            key: "test".into(),
+            op: op.into(),
+            input: json!({"id":I1, "expected":"4", field:"My text"}),
+            base_rev: "4".into(),
+        };
+        let row = json!({"id":I1, "rev":"5", field:"My text"});
+        let reply = |row: Value| {
+            if op == "page.save" {
+                json!({"data":{"type":"page","value":row}})
+            } else {
+                json!({"data":row})
+            }
+        };
+        assert_eq!(
+            own_revision(&p, &reply(row.clone())).as_deref(),
+            Some("5"),
+            "{op}"
+        );
+        for (name, value) in [
+            ("rev", json!("6")),
+            ("merged", json!(true)),
+            (field, json!("Theirs + mine")),
+        ] {
+            let mut merged = row.clone();
+            merged[name] = value;
+            assert_eq!(own_revision(&p, &reply(merged)), None, "{op}");
+        }
+    }
+}
+
+#[test]
+fn transport_fixtures_use_the_operation_contract_and_object_revisions() {
+    let mut fake = Fake {
+        rev: 99,
+        ..Fake::default()
+    };
+    let actor = U1.parse().unwrap();
+    let note = Id::new_v4().to_string();
+    for (op, input, next) in [
+        (
+            "issue.create",
+            json!({"id":I9,"fields":{"title":"First"},"mode":"commit"}),
+            Some("1"),
+        ),
+        (
+            "issue.update",
+            json!({"id":I1,"expected":"4","patch":{"labels":[P1,A1,P1],"title":" Unchanged spaces "}}),
+            Some("5"),
+        ),
+        (
+            "issue.transition",
+            json!({"id":I1,"expected":"5","status":"todo"}),
+            Some("6"),
+        ),
+        (
+            "issue.comment",
+            json!({"id":R1,"issue":I1,"body":"Comment"}),
+            Some("1"),
+        ),
+        (
+            "issue.relate",
+            json!({"id":I1,"expected":"6","to":I2,"relation":"blocks","remove":false}),
+            None,
+        ),
+        (
+            "page.save",
+            json!({"id":G1,"expected":"1","title":"Notes","slug":"notes","markdown":"Text","purpose":"knowledge","scope":"workspace"}),
+            Some("2"),
+        ),
+        (
+            "project.save",
+            json!({"id":P1,"expected":"1","name":"Shop","slug":"shop","health":"unknown","tier":"firma","archived":false}),
+            Some("2"),
+        ),
+        (
+            "contact.save",
+            json!({"id":C1,"expected":"0","name":" Alex ","company":"  ","project":P1}),
+            Some("1"),
+        ),
+        (
+            "note.save",
+            json!({"id":note,"expected":"0","contact":C1,"text":"Text","at":"2026-12-27T09:00:00+00:00","attendees":[" Alex "]}),
+            Some("1"),
+        ),
+    ] {
+        zack_proto::operation(op)
+            .unwrap()
+            .parse(&serde_json::to_vec(&input).unwrap(), false)
+            .unwrap();
+        let reply = fake.receipt(op, &input, actor);
+        let write = Pending {
+            op: op.into(),
+            key: "test".into(),
+            base_rev: input["expected"].as_str().unwrap_or("0").into(),
+            input,
+        };
+        assert_eq!(own_revision(&write, &reply).as_deref(), next, "{op}");
+    }
+    assert_eq!(fake.written[I1]["labels"], json!([A1, P1]));
+    assert_eq!(fake.written[I1]["title"], " Unchanged spaces ");
+    assert_eq!(fake.written[C1]["name"], "Alex");
+    assert!(fake.written[C1].get("company").is_none());
+    assert_eq!(fake.written[&note]["at"], AT);
+    assert_eq!(fake.written[&note]["attendees"], json!(["Alex"]));
 }

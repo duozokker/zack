@@ -1,8 +1,8 @@
 //! Questions, handoffs, takeovers and the inbox that carries them.
 
 use crate::access::{
-    Cursor, Get, Viewer, actor_sees_issue, check_proof, db, json, now, object, page_size, person,
-    redact, resolve, total, unjson, visible, wire, withheld,
+    Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, concealed, db, json, now,
+    object, page_size, person, redact, resolve, total, unjson, visible, wire, withheld,
 };
 use crate::auth::{mac, process_key};
 use crate::ready::issues_waiting;
@@ -1955,7 +1955,7 @@ pub async fn request_takeover(
 pub async fn request_deliver(
     tx: &mut Tx<'_>,
     call: Call<'_>,
-    input: RequestDeliverInput,
+    mut input: RequestDeliverInput,
 ) -> Result<RequestDeliverOutput, ErrorCode> {
     let viewer = Viewer::load(tx, call.auth).await?;
     let mut r = lock(tx, &viewer, input.id).await?;
@@ -1966,13 +1966,26 @@ pub async fn request_deliver(
             .await?
             .iter()
             .any(|i| i.scope == Some(Scope::Private)),
-        // Without an issue a request stays between those who take part, and so does its result. They
-        // all may read the request itself, but not every other source that only one of them can.
-        None => input.evidence.source_ref == r.subject(),
+        None => false,
     };
     let mut ctx = r.context(&viewer, now(tx).await?, input.expected);
     ctx.pending_child = pending_child(tx, viewer.workspace, r.id).await?;
-    ctx.proof_valid = check_proof(tx, &viewer, Some(&input.evidence), private).await? == Some(true);
+    ctx.proof_valid =
+        check_proof(tx, &viewer, Some(&mut input.evidence), private).await? == Some(true);
+    // The proof is for whoever asked, or the person behind them. Another request they may not read
+    // tells them nothing.
+    if let Ref::Object { kind, id } = &input.evidence.source_ref
+        && kind == "request"
+        && *id != r.id
+    {
+        let asked = Viewer {
+            actor: r.requester,
+            owner: accountable(tx, viewer.workspace, r.requester).await?,
+            delegated: true,
+            ..viewer.clone()
+        };
+        ctx.proof_valid &= !concealed(tx, &asked, &input.evidence.source_ref).await?;
+    }
     let form = match input.result {
         Delivery::Text { .. } => Form::Text,
         Delivery::Credential { .. } => Form::Credential,

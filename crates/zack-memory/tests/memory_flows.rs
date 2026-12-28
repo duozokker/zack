@@ -880,7 +880,13 @@ async fn agents_stage_suggestions_instead_of_publishing() {
         )
     );
     assert_eq!((value.author, value.reviewer), (w.agent, w.bob));
-    assert_eq!(*value.input, TypedInput::PageSave(change.clone()));
+    // The proof keeps the page, not its name, which can mean another one tomorrow.
+    let source = format!("page:{}", page.id).parse().unwrap();
+    let kept = PageSaveInput {
+        evidence: Some(proof(source, Some("Restart the worker."))),
+        ..change.clone()
+    };
+    assert_eq!(*value.input, TypedInput::PageSave(kept.clone()));
     let left = value.expires_at - Utc::now();
     assert!(left > Duration::hours(167) && left <= Duration::hours(168));
     let (target, base, frozen): (Id, i64, serde_json::Value) =
@@ -892,7 +898,7 @@ async fn agents_stage_suggestions_instead_of_publishing() {
     assert_eq!((target, base), (page.id, 1));
     // The reviewer applies exactly what was frozen.
     let frozen: PageSaveInput = serde_json::from_value(frozen).unwrap();
-    assert_eq!(frozen, change);
+    assert_eq!(frozen, kept);
     assert!(w.find(w.bob, "Pinguin").await.is_empty());
     assert_eq!(
         read!(w, w.bob, pages::get, get(wiki("runbook"))).unwrap(),

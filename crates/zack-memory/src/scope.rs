@@ -53,6 +53,45 @@ impl Viewer {
     }
 }
 
+/// Whether somebody takes part in the request `$r`: they asked, were asked or picked it up, or it is
+/// still open to everybody with the tag they carry. The issue it hangs on changes nothing about that.
+/// `$actor` is the caller, `$reader` the human whose private records the caller reads, or null.
+#[macro_export]
+macro_rules! takes_part {
+    ($r:literal,$actor:literal,$reader:literal) => {
+        concat!(
+            "coalesce(",
+            $actor,
+            " IN (",
+            $r,
+            ".requester_id,",
+            $r,
+            ".target_id,",
+            $r,
+            ".claimed_by),false)
+          OR coalesce(",
+            $r,
+            ".state='open' AND ",
+            $r,
+            ".target_id IS NULL AND ",
+            $r,
+            ".body->>'capability' IN
+               (SELECT unnest(capabilities) FROM actors WHERE workspace_id=$1 AND id=",
+            $actor,
+            "),false)
+          OR EXISTS(SELECT FROM actors _t WHERE _t.workspace_id=$1 AND ",
+            $reader,
+            " IN (_t.id,_t.owner_id)
+               AND _t.id IN (",
+            $r,
+            ".requester_id,",
+            $r,
+            ".target_id,",
+            $r,
+            ".claimed_by))"
+        )
+    };
+}
 /// Two verdicts about one record: whether it is closed to the reader, and whether it was taken away.
 macro_rules! level {
     ($closed:expr, $gone:expr) => {
@@ -119,11 +158,11 @@ const OWN: &str = concat!(
     WHEN 'request' THEN (SELECT greatest(coalesce((SELECT ",
     made_level!("_i"),
     " FROM issues _i WHERE _i.workspace_id=$1 AND _i.id=_r.issue_id),0),(_r.archived_at IS NOT NULL)::int,
-        CASE WHEN _r.issue_id IS NULL AND NOT EXISTS(SELECT FROM actors _a WHERE _a.workspace_id=$1
-            AND ((_a.id={actor} OR {reader} IN (_a.id,_a.owner_id)) AND (_a.id IN (_r.requester_id,_r.target_id,_r.claimed_by)
-                OR _a.id=(SELECT _b.target_actor_id FROM key_batches _b WHERE _b.workspace_id=$1 AND _b.id=_r.id))
-              OR _a.id={actor} AND _r.state='open' AND _r.target_id IS NULL AND _r.body->>'capability'=ANY(_a.capabilities)))
-          THEN 2 ELSE 0 END)
+        CASE WHEN ",
+    takes_part!("_r", "{actor}", "{reader}"),
+    " OR EXISTS(SELECT FROM key_batches _b JOIN actors _a ON _a.workspace_id=$1 AND _a.id=_b.target_actor_id
+            WHERE _b.workspace_id=$1 AND _b.id=_r.id AND (_a.id={actor} OR {reader} IN (_a.id,_a.owner_id)))
+          THEN 0 ELSE 2 END)
         FROM requests _r WHERE _r.workspace_id=$1 AND _r.id={id})
     WHEN 'contact' THEN (SELECT ",
     made_level!("_k"),
@@ -162,7 +201,9 @@ const OWN: &str = concat!(
 /// it is as open as the worst link of its chain. Projects and people hold nothing private, and
 /// archiving only marks them, so those stay 0.
 ///
-/// A request on an issue is as open as that issue. Without one it stays between those who take part.
+/// A request stays between those who take part, with or without an issue, and closes with the issue it
+/// hangs on. Whoever gets a key through it takes part as well. An answer that was written on the issue
+/// as a comment is a comment, and as open as the issue.
 ///
 /// `reader` is the human whose private records the caller reads, null or nil for nobody. `actor`
 /// only matters for saved views and requests, where an agent can take part itself.
@@ -187,6 +228,32 @@ pub fn standing(kind: &str, id: &str, actor: &str, reader: &str) -> String {
         own("_chain.kind", "_chain.id"),
         own(kind, id)
     )
+}
+/// Those of the records that not everybody may open, each with the people who may. Nobody means that it
+/// is gone or hidden from all. Kinds that [`standing`] does not judge are passed over.
+pub async fn closed(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    records: &[(String, Id)],
+) -> Result<Vec<(Id, Option<Id>)>, ErrorCode> {
+    let judged = records
+        .iter()
+        .filter(|(kind, _)| OWN.contains(&format!("WHEN '{kind}' THEN")));
+    let (kinds, ids): (Vec<_>, Vec<_>) = judged.cloned().unzip();
+    let nobody = "'00000000-0000-0000-0000-000000000000'::uuid";
+    sqlx::query_as(&format!(
+        "WITH _all AS MATERIALIZED (SELECT DISTINCT kind,id FROM unnest($2::text[],$3::uuid[]) _u(kind,id)),
+            _shut AS MATERIALIZED (SELECT * FROM _all WHERE {}=2)
+         SELECT _shut.id,_h.id FROM _shut LEFT JOIN actors _h ON _h.workspace_id=$1 AND _h.kind='human' AND {}<2",
+        standing("_all.kind", "_all.id", nobody, nobody),
+        standing("_shut.kind", "_shut.id", "_h.id", "_h.id")
+    ))
+    .bind(workspace)
+    .bind(kinds)
+    .bind(ids)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)
 }
 /// Whether the human $2 may open the record. In this crate nobody asks about saved views.
 pub(crate) fn open(kind: &str, id: &str) -> String {

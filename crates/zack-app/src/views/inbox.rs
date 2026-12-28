@@ -4,7 +4,7 @@ use crate::icons;
 use crate::model::*;
 use crate::state::{ACCESS, Act, State, access_label};
 use crate::theme::Tokens;
-use rune::{El, TextEdit, col, el, row, text_input};
+use rune::{El, TextEdit, Tx, col, el, row, text_input};
 use zack_proto::card::Offer;
 
 /// Below this a line of the card no longer holds a label and its note side by side.
@@ -53,11 +53,13 @@ pub fn view(s: &State, width: f32) -> El {
                     "{n} agents are working. A question shows up here the moment one of them stops."
                 ),
             };
-            empty(t, "Nobody is waiting for you", &body, None)
+            let line = interrupted_alone(s);
+            empty(t, "Nobody is waiting for you", &body, line)
         }
     };
     let key = s.item.clone().unwrap_or_default();
-    row().grow(1.0).min_h(0.0).child(list).child(
+    let page = row().grow(1.0).min_h(0.0);
+    page.child(list).child(
         scroll(&format!("card-{key}"))
             .fill(t.recess)
             .px(32.0)
@@ -222,7 +224,7 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
                 .child(issue_chip(s, &a.issue, false)),
         )
         .child(
-            para(whole(s, &a.q), QUESTION, t.ink)
+            s.watch(a, para(whole(s, &a.q), QUESTION, t.ink))
                 .mt(14.0)
                 .mb(6.0)
                 .role("heading"),
@@ -248,7 +250,7 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
     };
     let none = TextEdit::default();
     let edit = s.reply.get(&a.id).unwrap_or(&none);
-    let (id, sent) = (a.id.clone(), a.id.clone());
+    let (card, sent) = (s.card(a), a.id.clone());
     let input = text_input(edit, BODY)
         .key("reply")
         .label("Answer in your own words")
@@ -261,31 +263,50 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
             t.ink3,
         )
         .color(t.ink)
-        .on_edit(move |s: &mut State| s.reply.entry(id.clone()).or_default())
+        .on_edit(move |s: &mut State| s.write(&card))
         .on_submit(move |s: &mut State, tx| {
             tx.instant();
             s.pointer = false;
             s.run(Act::Reply(sent.clone()), tx);
-            tx.blur();
+            // What did not go out stays under the cursor.
+            if s.reply.get(&sent).is_none_or(|t| t.text.trim().is_empty()) {
+                tx.blur();
+            }
         });
     let focused = edit.focused;
     let card = |body: El| surface(s).role("article").label("Decision").child(body);
-    if a.kind == AskKind::Proposal {
-        return sheen(t, card(body));
+    let suggests = a.kind == AskKind::Proposal;
+    let line = interrupted(s, tight).map(|e| {
+        e.key("interrupted")
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                s.go_on();
+                if !suggests {
+                    tx.focus_when_shown("reply", false);
+                }
+            })
+    });
+    if suggests {
+        // It takes no words of one's own, but the keyboard can still be with an older reply.
+        return sheen(t, card(body.children(line.map(|e| e.mt(12.0)))));
     }
-    let mut answer =
-        field(t, input, focused).child(cap(t, Cap::T(if focused { "Enter" } else { "R" }), false));
-    if review {
-        let act = Act::Reply(a.id.clone());
-        answer = answer.child(button(t, Kind::Quiet, None, "Send back", "", act).key("send-back"));
-    }
-    body = body.child(answer.mt(12.0));
     // These words become a comment on the issue. Whoever writes them has to know who reads that.
-    let comment = matches!(a.kind, AskKind::Single | AskKind::Multi | AskKind::Review);
-    if comment
-        && !edit.text.trim().is_empty()
-        && let Some(i) = s.db.issue(&a.issue).filter(|i| !i.private)
-    {
+    let comment = line.is_none()
+        && matches!(a.kind, AskKind::Single | AskKind::Multi | AskKind::Review)
+        && !edit.text.trim().is_empty();
+    body = body.child(match line {
+        Some(line) => line.mt(12.0),
+        None => {
+            let key = Cap::T(if focused { "Enter" } else { "R" });
+            let mut answer = field(t, input, focused).child(cap(t, key, false));
+            if review {
+                let act = Act::Reply(a.id.clone());
+                let button = button(t, Kind::Quiet, None, "Send back", "", act);
+                answer = answer.child(button.key("send-back"));
+            }
+            answer.mt(12.0)
+        }
+    });
+    if comment && let Some(i) = s.db.issue(&a.issue).filter(|i| !i.private) {
         let line = format!("Everyone who can see {} can read this.", i.id);
         body = body.child(para(line, META, t.ink3).mt(6.0));
     }
@@ -354,6 +375,52 @@ fn changes(t: &Tokens, x: &Suggested) -> El {
         Offer::Never(why) => e.child(para(why, CONTEXT, t.ink2)),
         _ => e,
     }
+}
+
+/// Where the person was typing when news took the question away: the keyboard is still there.
+fn interrupted(s: &State, tight: bool) -> Option<El> {
+    let t = &s.t;
+    let (b, gone) = s.broken()?;
+    let what = if gone {
+        "The question you were on is closed."
+    } else {
+        "Your reply was interrupted."
+    };
+    let hint = |keys, what: &str| {
+        let caps = row().gap(6.0).items_center().children(caps(t, keys));
+        caps.child(txt(what, META, t.ink3))
+    };
+    let mut keys = row().gap(12.0).pr(4.0).child(hint("Esc", "Go on"));
+    let mut words = what.to_string();
+    if !b.text.is_empty() {
+        words += if gone {
+            " Copy your text before you go on."
+        } else {
+            " Your text is kept."
+        };
+        let copy = hint("copy", "Copy").key("copy-reply").role("button");
+        keys = keys.child(
+            copy.label("Copy")
+                .on_press(|s: &mut State, tx: &mut Tx| s.held_back(true, tx)),
+        );
+    }
+    let label = words.clone();
+    let words = para(words, BODY, t.ink);
+    let e = if tight || !b.text.is_empty() {
+        field(t, col().gap(6.0).child(words).child(keys), true).py(8.0)
+    } else {
+        field(t, words, true).child(keys)
+    };
+    Some(e.role("status").label(label))
+}
+
+/// The same line where no other question took the place.
+pub fn interrupted_alone(s: &State) -> Option<El> {
+    let line = interrupted(s, true)?;
+    let line = line
+        .key("interrupted")
+        .on_press(|s: &mut State, _: &mut Tx| s.go_on());
+    Some(col().pt(14.0).child(line.w(300.0)))
 }
 
 /// From → to, with the machines.

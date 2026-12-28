@@ -30,6 +30,18 @@ fn theme_popover(s: &mut State, t: Theme) {
 fn accent(s: &mut State, a: Accent) {
     at(s, [Act::Go(Screen::Inbox), Act::Accent(a)]);
 }
+/// Somebody else answers the handoff while a reply to it is being written.
+fn interrupted(s: &mut State, t: Theme) {
+    theme(s, t);
+    let mut reply = TextEdit::new("Keep the old webhook until Friday");
+    reply.focused = true;
+    s.reply.insert("i1".into(), reply);
+    let before = s.before_news();
+    let mut db = s.db.clone();
+    db.inbox.retain(|a| a.id != "i1");
+    s.replace_db(db);
+    s.after_news(before, false);
+}
 fn projects(s: &mut State, t: PTab) {
     at(s, [Act::Go(Screen::Projects), Act::ProjectTab(t)]);
 }
@@ -45,6 +57,8 @@ type Scene = (&'static str, fn(&mut State));
 pub static SCENES: &[Scene] = &[
     ("inbox-dark", |s| at(s, [Act::Go(Screen::Inbox)])),
     ("inbox-released", |s| at(s, [Act::Choose("i1".into(), 0)])),
+    ("inbox-interrupted-dark", |s| interrupted(s, Theme::Dark)),
+    ("inbox-interrupted-light", |s| interrupted(s, Theme::Light)),
     ("issues-dark", issues),
     ("issues-cursor-dark", |s| {
         issues(s);

@@ -2,7 +2,7 @@
 //! page in the browser both ask here, so both hold to one rule: what a card cannot show in full
 //! cannot be approved from it.
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A longer value is cut on the short card, and a card with more lines than this ends early.
 const VALUE: usize = 600;
@@ -84,7 +84,7 @@ pub struct Card {
     pub base: Base,
     /// Fields whose change this version cannot put into words.
     unsaid: Vec<String>,
-    /// How many of the lines are notes. They come first.
+    /// How many of the lines say which record it is and why. They come first.
     notes: usize,
 }
 impl Card {
@@ -147,28 +147,31 @@ impl Card {
     pub fn change(&mut self, field: &str, before: &Value, after: &Value) {
         let word = |v: &Value| match v {
             Value::String(s) => text(s),
-            v if blank(v) => EMPTY.into(),
+            Value::Null => EMPTY.into(),
             other => drawn(&other.to_string()),
         };
-        let field = drawn(field);
-        self.put(
-            &field,
-            Some(word(before)),
-            Some(word(after)),
-            before == after,
-        );
-    }
-    /// `same` compares what is stored. If that differs and the words do not, the card says so.
-    fn put(&mut self, field: &str, before: Option<String>, after: Option<String>, same: bool) {
-        match (before, after) {
-            _ if same => {}
-            (before, Some(after)) if before.as_ref() != Some(&after) => self.lines.push(Line {
-                field: field.into(),
-                before,
+        if before != after {
+            self.put(
+                &drawn(field),
+                Some((before, word(before))),
                 after,
-            }),
-            _ => self.unsaid(field),
+                word(after),
+            );
         }
+    }
+    /// The line for two values that differ. If nobody could tell their words apart, it shows what is
+    /// stored.
+    fn put(&mut self, field: &str, before: Option<(&Value, String)>, after: &Value, word: String) {
+        let looks = |s: &str| s.replace(JOINS, "");
+        let (before, after) = match before {
+            Some((old, was)) if looks(&was) == looks(&word) => (Some(raw(old)), raw(after)),
+            before => (before.map(|b| b.1), word),
+        };
+        self.lines.push(Line {
+            field: field.into(),
+            before,
+            after,
+        });
     }
 }
 
@@ -180,13 +183,13 @@ enum Sort {
     One(&'static str),
     /// Many of them, in no order.
     Many(&'static str),
-    Stand,
     /// The record it goes behind. What it stood behind until now is not said.
     Next(&'static str),
     /// An instruction, which has no current value.
     Order,
 }
 use Sort::{Flag, Many, Next, One, Order, Text};
+/// The path of a value in the record, what a person calls it, and how to read it.
 type Fields = &'static [(&'static str, &'static str, Sort)];
 
 const ISSUE: Fields = &[
@@ -207,7 +210,11 @@ const ISSUE: Fields = &[
     ("first", "Move to the top", Order),
     ("archived", "Archived", Flag),
     ("body", "Description", Text),
-    ("stand", "Stand", Sort::Stand),
+    ("stand.goal", "Goal", Text),
+    ("stand.done", "Done", Text),
+    ("stand.next", "Next", Text),
+    ("stand.where", "Where", Text),
+    ("stand.open", "Open", Text),
 ];
 const MOVE: Fields = &[("status", "Status", Text)];
 const PROJECT: Fields = &[
@@ -234,13 +241,6 @@ const PAGE: Fields = &[
     ("purpose", "Purpose", Text),
     ("scope", "Scope", Text),
     ("markdown", "Text", Text),
-];
-const STAND: [(&str, &str); 5] = [
-    ("goal", "Goal"),
-    ("done", "Done"),
-    ("next", "Next"),
-    ("where", "Where"),
-    ("open", "Open"),
 ];
 /// Parts of a write that say which record it means and why, not what changes.
 const FRAME: [&str; 4] = ["id", "expected", "mode", "evidence"];
@@ -291,9 +291,51 @@ fn parts<'a>(op: &str, input: &'a Value) -> Option<(Fields, &'a Map<String, Valu
     Some((fields, sent.as_object()?, whole))
 }
 
+type Path = Vec<String>;
+/// Every value of a record by its path. What is not there reads as null.
+fn leaves(v: &Value, at: &mut Path, out: &mut BTreeMap<Path, Value>) {
+    match v {
+        Value::Object(m) if !m.is_empty() => {
+            for (k, v) in m {
+                at.push(k.clone());
+                leaves(v, at, out);
+                at.pop();
+            }
+        }
+        v => {
+            out.insert(at.clone(), v.clone());
+        }
+    }
+}
+
+/// Which record this is about, in a way that no second one shares: names and titles repeat.
+fn which(op: &str, input: &Value, now: &Value) -> Line {
+    let id = input["id"].as_str().unwrap_or_default();
+    let slug = now["slug"].as_str().filter(|s| !s.is_empty());
+    let (field, handle) = match op {
+        "project.save" => ("Project", slug.map(str::to_owned)),
+        // Somebody can have a private page of the same name beside the shared one.
+        "page.save" => {
+            let private = now["scope"] == "private";
+            let path = |s| format!("/wiki/{s}{}", if private { " (private)" } else { "" });
+            ("Page", slug.map(path))
+        }
+        "label.save" => ("Label", None),
+        _ => ("Issue", now["number"].as_u64().map(|n| format!("Z-{n}"))),
+    };
+    Line {
+        field: field.into(),
+        before: None,
+        after: drawn(&handle.unwrap_or_else(|| id.into())),
+    }
+}
+
 /// Every change of a suggestion. `now` is the current record, None for a new one and for one that
 /// this person cannot see. `names` holds everything the ids can mean, and whatever shares a name
 /// with one of those.
+///
+/// It compares what is stored, path by path. Each path that differs ends up as a line or takes the
+/// approval away, so a change that this version does not know cannot pass unseen.
 pub fn suggestion(
     op: &str,
     input: &Value,
@@ -306,110 +348,114 @@ pub fn suggestion(
         card.unsaid(op);
         return card;
     };
-    let known = |k: &str| fields.iter().any(|f| f.0 == k);
+    if let Some(now) = now {
+        card.lines.push(which(op, input, now));
+        card.notes = 1;
+    }
+    let inner = matches!(op, "issue.create" | "issue.update");
+    let (mut old, mut new) = (BTreeMap::new(), BTreeMap::new());
+    let framed = |k: &str| !inner && FRAME.contains(&k);
+    for (k, v) in sent {
+        if !framed(k) {
+            leaves(v, &mut vec![k.clone()], &mut new);
+        }
+    }
+    // Left out of a patch means unchanged.
+    for (k, v) in now.and_then(Value::as_object).into_iter().flatten() {
+        if !framed(k) && (sent.contains_key(k) || whole && !KEPT.contains(&k.as_str())) {
+            leaves(v, &mut vec![k.clone()], &mut old);
+        }
+    }
+    let is = |path: &Path, name: &str| name.split('.').eq(path.iter().map(String::as_str));
     for (name, title, sort) in fields {
-        // Left out of a patch means unchanged.
-        let after = match sent.get(*name) {
-            Some(v) => v,
-            None if whole && now.is_some() => &Value::Null,
-            None => continue,
+        let of = |all: &BTreeMap<Path, Value>| {
+            let found = all.iter().find(|(path, _)| is(path, name));
+            found.map_or(Value::Null, |(_, v)| v.clone())
         };
-        let before = now.map(|n| &n[*name]);
-        let same = before.is_some_and(|b| b == after || blank(b) && blank(after));
-        let mut put = |word: &dyn Fn(&Value) -> Option<String>| match (before, word(after)) {
+        let (before, after) = (now.map(|_| of(&old)), of(&new));
+        let before = match sort {
+            Order | Next(_) if new.keys().any(|path| is(path, name)) => None,
+            Order | Next(_) => continue,
+            _ => before,
+        };
+        let same = match &before {
+            Some(before) => sort.same(before, &after),
             // A new record starts with what it says. Nothing said is no line.
-            (None, _) if blank(after) => {}
-            (None, after) => card.put(title, None, after, false),
-            (Some(b), after) => match word(b) {
-                None => card.put(title, None, None, same),
-                b => card.put(title, b, after, same),
-            },
+            None => blank(&after) && !matches!(sort, Order | Next(_)),
         };
-        match sort {
-            Text => put(&|v| match v {
-                Value::String(s) => Some(text(s)),
-                v => blank(v).then(|| EMPTY.into()),
-            }),
-            Flag => put(&|v| match v {
-                Value::Null => Some(EMPTY.into()),
-                v => v.as_bool().map(yes),
-            }),
-            Next(kind) => {
-                let behind = after.as_str().and_then(|id| tell(names, kind, id));
-                card.put(title, None, behind, false);
-            }
-            Order => match after.as_bool() {
-                Some(b) => card.put(title, None, Some(yes(b)), false),
-                None => card.unsaid(title),
-            },
-            One(kind) => put(&|v| match v {
-                Value::String(id) => tell(names, kind, id),
-                v => blank(v).then(|| EMPTY.into()),
-            }),
-            Many(kind) => {
-                let set = |v: &Value| list(v).map(str::to_owned).collect::<BTreeSet<_>>();
-                let same = same || before.is_some_and(|b| set(b) == set(after));
-                let word = |v: &Value| {
-                    if !blank(v) && !v.as_array()?.iter().all(Value::is_string) {
-                        return None;
-                    }
-                    let all = set(v).into_iter().map(|id| tell(names, kind, &id));
-                    let mut all = all.collect::<Option<Vec<_>>>()?;
-                    all.sort();
-                    Some(if all.is_empty() {
-                        EMPTY.into()
-                    } else {
-                        all.join(", ")
-                    })
-                };
-                match before.map(word) {
-                    None if blank(after) => {}
-                    Some(None) => card.put(title, None, None, same),
-                    before => card.put(title, before.flatten(), word(after), same),
-                }
-            }
-            Sort::Stand => {
-                let odd = |v: &Value| {
-                    !v.is_null()
-                        && !v.as_object().is_some_and(|m| {
-                            m.iter().all(|(k, v)| {
-                                STAND.iter().any(|s| s.0 == k) && (v.is_string() || v.is_null())
-                            })
-                        })
-                };
-                if odd(after) || before.is_some_and(odd) {
-                    card.put(title, None, None, same);
-                    continue;
-                }
-                for (part, title) in STAND {
-                    let word = |v: &Value| text(v[part].as_str().unwrap_or_default());
-                    let (new, old) = (word(after), before.map(word));
-                    let same = old.as_ref() == Some(&new) || old.is_none() && new == EMPTY;
-                    card.put(title, old, Some(new), same);
-                }
-            }
+        if same {
+            continue;
+        }
+        let was = before.as_ref().map(|v| Some((v, sort.word(v, names)?)));
+        match (was, sort.word(&after, names)) {
+            (Some(None), _) | (_, None) => card.unsaid(title),
+            (was, Some(word)) => card.put(title, was.flatten(), &after, word),
         }
     }
-    // A newer server can know more than this version.
-    let outer = input.as_object().into_iter().flatten().map(|(k, _)| k);
-    let wrapped = |k: &str| {
-        matches!(
-            (op, k),
-            ("issue.create", "fields") | ("issue.update", "patch")
-        )
+    // A newer server can know more than this version. What it sends is never passed over, and what a
+    // whole record would lose is a change as well.
+    let known = |path: &Path| fields.iter().any(|f| is(path, f.0));
+    // An object that is cleared or was not there: its parts are compared above.
+    let above = |path: &Path, v: Option<&Value>| {
+        let part = |f: &str| f.split('.').next().is_some_and(|root| path[..] == [root]);
+        v.is_none_or(Value::is_null) && fields.iter().any(|f| part(f.0))
     };
-    for k in sent.keys().chain(outer.filter(|k| !wrapped(k))) {
-        if !known(k) && !FRAME.contains(&k.as_str()) {
-            card.unsaid(k);
+    for path in new.keys().chain(old.keys()).collect::<BTreeSet<_>>() {
+        let (was, will) = (old.get(path), new.get(path));
+        let parent = above(path, was) && above(path, will);
+        let nothing = will.is_none() && was.is_none_or(Value::is_null);
+        if !known(path) && !parent && !nothing {
+            card.unsaid(&path.join("."));
         }
     }
-    let lost = now.and_then(Value::as_object).filter(|_| whole);
-    for (k, v) in lost.into_iter().flatten() {
-        if !blank(v) && !known(k) && !sent.contains_key(k) && !KEPT.contains(&k.as_str()) {
-            card.unsaid(k);
+    if inner {
+        for k in input.as_object().into_iter().flatten().map(|(k, _)| k) {
+            if !matches!(k.as_str(), "fields" | "patch") && !FRAME.contains(&k.as_str()) {
+                card.unsaid(k);
+            }
         }
     }
     card
+}
+
+impl Sort {
+    fn same(&self, a: &Value, b: &Value) -> bool {
+        // Labels are a set: neither their order nor one named twice is stored.
+        let set = |v: &Value| match v {
+            Value::Null => Some(BTreeSet::new()),
+            v => {
+                let all = v.as_array()?.iter().map(|v| v.as_str().map(str::to_owned));
+                all.collect::<Option<BTreeSet<_>>>()
+            }
+        };
+        a == b || matches!(self, Many(_)) && set(a).is_some_and(|a| Some(a) == set(b))
+    }
+    /// The value as a person reads it. None if this version cannot say it.
+    fn word(&self, v: &Value, names: &[Named]) -> Option<String> {
+        match (self, v) {
+            (Order, v) => v.as_bool().map(yes),
+            (Next(_), Value::Null) => None,
+            (_, Value::Null) => Some(EMPTY.into()),
+            (Text, Value::String(s)) => Some(text(s)),
+            (Flag, v) => v.as_bool().map(yes),
+            (One(kind) | Next(kind), Value::String(id)) => tell(names, kind, id),
+            (Many(kind), Value::Array(all)) => {
+                let ids = all
+                    .iter()
+                    .map(Value::as_str)
+                    .collect::<Option<BTreeSet<_>>>()?;
+                let all = ids.into_iter().map(|id| tell(names, kind, id));
+                let mut all = all.collect::<Option<Vec<_>>>()?;
+                all.sort();
+                Some(if all.is_empty() {
+                    EMPTY.into()
+                } else {
+                    all.join(", ")
+                })
+            }
+            _ => None,
+        }
+    }
 }
 
 fn yes(b: bool) -> String {
@@ -427,13 +473,32 @@ fn blank(v: &Value) -> bool {
 fn list(v: &Value) -> impl Iterator<Item = &str> {
     v.as_array().into_iter().flatten().filter_map(Value::as_str)
 }
-/// A stored text as a value. One that reads like a cleared field gets quotes.
+/// A stored text as a value. One that reads like a cleared field gets quotes, and so does one that
+/// already looks like that.
 fn text(s: &str) -> String {
     match drawn(s) {
         s if s.is_empty() => EMPTY.into(),
-        s if s.eq_ignore_ascii_case(EMPTY) => format!("“{s}”"),
+        s if s
+            .trim_start_matches('“')
+            .trim_end_matches('”')
+            .eq_ignore_ascii_case(EMPTY) =>
+        {
+            format!("“{s}”")
+        }
         s => s,
     }
+}
+/// What is stored, with every sign spelled out that has no shape of its own.
+fn raw(v: &Value) -> String {
+    let mut out = String::new();
+    for c in drawn(&v.to_string()).chars() {
+        if JOINS.contains(&c) {
+            out.extend(c.escape_unicode());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 /// The name of a record, and what sets it apart if another one could be meant.
 fn tell(names: &[Named], kind: &str, id: &str) -> Option<String> {
@@ -455,11 +520,28 @@ fn tell(names: &[Named], kind: &str, id: &str) -> Option<String> {
     })
 }
 
+/// These two shape an emoji. Anywhere else they hide something.
+const JOINS: [char; 2] = ['\u{200d}', '\u{fe0f}'];
+/// The first and the last sign of each range of emoji, after Unicode. Arrows, geometric forms, letters
+/// and digits are left out, although some of them can be drawn as one.
+const EMOJI: &str = "⌚⌛⌨⌨⏏⏏⏩⏳⏸⏺☀☄☎☎☑☑☔☕☘☘☝☝☠☠☢☣☦☦☪☪☮☯☸☺♀♀♂♂♈♓♟♠♣♣♥♦♨♨♻♻♾♿⚒⚗⚙⚙⚛⚜⚠⚡⚧⚧⚪⚫⚰⚱⚽⚾⛄⛅⛈⛈⛎⛏⛑⛑⛓⛔⛩⛪⛰⛵⛷⛺⛽⛽✂✂✅✅✈✍✏✏✒✒✔✔✖✖✝✝✡✡✨✨✳✴❄❄❇❇❌❌❎❎❓❕❗❗❣❤➕➗➰➰➿➿⭐⭐⭕⭕🀄🀄🃏🃏🌀🌡🌤🎓🎖🎗🎙🎛🎞🏰🏳🏵🏷📽📿🔽🕉🕎🕐🕧🕯🕰🕳🕺🖇🖇🖊🖍🖐🖐🖕🖖🖤🖥🖨🖨🖱🖲🖼🖼🗂🗄🗑🗓🗜🗞🗡🗡🗣🗣🗨🗨🗯🗯🗳🗳🗺🙏🚀🛅🛋🛒🛕🛗🛜🛥🛩🛩🛫🛬🛰🛰🛳🛼🟠🟫🟰🟰🤌🤺🤼🥅🥇🧿🩰🩼🪀🪉🪏🫆🫎🫜🫟🫩🫰🫸";
+fn emoji(c: char) -> bool {
+    let mut ends = EMOJI.chars();
+    while let (Some(first), Some(last)) = (ends.next(), ends.next()) {
+        if (first..=last).contains(&c) {
+            return true;
+        }
+    }
+    false
+}
+
 /// A text with nothing invisible in it. Two different texts never come out the same: line breaks,
 /// tabs and spaces that nobody would see get a mark, and what has no shape is spelled out.
 pub fn drawn(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut before = None;
+    // Whether an emoji ends here, with or without the sign that gives it its colours.
+    let mut drew = false;
     let mut rest = s.chars().peekable();
     while let Some(c) = rest.next() {
         let next = rest.peek().copied();
@@ -483,10 +565,8 @@ pub fn drawn(s: &str) -> String {
             }
             '␣' | '↵' | '⇥' => true,
             '\\' => next == Some('u'),
-            // These two shape an emoji. Anywhere else they hide something.
-            '\u{200d}' | '\u{fe0f}' => {
-                !before.is_some_and(|b: char| b >= '\u{2190}' && !b.is_alphanumeric())
-            }
+            '\u{fe0f}' => !before.is_some_and(emoji),
+            '\u{200d}' => !(drew && next.is_some_and(emoji)),
             '\u{ad}'
             | '\u{34f}'
             | '\u{61c}'
@@ -512,6 +592,7 @@ pub fn drawn(s: &str) -> String {
         } else if !matches!(c, ' ' | '\n' | '\t') {
             out.push(c);
         }
+        drew = emoji(c) || c == '\u{fe0f}' && !spelled;
         before = Some(c);
     }
     out
@@ -565,6 +646,7 @@ mod tests {
         assert_eq!(
             lines(&card),
             [
+                "Issue: i",
                 "Project: Widgets (widgets) → widgets (widgets-archive)",
                 "Assignee: Ada (ada) → Ada (ada-codex)",
                 "Labels: a, b → a, b (l3)",
@@ -581,6 +663,7 @@ mod tests {
         assert_eq!(
             lines(&card),
             [
+                "Issue: i",
                 "Project: empty → empty (nothing)",
                 "Assignee: empty → Widgets"
             ]
@@ -591,7 +674,8 @@ mod tests {
             json!({"labels": ["l2", "l1"]}),
             &names,
         );
-        assert!(card.lines.is_empty() && card.offer(false, 9_000) == Offer::Approve);
+        assert_eq!(lines(&card), ["Issue: i"]);
+        assert_eq!(card.offer(false, 9_000), Offer::Approve);
     }
 
     #[test]
@@ -599,20 +683,20 @@ mod tests {
         let names = [named("issue", "i2", "Z-2 Paint", "")];
         let (behind, now) = (json!({"after": "i2"}), json!({"position": 7.0}));
         let card = update(behind.clone(), now.clone(), &names);
-        assert_eq!(lines(&card), ["Move behind: Z-2 Paint"]);
+        assert_eq!(lines(&card), ["Issue: i", "Move behind: Z-2 Paint"]);
         assert_eq!(card.offer(false, 9_000), Offer::Approve);
         let input = json!({"patch": behind});
         assert!(ids("issue.update", &input, None).contains("i2"));
         let card = update(behind, now.clone(), &[]);
         assert!(matches!(card.offer(false, 9_000), Offer::Never(_)));
         let card = update(json!({"first": true}), now, &[]);
-        assert_eq!(lines(&card), ["Move to the top: yes"]);
+        assert_eq!(lines(&card), ["Issue: i", "Move to the top: yes"]);
         assert_eq!(card.offer(false, 9_000), Offer::Approve);
         let input = json!({"id": "p", "expected": "2", "name": "B", "archived": false});
         let now =
             json!({"id": "p", "rev": "2", "name": "A", "archived": true, "quiet": "2026-01-02"});
         let card = suggestion("project.save", &input, Some(&now), Base::Same, &[]);
-        assert_eq!(lines(&card), ["Name: A → B", "Archived: yes → no"]);
+        assert_eq!(lines(&card), ["Project: p", "Name: A → B", "Archived: yes → no"]);
         assert_eq!(card.offer(false, 9_000), Offer::Approve);
     }
 
@@ -626,6 +710,7 @@ mod tests {
         assert_eq!(
             lines(&card),
             [
+                "Issue: i",
                 "Title: empty → “empty”",
                 "Description: if paid:↵\n␣␣␣␣ship()↵\n␣␣␣␣notify() → if paid:↵\n␣␣␣␣ship()↵\nnotify()",
             ]
@@ -658,7 +743,217 @@ mod tests {
             seen.iter()
                 .all(|s| !s.contains(['\r', '\u{202e}', '\u{200b}', '\u{200d}']))
         );
-        assert_eq!(drawn("Fine ❤\u{fe0f} · ok"), "Fine ❤\u{fe0f} · ok");
+        // The joiner and the colour sign stay where they shape an emoji, and only there.
+        for real in [
+            "Fine ❤\u{fe0f} · ok",
+            "👩\u{200d}💻",
+            "👩🏽\u{200d}💻",
+            "🏳\u{fe0f}\u{200d}🌈",
+            "👩\u{200d}❤\u{fe0f}\u{200d}👨",
+        ] {
+            assert_eq!(drawn(real), real);
+        }
+        for hidden in [
+            "Pay →\u{200d} now",
+            "Pay →\u{fe0f} now",
+            "→\u{200d}💻",
+            "👩\u{200d}",
+            "👩\u{200d} 💻",
+            "👩\u{200d}\u{200d}💻",
+            "👩\u{fe0f}\u{fe0f}",
+            "✓\u{200d}✓",
+            "1\u{fe0f}",
+            "\u{fe0f}",
+        ] {
+            assert!(drawn(hidden).contains("\\u{"), "{hidden:?}");
+        }
+        // Every short text out of the signs that could pass for each other.
+        let signs = [
+            ' ', '\n', 'a', '👩', '❤', '→', '\u{200d}', '\u{fe0f}', '\\', 'u', '␣', '↵',
+        ];
+        let mut texts = vec![String::new()];
+        for _ in 0..4 {
+            let longer = texts
+                .iter()
+                .flat_map(|t| signs.map(|c| format!("{t}{c}")))
+                .collect::<Vec<_>>();
+            texts.extend(longer);
+            texts.sort();
+            texts.dedup();
+        }
+        let seen: BTreeSet<String> = texts.iter().map(|t| drawn(t)).collect();
+        assert_eq!(seen.len(), texts.len());
+    }
+
+    #[test]
+    fn a_card_says_which_record_it_means() {
+        let project = |id: &str, slug: &str, name: &str| {
+            let now = json!({"id": id, "rev": "1", "name": "Widgets", "slug": slug, "tier": "firma",
+                "health": "on_track", "archived": false});
+            let mut input = now.clone();
+            input["expected"] = json!("1");
+            input["name"] = json!(name);
+            input["health"] = json!("at_risk");
+            input.as_object_mut().unwrap().remove("rev");
+            let mut card = suggestion("project.save", &input, Some(&now), Base::Same, &[]);
+            card.note("Reason", "Late");
+            card
+        };
+        assert_eq!(
+            lines(&project("p1", "widgets", "Widgets")),
+            [
+                "Project: widgets",
+                "Reason: Late",
+                "Health: on_track → at_risk"
+            ]
+        );
+        assert_eq!(
+            lines(&project("p2", "widgets-archive", "Widgets"))[0],
+            "Project: widgets-archive"
+        );
+        let page = |scope: &str| {
+            let now = json!({"title": "Plan", "slug": "plan", "markdown": "a", "scope": scope});
+            let mut input = now.clone();
+            input["markdown"] = json!("b");
+            lines(&suggestion(
+                "page.save",
+                &input,
+                Some(&now),
+                Base::Same,
+                &[],
+            ))
+        };
+        assert_eq!(page("workspace"), ["Page: /wiki/plan", "Text: a → b"]);
+        assert_eq!(page("private")[0], "Page: /wiki/plan (private)");
+        let step = json!({"id": "i", "status": "canceled"});
+        let now = json!({"number": 12, "status": "todo"});
+        let card = suggestion("issue.transition", &step, Some(&now), Base::Same, &[]);
+        assert_eq!(lines(&card), ["Issue: Z-12", "Status: todo → canceled"]);
+        let label = json!({"id": "l7", "name": "a", "color": "#fff"});
+        let card = suggestion("label.save", &label, Some(&label), Base::Moved, &[]);
+        assert_eq!(lines(&card), ["Label: l7"]);
+        // What does not exist yet cannot be mixed up with anything.
+        let card = suggestion("label.save", &label, None, Base::Same, &[]);
+        assert_eq!(lines(&card), ["Name: a", "Color: #fff"]);
+    }
+
+    /// Any change of any field, also to a value that no server sends today, is on the card or takes
+    /// the approval away.
+    #[test]
+    fn no_change_of_any_field_passes_unseen() {
+        let values = [
+            json!(null),
+            json!(""),
+            json!("empty"),
+            json!("“empty”"),
+            json!("““empty””"),
+            json!("Empty"),
+            json!("null"),
+            json!("yes"),
+            json!("❤"),
+            json!("❤\u{fe0f}"),
+            json!("a"),
+            json!("a "),
+            json!("a\u{200d}"),
+            json!("r1"),
+            json!("r2"),
+            json!("r3"),
+            json!(true),
+            json!(false),
+            json!(1),
+            json!([]),
+            json!(["r1"]),
+            json!(["r1", "r2"]),
+            json!(["r3"]),
+            json!([1]),
+            json!({}),
+            json!({"goal": "a"}),
+        ];
+        // Two of each kind that nothing tells apart, and one that is called like nothing.
+        let names: Vec<Named> = ["project", "actor", "issue", "label", "milestone", "cycle"]
+            .iter()
+            .flat_map(|kind| {
+                [("r1", "Twin"), ("r2", "Twin"), ("r3", "empty")]
+                    .map(|(id, name)| named(kind, id, name, "same"))
+            })
+            .collect();
+        let looks = |s: &str| s.replace(JOINS, "");
+        let (mut fields, mut never) = (0, vec![]);
+        for (op, all) in written() {
+            for name in all {
+                if FRAME.contains(&name.as_str()) {
+                    continue;
+                }
+                let parts = match name.as_str() {
+                    "stand" => vec!["goal", "done", "next", "where", "open", "mood"],
+                    _ => vec![""],
+                };
+                for part in parts {
+                    fields += 1;
+                    let holds = |v: &Value| match part {
+                        "" => json!({ (name.as_str()): v }),
+                        part => json!({ (name.as_str()): { (part): v } }),
+                    };
+                    let mut offers = false;
+                    let sends = |v: &Value| match op {
+                        "issue.create" => json!({"id": "i", "fields": holds(v)}),
+                        "issue.update" => json!({"id": "i", "patch": holds(v)}),
+                        _ => {
+                            let mut whole = holds(v);
+                            whole["id"] = json!("i");
+                            whole["expected"] = json!("1");
+                            whole
+                        }
+                    };
+                    for old in &values {
+                        for new in &values {
+                            let mut now = holds(old);
+                            for kept in KEPT {
+                                now[kept] = json!("i");
+                            }
+                            let now = (op != "issue.create").then_some(&now);
+                            let card = suggestion(op, &sends(new), now, Base::Same, &names);
+                            let set = |v: &Value| match v {
+                                Value::Null => json!([]),
+                                Value::Array(l) => {
+                                    json!(l.iter().map(Value::to_string).collect::<BTreeSet<_>>())
+                                }
+                                v => v.clone(),
+                            };
+                            let same = if op == "issue.create" {
+                                blank(new)
+                            } else if name == "labels" {
+                                set(old) == set(new)
+                            } else {
+                                old == new
+                            };
+                            let offered = card.offer(true, 9_000) == Offer::Approve;
+                            offers |= offered && !same;
+                            // The identity stands first and is no change.
+                            let told = card.lines.iter().skip(card.notes).any(|l| {
+                                l.before
+                                    .as_ref()
+                                    .is_none_or(|b| looks(b) != looks(&l.after))
+                                    || l.after.contains("\\u{")
+                            });
+                            assert!(
+                                same || told || !offered,
+                                "{op} {name} {part}: {old} → {new} {card:?}"
+                            );
+                        }
+                    }
+                    if !offers {
+                        never.push(format!("{op} {name} {part}"));
+                    }
+                }
+            }
+        }
+        assert!(fields > 50, "{fields}");
+        // Every field that this version knows can be approved.
+        assert_eq!(
+            never,
+            ["issue.create stand mood", "issue.update stand mood"]
+        );
     }
 
     #[test]
@@ -671,13 +966,13 @@ mod tests {
         assert_eq!(card.offer(false, 9_000), Offer::ShowAll);
         assert_eq!(card.offer(true, 9_000), Offer::Approve);
         assert_eq!(card.offer(true, 900), Offer::Never(TOO_LARGE.into()));
-        assert_eq!(card.shown(true)[0].after, drawn(&new));
+        assert_eq!(card.shown(true)[1].after, drawn(&new));
         // The short card shows where it differs.
-        let short = &card.shown(false)[0];
+        let short = &card.shown(false)[1];
         assert!(short.after.starts_with('…') && short.after.ends_with("Never ask."));
         let many = json!({"id": "i", "expected": "1", "patch": {"body": "x".repeat(601)}});
         let card = suggestion("issue.update", &many, Some(&json!({})), Base::Same, &[]);
-        assert_eq!(card.shown(false)[0].after.chars().count(), 601);
+        assert_eq!(card.shown(false)[1].after.chars().count(), 601);
         assert_eq!(card.offer(false, 9_000), Offer::ShowAll);
     }
 
@@ -697,7 +992,7 @@ mod tests {
         never(update(json!({"budget": null}), now.clone(), &[]), "budget");
         never(
             update(json!({"title": {"de": "B"}}), now.clone(), &[]),
-            "Title",
+            "title.de",
         );
         never(
             update(json!({"project": "p9"}), now.clone(), &[]),
@@ -709,7 +1004,7 @@ mod tests {
         );
         never(
             update(json!({"stand": {"mood": "fine"}}), now, &[]),
-            "Stand",
+            "stand.mood",
         );
         let put = |op: &str, input: Value, now: Value| {
             suggestion(op, &input, Some(&now), Base::Same, &[])
@@ -743,21 +1038,17 @@ mod tests {
         }
     }
 
-    #[test]
-    fn every_field_of_a_write_is_known() {
+    /// Every field that a write of these operations can carry.
+    fn written() -> Vec<(&'static str, Vec<String>)> {
         use crate::{
             Fields, IssueTransitionInput, LabelSaveInput, PageSaveInput, Patch, ProjectSaveInput,
         };
         let names = |schema: schemars::Schema| {
             let v = serde_json::to_value(schema).unwrap();
-            v["properties"]
-                .as_object()
-                .unwrap()
-                .keys()
-                .cloned()
-                .collect::<Vec<_>>()
+            let all = v["properties"].as_object().unwrap();
+            all.keys().cloned().collect::<Vec<_>>()
         };
-        for (op, all) in [
+        vec![
             ("issue.create", names(schemars::schema_for!(Fields))),
             ("issue.update", names(schemars::schema_for!(Patch))),
             (
@@ -770,13 +1061,25 @@ mod tests {
             ),
             ("label.save", names(schemars::schema_for!(LabelSaveInput))),
             ("page.save", names(schemars::schema_for!(PageSaveInput))),
-        ] {
+        ]
+    }
+
+    #[test]
+    fn every_field_of_a_write_is_known() {
+        for (op, all) in written() {
             let any = json!({"fields": {}, "patch": {}});
             let known = parts(op, &any).unwrap().0;
             for name in all {
                 let framed = FRAME.contains(&name.as_str());
-                assert!(framed || known.iter().any(|f| f.0 == name), "{op}: {name}");
+                let named = |f: &str| f.split('.').next() == Some(&name);
+                assert!(framed || known.iter().any(|f| named(f.0)), "{op}: {name}");
             }
+        }
+        // Each part of a stand has its line.
+        let stand = serde_json::to_value(schemars::schema_for!(crate::Stand)).unwrap();
+        for part in stand["properties"].as_object().unwrap().keys() {
+            let path = format!("stand.{part}");
+            assert!(ISSUE.iter().any(|f| f.0 == path), "{path}");
         }
     }
 }

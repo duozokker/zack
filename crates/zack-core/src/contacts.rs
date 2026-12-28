@@ -316,7 +316,7 @@ pub async fn contact_save(
         // Any person may edit a shared contact. Only whose it is takes it private or publishes it.
         if old.scope != scope {
             let owner = accountable(tx, workspace, old.creator).await?;
-            if old.creator != viewer.actor && !viewer.reads_private_of(owner) {
+            if !viewer.decides_audience(owner) {
                 return Err(Forbidden);
             }
         }
