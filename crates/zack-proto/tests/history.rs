@@ -1,9 +1,15 @@
 //! Every sentence, as a person reads it.
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
+use std::path::Path;
 use tear_pbt::prelude::*;
-use zack_proto::history::{Names, Part, folded, plain, sentence};
+use zack_proto::history::{Names, Part, folded, sentence};
 use zack_proto::*;
+
+/// As a reader in London reads it in winter.
+fn plain(parts: &[Part]) -> String {
+    zack_proto::history::plain(parts, &chrono::Utc)
+}
 
 fn id(n: u128) -> Id {
     Id::from_u128(n)
@@ -29,6 +35,9 @@ impl Names for Reader {
         (issue == id(Z12))
             .then_some(12)
             .or_else(|| (issue == id(Z7)).then_some(7))
+    }
+    fn private(&self, issue: Id) -> bool {
+        issue == id(PRIVATE)
     }
     fn name(&self, kind: &str, thing: Id) -> Option<String> {
         if thing == id(PRIVATE) {
@@ -142,14 +151,15 @@ fn examples() -> Vec<(Event, &'static str)> {
     };
     let save = |op: &str, kind: &str, changes| event(op, kind, 30, changes);
     let request = |op: &str, changes| event(op, "request", 40, changes);
-    let access = |state: &str, refs: usize| {
+    let access_for = |target: u128, state: &str, refs: usize| {
         json!([["access", null, {
             "state": state,
             "refs": vec!["x"; refs],
             "minutes": 30,
-            "target": {"actor": who(ADA), "connection": who(5)},
+            "target": {"actor": who(target), "connection": who(5)},
         }]])
     };
+    let access = |state: &str, refs: usize| access_for(ADA, state, refs);
     let lease = || json!([["lease", null, {"state": "active", "target": {"actor": who(ADA)}}]]);
     let key =
         |version: &str| json!([["key_ref", null, {"ref": "deploy/API_TOKEN", "version": version}]]);
@@ -311,7 +321,7 @@ fn examples() -> Vec<(Event, &'static str)> {
             update(json!([["evidence", null, {}]])),
             "Mira added proof to it",
         ),
-        (update(json!([])), "Mira saved it without changing it"),
+        (update(json!([])), "Mira saved it"),
         (
             update(json!([
                 ["priority", null, "low"],
@@ -410,7 +420,15 @@ fn examples() -> Vec<(Event, &'static str)> {
                 e.op = "event.undo".into();
                 e
             },
-            "Mira undid a link between it and Z-7",
+            "Mira undid a change and removed the link between it and Z-7",
+        ),
+        (
+            {
+                let mut e = relate(Value::Null, relation("blocks", Z12, Z7));
+                e.op = "event.undo".into();
+                e
+            },
+            "Mira undid a change and restored the link between it and Z-7",
         ),
         (
             event("event.undo", "comment", 60, json!([["body", "a", null]])),
@@ -463,7 +481,11 @@ fn examples() -> Vec<(Event, &'static str)> {
             "Mira turned down a suggestion",
         ),
         (
-            save("project.save", "project", json!([["name", null, "x"]])),
+            save(
+                "project.save",
+                "project",
+                json!([["name", null, "x"], ["slug", null, "x"]]),
+            ),
             "Mira created the project Website",
         ),
         (
@@ -499,7 +521,11 @@ fn examples() -> Vec<(Event, &'static str)> {
             "Mira changed the project Website",
         ),
         (
-            save("milestone.save", "milestone", json!([["name", null, "x"]])),
+            save(
+                "milestone.save",
+                "milestone",
+                json!([["name", null, "x"], ["project", null, "p"]]),
+            ),
             "Mira created the milestone Beta",
         ),
         (
@@ -515,7 +541,11 @@ fn examples() -> Vec<(Event, &'static str)> {
             "Mira changed the dates of the cycle Sprint 3",
         ),
         (
-            save("label.save", "label", json!([["name", null, "x"]])),
+            save(
+                "label.save",
+                "label",
+                json!([["name", null, "x"], ["color", null, "red"]]),
+            ),
             "Mira created the label bug",
         ),
         (
@@ -523,7 +553,11 @@ fn examples() -> Vec<(Event, &'static str)> {
             "Mira changed the label bug",
         ),
         (
-            save("view.save", "saved_view", json!([["name", null, "x"]])),
+            save(
+                "view.save",
+                "saved_view",
+                json!([["name", null, "x"], ["layout", null, "list"]]),
+            ),
             "Mira saved the view My week",
         ),
         (
@@ -535,7 +569,11 @@ fn examples() -> Vec<(Event, &'static str)> {
             "Mira changed the view My week",
         ),
         (
-            save("contact.save", "contact", json!([["name", null, "x"]])),
+            save(
+                "contact.save",
+                "contact",
+                json!([["name", null, "x"], ["project", null, "p"]]),
+            ),
             "Mira added the contact Acme",
         ),
         (
@@ -544,18 +582,30 @@ fn examples() -> Vec<(Event, &'static str)> {
         ),
         (
             {
-                let mut e = save("note.save", "contact_note", json!([["text", null, "x"]]));
+                let mut e = save(
+                    "note.save",
+                    "contact_note",
+                    json!([["text", null, "x"], ["archived", null, false]]),
+                );
                 e.subjects.push(subject("contact", 30));
                 e
             },
             "Mira wrote a note about the contact Acme",
         ),
         (
-            save("page.save", "page", json!([["title", null, "x"]])),
+            save(
+                "page.save",
+                "page",
+                json!([["title", null, "x"], ["markdown", null, "x"]]),
+            ),
             "Mira created the wiki page Release notes",
         ),
         (
-            save("page.save", "page", json!([["version", "1", "2"]])),
+            save(
+                "page.save",
+                "page",
+                json!([["version", "1", "2"], ["markdown", "a", "b"]]),
+            ),
             "Mira edited the wiki page Release notes",
         ),
         (
@@ -605,7 +655,7 @@ fn examples() -> Vec<(Event, &'static str)> {
         ),
         (
             request("request.answer", json!([["state", "open", "answered"]])),
-            "Mira answered a question",
+            "Mira responded to a request",
         ),
         (
             request("request.answer", json!([["state", "open", "approved"]])),
@@ -621,7 +671,7 @@ fn examples() -> Vec<(Event, &'static str)> {
         ),
         (
             request("request.answer", json!([])),
-            "Mira replied to a request",
+            "Mira responded to a request",
         ),
         (
             request(
@@ -656,12 +706,25 @@ fn examples() -> Vec<(Event, &'static str)> {
             "Mira saved a new value for the key deploy/API_TOKEN",
         ),
         (
-            request("key.request", access("pending", 1)),
+            request("key.request", access_for(MIRA, "pending", 1)),
             "Mira asked for access to a key",
         ),
         (
-            request("key.request", access("pending", 2)),
+            request("key.request", access_for(MIRA, "pending", 2)),
             "Mira asked for access to 2 keys",
+        ),
+        // Asked in Ada's name, as after a handoff: who asked is not in the event.
+        (
+            request("key.request", access("pending", 1)),
+            "Access to a key was requested for Ada",
+        ),
+        (
+            request("key.request", access("pending", 2)),
+            "Access to 2 keys was requested for Ada",
+        ),
+        (
+            request("key.request", access("approved", 1)),
+            "Ada got access to a key",
         ),
         (
             request("key.grant", access("approved", 1)),
@@ -677,7 +740,7 @@ fn examples() -> Vec<(Event, &'static str)> {
         ),
         (
             request("key.extend", json!([])),
-            "Mira gave more time to use keys",
+            "Mira updated access to keys",
         ),
         (
             request("key.revoke", json!([])),
@@ -685,7 +748,7 @@ fn examples() -> Vec<(Event, &'static str)> {
         ),
         (
             request("key.extend", lease()),
-            "Mira gave Ada more time to use keys",
+            "Mira updated key access for Ada",
         ),
         (
             request("key.revoke", lease()),
@@ -710,12 +773,33 @@ fn examples() -> Vec<(Event, &'static str)> {
             request("key.receive", json!([])),
             "Mira received a one-time secret",
         ),
+        (
+            request(
+                "key.extend",
+                json!([["lease",
+                    {"expires_at": "2027-01-08T10:00:00Z"},
+                    {"expires_at": "2027-01-08T11:00:00Z", "target": {"actor": who(ADA)}}]]),
+            ),
+            "Mira gave Ada more time to use keys",
+        ),
         (save("key.ssh", "actor", json!([])), "Mira added an SSH key"),
+        (
+            save(
+                "key.ssh",
+                "actor",
+                json!([["ssh_key", null, {"verified": true}]]),
+            ),
+            "Mira confirmed an SSH key",
+        ),
+        (
+            save("key.ssh.upload", "public_key", json!([])),
+            "Mira added an SSH key",
+        ),
         (
             save(
                 "connector.save",
                 "connector",
-                json!([["provider", null, "github"]]),
+                json!([["provider", null, "github"], ["enabled", null, true]]),
             ),
             "Mira connected GitHub",
         ),
@@ -745,7 +829,7 @@ fn examples() -> Vec<(Event, &'static str)> {
         ),
         (
             save("connection.revoke", "actor", json!([])),
-            "Mira disconnected an app or agent",
+            "Zack ended a connection",
         ),
         (
             save("migrate.v1", "actor", json!([["imported", null, 1]])),
@@ -814,13 +898,224 @@ fn every_write_operation_has_a_sentence_singular_and_plural() {
             "{op} has no sentence"
         );
         let many = plain(&folded(&[one.clone(), one], &ON_Z12));
-        let expected = if op == "issue.comment" {
-            "Mira added 2 comments"
+        let expected = if op == "connection.revoke" {
+            "2 events by Zack"
         } else {
-            "Mira made 2 changes"
+            "2 events by Mira"
         };
         assert_eq!(many, expected, "{op}");
     }
+}
+
+/// Strings shaped like a kind of event, in quotes.
+fn quoted_kinds(code: &str) -> impl Iterator<Item = &str> {
+    code.char_indices().filter_map(move |(i, quote)| {
+        if quote != '"' && quote != '\'' {
+            return None;
+        }
+        let rest = &code[i + 1..];
+        let part = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "_.".contains(c);
+        let word = &rest[..rest.find(|c| !part(c))?];
+        let parts: Vec<&str> = word.split('.').collect();
+        let shaped = parts.len() > 1
+            && parts[0].len() > 1
+            && parts
+                .iter()
+                .all(|p| p.starts_with(|c: char| c.is_ascii_lowercase()));
+        (shaped && rest[word.len()..].starts_with(quote)).then_some(word)
+    })
+}
+
+/// Every kind of event the server can record, as found in its code.
+fn recorded() -> BTreeSet<String> {
+    // Database settings and other services' methods, file names, and signals that are no events.
+    const ELSEWHERE: [&str; 6] = ["zack", "auth", "chat", "conversations", "oauth", "users"];
+    const FILES: [&str; 5] = ["rs", "sh", "css", "gz", "tags"];
+    const SIGNALS: [&str; 6] = [
+        "issue.assigned",
+        "issue.done",
+        "issue.review",
+        "request.answered",
+        "request.opened",
+        "sync.page",
+    ];
+    let reads = |kind: &str| {
+        OPERATIONS
+            .iter()
+            .any(|o| o.kind == Kind::Read && o.name == kind)
+    };
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut folders: Vec<_> = ["zack-core", "zack-vault", "zack-server"]
+        .map(|name| crates.join(name).join("src"))
+        .into();
+    let mut found = BTreeSet::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let code = std::fs::read_to_string(path).unwrap();
+                found.extend(
+                    quoted_kinds(&code)
+                        .filter(|kind| {
+                            let (first, last) =
+                                (kind.split('.').next(), kind.split('.').next_back());
+                            !first.is_some_and(|p| ELSEWHERE.contains(&p))
+                                && !last.is_some_and(|p| FILES.contains(&p))
+                                && !SIGNALS.contains(kind)
+                                && !reads(kind)
+                        })
+                        .map(String::from),
+                );
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn every_event_the_server_records_has_a_sentence() {
+    let kinds = recorded();
+    assert!(kinds.len() >= 45, "{kinds:?}");
+    for op in &kinds {
+        let line = plain(&sentence(&issue(op, json!([])), &ON_Z12));
+        assert!(!line.contains("changed this"), "{op}: {line}");
+    }
+    let unknown = issue("thing.explode", json!([]));
+    assert_eq!(plain(&sentence(&unknown, &ON_Z12)), "Mira changed this");
+}
+
+#[test]
+fn a_key_is_named_only_to_who_still_sees_its_collection() {
+    let set = event(
+        "key.set",
+        "key_collection",
+        PRIVATE,
+        json!([["key_ref", null, {"ref": "ops/DEPLOY", "version": "1"}]]),
+    );
+    assert_eq!(plain(&sentence(&set, &FEED)), "Mira saved a key");
+}
+
+#[test]
+fn an_issue_is_private_only_if_the_server_said_so() {
+    let undone = event(
+        "event.undo",
+        "issue",
+        77,
+        json!([["title", "a", null], ["scope", "workspace", null]]),
+    );
+    assert_eq!(
+        plain(&sentence(&undone, &FEED)),
+        "Mira undid creating an issue"
+    );
+}
+
+#[test]
+fn an_incomplete_or_empty_record_is_only_saved() {
+    let thing = |op: &str, kind: &str, changes| event(op, kind, 30, changes);
+    let note = |changes| {
+        let mut e = thing("note.save", "contact_note", changes);
+        e.subjects.push(subject("contact", 30));
+        e
+    };
+    for (event, expected) in [
+        (
+            thing("label.save", "label", json!([])),
+            "Mira saved the label bug",
+        ),
+        (
+            thing("connector.save", "connector", json!([])),
+            "Mira saved GitHub",
+        ),
+        (
+            thing("page.save", "page", json!([["version", "1", "2"]])),
+            "Mira saved the wiki page Release notes",
+        ),
+        (
+            thing("project.save", "project", json!([["name", null, "x"]])),
+            "Mira saved the project Website",
+        ),
+        (note(json!([])), "Mira saved a note about the contact Acme"),
+        (
+            note(json!([["archived", true, false]])),
+            "Mira restored a note about the contact Acme",
+        ),
+        (
+            note(json!([["archived", false, true]])),
+            "Mira removed a note from the contact Acme",
+        ),
+    ] {
+        assert_eq!(plain(&sentence(&event, &FEED)), expected);
+    }
+}
+
+#[test]
+fn several_suggestions_are_no_changes() {
+    let suggestion = event("issue.create", "proposal", 70, json!([]));
+    assert_eq!(
+        plain(&folded(&[suggestion.clone(), suggestion], &FEED)),
+        "2 events by Mira"
+    );
+    let comment = |before: Value| {
+        event(
+            "issue.comment",
+            "comment",
+            60,
+            json!([["body", before, "x"]]),
+        )
+    };
+    assert_eq!(
+        plain(&folded(
+            &[comment(Value::Null), comment(Value::Null)],
+            &FEED
+        )),
+        "Mira added 2 comments"
+    );
+    assert_eq!(
+        plain(&folded(&[comment(Value::Null), comment(json!("a"))], &FEED)),
+        "2 events by Mira"
+    );
+}
+
+/// An hour after 23:30 in Berlin is the next day there, and still the old one in London.
+#[test]
+fn a_time_is_a_day_only_where_it_is_read() {
+    let snooze = event(
+        "request.answer",
+        "request",
+        40,
+        json!([["snoozed_until", null, "2026-12-28T23:30:00Z"]]),
+    );
+    let line = sentence(&snooze, &FEED);
+    let berlin = chrono::FixedOffset::east_opt(3600).unwrap();
+    assert_eq!(
+        zack_proto::history::plain(&line, &berlin),
+        "Mira put a request off until Tue 29 Dec"
+    );
+    assert_eq!(plain(&line), "Mira put a request off until Mon 28 Dec");
+}
+
+#[test]
+fn a_name_stays_on_its_line() {
+    struct Odd(String);
+    impl Names for Odd {
+        fn person(&self, _: Id) -> Option<String> {
+            Some("Mi\nra\u{202e}".into())
+        }
+        fn issue(&self, _: Id) -> Option<u32> {
+            None
+        }
+        fn name(&self, _: &str, _: Id) -> Option<String> {
+            Some(self.0.clone())
+        }
+    }
+    let edit = event("page.save", "page", 30, json!([["markdown", "a", "b"]]));
+    let read = |title: &str| plain(&sentence(&edit, &Odd(title.into())));
+    assert_eq!(read(""), "Mi ra edited the wiki page Untitled");
+    assert_eq!(read("a\n\u{202e}b\tc"), "Mi ra edited the wiki page a b c");
+    let long = read(&"x".repeat(400));
+    assert!(long.ends_with("x…") && long.chars().count() < 120, "{long}");
 }
 
 #[test]
@@ -887,7 +1182,7 @@ fn a_folded_line_unfolds_to_something() {
     let done = issue("sweep.backlog", json!([]));
     assert_eq!(
         plain(&folded(&[done.clone(), done], &FEED)),
-        "Zack made 2 changes"
+        "2 events by Zack"
     );
 }
 
