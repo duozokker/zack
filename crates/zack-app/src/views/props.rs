@@ -343,6 +343,10 @@ fn relations(s: &State, i: &Issue) -> Option<El> {
 
 // ── The window ─────────────────────────────────────────────────────────────
 
+/// The rows without scrolling, and with the field above them.
+const ROWS: f32 = 332.0;
+const FULL: f32 = ROWS + 42.0;
+
 /// A list to choose from under the thing it changes, with a field when typing helps.
 pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
     let t = &s.t;
@@ -409,7 +413,7 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
         col()
             .key("choices")
             .padding(4.0)
-            .max_h(332.0)
+            .max_h(ROWS)
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .children(rows),
@@ -419,7 +423,7 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
         .role("menu")
         .label(x.title())
         .modal(true, close)
-        .on_drawn_layout_tx(move |s: &mut State, _, tx| {
+        .on_layout_tx(move |s: &mut State, _, tx| {
             if s.props.at.is_none() {
                 tx.read_layout(anchor.clone(), |s: &mut State, at, _| {
                     // Opened by a key from something that is not in sight.
@@ -428,9 +432,21 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
             }
         });
     let e = match s.props.at {
+        // The rows change with every letter, so the top is settled once, with room for all of them.
+        Some([x, y, w, h]) if typing.is_some() => {
+            let top = (y + h).min(size.1 - FULL - 12.0).max(4.0);
+            e.anchored_rect([x, top, w, 0.0], Edge::Bottom, Align::Start, 4.0)
+                .anchored_flip(false)
+        }
         Some(at) => e.anchored_rect(at, Edge::Bottom, Align::Start, 4.0),
-        None => e.anchored(x.anchor.clone(), Edge::Bottom, Align::Start, 4.0),
+        None => {
+            let e = e.anchored(x.anchor.clone(), Edge::Bottom, Align::Start, 4.0);
+            // Its place is known one frame later.
+            if typing.is_some() { e.opacity(0.0) } else { e }
+        }
     };
+    // At the right edge it slides in, instead of jumping to the other side of the button.
+    let e = e.anchored_flip_align(false);
     grow(s, e)
 }
 
@@ -469,17 +485,26 @@ fn choice(s: &State, x: &Sheet, c: &Choice, sel: bool, digit: Option<usize>) -> 
         }),
     };
     let mark = mark.map(|m| if c.off { m.opacity(0.5) } else { m });
-    let mut e = row().h(32.0).px(8.0).gap(10.0).items_center().radius(6.0);
+    // A reason is a sentence. It stands below, or it would leave no room for the name.
+    let below = c.off && matches!(x.kind, Kind::More | Kind::Private);
+    let mut e = row().px(8.0).gap(10.0).items_center().radius(6.0);
+    e = if below { e.py(6.0) } else { e.h(32.0) };
     e = match (c.off, sel) {
         (true, _) => e,
         (_, true) => e.fill(t.selected),
         _ => e.hover_fill(t.hover),
     };
-    // The name is what somebody looks for, so the note gives way first.
-    e = e
-        .children(mark)
-        .child(cut(&c.text, BODY, ink).grow(1.0))
-        .children((!c.note.is_empty()).then(|| txt(&c.note, num(META), t.ink3)));
+    e = e.children(mark);
+    e = if below {
+        let text = col().grow(1.0).w(0.0).min_w(0.0);
+        e.child(
+            text.child(cut(&c.text, BODY, ink))
+                .child(para(&c.note, META, t.ink3)),
+        )
+    } else {
+        e.child(cut(&c.text, BODY, ink).grow(1.0))
+            .children((!c.note.is_empty()).then(|| txt(&c.note, num(META), t.ink3)))
+    };
     if c.has == Has::All && c.mark != Mark::Tick {
         e = e.child(ic(&icons::CHECK, 14.0, t.ink3));
     } else if let Some(n) = digit.filter(|_| !c.off) {

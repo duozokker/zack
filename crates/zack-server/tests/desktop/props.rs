@@ -45,8 +45,15 @@ async fn count(stack: &Stack, what: &str) -> i64 {
     let sql = format!("SELECT count(*) FROM issues i WHERE workspace_id=$1 AND {what}");
     stack.count(&sql).await
 }
-async fn settled(ui: &mut Window, what: &str) {
-    until(ui, what, async |s| s.queued == 0 && !s.offline).await;
+/// Nothing waits, and the window knows the newest revision of every issue.
+async fn settled(stack: &Stack, ui: &mut Window, what: &str) {
+    const REVS: &str = "SELECT coalesce(sum(rev),0)::bigint FROM issues WHERE workspace_id=$1";
+    until(ui, what, async |s| {
+        let remotes = s.db.issues.iter().filter_map(|i| i.remote.as_ref());
+        let known: i64 = remotes.map(|r| r.rev.parse::<i64>().unwrap()).sum();
+        s.queued == 0 && !s.offline && known == stack.count(REVS).await
+    })
+    .await;
 }
 
 /// Each property on one issue and on three, and back again.
@@ -116,14 +123,14 @@ async fn each_property_reaches_the_server_and_comes_back() {
             assert_eq!(count(&stack, what).await, 0, "{what} before");
             ui.state.apply(Act::Props(make(ids(some))));
             until(&mut ui, what, async |_| count(&stack, what).await == n).await;
-            settled(&mut ui, what).await;
+            settled(&stack, &mut ui, what).await;
             // One undo for all of them.
             ui.state.apply(Act::Undo { sure: true });
             until(&mut ui, &format!("undo {what}"), async |_| {
                 count(&stack, what).await == 0
             })
             .await;
-            settled(&mut ui, what).await;
+            settled(&stack, &mut ui, what).await;
         }
     }
 }
@@ -140,7 +147,7 @@ async fn a_status_takes_the_way_the_server_allows() {
         let act = Do::Status(ids(&["Z-1"]), stored);
         ui.state.apply(Act::Props(act));
         until(ui, sql, async |_| count(&stack, sql).await == 1).await;
-        settled(ui, sql).await;
+        settled(&stack, ui, sql).await;
     };
     to(&mut ui, Stored::Done, "status='done'").await;
     to(&mut ui, Stored::InProgress, "status='in_progress'").await;
@@ -154,7 +161,7 @@ async fn a_status_takes_the_way_the_server_allows() {
         remove: false,
     };
     ui.state.apply(Act::Props(blocks("Z-2", "Z-1")));
-    settled(&mut ui, "the relation").await;
+    settled(&stack, &mut ui, "the relation").await;
     let act = Do::Status(ids(&["Z-1"]), Stored::InProgress);
     ui.state.apply(Act::Props(act));
     assert_eq!(ui.state.queued, 0);

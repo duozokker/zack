@@ -16,6 +16,13 @@ impl Ui {
     fn with(change: impl FnOnce(&mut State)) -> Self {
         let mut s = State::mock();
         s.apply(Act::Go(Screen::Issues));
+        // Nothing holds it and it holds nothing.
+        for i in &mut s.db.issues {
+            i.blocks.retain(|x| x != ONE);
+            i.subs.retain(|x| x != ONE);
+        }
+        let i = s.db.issue_mut(ONE).unwrap();
+        (i.blocks, i.subs, i.parent) = (vec![], vec![], String::new());
         change(&mut s);
         s.db.derive();
         let mut rt = Runtime::new(s, views::view, (1440.0, 900.0), Env::new(true, 1.0));
@@ -44,7 +51,7 @@ impl Ui {
         }
     }
     fn act(&mut self, act: Act) {
-        self.0.state.apply(act);
+        self.0.update(|s, tx| s.run(act, tx));
         self.draw();
     }
     fn ask(&mut self, kind: Kind) {
@@ -239,6 +246,35 @@ fn the_list_of_labels_stays_where_it_opened() {
 }
 
 #[test]
+fn a_window_at_the_edge_stays_inside_and_keeps_its_field_in_place() {
+    // Opened from the lowest row, the full list would not fit below it.
+    let mut ui = Ui::with(|_| ());
+    let rows = ui.shown("row-");
+    let low = |k: &&String| {
+        let [_, y, _, h] = ui.el(k).rect;
+        y + h <= 890.0 && !k.contains("draft")
+    };
+    let last = rows.iter().filter(low).next_back().unwrap();
+    assert!(ui.el(last).rect[1] > 600.0);
+    let id = last.trim_start_matches("row-").to_string();
+    ui.act(Act::Props(Do::Open(Kind::Labels, vec![id])));
+    let [_, y, _, h] = ui.el("props-sheet").rect;
+    assert!(y >= 0.0 && y + h <= 900.0, "{y} {h}");
+    let field = ui.el("props-labels").rect;
+    ui.keys("secur");
+    assert_eq!(ui.el("props-labels").rect[1], field[1]);
+
+    // Wide as it is, it stays beside the list and does not lie on it.
+    let mut ui = Ui::open(|_| ());
+    ui.ask(Kind::Blocks);
+    let [x, _, w, _] = ui.el("props-sheet").rect;
+    assert!(
+        x >= ui.el("inspector").rect[0] && x + w <= 1440.0,
+        "{x} {w}"
+    );
+}
+
+#[test]
 fn typing_finds_a_label_or_makes_it() {
     let mut ui = Ui::open(bare);
     ui.keys("l");
@@ -290,10 +326,8 @@ fn a_label_is_renamed_from_its_row() {
 fn a_due_day_is_understood_before_it_is_taken() {
     let mut ui = Ui::open(bare);
     ui.keys("d");
-    assert_eq!(
-        ui.shown("choice-"),
-        ["choice-today", "choice-tomorrow", "choice-week"]
-    );
+    // The sample day is a Sunday, so next week starts tomorrow and is not said twice.
+    assert_eq!(ui.shown("choice-"), ["choice-today", "choice-tomorrow"]);
     ui.keys("morgen");
     assert_eq!(ui.label("choice-typed"), "Mon, Dec 28");
     ui.key(Key::Enter);
@@ -368,6 +402,8 @@ fn private_says_what_stands_in_the_way() {
     ui.click("prop-more");
     let row = ui.el("choice-private");
     assert!(row.disabled);
+    // The reason takes its own line, the name stays readable.
+    assert!(row.rect[3] > 40.0, "{:?}", row.rect);
     assert_eq!(
         row.label.unwrap(),
         "Private, Assign it to yourself or your agent first"
@@ -498,7 +534,8 @@ fn every_relation_can_be_made_and_removed() {
 /// Every change, once for one issue and once for three: one toast, and one undo for all of it.
 #[test]
 fn one_undo_takes_back_the_whole_selection() {
-    let changes: [(&str, fn(Vec<String>) -> Do); 9] = [
+    type Make = fn(Vec<String>) -> Do;
+    let changes: [(&str, Make); 9] = [
         ("moved to In review", |x| Do::Status(x, Stored::InReview)),
         ("canceled", |x| Do::Status(x, Stored::Canceled)),
         ("due Jan 4", |x| {

@@ -892,8 +892,11 @@ impl State {
         let mut out = vec![
             day("today", "Today", today),
             day("tomorrow", "Tomorrow", today + Days::new(1)),
-            day("week", "Next week", today + Days::new(monday)),
         ];
+        // On a Sunday that is tomorrow.
+        if monday > 1 {
+            out.push(day("week", "Next week", today + Days::new(monday)));
+        }
         if list.iter().any(|i| i.due.is_some()) {
             let act = Do::Due(ids.to_vec(), None);
             out.push(Choice::new("none", Mark::None, "No date", act).line());
