@@ -285,11 +285,11 @@ pub(super) fn chips(s: &State) -> Option<El> {
     };
     let update = s.changed_view().map(|v| {
         let act = Act::Lists(Do::Update(v.id.clone()));
-        quiet("Update view", act)
+        quiet("Update view", act).key("update-view")
     });
     let known = s.db.views.iter().any(|v| v.filter == *filter);
     let save = if s.can_save_view() {
-        (!known).then(|| quiet(&save, Act::Lists(Do::Name(None))))
+        (!known).then(|| quiet(&save, Act::Lists(Do::Name(None))).key("save-view"))
     } else {
         let why = match soon.filter(|_| filter.is_empty()) {
             Some(x) => format!("“{}” can’t be saved", x.name()),
