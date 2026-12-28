@@ -334,7 +334,14 @@ async fn expired_answer() {
         .await;
     let (code, body) = l.press(&msg, "UA", "1").await;
     assert!(code.is_client_error() || body["status"] == "stale");
-    assert_eq!(l.count("template_args->>'event'='edit'").await, 0);
+    l.drain().await;
+    let f = l.fake.lock().unwrap();
+    assert!(
+        f.edits[0]
+            .to_string()
+            .contains("Your answer did not arrive")
+    );
+    assert!(!f.edits[0].to_string().contains("zack.answer"));
 }
 #[tokio::test]
 async fn saving_quiet_hours_releases_queue() {
@@ -582,7 +589,7 @@ async fn failed_start_retries_and_reports_recovery() {
     let mut l = Lab::new(&std::env::var("DATABASE_URL").unwrap()).await;
     let config = &mut Arc::get_mut(&mut l.app).unwrap().config;
     config.slack_bot_token = Some(CANARY.into());
-    config.slack_delivery = Some("all".into());
+    config.slack_delivery = Some(l.a.actor.to_string());
     l.fake.lock().unwrap().fail_start = true;
     let (stop, rx) = watch::channel(false);
     let worker = tokio::spawn(run(l.app.clone(), rx));
@@ -654,7 +661,7 @@ async fn durable_tap_recovery() {
     l.ask().await;
     let msg = l.last().await;
     l.fake.lock().unwrap().fail_member = true;
-    assert_eq!(l.press(&msg, "UA", "1").await.0, 503);
+    assert_eq!(l.press(&msg, "UA", "1").await.1["status"], "accepted");
     l.sql("UPDATE connector_deliveries SET received_at=now()-interval '1 minute' WHERE workspace_id=$1").await;
     let (a, b) = tokio::join!(
         crate::webhooks::recover_answer(&l.app, l.ws),
@@ -886,6 +893,11 @@ async fn own_completion_only_wakes_waiting_agent() {
     assert_eq!(owner["items"], json!([]));
 }
 
+#[path = "tests/recovery.rs"]
+mod recovery;
+#[path = "tests/write.rs"]
+mod write;
+
 /// An agent finished the work, and Slack told the person who had assigned it.
 #[tokio::test]
 async fn told_work_is_reopened_instead_of_undone() {
@@ -1014,6 +1026,7 @@ async fn hidden_characters() {
         let mut msg = l.last().await;
         let text = msg.to_string();
         assert_eq!(text.contains("zack.answer"), answers, "{question}");
+        assert_eq!(text.contains("zack.write"), answers, "{question}");
         let seen = zack_proto::card::spelled(question);
         assert_eq!(msg["blocks"][0]["text"]["text"], seen.as_ref());
         if answers {

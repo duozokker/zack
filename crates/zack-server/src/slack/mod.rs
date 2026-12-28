@@ -4,7 +4,7 @@ mod delivery;
 mod settings;
 
 use crate::{App, db, keys::sha256, sync::advance};
-pub(crate) use delivery::{enabled_for, health, run, verify_answer};
+pub(crate) use delivery::{audience, enabled_for, health, run, verify_answer};
 use reqwest::Client;
 use serde_json::{Value, json};
 pub(crate) use settings::{save, settings};
@@ -326,6 +326,7 @@ async fn connect(
          UPDATE actors SET slack_user_id=m.uid FROM members m JOIN people USING(email)
          WHERE workspace_id=$1 AND enabled AND kind='human' AND archived_at IS NULL AND lower(verified_email)=m.email")
       .bind(ws).bind(emails).bind(users).execute(&mut *tx).await.map_err(db)?;
+    zack_core::catch_up_redactions(&mut tx, ws).await?;
     let hint = advance(&mut tx, ws, &[("connector", id, rev)], None).await?;
     tx.commit().await.map_err(db)?;
     app.core.publish_hint(hint);
@@ -388,6 +389,34 @@ pub(crate) async fn disable(
     advance(tx, ws, &[("connector", id, rev)], None).await
 }
 
+// A distinct signed action, outside the range of option indexes.
+pub(crate) const WRITE: usize = u32::MAX as usize;
+
+pub(crate) async fn open_answer(
+    app: &App,
+    connector: &PgRow,
+    trigger: &str,
+    metadata: String,
+) -> Result<(), ErrorCode> {
+    let bot = token(app.core.root.as_ref().ok_or(Unavailable)?, connector)?;
+    let view = json!({
+        "type":"modal", "callback_id":"zack.write", "private_metadata":metadata,
+        "title":{"type":"plain_text","text":"Write an answer"},
+        "submit":{"type":"plain_text","text":"Send"},
+        "blocks":[{"type":"input","block_id":"answer","label":{"type":"plain_text","text":"Answer"},
+            "element":{"type":"plain_text_input","action_id":"text","multiline":true,"max_length":3000}}]
+    });
+    app.slack
+        .call(
+            &bot,
+            "views.open",
+            json!({"trigger_id":trigger,"view":view}),
+        )
+        .await
+        .map_err(|_| Unavailable)?;
+    Ok(())
+}
+
 /// Check current Slack membership before taking the workspace write lock.
 pub(crate) async fn confirm(
     app: &App,
@@ -399,7 +428,7 @@ pub(crate) async fn confirm(
     let mut tx = app.scoped(ws, Id::nil()).await?;
     let row=sqlx::query("SELECT c.*,o.recipient FROM connectors c JOIN notification_outbox o ON c.workspace_id=o.workspace_id AND c.id=o.connector_id
         JOIN workspaces w ON w.id=o.workspace_id AND w.slack_active
-           AND (cardinality(w.slack_people)=0 OR o.recipient=ANY(w.slack_people))
+           AND o.recipient=ANY(w.slack_people)
         WHERE c.workspace_id=$1 AND o.id=$2 AND c.enabled AND c.slack_bot IS NOT NULL AND c.external_account_id=$3")
         .bind(ws).bind(outbox).bind(team).fetch_optional(&mut *tx).await.map_err(db)?.ok_or(Forbidden)?;
     drop(tx);

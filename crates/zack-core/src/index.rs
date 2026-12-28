@@ -20,6 +20,14 @@ pub async fn forget(tx: &mut Tx<'_>, workspace: Id, kind: &str, id: Id) -> Resul
     Ok(())
 }
 
+/// A live request (alias r) can outlast its issue. Pass the recipient's SQL
+/// bind for a private link, or None for text and buttons visible in Slack.
+pub fn slack_request_visible_sql(reader: Option<&str>) -> String {
+    let reader = reader.unwrap_or("NULL::uuid");
+    let standing = zack_memory::scope::standing("'issue'", "r.issue_id", reader, reader);
+    format!("(r.issue_id IS NULL OR {standing}<2)")
+}
+
 /// Only identifiers go into the queue. Resolve content and DM membership again
 /// at delivery. An edit never starts a conversation on its own.
 async fn enqueue(
@@ -34,10 +42,10 @@ async fn enqueue(
         "INSERT INTO notification_outbox(workspace_id,event_id,connector_id,destination,template_args,
                                         recipient,item,commit_seq,status,reason)
          SELECT c.workspace_id,e.id,c.id,a.id::text||':'||$3,jsonb_build_object('event',$4::text),
-                a.id,$3,e.sync_seq,CASE WHEN w.slack_active AND (cardinality(w.slack_people)=0 OR a.id=ANY(w.slack_people))
+                a.id,$3,e.sync_seq,CASE WHEN w.slack_active AND a.id=ANY(w.slack_people)
                   THEN 'pending' ELSE 'skipped' END,
                 CASE WHEN NOT w.slack_active THEN 'disabled'
-                  WHEN cardinality(w.slack_people)>0 AND NOT a.id=ANY(w.slack_people) THEN 'not_enabled' END
+                  WHEN NOT a.id=ANY(w.slack_people) THEN 'not_enabled' END
          FROM connectors c JOIN workspaces w ON w.id=c.workspace_id
          JOIN audit_events e ON e.workspace_id=w.id AND e.id=$2
          JOIN actors a ON a.workspace_id=w.id AND a.kind='human' AND a.enabled AND a.archived_at IS NULL
@@ -203,22 +211,41 @@ pub(crate) async fn redact_cards(
     event: Id,
     issue: Id,
 ) -> Result<(), ErrorCode> {
+    queue_redactions(tx, workspace, Some(event), Some(issue)).await
+}
+
+/// Called under the workspace lock on activation and installation. Never
+/// reuse a receipt with another team's bot, even if the DM IDs coincide.
+pub async fn catch_up_redactions(tx: &mut Tx<'_>, workspace: Id) -> Result<(), ErrorCode> {
+    queue_redactions(tx, workspace, None, None).await
+}
+
+async fn queue_redactions(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    event: Option<Id>,
+    issue: Option<Id>,
+) -> Result<(), ErrorCode> {
     sqlx::query(
-        "WITH items AS (
-            SELECT 'issue:'||$3::uuid::text AS item UNION ALL
-            SELECT 'request:'||id::text FROM requests WHERE workspace_id=$1 AND issue_id=$3
+        "WITH private AS (
+            SELECT id FROM issues WHERE workspace_id=$1 AND scope='private' AND ($3::uuid IS NULL OR id=$3)
+         ), items AS (
+            SELECT 'issue:'||id::text AS item FROM private UNION ALL
+            SELECT 'request:'||r.id::text FROM requests r JOIN private i ON i.id=r.issue_id WHERE r.workspace_id=$1
          )
          INSERT INTO notification_outbox(workspace_id,event_id,connector_id,destination,template_args,
                                         recipient,item,commit_seq)
-         SELECT o.workspace_id,e.id,c.id,'redact:'||o.id::text,
-                jsonb_build_object('event','edit','redact',o.id),o.recipient,o.item,e.sync_seq
+         SELECT o.workspace_id,coalesce(e.id,o.event_id),c.id,'redact:'||gen_random_uuid()::text,
+                jsonb_build_object('event','edit','redact',o.id),o.recipient,o.item,coalesce(e.sync_seq,w.sync_seq)
          FROM items JOIN notification_outbox o USING(item)
          JOIN workspaces w ON w.id=o.workspace_id AND w.slack_active
-         JOIN connectors c ON c.workspace_id=w.id AND c.id=o.connector_id AND c.enabled AND c.archived_at IS NULL
-         JOIN audit_events e ON e.workspace_id=w.id AND e.id=$2
-         WHERE w.id=$1 AND c.slack_bot IS NOT NULL AND o.template_args->>'event'<>'edit'
-           AND (o.status IN ('sent','claimed') OR (o.status='pending' AND o.uncertain))
-           AND (cardinality(w.slack_people)=0 OR o.recipient=ANY(w.slack_people))
+         JOIN connectors src ON src.workspace_id=w.id AND src.id=o.connector_id
+         JOIN connectors c ON c.workspace_id=w.id AND c.enabled AND c.archived_at IS NULL
+           AND c.slack_bot=src.slack_bot AND c.external_account_id=src.external_account_id
+         LEFT JOIN audit_events e ON e.workspace_id=w.id AND e.id=$2
+         WHERE w.id=$1 AND o.template_args->>'event'<>'edit' AND NOT o.slack_redacted
+           AND ((o.status='sent' AND o.provider_receipt IS NOT NULL)
+             OR o.uncertain OR (o.connector_id=c.id AND o.status='claimed'))
          ON CONFLICT DO NOTHING"
     ).bind(workspace).bind(event).bind(issue).execute(&mut **tx).await.map_err(db)?;
     Ok(())
