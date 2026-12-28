@@ -51,6 +51,7 @@ fn opt(label: &str, note: &str, on: bool) -> Opt {
         label: s(label),
         note: s(note),
         on,
+        does: Does::Answer,
     }
 }
 fn quiet(id: &str, issue: &str, from: &str, at: &str, q: &str, text: &str) -> Quiet {
@@ -912,6 +913,7 @@ fn issues() -> Vec<Issue> {
 fn inbox() -> Vec<Ask> {
     vec![
         Ask {
+            facts: vec![],
             minutes: None,
             id: s("i1"),
             issue: s("Z-42"),
@@ -925,6 +927,7 @@ fn inbox() -> Vec<Ask> {
             ),
             key: s("STRIPE_RESTRICTED_KEY"),
             collection: s("Payments"),
+            suggested: None,
             opts: vec![
                 opt("Release with key", "codex-hetzner starts now", false),
                 opt(
@@ -943,6 +946,7 @@ fn inbox() -> Vec<Ask> {
             target: None,
         },
         Ask {
+            facts: vec![],
             minutes: None,
             id: s("i2"),
             issue: s("Z-38"),
@@ -954,6 +958,7 @@ fn inbox() -> Vec<Ask> {
             cx: s("1,284 of 9,610 rows in the sample file match a contact by email."),
             key: s(""),
             collection: s(""),
+            suggested: None,
             opts: vec![
                 opt(
                     "Merge and keep the newest value",
@@ -976,6 +981,7 @@ fn inbox() -> Vec<Ask> {
             target: None,
         },
         Ask {
+            facts: vec![],
             minutes: None,
             id: s("i3"),
             issue: s("Z-49"),
@@ -989,6 +995,7 @@ fn inbox() -> Vec<Ask> {
             ),
             key: s(""),
             collection: s(""),
+            suggested: None,
             opts: vec![opt("Approve", "", false), opt("Decline", "", false)],
             keys: vec![
                 KeyAsk {
@@ -1011,6 +1018,7 @@ fn inbox() -> Vec<Ask> {
             target: None,
         },
         Ask {
+            facts: vec![],
             minutes: None,
             id: s("i4"),
             issue: s("Z-61"),
@@ -1024,6 +1032,7 @@ fn inbox() -> Vec<Ask> {
             ),
             key: s(""),
             collection: s(""),
+            suggested: None,
             opts: vec![
                 opt("Germany", "Ready", true),
                 opt("Austria", "Ready", true),

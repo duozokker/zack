@@ -195,6 +195,7 @@ fn card(b: &Batch, requester: Id, recipient: Id) -> Card {
         }],
         target: Some(b.target),
         expires_at: Some(b.expires_at),
+        waiting: None,
         url: format!("/requests/{}", b.id),
     }
 }

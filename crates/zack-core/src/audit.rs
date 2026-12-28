@@ -335,14 +335,34 @@ pub async fn event_undo(
     shown(tx, &viewer, &row).await
 }
 
+/// A message that left, or may be leaving right now. An edit of one that is already there is none.
+const OUT: &str = "(status IN ('claimed','sent','parked') OR provider_receipt IS NOT NULL OR COALESCE(claim_until>clock_timestamp(),false))
+     AND template_args->>'event' IS DISTINCT FROM 'edit'";
+/// What the message was about that keeps this event from being undone, and the operation that
+/// caused it. For whoever just got the refusal, so they were allowed to read the event.
+pub async fn told(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    event: Id,
+) -> Result<Option<(Option<String>, String)>, ErrorCode> {
+    sqlx::query_as(&format!(
+        "SELECT o.template_args->>'event',e.op FROM notification_outbox o
+         JOIN audit_events e ON e.workspace_id=o.workspace_id AND e.id=o.event_id
+         WHERE o.workspace_id=$1 AND o.event_id=$2 AND o.id IN (SELECT id FROM notification_outbox
+           WHERE workspace_id=$1 AND event_id=$2 AND {OUT}) ORDER BY o.id LIMIT 1"
+    ))
+    .bind(workspace)
+    .bind(event)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)
+}
 /// Take back what the event would still tell the outside. A message that left, or may be leaving
 /// right now, cannot be undone, and then neither can its cause.
 async fn recall(tx: &mut Tx<'_>, workspace: Id, event: Id) -> Result<(), ErrorCode> {
-    let gone: Vec<bool> = sqlx::query_scalar(
-        "SELECT status IN ('claimed','sent','parked') OR provider_receipt IS NOT NULL OR COALESCE(claim_until>clock_timestamp(),false)
-         FROM notification_outbox WHERE workspace_id=$1 AND event_id=$2
-         AND template_args->>'event' IS DISTINCT FROM 'edit' ORDER BY id FOR UPDATE",
-    )
+    let gone: Vec<bool> = sqlx::query_scalar(&format!(
+        "SELECT {OUT} FROM notification_outbox WHERE workspace_id=$1 AND event_id=$2 ORDER BY id FOR UPDATE"
+    ))
     .bind(workspace)
     .bind(event)
     .fetch_all(&mut **tx)
@@ -451,7 +471,7 @@ async fn undo_save(
             projects::projects(tx, workspace, &[id])
                 .await?
                 .pop()
-                .map(|v| json(&v)),
+                .map(|v| json(&v).map(projects::told)),
             Audience::workspace(),
         ),
         "milestone" => (
@@ -510,7 +530,13 @@ async fn undo_save(
         }
         _ => return Err(InvalidTransition),
     };
-    let current = current.ok_or(StaleRevision)??;
+    // Taking the archiving back has to find what was archived.
+    let shelved = changes.iter().any(|c| c.field == "archived");
+    let current = match current {
+        None if shelved => projects::shelved(tx, viewer, kind, id).await?,
+        other => other.transpose()?,
+    }
+    .ok_or(StaleRevision)?;
     let mut value = reverted(current.clone(), changes)?;
     let rev = current["rev"].clone();
     if created {
@@ -581,11 +607,23 @@ async fn undo_save(
         }
     }
     fields.insert("expected".into(), rev);
+    // Without the flag a record is there. The save wants to hear it.
+    if shelved && !fields.contains_key("archived") {
+        fields.insert("archived".into(), false.into());
+    }
     match kind {
-        "project" => drop(projects::project_save(tx, call, unjson(value)?).await?),
+        "project" => drop(
+            projects::project_save(tx, call, unjson(value)?)
+                .await?
+                .done()?,
+        ),
         "milestone" => drop(projects::milestone_save(tx, call, unjson(value)?).await?),
         "cycle" => drop(projects::cycle_save(tx, call, unjson(value)?).await?),
-        "label" => drop(projects::label_save(tx, call, unjson(value)?).await?),
+        "label" => drop(
+            projects::label_save(tx, call, unjson(value)?)
+                .await?
+                .done()?,
+        ),
         "contact" => drop(contacts::contact_save(tx, call, unjson(value)?).await?),
         "contact_note" => drop(contacts::note_save(tx, call, unjson(value)?).await?),
         _ => drop(projects::view_save(tx, call, unjson(value)?).await?),

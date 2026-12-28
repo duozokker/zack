@@ -3,7 +3,10 @@
 use super::*;
 use sqlx::postgres::PgRow;
 use zack_core::access::{open_sql, standing_sql};
-use zack_proto::{Fact, FactListInput, List, Page};
+use zack_core::{issue_acceptor, rights};
+use zack_proto::{
+    Fact, FactListInput, IssueTransitionInput, List, Page, Status, Vouched, VouchedBy,
+};
 
 /// Rows per list on the front page.
 const ROWS: i64 = 20;
@@ -206,7 +209,7 @@ pub(super) fn get_zack(app: &App) -> String {
         esc(&app.core.public_origin)
     )
 }
-fn front(path: &str) -> SignIn<'_> {
+pub(super) fn front(path: &str) -> SignIn<'_> {
     SignIn {
         path,
         intro: INTRO,
@@ -263,7 +266,7 @@ async fn overview(app: &App, caller: &Caller) -> Result<Response, ErrorCode> {
     let pages = recent_pages(&mut tx, &viewer).await?;
     drop(tx);
     let main = format!(
-        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/download\">Download</a><a href=\"/slack\">Slack</a><form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
+        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/agents\">Agents</a><a href=\"/download\">Download</a><a href=\"/slack\">Slack</a><form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
 <section class=\"card\"><h1>Needs you</h1>{needs}</section>
 <section class=\"card\"><h2>Open issues</h2>{issues}</section>
 <section class=\"card\"><h2>Wiki</h2>{pages}</section>
@@ -360,15 +363,24 @@ async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode
            UNION ALL
            SELECT p.id,p.op,p.created_at,who.name,NULL,i.number,0,
                   CASE p.op WHEN 'issue.create' THEN p.frozen_input->'fields'->>'title'
-                    WHEN 'page.save' THEN p.frozen_input->>'title' END,NULL
+                    WHEN 'page.save' THEN p.frozen_input->>'title'
+                    WHEN 'project.save' THEN p.frozen_input->>'name'
+                    WHEN 'label.save' THEN p.frozen_input->>'name'
+                    WHEN 'issue.transition' THEN p.frozen_input->>'status' END,NULL
            FROM proposals p
            JOIN actors who ON who.workspace_id=p.workspace_id AND who.id=p.author_id
-           LEFT JOIN issues i ON i.workspace_id=p.workspace_id AND i.id=p.target_id AND p.op='issue.update' AND {known}
+           LEFT JOIN issues i ON i.workspace_id=p.workspace_id AND i.id=p.target_id AND p.op IN ('issue.update','issue.transition') AND {known}
              WHERE p.workspace_id=$1 AND p.reviewer_id=$2 AND p.archived_at IS NULL
              AND p.state='pending' AND p.expires_at>now()
+           UNION ALL
+           SELECT i.id,'review',i.review_at,who.name,NULL,i.number,0,i.title,NULL FROM issues i
+           LEFT JOIN actors who ON who.workspace_id=i.workspace_id AND who.id=i.assignee_id
+           WHERE i.workspace_id=$1 AND i.review_at IS NOT NULL AND i.archived_at IS NULL AND {open} AND {acceptor}=$2
          ) waiting ORDER BY at DESC,id LIMIT $5",
         // What was asked about an issue outlives it. Only an issue that is not for them closes it.
-        known = format!("{}<2", standing_sql("'issue'", "i.id"))
+        known = format!("{}<2", standing_sql("'issue'", "i.id")),
+        open = open_sql("'issue'", "i.id"),
+        acceptor = issue_acceptor!()
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
@@ -390,11 +402,17 @@ async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode
             "ask" => ("Question", title),
             "takeover" => ("Takeover", title),
             "approval" => ("Approval", APPROVAL_QUESTION.into()),
-            op => ("Proposal", proposal_question(op, &title)),
+            "review" => ("Finished work", title),
+            op => ("Proposal", proposal_question(op, &title, Some(&title))),
         };
         let number = row.get::<Option<i64>, _>("number");
+        // Accepting work happens in the app. The page of the issue shows it.
+        let page = match row.get("kind") {
+            "review" => "issues",
+            _ => "approve",
+        };
         Item {
-            href: format!("/approve/{}", row.get::<Id, _>("id")),
+            href: format!("/{page}/{}", row.get::<Id, _>("id")),
             title,
             detail: joined(&[
                 text("requester").map(|name| format!("From {name}")),
@@ -485,9 +503,63 @@ pub(super) async fn issue_post(
     Path(id): Path<String>,
     request: Request,
 ) -> Response {
-    match issue_path(&id) {
-        Some(path) => enter(&app, &path, request).await,
-        None => missing(),
+    let run = async {
+        let path = issue_path(&id).ok_or(ErrorCode::NotFound)?;
+        let (parts, form) = submitted(&app, request).await?;
+        match person(&app, &parts).await? {
+            Some(caller) if form.action == "reopen" => {
+                let id = id.parse().map_err(|_| ErrorCode::NotFound)?;
+                reopen(&app, &caller, id, &path, &form).await
+            }
+            Some(_) => Ok(redirect(&path)),
+            None => Ok(front(&path).post(&app, &parts, &form).await),
+        }
+    };
+    run.await.unwrap_or_else(unread)
+}
+/// The person takes a closed issue back to todo, if it is still the one they were looking at.
+async fn reopen(
+    app: &App,
+    caller: &Caller,
+    id: Id,
+    path: &str,
+    form: &Form,
+) -> Result<Response, ErrorCode> {
+    if !csrf_valid(app, &holder(caller), path, &form.csrf) {
+        let message = "This page was open too long. Try again.";
+        return issue_page(app, caller, id, 403, Some(message)).await;
+    }
+    let input = Input::IssueTransition(Box::new(IssueTransitionInput {
+        id,
+        expected: form.rev.ok_or(ErrorCode::InvalidInput)?,
+        status: Status::Todo,
+        evidence: None,
+    }));
+    let op = operation(input.name()).ok_or(ErrorCode::Unavailable)?;
+    // A double tap is the same write.
+    let key = format!("page:{}", hex::encode(sha256(form.csrf.as_bytes())));
+    let deadline = Deadline::now() + DEADLINE;
+    match api::run(
+        app,
+        caller,
+        op,
+        input,
+        Some(key),
+        deadline,
+        api::Source::Rest(None),
+    )
+    .await
+    {
+        Ok(_) => Ok(redirect(path)),
+        Err(
+            code @ (ErrorCode::StaleRevision
+            | ErrorCode::InvalidTransition
+            | ErrorCode::IdempotencyConflict),
+        ) => {
+            let message = "This issue changed while the page was open. Here is the current version, nothing was reopened.";
+            issue_page(app, caller, id, code.http_status(), Some(message)).await
+        }
+        Err(code) => Err(code),
     }
 }
 pub(super) async fn wiki_post(
@@ -512,7 +584,7 @@ pub(super) async fn issue(
         match person(&app, &parts).await? {
             Some(caller) => {
                 let id = id.parse().map_err(|_| ErrorCode::NotFound)?;
-                issue_page(&app, &caller, id).await
+                issue_page(&app, &caller, id, 200, None).await
             }
             None => Ok(front(&path).show(&app, &parts, 200, None)),
         }
@@ -540,14 +612,30 @@ fn unread(code: ErrorCode) -> Response {
         code => failed(code),
     }
 }
+/// Whose word a proof is, and what they cite. An agent stays an agent, whoever it cites.
+fn whose(proof: &Vouched, name: Option<&str>) -> String {
+    let cites = proof.cites.as_deref().map(|c| format!(", citing {c}"));
+    match (proof.by, name) {
+        (VouchedBy::PullRequest, _) => "The pull request was merged".into(),
+        (_, Some(name)) => format!("{name}{}", cites.unwrap_or_default()),
+        (VouchedBy::Person, None) => "A person".into(),
+        (VouchedBy::Agent, None) => "An agent".into(),
+    }
+}
 const CUT: &str = "<p class=\"fine\">This is not all of it. Open it in the Zack app.</p>";
 
-async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, ErrorCode> {
+async fn issue_page(
+    app: &App,
+    caller: &Caller,
+    id: Id,
+    status: u16,
+    message: Option<&str>,
+) -> Result<Response, ErrorCode> {
     let p = caller.principal;
     let mut tx = app.scoped(p.workspace, p.actor).await?;
     let viewer = Viewer::load(&mut tx, p).await?;
     let issue = sqlx::query(&format!(
-        "SELECT i.number,i.title,i.body,i.status,i.priority,i.scope,i.stand,p.name AS project,a.name AS assignee
+        "SELECT i.rev,i.number,i.title,i.body,i.status,i.priority,i.scope,i.stand,p.name AS project,a.name AS assignee
          FROM issues i
          LEFT JOIN projects p ON p.workspace_id=i.workspace_id AND p.id=i.project_id
          LEFT JOIN actors a ON a.workspace_id=i.workspace_id AND a.id=i.assignee_id
@@ -576,6 +664,15 @@ async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, Erro
     .fetch_all(&mut *tx)
     .await
     .map_err(db)?;
+    // It is none if this person may not read what it rests on.
+    let proof = rights::vouched(&mut tx, &viewer, id).await?;
+    let (mut cited, mut who) = (None, None);
+    if let Some(proof) = &proof {
+        cited = rights::cited(&mut tx, &viewer, Some(id), &proof.source_ref).await?;
+        if let Some(actor) = proof.who {
+            who = Some(actor_name(&mut tx, viewer.workspace, actor).await?);
+        }
+    }
     drop(tx);
 
     let number: i64 = issue.get("number");
@@ -604,6 +701,22 @@ async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, Erro
         let text = stand.as_ref().and_then(|s| s[name].as_str());
         fact(label, text.unwrap_or_default());
     }
+    if let Some(proof) = proof {
+        let canceled = issue.get::<&str, _>("status") == "canceled";
+        fact(if canceled { "Reason" } else { "Proof" }, &proof.note);
+        fact("Whose word", &whose(&proof, who.as_deref()));
+        fact("Quote", proof.quote.as_deref().unwrap_or_default());
+    }
+    if let Some(source) = cited {
+        let text = cut(&source.text, 200);
+        facts.push(&match source.path {
+            Some(link) => format!(
+                "<dt>Source</dt><dd><a href=\"{}\">{text}</a></dd>",
+                esc(&link)
+            ),
+            None => format!("<dt>Source</dt><dd>{text}</dd>"),
+        });
+    }
     let mut body = Bounded::new(10_000);
     markdown(&or("body", ""), &mut body);
     let private = if issue.get::<&str, _>("scope") == "private" {
@@ -611,9 +724,20 @@ async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, Erro
     } else {
         ""
     };
+    let again = if matches!(issue.get("status"), "done" | "canceled") {
+        let path = format!("/issues/{id}");
+        format!(
+            "<form method=\"post\" action=\"{path}\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"rev\" value=\"{}\"><button name=\"action\" value=\"reopen\">Reopen</button></form>",
+            csrf(app, &holder(caller), &path),
+            issue.get::<i64, _>("rev")
+        )
+    } else {
+        String::new()
+    };
     let mut main = format!(
         "<div class=\"bar\"><p><a href=\"/\">← Back to inbox</a></p></div>
-<article class=\"card\"><div class=\"top\"><b>Z-{number}</b><span class=\"chip\">{}</span>{private}</div><h1>{}</h1><dl>{}</dl>{}{}</article>",
+<article class=\"card\">{}<div class=\"top\"><b>Z-{number}</b><span class=\"chip\">{}</span>{private}</div><h1>{}</h1><dl>{}</dl>{}{}{again}</article>",
+        note(message),
         words(issue.get("status")),
         cut(issue.get("title"), 180),
         facts.html,
@@ -655,7 +779,7 @@ async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, Erro
         );
     }
     let title = format!("Z-{number}");
-    Ok(layout(200, &title, " class=\"wide\"", &main))
+    Ok(layout(status, &title, " class=\"wide\"", &main))
 }
 
 /// Core reads the page and its facts. A fact also needs access to all it was taken from.

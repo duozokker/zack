@@ -578,6 +578,12 @@ impl Store {
         tx.commit()
     }
 
+    /// Drop a write that made no sense without an earlier one that was refused.
+    pub fn forget(&self, key: &str) -> Result<()> {
+        self.db.execute("DELETE FROM pending WHERE key=?1", [key])?;
+        Ok(())
+    }
+
     pub fn conflicts(&self) -> Result<Vec<(String, Value, Value)>> {
         let mut q = self.db.prepare_cached(
             "SELECT key,local,remote FROM conflicts

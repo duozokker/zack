@@ -26,6 +26,41 @@ pub fn db(error: sqlx::Error) -> ErrorCode {
     }
 }
 
+/// Why a write was refused, where the code alone cannot say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// This field has to be corrected.
+    Field(&'static str),
+    /// The value is fine, but the sub-issues of the record stand against this field.
+    Children(&'static str),
+    /// The owner of the agent wants to approve what it does.
+    Switch,
+}
+tokio::task_local! {
+    static WHY: std::cell::Cell<Option<Why>>;
+}
+/// Runs one request, so that its refusal can be explained with [`why`].
+pub async fn explained<T>(request: impl Future<Output = T>) -> T {
+    WHY.scope(Default::default(), request).await
+}
+pub fn why() -> Option<Why> {
+    WHY.try_with(|w| w.get()).ok().flatten()
+}
+pub fn wrong_field() -> Option<&'static str> {
+    match why()? {
+        Why::Field(name) | Why::Children(name) => Some(name),
+        Why::Switch => None,
+    }
+}
+pub(crate) fn because(why: impl Into<Option<Why>>) {
+    let _ = WHY.try_with(|w| w.set(why.into()));
+}
+/// This field is why the input is refused.
+pub(crate) fn wrong(field: &'static str) -> ErrorCode {
+    because(Why::Field(field));
+    InvalidInput
+}
+
 pub fn wire<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(s)) => s,
@@ -161,6 +196,21 @@ impl Viewer {
     /// An explicit grant the owning human stored on their agent, for example `{"commit":true}`.
     pub fn granted(&self, policy: &str) -> bool {
         self.human || self.policy.get(policy) == Some(&serde_json::Value::Bool(true))
+    }
+
+    /// What an agent does alone unless its owner said no.
+    pub fn allowed(&self, policies: &[&str]) -> bool {
+        self.human || crate::rights::allows(&self.policy, policies)
+    }
+    /// This person, looking at the same moment.
+    pub fn as_person(&self, person: Id) -> Self {
+        Self {
+            actor: person,
+            owner: person,
+            human: true,
+            delegated: true,
+            ..self.clone()
+        }
     }
 
     /// The human whose private records are readable. Nil owns nothing.

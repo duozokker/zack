@@ -252,6 +252,8 @@ pub enum CardKind {
     Takeover,
     Key,
     Decay,
+    /// Finished work that waits for the person who accepts it.
+    Review,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -278,6 +280,14 @@ pub struct Card {
     )]
     #[schemars(with = "Time")]
     pub expires_at: Option<Time>,
+    /// How many open issues wait behind the one of this card. Only `inbox.list` counts them.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "u32")]
+    pub waiting: Option<u32>,
     pub url: String,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -369,6 +379,14 @@ pub struct Project {
     pub target_date: Option<Date>,
     pub health: Health,
     pub archived: bool,
+    /// The day the sweep put it aside, as long as nobody brought it back or archived it themselves.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Date")]
+    pub quiet: Option<Date>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -385,6 +403,14 @@ pub struct Milestone {
     )]
     #[schemars(with = "Date")]
     pub due_on: Option<Date>,
+    /// Only set on an archived record.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -402,6 +428,14 @@ pub struct Cycle {
     pub name: String,
     pub start: Date,
     pub end: Date,
+    /// Only set on an archived record.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -411,6 +445,14 @@ pub struct Label {
     #[schemars(length(min = 1, max = 180))]
     pub name: String,
     pub color: String,
+    /// Only set on an archived record.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -432,6 +474,14 @@ pub struct View {
     pub layout: Layout,
     pub visibility: Scope,
     pub owner: Id,
+    /// Only set on an archived record.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -654,6 +704,14 @@ pub struct Filter {
     )]
     #[schemars(with = "Side")]
     pub side: Option<Side>,
+    /// Only what somebody could start now, or only the rest.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub ready: Option<bool>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -883,6 +941,22 @@ pub struct Patch {
     )]
     #[schemars(with = "bool")]
     pub renew_backlog: Option<bool>,
+    /// Between its neighbors. A taken place means right behind it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "f64")]
+    pub position: Option<f64>,
+    /// True puts it away, false brings it back. People only.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -1000,7 +1074,39 @@ pub struct Issue {
     )]
     #[schemars(with = "Time")]
     pub expires_at: Option<Time>,
+    // An open issue blocks this one. No description in the schema: `issue.update` is near its limit.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub blocked: Option<bool>,
+    // Somebody could start this now.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub ready: Option<bool>,
     pub updated_at: Time,
+    /// Where it stands among the issues of its priority. A draft has no place yet.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "f64")]
+    pub position: Option<f64>,
+    /// Only set on an archived record.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -1035,6 +1141,47 @@ pub struct Comment {
     #[schemars(with = "Proof")]
     pub evidence: Option<Proof>,
     pub at: Time,
+}
+/// Whose word a proof is.
+#[derive(
+    Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum VouchedBy {
+    /// GitHub reported the linked pull request as merged.
+    PullRequest,
+    /// A person moved the issue to where it is.
+    Person,
+    /// An agent did, whatever it cites.
+    Agent,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Vouched {
+    pub by: VouchedBy,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Id")]
+    pub who: Option<Id>,
+    pub note: String,
+    pub source_ref: Ref,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "String")]
+    pub quote: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "String")]
+    pub cites: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1144,11 +1291,35 @@ pub struct IssueDetail {
     )]
     #[schemars(with = "Time")]
     pub expires_at: Option<Time>,
+    /// An open issue blocks this one.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub blocked: Option<bool>,
+    /// Somebody could start this now.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub ready: Option<bool>,
     pub updated_at: Time,
     pub relations: Vec<Edge>,
     pub comments: List<Comment>,
     pub children: Vec<Id>,
     pub prs: Vec<PrLink>,
+    /// What the issue was handed in, finished or canceled on.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Vouched")]
+    pub proof: Option<Vouched>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1214,6 +1385,12 @@ pub enum ProposalOp {
     IssueUpdate,
     #[serde(rename = "page.save")]
     PageSave,
+    #[serde(rename = "issue.transition")]
+    IssueTransition,
+    #[serde(rename = "project.save")]
+    ProjectSave,
+    #[serde(rename = "label.save")]
+    LabelSave,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1238,7 +1415,7 @@ pub struct Proposal {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum IssueOrProposal {
-    Issue { value: Issue },
+    Issue { value: Box<Issue> },
     Proposal { value: Proposal },
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2083,12 +2260,27 @@ pub struct List<T> {
     pub cursor: Option<String>,
     pub total_count: u32,
 }
+// What every frozen input has in common. The operation that the proposal names describes the rest,
+// so the schema lists this shape once instead of each input in full.
+#[derive(JsonSchema)]
+#[allow(dead_code)]
+struct Frozen {
+    id: Id,
+    expected: Rev,
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum TypedInput {
     IssueCreate(IssueCreateInput),
     IssueUpdate(IssueUpdateInput),
+    #[schemars(with = "Frozen")]
     PageSave(PageSaveInput),
+    #[schemars(skip)]
+    IssueTransition(IssueTransitionInput),
+    #[schemars(skip)]
+    ProjectSave(ProjectSaveInput),
+    #[schemars(skip)]
+    LabelSave(LabelSaveInput),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
@@ -2435,6 +2627,13 @@ pub struct ProjectSaveInput {
     pub target_date: Option<Date>,
     pub health: Health,
     pub archived: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Proof")]
+    pub evidence: Option<Proof>,
 }
 pub type ProjectSaveOutput = Project;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2453,6 +2652,14 @@ pub struct MilestoneSaveInput {
     )]
     #[schemars(with = "Date")]
     pub due_on: Option<Date>,
+    /// True puts it away, false brings it back. People only.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 pub type MilestoneSaveOutput = Milestone;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2472,6 +2679,14 @@ pub struct CycleSaveInput {
     pub name: String,
     pub start: Date,
     pub end: Date,
+    /// True puts it away, false brings it back. People only.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 pub type CycleSaveOutput = Cycle;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2485,6 +2700,21 @@ pub struct LabelSaveInput {
     #[serde(deserialize_with = "text::<_, 180>")]
     #[schemars(length(max = 180))]
     pub color: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Proof")]
+    pub evidence: Option<Proof>,
+    /// True puts it away, false brings it back. People only.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 pub type LabelSaveOutput = Label;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2498,6 +2728,14 @@ pub struct ViewSaveInput {
     pub filter: Filter,
     pub layout: Layout,
     pub visibility: Scope,
+    /// True puts it away, false brings it back. People only.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 pub type ViewSaveOutput = View;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2713,6 +2951,14 @@ pub struct IssueListInput {
     )]
     #[schemars(with = "String")]
     pub cursor: Option<String>,
+    /// True lists what was archived, and only that.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 pub type IssueListOutput = List<Issue>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

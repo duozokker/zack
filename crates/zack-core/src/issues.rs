@@ -1,12 +1,16 @@
 //! Issues, their relations and comments, and the review of proposed changes.
 
 use crate::access::{
-    Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, db, json, now, object,
-    page_size, person, redact, resolve, taken, total, unjson, visible, wire,
+    Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, cited, db, json, now, object,
+    page_size, person, redact, resolve, taken, total, unjson, visible, wire, wrong,
 };
-use crate::backlinks::refresh;
+use crate::access::{Why, because};
+use crate::backlinks::{Around, refresh};
+use crate::rights::{self, Saved};
 use crate::sync::{Audience, Frame, Origin, bump_epoch, diff};
-use crate::{Call, Tx, human_of, index, issue_visible};
+use crate::{
+    Call, Tx, human_of, index, issue_asked, issue_blocked, issue_ready, issue_visible, ready,
+};
 use sqlx::{Row, postgres::PgRow};
 use zack_proto::{ErrorCode::*, fsm, *};
 
@@ -34,13 +38,19 @@ fn issue(row: &PgRow) -> Result<Issue, ErrorCode> {
         creator: row.get("creator_id"),
         expires_at: row.get("expires_at"),
         updated_at: row.get("updated_at"),
+        blocked: row.get::<bool, _>("blocked").then_some(true),
+        ready: row.get::<bool, _>("ready").then_some(true),
+        position: row.get("position"),
+        archived: row.get::<bool, _>("archived").then_some(true),
     })
 }
 macro_rules! issue_columns {
     () => {
-        "i.id,i.rev,i.title,i.body,i.project_id,i.side,i.priority,i.assignee_id,i.parent_id,i.milestone_id,i.cycle_id,i.scope,
+        concat!("i.id,i.rev,i.title,i.body,i.project_id,i.side,i.priority,i.assignee_id,i.parent_id,i.milestone_id,i.cycle_id,i.scope,
          i.stand,i.due_on,i.planned_on,i.number,i.status,i.creator_id,i.expires_at,i.updated_at,
-         ARRAY(SELECT l.label_id FROM issue_labels l WHERE l.workspace_id=i.workspace_id AND l.issue_id=i.id ORDER BY l.label_id) AS labels"
+         i.position,i.archived_at IS NOT NULL AS archived,
+         ARRAY(SELECT l.label_id FROM issue_labels l WHERE l.workspace_id=i.workspace_id AND l.issue_id=i.id ORDER BY l.label_id) AS labels,",
+         issue_blocked!()," AS blocked,",issue_ready!()," AS ready")
     };
 }
 
@@ -57,6 +67,10 @@ impl Loaded {
     /// The audited projection. It includes the proof, which the public record leaves out.
     pub fn snapshot(&self) -> Result<serde_json::Value, ErrorCode> {
         let mut value = json(&self.issue)?;
+        // These follow from other records. Nobody changed them here, and an undo cannot set them.
+        if let Some(fields) = value.as_object_mut() {
+            fields.retain(|name, _| !matches!(name.as_str(), "blocked" | "ready"));
+        }
         if let Some(proof) = &self.evidence {
             value["evidence"] = proof.clone();
         }
@@ -77,12 +91,42 @@ impl Loaded {
             || self.owner == viewer.owner
             || self.assignee_owner == Some(viewer.owner)
     }
-    /// People close shared work. An agent closes only what is assigned to itself, and only when its
-    /// owner allowed it to commit or, more narrowly, to complete work.
+    /// People close shared work. An agent hands in and finishes what is assigned to itself.
+    fn holds(&self, viewer: &Viewer) -> bool {
+        viewer.human || self.issue.assignee == Some(viewer.actor)
+    }
     fn completable(&self, viewer: &Viewer) -> bool {
+        self.holds(viewer) && viewer.allowed(rights::FINISH)
+    }
+    /// An agent gives up alone only what it created itself, as long as nobody else has it. The rest
+    /// was wanted by somebody, and they decide. Taking an issue first changes nothing about that.
+    fn cancelable(&self, viewer: &Viewer) -> bool {
         viewer.human
-            || self.issue.assignee == Some(viewer.actor)
-                && (viewer.granted("commit") || viewer.granted("complete"))
+            || self.issue.creator == viewer.actor
+                && self.issue.assignee.is_none_or(|a| a == viewer.actor)
+    }
+    /// Whoever an agent has to ask before it takes the issue away from its assignee. Work of its
+    /// own person it may take, but not what another agent is in the middle of.
+    fn keeper(&self, viewer: &Viewer) -> Option<Id> {
+        let side = self.assignee_owner.filter(|_| !viewer.human)?;
+        let busy = self.issue.status == Status::InProgress
+            && self
+                .issue
+                .assignee
+                .is_some_and(|a| a != side && a != viewer.actor);
+        (side != viewer.owner || busy).then_some(side)
+    }
+    /// Everybody with a stake in the issue, and the people behind them, except whoever is acting.
+    fn affected(&self, acting: Id) -> Vec<Id> {
+        let mut all: Vec<Id> = [Some(self.issue.creator), Some(self.owner)]
+            .into_iter()
+            .chain([self.issue.assignee, self.assignee_owner])
+            .flatten()
+            .filter(|id| *id != acting)
+            .collect();
+        all.sort();
+        all.dedup();
+        all
     }
     /// The acting owner of a backlog entry, if the viewer is one.
     fn holder(&self, viewer: &Viewer) -> Id {
@@ -102,6 +146,16 @@ impl Loaded {
 }
 
 pub(crate) async fn lock(tx: &mut Tx<'_>, viewer: &Viewer, id: Id) -> Result<Loaded, ErrorCode> {
+    held(tx, viewer, id, false).await
+}
+/// With `archived` it finds an issue that was put away as well. Only bringing one back, and the
+/// write that puts one away, may ask for that.
+async fn held(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    id: Id,
+    archived: bool,
+) -> Result<Loaded, ErrorCode> {
     let row = sqlx::query(concat!(
         "SELECT ",
         issue_columns!(),
@@ -109,7 +163,7 @@ pub(crate) async fn lock(tx: &mut Tx<'_>, viewer: &Viewer, id: Id) -> Result<Loa
         human_of!("i.workspace_id", "i.creator_id"),
         " AS owner,",
         human_of!("i.workspace_id", "i.assignee_id"),
-        " AS assignee_owner FROM issues i WHERE i.workspace_id=$1 AND i.id=$5 AND i.archived_at IS NULL AND ",
+        " AS assignee_owner FROM issues i WHERE i.workspace_id=$1 AND i.id=$5 AND ($6 OR i.archived_at IS NULL) AND ",
         issue_visible!(),
         " FOR UPDATE OF i"
     ))
@@ -118,6 +172,7 @@ pub(crate) async fn lock(tx: &mut Tx<'_>, viewer: &Viewer, id: Id) -> Result<Loa
     .bind(viewer.owner)
     .bind(viewer.delegated)
     .bind(id)
+    .bind(archived)
     .fetch_optional(&mut **tx)
     .await
     .map_err(db)?
@@ -154,6 +209,27 @@ pub(crate) async fn issues(
     .iter()
     .map(issue)
     .collect()
+}
+
+/// The parent an issue names. One that was archived stays named, and nobody can pick it anew.
+async fn parent(tx: &mut Tx<'_>, viewer: &Viewer, id: Id, named: bool) -> Result<Issue, ErrorCode> {
+    let row = sqlx::query(concat!(
+        "SELECT ",
+        issue_columns!(),
+        " FROM issues i WHERE i.workspace_id=$1 AND i.id=$5 AND ($6 OR i.archived_at IS NULL) AND ",
+        issue_visible!()
+    ))
+    .bind(viewer.workspace)
+    .bind(viewer.actor)
+    .bind(viewer.owner)
+    .bind(viewer.delegated)
+    .bind(id)
+    .bind(named)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)?
+    .ok_or(NotFound)?;
+    issue(&row)
 }
 
 /// Records as they are stored, for the frame of the running commit. Nothing here looks at a reader.
@@ -367,6 +443,71 @@ pub(crate) async fn pr_links(
     links(tx, viewer, "p.id", ids).await
 }
 
+/// Finished work as the person who accepts it sees it: the state it is in, where it is, and the
+/// proof together with the name of whoever gave it. Nothing here says that Zack checked it.
+pub(crate) async fn review_card(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    id: Id,
+) -> Result<Option<Card>, ErrorCode> {
+    let Some(i) = issues(tx, viewer, &[id]).await?.pop() else {
+        return Ok(None);
+    };
+    // Moves that were taken back do not count.
+    let by: Option<Id> = sqlx::query_scalar(
+        "SELECT e.actor_id FROM audit_events e
+         WHERE e.workspace_id=$1 AND e.subjects[1]='issue:'||$2::text
+           AND e.safe_changes @> '[{\"field\":\"status\"}]'::jsonb
+           AND e.safe_changes @> '[{\"field\":\"status\",\"after\":\"in_review\"}]'::jsonb AND e.op<>'event.undo'
+           AND NOT EXISTS(SELECT FROM audit_events u WHERE u.workspace_id=$1 AND u.inverse_of=e.id)
+         ORDER BY e.sync_seq DESC LIMIT 1",
+    )
+    .bind(viewer.workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)?;
+    let proof = rights::vouched(tx, viewer, id).await?;
+    let subject = object("issue", i.id);
+    let mut changes = vec![Change {
+        subject: subject.clone(),
+        field: "status".into(),
+        before: Some(json(&i.status)?),
+        after: Some(json(&Status::Done)?),
+    }];
+    let mut add = |field: &str, value: serde_json::Value| {
+        changes.push(Change {
+            subject: subject.clone(),
+            field: field.into(),
+            before: None,
+            after: Some(value),
+        });
+    };
+    if let Some(stand) = &i.stand {
+        add("stand", json(stand)?);
+    }
+    if let Some(proof) = &proof {
+        add("proof", json(proof)?);
+    }
+    for (_, _, link) in links(tx, viewer, "p.issue_id", &[id]).await? {
+        add("pr", json(&link)?);
+    }
+    Ok(Some(Card {
+        id: i.id,
+        rev: i.rev,
+        kind: CardKind::Review,
+        subject,
+        requester: by.or(i.assignee).unwrap_or(i.creator),
+        recipient: viewer.actor,
+        summary: i.title,
+        changes,
+        target: None,
+        expires_at: None,
+        waiting: None,
+        url: format!("/issues/{}", Ref::Issue(i.number)),
+    }))
+}
+
 // ---- Reads ----
 
 /// One typed filter as JSON. An absent field matches everything, labels must all be present.
@@ -382,6 +523,7 @@ macro_rules! filter_matches {
              AND (",$f,"->>'cycle' IS NULL OR cycle_id=(",$f,"->>'cycle')::uuid)
              AND (",$f,"->>'scope' IS NULL OR scope=",$f,"->>'scope')
              AND (",$f,"->>'side' IS NULL OR side=",$f,"->>'side')
+             AND (",$f,"->'ready' IS NULL OR ready=(",$f,"->>'ready')::boolean)
              AND (",$f,"->'status' IS NULL OR ",$f,"->'status' ? status)
              AND (",$f,"->'priority' IS NULL OR ",$f,"->'priority' ? priority)
              AND (",$f,"->'labels' IS NULL OR labels @> ARRAY(SELECT x::uuid FROM jsonb_array_elements_text(",$f,"->'labels') x))"
@@ -391,18 +533,22 @@ macro_rules! filter_matches {
 
 // Only materialize the body, stand and ordered labels for the requested page.
 // The exact filtered total still needs all matching IDs.
-const ISSUE_PAGE: &str = concat!(
+macro_rules! issue_page {
+    ($archived:literal) => { concat!(
     "WITH candidates AS (
-       SELECT ",issue_columns!()," FROM issues i WHERE i.workspace_id=$1 AND i.archived_at IS NULL AND NOT $7 AND ",issue_visible!(),"
+       SELECT ",issue_columns!()," FROM issues i WHERE i.workspace_id=$1 AND i.archived_at ",$archived," AND NOT $7 AND ",issue_visible!(),"
      ), found AS (
-       SELECT id,number,array_position(ARRAY['urgent','high','medium','low','none'],priority) AS rank,count(*) OVER () AS total
+       SELECT id,position,number,array_position(ARRAY['urgent','high','medium','low','none'],priority) AS rank,count(*) OVER () AS total
        FROM candidates WHERE ",filter_matches!("$5")," AND ",filter_matches!("$6"),"
      ), page AS (
-       SELECT * FROM found WHERE $8::integer IS NULL OR (rank,number,id)>($8,$9,$10) ORDER BY rank,number,id LIMIT $11
+       SELECT * FROM found WHERE $8::integer IS NULL OR (rank,position,number,id)>($8,$9,$10,$11) ORDER BY rank,position,number,id LIMIT $12
      )
-     SELECT ",issue_columns!(),",page.rank,page.total FROM page JOIN issues i ON i.workspace_id=$1 AND i.id=page.id
-     ORDER BY page.rank,page.number,page.id"
-);
+     SELECT ",issue_columns!(),",page.rank,page.position AS place,page.total FROM page JOIN issues i ON i.workspace_id=$1 AND i.id=page.id
+     ORDER BY page.rank,page.position,page.number,page.id"
+    ) };
+}
+const ISSUE_PAGE: &str = issue_page!("IS NULL");
+const ARCHIVED_PAGE: &str = issue_page!("IS NOT NULL");
 
 const LIST: &str = concat!(
     "WITH everything AS (
@@ -412,15 +558,17 @@ const LIST: &str = concat!(
        SELECT p.target_id,0,f->>'title',f->>'body',(f->>'project')::uuid,f->>'side',COALESCE(f->>'priority','none'),
          (f->>'assignee')::uuid,(f->>'parent')::uuid,(f->>'milestone')::uuid,(f->>'cycle')::uuid,COALESCE(f->>'scope','workspace'),
          f->'stand',(f->>'due_on')::date,(f->>'planned_on')::date,0,'triage',p.author_id,p.expires_at,p.updated_at,
-         ARRAY(SELECT x::uuid FROM jsonb_array_elements_text(COALESCE(f->'labels','[]')) x ORDER BY x)
+         NULL,false,
+         ARRAY(SELECT x::uuid FROM jsonb_array_elements_text(COALESCE(f->'labels','[]')) x ORDER BY x),false,false
        FROM proposals p CROSS JOIN LATERAL (SELECT p.frozen_input->'fields' AS f) fields
        WHERE $7 AND p.workspace_id=$1 AND p.kind='draft' AND p.op='issue.create' AND p.state='pending' AND p.expires_at>clock_timestamp()
          AND ($2 IN (p.author_id,p.reviewer_id) OR ($4 AND $3 IN (p.reviewer_id,", human_of!("p.workspace_id", "p.author_id"), ")))
      ), found AS (
-       SELECT *,array_position(ARRAY['urgent','high','medium','low','none'],priority) AS rank,count(*) OVER () AS total
+       -- A draft has no place yet.
+       SELECT *,array_position(ARRAY['urgent','high','medium','low','none'],priority) AS rank,COALESCE(position,0) AS place,count(*) OVER () AS total
        FROM everything WHERE ", filter_matches!("$5"), " AND ", filter_matches!("$6"), "
      )
-     SELECT * FROM found WHERE $8::integer IS NULL OR (rank,number,id)>($8,$9,$10) ORDER BY rank,number,id LIMIT $11"
+     SELECT * FROM found WHERE $8::integer IS NULL OR (rank,place,number,id)>($8,$9,$10,$11) ORDER BY rank,place,number,id LIMIT $12"
 );
 
 pub async fn issue_list(
@@ -440,17 +588,27 @@ pub async fn issue_list(
         ),
         None => None,
     };
-    let drafts = input
-        .filter
-        .as_ref()
-        .and_then(|f| f.include_drafts)
-        .or(saved.as_ref().and_then(|f| f.include_drafts))
-        .unwrap_or(false);
+    let archived = input.archived == Some(true);
+    // Nobody can archive a draft.
+    let drafts = !archived
+        && input
+            .filter
+            .as_ref()
+            .and_then(|f| f.include_drafts)
+            .or(saved.as_ref().and_then(|f| f.include_drafts))
+            .unwrap_or(false);
     let filter = |f: &Option<Filter>| f.as_ref().map_or(Ok(serde_json::json!({})), json);
     let (own, view) = (filter(&input.filter)?, filter(&saved)?);
-    let cursors = Cursor::new(call.auth, &("issue.list", &own, &view))?;
-    let after: Option<(i32, i64, Id)> = cursors.read(input.cursor.as_deref())?;
-    let rows = sqlx::query(if drafts { LIST } else { ISSUE_PAGE })
+    let cursors = Cursor::new(call.auth, &("issue.list", &own, &view, archived))?;
+    let after: Option<(i32, f64, i64, Id)> = cursors.read(input.cursor.as_deref())?;
+    let page = if archived {
+        ARCHIVED_PAGE
+    } else if drafts {
+        LIST
+    } else {
+        ISSUE_PAGE
+    };
+    let rows = sqlx::query(page)
         .bind(viewer.workspace)
         .bind(viewer.actor)
         .bind(viewer.owner)
@@ -461,6 +619,7 @@ pub async fn issue_list(
         .bind(after.map(|a| a.0))
         .bind(after.map(|a| a.1))
         .bind(after.map(|a| a.2))
+        .bind(after.map(|a| a.3))
         .bind(limit + 1)
         .fetch_all(&mut **tx)
         .await
@@ -471,6 +630,7 @@ pub async fn issue_list(
         cursor: match shown.last() {
             Some(r) if more => Some(cursors.write(&(
                 r.get::<i32, _>("rank"),
+                r.get::<f64, _>("place"),
                 r.get::<i64, _>("number"),
                 r.get::<Id, _>("id"),
             ))?),
@@ -559,6 +719,8 @@ pub async fn issue_get(
         creator: i.creator,
         expires_at: i.expires_at,
         updated_at: i.updated_at,
+        blocked: i.blocked,
+        ready: i.ready,
         relations: relations.into_iter().map(|r| r.1).collect(),
         comments: List {
             cursor: match items.last() {
@@ -570,11 +732,15 @@ pub async fn issue_get(
         },
         children,
         prs: prs.into_iter().map(|p| p.2).collect(),
+        proof: rights::vouched(tx, &viewer, id).await?,
     })
 }
 
 // ---- Writes ----
 
+fn titled(title: &str) -> bool {
+    !title.trim().is_empty() && title.chars().count() <= 180
+}
 /// Every reference an issue carries has to agree with the others, whichever field changed.
 async fn check(
     tx: &mut Tx<'_>,
@@ -584,46 +750,64 @@ async fn check(
     owner: Id,
 ) -> Result<(), ErrorCode> {
     let ws = viewer.workspace;
-    if i.title.trim().is_empty() || i.title.chars().count() > 180 {
-        return Err(InvalidInput);
+    if !titled(&i.title) {
+        return Err(wrong("title"));
     }
     let changed = |field: fn(&Issue) -> Option<Id>| {
         field(i).filter(|_| old.is_none_or(|o| field(o) != field(i)))
     };
     let private = i.scope == Some(Scope::Private);
+    // What an issue already names may be archived by now, so only a new reference has to be open.
+    // The old ones are looked at again when what they have to agree with changes.
+    let moved = old.is_none_or(|o| o.project != i.project);
+    let back = old.is_some_and(|o| o.archived.is_some()) && i.archived.is_none();
     match i.project {
         Some(id) => {
             let project = crate::projects::projects(tx, ws, &[id])
                 .await?
                 .pop()
                 .ok_or(NotFound)?;
-            if project.archived && changed(|i| i.project).is_some()
-                || i.side.is_some() && project.tier != Tier::Produkt
-            {
-                return Err(InvalidInput);
+            if project.archived && moved && !crate::projects::quiet(tx, ws, id).await? {
+                return Err(wrong("project"));
+            }
+            if i.side.is_some() && project.tier != Tier::Produkt {
+                return Err(wrong("side"));
             }
         }
-        None if i.side.is_some() || i.milestone.is_some() => return Err(InvalidInput),
+        None if i.side.is_some() => return Err(wrong("side")),
+        None if i.milestone.is_some() => return Err(wrong("milestone")),
         None => {}
     }
-    if let Some(id) = i.milestone {
-        let m = crate::projects::milestones(tx, ws, &[id], &[]).await?.pop();
-        if m.ok_or(NotFound)?.project != i.project.ok_or(InvalidInput)? {
-            return Err(InvalidInput);
+    if let Some(id) = i.milestone
+        && (moved || changed(|i| i.milestone).is_some())
+    {
+        let named = changed(|i| i.milestone).is_none();
+        let m = crate::projects::named_milestone(tx, ws, id, named).await?;
+        if Some(m.ok_or(NotFound)?.project) != i.project {
+            return Err(wrong("milestone"));
         }
     }
-    if let Some(id) = i.cycle {
-        let c = crate::projects::cycles(tx, ws, &[id], &[]).await?.pop();
+    if let Some(id) = i.cycle
+        && (moved || changed(|i| i.cycle).is_some())
+    {
+        let named = changed(|i| i.cycle).is_none();
+        let c = crate::projects::named_cycle(tx, ws, id, named).await?;
         if c.ok_or(NotFound)?
             .project
             .is_some_and(|p| Some(p) != i.project)
         {
-            return Err(InvalidInput);
+            return Err(wrong("cycle"));
         }
     }
-    if let Some(ids) = &i.labels
-        && crate::projects::labels(tx, ws, ids).await?.len() != ids.len()
-    {
+    let worn = old.and_then(|o| o.labels.as_deref()).unwrap_or_default();
+    let added: Vec<Id> = i
+        .labels
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|id| !worn.contains(id))
+        .collect();
+    if !added.is_empty() && crate::projects::labels(tx, ws, &added).await?.len() != added.len() {
         return Err(NotFound);
     }
     if let Some(id) = i.assignee
@@ -635,13 +819,18 @@ async fn check(
             return Err(Forbidden);
         }
     }
-    if let Some(id) = i.parent {
+    if let Some(id) = i.parent
+        && (moved
+            || back
+            || changed(|i| i.parent).is_some()
+            || old.is_some_and(|o| o.scope != i.scope))
+    {
         if id == i.id {
             return Err(InvalidTransition);
         }
-        let parent = issues(tx, viewer, &[id]).await?.pop().ok_or(NotFound)?;
+        let parent = parent(tx, viewer, id, changed(|i| i.parent).is_none()).await?;
         if parent.project != i.project {
-            return Err(InvalidInput);
+            return Err(wrong("parent"));
         }
         if parent.scope == Some(Scope::Private)
             && (!private || accountable(tx, ws, parent.creator).await? != owner)
@@ -655,19 +844,34 @@ async fn check(
     if let Some(old) = old
         && (old.project != i.project || old.scope != i.scope)
     {
-        let conflict: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT FROM issues WHERE workspace_id=$1 AND parent_id=$2 AND archived_at IS NULL
-               AND (project_id IS DISTINCT FROM $3 OR ($4 AND scope='workspace')))",
-        )
+        // Whether there is a sub-issue in the way, and whether one of those is known to the viewer.
+        let conflict: Option<bool> = sqlx::query_scalar(concat!(
+            "SELECT bool_or(",
+            issue_visible!(),
+            ") FROM issues i WHERE i.workspace_id=$1 AND i.parent_id=$5 AND i.archived_at IS NULL
+               AND (i.project_id IS DISTINCT FROM $6 OR ($7 AND i.scope='workspace'))"
+        ))
         .bind(ws)
+        .bind(viewer.actor)
+        .bind(viewer.owner)
+        .bind(viewer.delegated)
         .bind(i.id)
         .bind(i.project)
         .bind(private)
         .fetch_one(&mut **tx)
         .await
         .map_err(db)?;
-        if conflict {
-            return Err(InvalidInput);
+        if let Some(known) = conflict {
+            let field = if old.project != i.project {
+                "project"
+            } else {
+                "scope"
+            };
+            let refused = wrong(field);
+            if known {
+                because(Why::Children(field));
+            }
+            return Err(refused);
         }
     }
     Ok(())
@@ -751,6 +955,131 @@ pub(crate) async fn store(
     refresh(tx, origin(viewer), EntityKind::Issue, i.id).await?;
     Ok(saved)
 }
+/// The same for a change that may also put the issue away, bring it back or move it.
+async fn settle(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    old: &Loaded,
+    mut i: Issue,
+    evidence: Option<&serde_json::Value>,
+) -> Result<Loaded, ErrorCode> {
+    if i.position != old.issue.position || i.priority != old.issue.priority {
+        place(tx, viewer, &mut i).await?;
+    }
+    if i.archived == old.issue.archived {
+        return store(tx, viewer, &i, evidence).await;
+    }
+    let archived = i.archived.is_some();
+    // The answer would have nowhere to go.
+    if archived && question(tx, viewer.workspace, i.id).await?.is_some() {
+        return Err(InvalidTransition);
+    }
+    let comments: Vec<Id> = sqlx::query_scalar(
+        "SELECT id FROM comments WHERE workspace_id=$1 AND issue_id=$2 AND archived_at IS NULL",
+    )
+    .bind(viewer.workspace)
+    .bind(i.id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    let all = [&[i.id][..], &comments].concat();
+    let around = Around::read(tx, viewer.workspace, all, true).await?;
+    let saved = write(tx, viewer, &i, evidence).await?;
+    if cited(tx, viewer.workspace, "issue", i.id).await? {
+        bump_epoch(tx, viewer.workspace).await?;
+    }
+    if archived {
+        index::forget(tx, viewer.workspace, "issue", i.id).await?;
+    }
+    index::shelve(tx, viewer.workspace, i.id, &comments, archived).await?;
+    if !archived {
+        zack_memory::index::refresh(tx, viewer.workspace, EntityKind::Issue, i.id).await?;
+    }
+    around.stage(tx, origin(viewer), false).await?;
+    Ok(saved)
+}
+/// The number of an issue that somebody still waits for an answer on.
+pub async fn question(tx: &mut Tx<'_>, workspace: Id, issue: Id) -> Result<Option<i64>, ErrorCode> {
+    sqlx::query_scalar(concat!(
+        "SELECT i.number FROM issues i WHERE i.workspace_id=$1 AND i.id=$2 AND ",
+        issue_asked!()
+    ))
+    .bind(workspace)
+    .bind(issue)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)
+}
+
+/// Farther out, the numbers have no room left between them.
+const FARTHEST: f64 = 1e12;
+/// Where the issue goes among those of its priority. No two of them share a place, archived ones
+/// included, so there is always one between two neighbors. Somebody who asks for a place that is
+/// taken gets the one right behind it.
+///
+/// Halving the same gap again and again ends somewhere. Then the whole priority is spread anew over
+/// the numbers of its own issues, in the order it has, so that a new issue still comes last.
+async fn place(tx: &mut Tx<'_>, viewer: &Viewer, i: &mut Issue) -> Result<(), ErrorCode> {
+    let Some(wanted) = i.position else {
+        return Ok(());
+    };
+    let priority = wire(&i.priority.unwrap_or(Priority::None));
+    let (taken, before, after): (bool, Option<f64>, Option<f64>) = sqlx::query_as(
+        "SELECT EXISTS(SELECT FROM issues WHERE workspace_id=$1 AND priority=$2 AND id<>$3 AND position=$4),
+           (SELECT max(position) FROM issues WHERE workspace_id=$1 AND priority=$2 AND id<>$3 AND position<$4),
+           (SELECT min(position) FROM issues WHERE workspace_id=$1 AND priority=$2 AND id<>$3 AND position>$4)",
+    )
+    .bind(viewer.workspace)
+    .bind(&priority)
+    .bind(i.id)
+    .bind(wanted)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)?;
+    let (before, place) = match (taken, after) {
+        (false, _) => (before, wanted),
+        (true, Some(after)) => (Some(wanted), wanted + (after - wanted) / 2.0),
+        (true, None) => (Some(wanted), wanted + 1.0),
+    };
+    // Enough for whoever halves the gap next to still get a number of its own.
+    let room = place.abs().max(1.0) * f64::EPSILON * 8.0;
+    let tight = |next: Option<f64>| next.is_some_and(|next| (next - place).abs() < room);
+    if !tight(before) && !tight(after) {
+        // Zero has two signs, and only one of them reads back as it was written.
+        i.position = Some(place + 0.0);
+        return Ok(());
+    }
+    let rows: Vec<(Id, i64, f64, bool)> = sqlx::query_as(
+        "WITH members AS (
+           SELECT id,number,CASE WHEN id=$3 THEN $4 ELSE position END AS position,id=$3 AS moving
+           FROM issues WHERE workspace_id=$1 AND (priority=$2 OR id=$3)
+         ), ordered AS (
+           SELECT id,row_number() OVER (ORDER BY position,moving,number,id) AS n FROM members
+         ), places AS (
+           SELECT number,row_number() OVER (ORDER BY number) AS n FROM members
+         )
+         UPDATE issues i SET position=places.number FROM ordered JOIN places USING (n)
+         WHERE i.workspace_id=$1 AND i.id=ordered.id AND (i.id=$3 OR i.position<>places.number)
+         RETURNING i.id,i.rev,i.position,i.archived_at IS NOT NULL",
+    )
+    .bind(viewer.workspace)
+    .bind(&priority)
+    .bind(i.id)
+    .bind(wanted)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    let mut frame = Frame::default();
+    for (id, rev, position, archived) in rows {
+        if id == i.id {
+            i.position = Some(position);
+        } else if !archived {
+            frame.follow("issue", id, Rev::new(rev)?, Audience::workspace());
+        }
+    }
+    frame.stage_any(tx, origin(viewer)).await
+}
+
 async fn write(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
@@ -760,6 +1089,8 @@ async fn write(
     let done = sqlx::query(
         "UPDATE issues SET title=$3,body=$4,project_id=$5,side=$6,priority=$7,assignee_id=$8,parent_id=$9,milestone_id=$10,
            cycle_id=$11,scope=$12,stand=$13,due_on=$14,planned_on=$15,status=$16,expires_at=$17,evidence=$18,
+           review_at=CASE WHEN $16<>'in_review' THEN NULL WHEN status='in_review' THEN review_at ELSE clock_timestamp() END,
+           archived_at=CASE WHEN $20 THEN COALESCE(archived_at,clock_timestamp()) END,position=COALESCE($21,position),
            rev=rev+1,updated_at=clock_timestamp() WHERE workspace_id=$1 AND id=$2 AND rev=$19",
     )
     .bind(viewer.workspace)
@@ -781,6 +1112,8 @@ async fn write(
     .bind(i.expires_at)
     .bind(evidence)
     .bind(i.rev.get())
+    .bind(i.archived.is_some())
+    .bind(i.position)
     .execute(&mut **tx)
     .await
     .map_err(db)?;
@@ -794,8 +1127,9 @@ async fn write(
         i.labels.as_deref().unwrap_or_default(),
     )
     .await?;
-    let saved = lock(tx, viewer, i.id).await?;
+    let saved = held(tx, viewer, i.id, i.archived.is_some()).await?;
     if let Some(assignee) = saved.issue.assignee
+        && saved.issue.archived.is_none()
         && saved.issue.scope == Some(Scope::Private)
         && !actor_sees_issue(tx, viewer.workspace, assignee, i.id).await?
     {
@@ -849,6 +1183,10 @@ async fn from_fields(
         creator,
         expires_at: None,
         updated_at: now(tx).await?,
+        blocked: None,
+        ready: None,
+        position: None,
+        archived: None,
     })
 }
 
@@ -878,8 +1216,12 @@ async fn insert(
     .execute(&mut **tx)
     .await
     .map_err(db)?;
+    // Somebody may have put another issue where the new one would go.
+    let mut issue = issue.clone();
+    issue.position = Some(number as f64);
+    place(tx, viewer, &mut issue).await?;
     // The reviewer of an agent's private draft is its owner, so the row is visible to both.
-    let mut saved = write(tx, viewer, issue, evidence.map(json).transpose()?.as_ref()).await?;
+    let mut saved = write(tx, viewer, &issue, evidence.map(json).transpose()?.as_ref()).await?;
     // Creation and its fields are one revision.
     sqlx::query("UPDATE issues SET rev=1 WHERE workspace_id=$1 AND id=$2")
         .bind(viewer.workspace)
@@ -926,9 +1268,30 @@ async fn record(
     before: Option<&Loaded>,
     after: &Loaded,
 ) -> Result<(), ErrorCode> {
+    record_with(tx, call, op, before, after, false).await
+}
+/// `cited`: this move brought its own proof. The history says so even if the words did not change.
+async fn record_with(
+    tx: &mut Tx<'_>,
+    call: Call<'_>,
+    op: &str,
+    before: Option<&Loaded>,
+    after: &Loaded,
+    cited: bool,
+) -> Result<(), ErrorCode> {
     let subject = object("issue", after.issue.id);
     let old = before.map(Loaded::snapshot).transpose()?;
-    let changes = diff(&subject, old.as_ref(), Some(&after.snapshot()?));
+    let mut changes = diff(&subject, old.as_ref(), Some(&after.snapshot()?));
+    // A new issue comes last. Nobody chose that.
+    changes.retain(|c| old.is_some() || c.field != "position");
+    if cited && !changes.iter().any(|c| c.field == "evidence") {
+        changes.push(Change {
+            subject: subject.clone(),
+            field: "evidence".into(),
+            before: before.and_then(|b| b.evidence.clone()),
+            after: after.evidence.clone(),
+        });
+    }
     // The stricter of both audiences keeps text written in private out of the shared history.
     let audience = match before {
         Some(b) if b.issue.scope == Some(Scope::Private) => b.audience(),
@@ -938,8 +1301,41 @@ async fn record(
         bump_epoch(tx, call.auth.workspace).await?;
     }
     let mut frame = Frame::default();
-    let event = frame.event(op, vec![subject], changes, true, audience);
-    frame.upsert("issue", after.issue.id, after.issue.rev);
+    let event = frame.event(op, vec![subject.clone()], changes, true, audience.clone());
+    let was = before.is_some_and(|b| b.issue.archived.is_some());
+    if after.issue.archived.is_some() {
+        frame.remove("issue", after.issue.id, after.issue.rev, audience.clone());
+        belongings(
+            tx,
+            call.auth.workspace,
+            &mut frame,
+            after.issue.id,
+            Some(&audience),
+        )
+        .await?;
+    } else {
+        frame.upsert("issue", after.issue.id, after.issue.rev);
+        if was {
+            belongings(tx, call.auth.workspace, &mut frame, after.issue.id, None).await?;
+        }
+    }
+    if let Some(parent) = before.and_then(|b| b.issue.parent)
+        && after.issue.parent != Some(parent)
+    {
+        ready::follow(tx, call.auth.workspace, &mut frame, &[parent], None).await?;
+    }
+    // Work that somebody else ended is news to whoever wanted it or was at it.
+    let ended = |i: &Issue| i.status == Status::Canceled;
+    if ended(&after.issue) && before.is_some_and(|b| !ended(&b.issue)) {
+        frame.signal(
+            event,
+            SignalKind::Outcome,
+            subject,
+            Some(wire(&after.issue.status)),
+            after.affected(call.auth.actor),
+            None,
+        );
+    }
     frame.stage(tx, call.auth).await?;
     announce(
         tx,
@@ -949,6 +1345,37 @@ async fn record(
         &after.issue,
     )
     .await
+}
+
+/// What only shows together with an issue leaves every replica with it and comes back with it. A
+/// relation comes back once both its ends are there.
+async fn belongings(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    frame: &mut Frame,
+    issue: Id,
+    gone: Option<&Audience>,
+) -> Result<(), ErrorCode> {
+    let rows: Vec<(String, Id, i64)> = sqlx::query_as(
+        "SELECT 'comment',id,rev FROM comments WHERE workspace_id=$1 AND issue_id=$2 AND archived_at IS NULL
+         UNION ALL SELECT 'pr_link',id,rev FROM pr_links WHERE workspace_id=$1 AND issue_id=$2 AND archived_at IS NULL
+         UNION ALL SELECT 'issue_relation',r.id,1 FROM issue_relations r
+           JOIN issues o ON o.workspace_id=$1 AND o.id=CASE WHEN r.from_id=$2 THEN r.to_id ELSE r.from_id END
+           WHERE r.workspace_id=$1 AND $2 IN (r.from_id,r.to_id) AND o.archived_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(issue)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    for (kind, id, rev) in rows {
+        let rev = Rev::new(rev)?;
+        match gone {
+            Some(audience) => frame.remove(&kind, id, rev, audience.clone()),
+            None => frame.follow(&kind, id, rev, Audience::workspace()),
+        }
+    }
+    Ok(())
 }
 
 /// Who has to agree before work lands on this assignee. None means nobody else does.
@@ -966,24 +1393,49 @@ async fn consent(
     Ok(needed.then_some(assignee.owner))
 }
 
-struct Draft {
-    kind: ProposalKind,
-    op: ProposalOp,
-    target: Id,
-    base: Rev,
-    reviewer: Id,
-    input: TypedInput,
-    evidence: Option<Proof>,
-    /// The target is private, so its proof may be too.
+/// Who has to agree before an agent puts an issue under this parent. A sub-issue holds its parent in
+/// the project and in sight, so that is up to whoever the parent belongs to.
+async fn above(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    parent: Option<Id>,
     private: bool,
+) -> Result<Option<Id>, ErrorCode> {
+    let Some(parent) = parent.filter(|_| !viewer.human) else {
+        return Ok(None);
+    };
+    let parent = lock(tx, viewer, parent).await?;
+    if parent.editable(viewer) {
+        return Ok(None);
+    }
+    // They could not see what they are asked about.
+    if private {
+        return Err(wrong("parent"));
+    }
+    Ok(Some(parent.owner))
 }
-async fn propose(
+
+pub(crate) struct Draft {
+    pub kind: ProposalKind,
+    pub op: ProposalOp,
+    pub target: Id,
+    pub base: Rev,
+    pub reviewer: Id,
+    pub input: TypedInput,
+    pub evidence: Option<Proof>,
+    /// The target is private, so its proof may be too.
+    pub private: bool,
+}
+pub(crate) async fn propose(
     tx: &mut Tx<'_>,
     call: Call<'_>,
     viewer: &Viewer,
     d: Draft,
 ) -> Result<Proposal, ErrorCode> {
     let proof = check_proof(tx, viewer, d.evidence.as_ref(), d.private).await?;
+    if proof == Some(false) || !viewer.human && proof.is_none() {
+        return Err(wrong("evidence"));
+    }
     let ctx = fsm::proposal::Ctx {
         auth: viewer.context(now(tx).await?, true, Rev::ZERO, Rev::ZERO),
         target_rev: d.base,
@@ -1028,7 +1480,10 @@ fn call_op(op: ProposalOp) -> &'static str {
     match op {
         ProposalOp::IssueCreate => "issue.create",
         ProposalOp::IssueUpdate => "issue.update",
+        ProposalOp::IssueTransition => "issue.transition",
         ProposalOp::PageSave => "page.save",
+        ProposalOp::ProjectSave => "project.save",
+        ProposalOp::LabelSave => "label.save",
     }
 }
 
@@ -1085,10 +1540,20 @@ pub async fn issue_create(
     }
     let issue = from_fields(tx, &viewer, input.id, viewer.actor, &input.fields).await?;
     check(tx, &viewer, &issue, None, viewer.owner).await?;
-    let asked = consent(tx, &viewer, issue.assignee).await?;
     let private = issue.scope == Some(Scope::Private);
-    if input.mode == Mode::Draft || asked.is_some() || !viewer.granted("commit") {
+    let mut asked = consent(tx, &viewer, issue.assignee).await?;
+    if let Some(above) = above(tx, &viewer, issue.parent, private).await? {
+        if asked.is_some_and(|a| a != above) {
+            return Err(wrong("parent"));
+        }
+        asked = Some(above);
+    }
+    // Without the private grant an agent could not read back what it is about to write, so that
+    // stays a draft. An explicit grant asked for the direct way and gets the refusal below.
+    let alone = !call.waits && (!private || viewer.delegated || viewer.granted("commit"));
+    if input.mode == Mode::Draft || asked.is_some() || !alone {
         let evidence = input.evidence.clone();
+        let reviewer = rights::reviewer(tx, &viewer, asked.unwrap_or(viewer.owner)).await?;
         let proposal = propose(
             tx,
             call,
@@ -1098,7 +1563,7 @@ pub async fn issue_create(
                 op: ProposalOp::IssueCreate,
                 target: input.id,
                 base: Rev::ZERO,
-                reviewer: asked.unwrap_or(viewer.owner),
+                reviewer,
                 input: TypedInput::IssueCreate(input),
                 evidence,
                 private,
@@ -1112,6 +1577,9 @@ pub async fn issue_create(
         return Err(Forbidden);
     }
     let proof = check_proof(tx, &viewer, input.evidence.as_ref(), private).await?;
+    if proof == Some(false) {
+        return Err(wrong("evidence"));
+    }
     let auth = viewer.context(now(tx).await?, true, Rev::ZERO, Rev::ZERO);
     fsm::issue::step(
         None,
@@ -1126,16 +1594,23 @@ pub async fn issue_create(
     )?;
     let saved = insert(tx, &viewer, &issue, input.evidence.as_ref()).await?;
     record(tx, call, "issue.create", None, &saved).await?;
-    Ok(IssueOrProposal::Issue { value: saved.issue })
+    Ok(IssueOrProposal::Issue {
+        value: Box::new(saved.issue),
+    })
 }
 
-/// Apply a partial change. An explicit null clears, an absent field stays.
-async fn patched(
+/// The issue after a partial change. An explicit null clears, an absent field stays.
+///
+/// A suggestion goes through this as well, before anybody sees it: nobody should be asked for a yes
+/// that cannot be carried out. `decider` is whoever says that yes, and the fields are checked with the
+/// eyes of the author.
+async fn candidate(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
+    decider: &Viewer,
     old: &Loaded,
     p: &Patch,
-) -> Result<Loaded, ErrorCode> {
+) -> Result<Issue, ErrorCode> {
     let mut i = old.issue.clone();
     macro_rules! take {
         ($($field:ident)*) => { $(if let Some(v) = &p.$field { i.$field = v.clone(); })* };
@@ -1154,15 +1629,24 @@ async fn patched(
         && i.scope != Some(scope)
     {
         // Only the person who owns a record decides who else may read it.
-        if viewer.actor != old.owner {
+        if decider.actor != old.owner {
             return Err(Forbidden);
         }
         i.scope = Some(scope);
     }
+    if let Some(position) = p.position {
+        if !position.is_finite() || position.abs() > FARTHEST {
+            return Err(wrong("position"));
+        }
+        i.position = Some(position);
+    }
+    if let Some(archived) = p.archived {
+        i.archived = archived.then_some(true);
+    }
     if p.renew_backlog == Some(true) {
         let ctx = fsm::issue::Ctx {
-            auth: viewer.context(now(tx).await?, true, i.rev, i.rev),
-            owner: old.holder(viewer),
+            auth: decider.context(now(tx).await?, true, i.rev, i.rev),
+            owner: old.holder(decider),
             review_required: false,
             blocked: false,
             proof: None,
@@ -1175,7 +1659,16 @@ async fn patched(
         i.expires_at = next.expires_at;
     }
     check(tx, viewer, &i, Some(&old.issue), old.owner).await?;
-    store(tx, viewer, &i, old.evidence.as_ref()).await
+    Ok(i)
+}
+async fn patched(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    old: &Loaded,
+    p: &Patch,
+) -> Result<Loaded, ErrorCode> {
+    let issue = candidate(tx, viewer, viewer, old, p).await?;
+    settle(tx, viewer, old, issue, old.evidence.as_ref()).await
 }
 
 pub async fn issue_update(
@@ -1184,27 +1677,52 @@ pub async fn issue_update(
     input: IssueUpdateInput,
 ) -> Result<IssueUpdateOutput, ErrorCode> {
     let viewer = Viewer::load(tx, call.auth).await?;
-    let old = lock(tx, &viewer, input.id).await?;
+    let back = input.patch.archived == Some(false);
+    let old = held(tx, &viewer, input.id, back).await?;
+    if input.patch.archived.is_some() && !viewer.human {
+        return Err(Forbidden);
+    }
     if old.issue.rev != input.expected {
         return Err(StaleRevision);
     }
     if json(&input.patch)?.as_object().is_none_or(|p| p.is_empty()) {
-        return Err(InvalidInput);
+        return Err(wrong("patch"));
+    }
+    if input.patch.title.as_ref().is_some_and(|t| !titled(t)) {
+        return Err(wrong("title"));
     }
     let private = old.issue.scope == Some(Scope::Private);
     let asked = match input.patch.assignee {
         Some(Some(id)) if Some(id) != old.issue.assignee => consent(tx, &viewer, Some(id)).await?,
         _ => None,
     };
+    // Words stay as their author wrote them. An agent corrects its own, and those of its person
+    // only with an explicit grant.
+    let rewords = !viewer.human
+        && (input.patch.title.is_some() || input.patch.body.is_some())
+        && !(viewer.granted("commit") && old.owner == viewer.owner)
+        && !(old.owner == viewer.owner && rights::own_words(tx, &viewer, input.id).await?);
+    // Taking work from somebody and finishing it would be a way around the assignment.
+    let moves = matches!(input.patch.assignee, Some(to) if to != old.issue.assignee);
+    let keeper = old.keeper(&viewer).filter(|_| moves);
     // The whole patch waits for review, no part of it applies early.
-    let protected = !viewer.human
-        && (!old.editable(&viewer)
-            || (input.patch.title.is_some() || input.patch.body.is_some())
-                && !(viewer.granted("commit") && old.owner == viewer.owner));
-    if protected || asked.is_some() {
-        if protected && asked.is_some_and(|a| a != old.owner) {
-            return Err(InvalidInput);
+    let protected = !viewer.human && !old.editable(&viewer) || rewords || keeper.is_some();
+    let mut decides = protected.then_some(keeper.unwrap_or(old.owner));
+    let parent = input.patch.parent.flatten();
+    let parent = parent.filter(|_| input.patch.parent != Some(old.issue.parent));
+    let hidden = private || input.patch.scope == Some(Scope::Private);
+    let above = above(tx, &viewer, parent, hidden).await?;
+    for (who, field) in [(asked, "assignee"), (above, "parent")] {
+        let Some(who) = who else { continue };
+        // One card has one reader. What somebody else decides needs a card of its own.
+        if decides.is_some_and(|d| d != who) {
+            return Err(wrong(field));
         }
+        decides = Some(who);
+    }
+    if let Some(who) = decides.or(call.waits.then_some(viewer.owner)) {
+        let who = rights::reviewer(tx, &viewer, who).await?;
+        candidate(tx, &viewer, &viewer.as_person(who), &old, &input.patch).await?;
         let evidence = input.evidence.clone();
         let proposal = propose(
             tx,
@@ -1215,7 +1733,7 @@ pub async fn issue_update(
                 op: ProposalOp::IssueUpdate,
                 target: input.id,
                 base: old.issue.rev,
-                reviewer: asked.unwrap_or(old.owner),
+                reviewer: who,
                 input: TypedInput::IssueUpdate(input),
                 evidence,
                 private,
@@ -1224,79 +1742,127 @@ pub async fn issue_update(
         .await?;
         return Ok(IssueOrProposal::Proposal { value: proposal });
     }
-    if check_proof(tx, &viewer, input.evidence.as_ref(), private).await? == Some(false) {
-        return Err(InvalidInput);
-    }
+    let proof = check_proof(tx, &viewer, input.evidence.as_ref(), private).await?;
     let saved = patched(tx, &viewer, &old, &input.patch).await?;
+    // After the fields: whoever sent a wrong one hears of that first. Nothing is committed yet.
+    if proof == Some(false) {
+        return Err(wrong("evidence"));
+    }
     record(tx, call, "issue.update", Some(&old), &saved).await?;
-    Ok(IssueOrProposal::Issue { value: saved.issue })
+    Ok(IssueOrProposal::Issue {
+        value: Box::new(saved.issue),
+    })
 }
 
 pub async fn issue_transition(
     tx: &mut Tx<'_>,
     call: Call<'_>,
     input: IssueTransitionInput,
-) -> Result<IssueTransitionOutput, ErrorCode> {
+) -> Result<Saved<IssueTransitionOutput>, ErrorCode> {
     use fsm::issue::Event;
     let viewer = Viewer::load(tx, call.auth).await?;
     let old = lock(tx, &viewer, input.id).await?;
     let closed = |s| matches!(s, Status::Done | Status::Canceled);
-    let event = match (old.issue.status, input.status) {
+    let finishes = !viewer.human && input.status == Status::Done;
+    let cancels = !viewer.human && input.status == Status::Canceled;
+    // A person finishes what needs a review, and everything if they said so. Until then finishing
+    // means handing in, with the proof.
+    let reviewed = !viewer.human && (old.review_required || !viewer.allowed(rights::FINISH));
+    let to_review = finishes && reviewed && old.issue.status != Status::InReview;
+    let status = if to_review {
+        Status::InReview
+    } else {
+        input.status
+    };
+    let event = match (old.issue.status, status) {
         (from, Status::Todo) if closed(from) => Event::Reopen,
         (_, Status::Done) => Event::Finish,
         (_, Status::Canceled) => Event::Cancel,
         (_, to) => Event::Move(to),
     };
-    let blocked = sqlx::query_scalar(concat!(
-        "SELECT EXISTS(SELECT FROM issue_relations r JOIN issues i ON i.workspace_id=r.workspace_id AND i.id=r.from_id
-          WHERE r.workspace_id=$1 AND r.to_id=$5 AND r.relation='blocks' AND i.archived_at IS NULL
-            AND i.status NOT IN ('done','canceled') AND ",
-        issue_visible!(),
-        ")"
-    ))
-    .bind(viewer.workspace)
-    .bind(viewer.actor)
-    .bind(viewer.owner)
-    .bind(viewer.delegated)
-    .bind(input.id)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(db)?;
+    let blocked = ready::blocked(tx, viewer.workspace, input.id).await?;
+    let private = old.issue.scope == Some(Scope::Private);
+    // Behind the switch only starting and handing in its own issue is left to an agent.
+    let waits = call.waits
+        && status != Status::Done
+        && !(old.holds(&viewer) && rights::moves_alone(&viewer, status));
+    let proof = check_proof(tx, &viewer, input.evidence.as_ref(), private).await?;
+    // Whichever way it asks: an agent hands in only what is assigned to it. Where a person has to
+    // finish, it says why. For a proof that has to be more than the issue it is about.
+    let hands_in = !viewer.human && status == Status::InReview;
+    if hands_in && !old.holds(&viewer) {
+        return Err(Forbidden);
+    }
+    if (hands_in && reviewed || cancels) && proof != Some(true) {
+        return Err(wrong("evidence"));
+    }
+    if !viewer.human
+        && matches!(status, Status::Done | Status::InReview)
+        && let Some(cited) = &input.evidence
+        && rights::proves_itself(tx, &viewer, input.id, cited).await?
+    {
+        return Err(wrong("evidence"));
+    }
     let ctx = fsm::issue::Ctx {
         auth: viewer.context(
             now(tx).await?,
-            old.editable(&viewer) && (input.status != Status::Done || old.completable(&viewer)),
+            // Anybody may suggest to cancel. What an agent does not hold ends as a proposal below,
+            // and so does every other move that has to wait.
+            cancels
+                || waits
+                || old.editable(&viewer) && (status != Status::Done || old.completable(&viewer)),
             input.expected,
             old.issue.rev,
         ),
         owner: old.holder(&viewer),
         review_required: old.review_required,
         blocked,
-        proof: check_proof(
-            tx,
-            &viewer,
-            input.evidence.as_ref(),
-            old.issue.scope == Some(Scope::Private),
-        )
-        .await?,
+        proof,
     };
     let state = fsm::issue::State {
         status: old.issue.status,
         expires_at: old.issue.expires_at,
     };
-    let (next, _) = fsm::issue::step(Some(state), event, ctx)?;
+    // The only input it judges is the proof.
+    let (next, _) = fsm::issue::step(Some(state), event, ctx).map_err(|code| match code {
+        InvalidInput => wrong("evidence"),
+        code => code,
+    })?;
+    if waits || cancels && !old.cancelable(&viewer) {
+        // Its own person says yes to what the agent could have done alone, otherwise the owner.
+        let decides = if cancels || !old.editable(&viewer) {
+            old.owner
+        } else {
+            viewer.owner
+        };
+        let draft = Draft {
+            kind: ProposalKind::Suggestion,
+            op: ProposalOp::IssueTransition,
+            target: input.id,
+            base: old.issue.rev,
+            reviewer: rights::reviewer(tx, &viewer, decides).await?,
+            evidence: input.evidence.clone(),
+            input: TypedInput::IssueTransition(input),
+            private,
+        };
+        return Ok(Saved::waiting(propose(tx, call, &viewer, draft).await?));
+    }
     let mut issue = old.issue.clone();
     issue.status = next.status;
     issue.expires_at = next.expires_at;
-    // A reopened issue needs a new proof. Other moves keep what was recorded.
-    let evidence = match (&input.evidence, event) {
-        (Some(proof), _) => Some(json(proof)?),
-        (None, Event::Reopen) => None,
-        (None, _) => old.evidence.clone(),
+    // Handing in and closing need a proof of their own. Only what was handed in for review still
+    // counts when somebody accepts it. Moves between open states keep what was recorded.
+    let accepts = old.issue.status == Status::InReview && status == Status::Done;
+    let proves = closed(status) || status == Status::InReview;
+    let evidence = match &input.evidence {
+        Some(proof) => Some(json(proof)?),
+        None if accepts || !proves && !closed(old.issue.status) => old.evidence.clone(),
+        None => None,
     };
     let saved = store(tx, &viewer, &issue, evidence.as_ref()).await?;
-    record(tx, call, "issue.transition", Some(&old), &saved).await?;
-    Ok(saved.issue)
+    let cited = proves && input.evidence.is_some();
+    record_with(tx, call, "issue.transition", Some(&old), &saved, cited).await?;
+    Ok(Saved::Done(saved.issue))
 }
 
 pub async fn issue_relate(
@@ -1385,6 +1951,9 @@ pub async fn issue_relate(
         frame.upsert("issue_relation", id, Rev::from(1));
     }
     frame.upsert("issue", input.id, Rev::new(rev)?);
+    if input.remove && input.relation == Relation::Blocks {
+        ready::follow(tx, viewer.workspace, &mut frame, &[to], None).await?;
+    }
     frame.stage(tx, call.auth).await?;
     Ok(edge)
 }
@@ -1397,8 +1966,9 @@ pub(crate) async fn restore(
     id: Id,
     changes: &[Change],
 ) -> Result<(), ErrorCode> {
-    let old = lock(tx, viewer, id).await?;
-    if !old.editable(viewer) {
+    let shelved = changes.iter().any(|c| c.field == "archived");
+    let old = held(tx, viewer, id, shelved).await?;
+    if !old.editable(viewer) || shelved && !viewer.human {
         return Err(Forbidden);
     }
     let mut value = crate::audit::reverted(old.snapshot()?, changes)?;
@@ -1414,6 +1984,13 @@ pub(crate) async fn restore(
     {
         return Err(Forbidden);
     }
+    // Undo is no way around a blocker that was added since.
+    if issue.status == Status::InProgress
+        && old.issue.status != Status::InProgress
+        && ready::blocked(tx, viewer.workspace, id).await?
+    {
+        return Err(InvalidTransition);
+    }
     // A backlog entry comes back with a full week, never with a deadline that already ran out.
     let time = now(tx).await?;
     let week = time + chrono::Duration::hours(168);
@@ -1424,7 +2001,7 @@ pub(crate) async fn restore(
             .unwrap_or(week)
     });
     check(tx, viewer, &issue, Some(&old.issue), old.owner).await?;
-    let saved = store(tx, viewer, &issue, evidence.as_ref()).await?;
+    let saved = settle(tx, viewer, &old, issue, evidence.as_ref()).await?;
     record(tx, call, "event.undo", Some(&old), &saved).await
 }
 /// Tombstone an issue nobody built on. Its number stays taken.
@@ -1554,6 +2131,107 @@ async fn link_pr(
     .map_err(db)
 }
 
+/// Whether everybody in the workspace reads this issue.
+pub(crate) async fn shared(tx: &mut Tx<'_>, workspace: Id, id: Id) -> Result<bool, ErrorCode> {
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM issues WHERE workspace_id=$1 AND id=$2 AND scope='workspace')",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)
+}
+/// Write one comment whose issue, id and proof were checked.
+async fn remark(
+    tx: &mut Tx<'_>,
+    call: Call<'_>,
+    frame: &mut Frame,
+    input: &IssueCommentInput,
+) -> Result<(Comment, Vec<Change>), ErrorCode> {
+    let row = sqlx::query(
+        "INSERT INTO comments(workspace_id,id,issue_id,author_id,body,evidence,created_at)
+         VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()) RETURNING *",
+    )
+    .bind(call.auth.workspace)
+    .bind(input.id)
+    .bind(input.issue)
+    .bind(call.auth.actor)
+    .bind(&input.body)
+    .bind(input.evidence.as_ref().map(json).transpose()?)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)?;
+    let saved = comment(&row)?;
+    refresh(tx, call.auth.into(), EntityKind::Comment, saved.id).await?;
+    let changes = diff(&object("comment", saved.id), None, Some(&json(&saved)?));
+    frame.upsert("comment", saved.id, saved.rev);
+    Ok((saved, changes))
+}
+/// Leave an answered question on its issue, where the next one at work looks. The comment carries
+/// the id of the request, so there is one per question and `rights` can tell the two voices apart.
+///
+/// A comment is read by everybody who reads the issue. `shared` says that the question was asked on
+/// a shared issue. If it was not, its answer only goes to an issue that is still private.
+pub(crate) async fn leave_answer(
+    tx: &mut Tx<'_>,
+    call: Call<'_>,
+    frame: &mut Frame,
+    issue: Id,
+    request: Id,
+    shared: bool,
+    (question, answer): (&str, &str),
+) -> Result<(), ErrorCode> {
+    let viewer = Viewer::load(tx, call.auth).await?;
+    let on = match lock(tx, &viewer, issue).await {
+        Ok(on) => on,
+        Err(NotFound) => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    if !shared && on.issue.scope != Some(Scope::Private) {
+        return Ok(());
+    }
+    let taken: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT FROM comments WHERE workspace_id=$1 AND id=$2)")
+            .bind(viewer.workspace)
+            .bind(request)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(db)?;
+    if taken {
+        return Ok(());
+    }
+    let input = IssueCommentInput {
+        id: request,
+        issue,
+        body: quoting(question, answer),
+        evidence: None,
+        link_pr: None,
+    };
+    let (saved, changes) = remark(tx, call, frame, &input).await?;
+    frame.event(
+        "issue.comment",
+        vec![object("comment", saved.id), object("issue", issue)],
+        changes,
+        true,
+        on.audience(),
+    );
+    Ok(())
+}
+/// The question as a quote above its answer, within the length of a comment. The answer stays whole.
+fn quoting(question: &str, answer: &str) -> String {
+    const LONGEST: usize = 4000;
+    let quote = format!("> {}", question.trim().replace('\n', "\n> "));
+    let room = LONGEST.saturating_sub(answer.len() + 2);
+    if quote.len() <= room {
+        return format!("{quote}\n\n{answer}");
+    }
+    let Some(cut) = room.checked_sub('…'.len_utf8()).filter(|n| *n > 2) else {
+        return answer.into();
+    };
+    format!("{}…\n\n{answer}", &quote[..quote.floor_char_boundary(cut)])
+}
+
 pub async fn issue_comment(
     tx: &mut Tx<'_>,
     call: Call<'_>,
@@ -1563,8 +2241,11 @@ pub async fn issue_comment(
     let on = lock(tx, &viewer, input.issue).await?;
     let private = on.issue.scope == Some(Scope::Private);
     let proof = check_proof(tx, &viewer, input.evidence.as_ref(), private).await?;
-    if input.body.trim().is_empty() || proof == Some(false) {
-        return Err(InvalidInput);
+    if input.body.trim().is_empty() {
+        return Err(wrong("body"));
+    }
+    if proof == Some(false) {
+        return Err(wrong("evidence"));
     }
     let held: Option<Id> =
         sqlx::query_scalar("SELECT id FROM comments WHERE workspace_id=$1 AND id=$2")
@@ -1576,25 +2257,9 @@ pub async fn issue_comment(
     if held.is_some() {
         return Err(taken(tx, &viewer, "comment", input.id).await);
     }
-    let row = sqlx::query(
-        "INSERT INTO comments(workspace_id,id,issue_id,author_id,body,evidence,created_at)
-         VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()) RETURNING *",
-    )
-    .bind(viewer.workspace)
-    .bind(input.id)
-    .bind(input.issue)
-    .bind(viewer.actor)
-    .bind(&input.body)
-    .bind(input.evidence.as_ref().map(json).transpose()?)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(db)?;
-    let saved = comment(&row)?;
-    refresh(tx, call.auth.into(), EntityKind::Comment, saved.id).await?;
-    let subject = object("comment", saved.id);
-    let mut changes = diff(&subject, None, Some(&json(&saved)?));
     let mut frame = Frame::default();
-    frame.upsert("comment", saved.id, saved.rev);
+    let (saved, mut changes) = remark(tx, call, &mut frame, &input).await?;
+    let subject = object("comment", saved.id);
     if let Some(pr) = &input.link_pr {
         if !on.editable(&viewer) {
             return Err(Forbidden);
@@ -1641,7 +2306,10 @@ fn proposal(row: &PgRow) -> Result<Proposal, ErrorCode> {
         input: Box::new(match op {
             ProposalOp::IssueCreate => TypedInput::IssueCreate(unjson(frozen)?),
             ProposalOp::IssueUpdate => TypedInput::IssueUpdate(unjson(frozen)?),
+            ProposalOp::IssueTransition => TypedInput::IssueTransition(unjson(frozen)?),
             ProposalOp::PageSave => TypedInput::PageSave(unjson(frozen)?),
+            ProposalOp::ProjectSave => TypedInput::ProjectSave(unjson(frozen)?),
+            ProposalOp::LabelSave => TypedInput::LabelSave(unjson(frozen)?),
         }),
         evidence: row.document("evidence")?,
         expires_at: row.get("expires_at"),
@@ -1657,7 +2325,10 @@ pub(crate) async fn redact_proposal(
     let frozen = match &mut *p.input {
         TypedInput::IssueCreate(v) => &mut v.evidence,
         TypedInput::IssueUpdate(v) => &mut v.evidence,
+        TypedInput::IssueTransition(v) => &mut v.evidence,
         TypedInput::PageSave(v) => &mut v.evidence,
+        TypedInput::ProjectSave(v) => &mut v.evidence,
+        TypedInput::LabelSave(v) => &mut v.evidence,
     };
     redact(tx, viewer, frozen).await
 }
@@ -1770,10 +2441,19 @@ pub async fn proposal_resolve(
     .map_err(db)?;
     let p = proposal(&row)?;
     let target: Id = row.get("target_id");
-    let table = match p.op {
-        ProposalOp::PageSave => "pages",
-        _ => "issues",
+    let (kind, table) = rights::target_of(p.op);
+    // What this person may not see looks missing, whatever happened to it since.
+    let aim = rights::Aim {
+        kind,
+        id: target,
+        base: row.get("base_rev"),
     };
+    if input.decision == Review::Approve
+        && p.state == ProposalState::Pending
+        && !rights::aim_shown(tx, &viewer, &aim).await?
+    {
+        return Err(NotFound);
+    }
     let current: Option<i64> = sqlx::query_scalar(&format!(
         "SELECT rev FROM {table} WHERE workspace_id=$1 AND id=$2"
     ))
@@ -1880,6 +2560,28 @@ pub async fn proposal_resolve(
             VersionedRef {
                 r#ref: object("issue", saved.issue.id),
                 rev: saved.issue.rev,
+            }
+        }
+        // From here on it is the reviewer's own write, with their rights and their name.
+        TypedInput::IssueTransition(v) => {
+            let saved = issue_transition(tx, call, v).await?.done()?;
+            VersionedRef {
+                r#ref: object("issue", saved.id),
+                rev: saved.rev,
+            }
+        }
+        TypedInput::ProjectSave(v) => {
+            let saved = crate::projects::project_save(tx, call, v).await?.done()?;
+            VersionedRef {
+                r#ref: object("project", saved.id),
+                rev: saved.rev,
+            }
+        }
+        TypedInput::LabelSave(v) => {
+            let saved = crate::projects::label_save(tx, call, v).await?.done()?;
+            VersionedRef {
+                r#ref: object("label", saved.id),
+                rev: saved.rev,
             }
         }
         TypedInput::PageSave(v) => {

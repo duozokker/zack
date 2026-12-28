@@ -8,6 +8,9 @@ use zack_core::{Core, Envelope, Output, Principal, access::PRIVATE_SCOPE, auth, 
 use zack_proto::{ErrorCode::*, *};
 use zack_vault::VaultRoot;
 
+#[path = "core_flows/ready.rs"]
+mod ready;
+
 const ROOT: [u8; 32] = [7; 32];
 
 fn url() -> String {
@@ -435,8 +438,8 @@ async fn issues_are_created_changed_and_moved() {
     assert!(left.num_hours() >= 167);
     assert!(w.inbox(w.bob).await.is_empty());
 
-    // An agent closes only what is assigned to it, only with its owner's word for that and only with
-    // a proof that holds.
+    // An agent closes only what is assigned to it, unless its owner took that away, and only with a
+    // proof that holds.
     let assign = json!({"id":second["id"],"expected":"3","patch":{"assignee":w.bob_agent.actor}});
     let proven = json!({"note":"See","source_ref":"Z-1","quote":"First"});
     let close =
@@ -448,13 +451,29 @@ async fn issues_are_created_changed_and_moved() {
         "not assigned"
     );
     w.ok(w.bob, "issue.update", assign).await;
+    for no in [
+        json!({"commit":false}),
+        json!({"complete":false}),
+        json!({"complete":false,"commit":true}),
+    ] {
+        // Then finishing means handing in, and a person has the last word.
+        w.policy(w.bob_agent, no.clone()).await;
+        let other = w.issue(w.bob, "Handed in").await;
+        let assign =
+            json!({"id":other["id"],"expected":"1","patch":{"assignee":w.bob_agent.actor}});
+        w.ok(w.bob, "issue.update", assign).await;
+        let mut done = close("2");
+        done["id"] = other["id"].clone();
+        let done = w.ok(w.bob_agent, "issue.transition", done).await;
+        assert_eq!(done["status"], "in_review", "{no}");
+        let again = json!({"id":other["id"],"expected":"3","status":"done","evidence":proven});
+        assert_eq!(
+            w.err(w.bob_agent, "issue.transition", again).await,
+            Forbidden,
+            "{no}"
+        );
+    }
     w.policy(w.bob_agent, json!({})).await;
-    assert_eq!(
-        w.err(w.bob_agent, "issue.transition", close("4")).await,
-        Forbidden,
-        "not granted"
-    );
-    w.policy(w.bob_agent, json!({"complete":true})).await;
     let finish = json!({"id":second["id"],"expected":"4","status":"done"});
     let mut bad = finish.clone();
     bad["evidence"] = json!({"note":"See","source_ref":"Z-1","quote":"not in there"});
@@ -537,6 +556,7 @@ async fn relations_reject_cycles_and_block_work() {
 #[tokio::test]
 async fn drafts_wait_for_a_person() {
     let w = World::new().await;
+    w.policy(w.ada_agent, json!({"commit":false})).await;
     let source = w.issue(w.ada, "Source text").await;
     let draft = |fields: Value| json!({"id":id(),"fields":fields,"mode":"commit","evidence":proof(s(&source["id"]))});
     let input = draft(json!({"title":"From an agent"}));
@@ -1728,7 +1748,7 @@ async fn replicas_converge() {
         json!({"id":made["id"],"expected":"2","reply":{"type":"approve"}}),
     )
     .await;
-    let draft = json!({"id":id(),"fields":{"title":"Maybe"},"mode":"commit","evidence":proof(s(&first["id"]))});
+    let draft = json!({"id":id(),"fields":{"title":"Maybe"},"mode":"draft","evidence":proof(s(&first["id"]))});
     let draft = w.ok(w.ada_agent, "issue.create", draft).await["value"].clone();
     w.ok(
         w.ada,
@@ -3699,7 +3719,7 @@ async fn kept_versions_equal_the_live_records() {
         (
             w.ada_agent,
             "issue.create",
-            json!({"id":id(),"fields":{"title":"Maybe"},"mode":"commit","evidence":quote("issue", &shared["id"])}),
+            json!({"id":id(),"fields":{"title":"Maybe"},"mode":"draft","evidence":quote("issue", &shared["id"])}),
         ),
         (w.ada_agent, "key.request", wanted(None)),
         (w.ada_agent, "key.request", wanted(Some(&private))),
@@ -4475,7 +4495,7 @@ async fn sweeps(url: String) {
         json!({"id":backlog["id"],"expected":"1","status":"backlog"}),
     )
     .await;
-    let draft = json!({"id":id(),"fields":{"title":"Draft"},"mode":"commit","evidence":proof(s(&source["id"]))});
+    let draft = json!({"id":id(),"fields":{"title":"Draft"},"mode":"draft","evidence":proof(s(&source["id"]))});
     let draft = w.ok(w.ada_agent, "issue.create", draft).await["value"].clone();
     let ask = |fallback: Option<&str>| {
         let mut v = json!({"id":id(),"to":w.ada.actor,"question":"?","options":["a","b"],"recommended":"a","deadline":soon(30)});

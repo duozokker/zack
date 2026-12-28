@@ -363,8 +363,6 @@ def receipt():
 def seed(lab, a, b):
     ws, ids = lab["workspace"], {}
     owner = rows("SELECT id FROM actors WHERE workspace_id=:'ws' AND kind='human'", ws=ws)[0]["id"]
-    # No operation or page of the product sets this policy, so the operator does.
-    sql("UPDATE actors SET policy='{\"complete\":true}' WHERE workspace_id=:'ws' AND id=:'a';", ws=ws, a=a["actor"])
     project = new()
     lab.owner("project.save", {"id": project, "expected": "0", "name": "Checkout", "slug": "checkout",
                                "tier": "produkt", "side": "produkt", "health": "on_track", "archived": False})

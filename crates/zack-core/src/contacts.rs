@@ -8,7 +8,8 @@ use crate::access::{
     standing_sql, total, visible, wire,
 };
 use crate::backlinks::refresh;
-use crate::projects::{guard, projects};
+use crate::projects::{guard, projects, quiet};
+use crate::rights;
 use crate::sync::{Audience, Frame, bump_epoch, diff};
 use crate::{Call, Tx, contact_visible};
 use sqlx::{Row, postgres::PgRow};
@@ -309,11 +310,7 @@ pub async fn contact_save(
     let email = input.email.unwrap_or_else(|| kept(|c| &c.email));
     let phone = input.phone.unwrap_or_else(|| kept(|c| &c.phone));
     if let Some(old) = old {
-        // An agent works on the contacts of its own human and on those nobody looks after. On all
-        // others it can leave a note.
-        if let (false, Some(owner)) = (viewer.human, old.owner)
-            && accountable(tx, workspace, owner).await? != viewer.owner
-        {
+        if !rights::keeps(tx, &viewer, old).await? {
             return Err(Forbidden);
         }
         // Any person may edit a shared contact. Only whose it is takes it private or publishes it.
@@ -331,8 +328,9 @@ pub async fn contact_save(
     }
     let moved = old.is_none_or(|c| c.project != project);
     let place = projects(tx, workspace, &[project]).await?.pop();
-    // What is there stays editable. Nothing new comes into an archived project.
-    if place.ok_or(NotFound)?.archived && moved {
+    // What is there stays editable. Nothing new comes into an archived project. One that only went
+    // quiet comes back with it.
+    if place.ok_or(NotFound)?.archived && moved && !quiet(tx, workspace, project).await? {
         return Err(InvalidInput);
     }
     if let Some(owner) = owner {

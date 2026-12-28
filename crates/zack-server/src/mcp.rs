@@ -28,7 +28,8 @@ use std::{
 use tokio::{sync::Notify, task::JoinSet};
 use zack_core::{
     Deadline, Output, Tx,
-    access::{self, Standing, Viewer},
+    access::{self, Standing, Viewer, wrong_field},
+    rights::{self, Outline},
 };
 use zack_proto::{
     ApiError, ErrorCode, Id, Input, Kind, MCP_CODE_TOOLS_LIST_JSON, MCP_GROUPED_TOOLS_LIST_JSON,
@@ -935,6 +936,7 @@ async fn grouped(
     }
     let deadline = Deadline::now() + DEADLINE;
     let id = api::object_id(raw.as_bytes());
+    let wanted = rights::outline(&input);
     match api::run(
         app,
         caller,
@@ -950,7 +952,7 @@ async fn grouped(
             value: entry(reply)?,
             ops: vec![op.name],
         }),
-        Err(code) => Err(api::failure(app, caller, op, code, id).await),
+        Err(code) => Err(api::failure(app, caller, op, code, id, wanted.as_ref()).await),
     }
 }
 fn check_key(key: Option<&str>) -> Result<(), ApiError> {
@@ -1077,6 +1079,7 @@ async fn apply(app: &App, caller: &Caller, arguments: &str) -> Result<Answer, Ap
                 op,
                 ErrorCode::Forbidden,
                 None,
+                None,
             )
             .await));
         }
@@ -1089,10 +1092,10 @@ async fn apply(app: &App, caller: &Caller, arguments: &str) -> Result<Answer, Ap
         if id.is_some_and(|id| !touched.insert(id)) {
             return Err(at(invalid("Two items change the same object.")));
         }
-        parsed.push((op, input, id));
+        let about = (id, rights::outline(&input));
+        parsed.push((op, input, about));
     }
     let ops: Vec<_> = parsed.iter().map(|(op, ..)| *op).collect();
-    let ids: Vec<_> = parsed.iter().map(|(.., id)| *id).collect();
     // A single item keeps the outer key, so it is the same write on every transport.
     let key = |n| {
         if total == 1 {
@@ -1101,11 +1104,11 @@ async fn apply(app: &App, caller: &Caller, arguments: &str) -> Result<Answer, Ap
             item_key(&args.idempotency_key, n)
         }
     };
-    let items = parsed
-        .into_iter()
-        .enumerate()
-        .map(|(n, (_, input, _))| (input, key(n)))
-        .collect();
+    let (mut items, mut about) = (vec![], vec![]);
+    for (n, (_, input, what)) in parsed.into_iter().enumerate() {
+        items.push((input, key(n)));
+        about.push(what);
+    }
     let mut principal = caller.principal;
     principal.private = false;
     let deadline = Deadline::now() + DEADLINE;
@@ -1115,7 +1118,9 @@ async fn apply(app: &App, caller: &Caller, arguments: &str) -> Result<Answer, Ap
         .await;
     let outputs = match done {
         Ok(outputs) => outputs,
-        Err((n, code)) => return Err(rejected(app, caller, (n, total), ops[n], code, ids[n]).await),
+        Err((n, code)) => {
+            return Err(rejected(app, caller, (n, total), ops[n], code, &about[n]).await);
+        }
     };
     let names = ops.iter().map(|op| op.name).collect();
     let mut results = Vec::with_capacity(total);
@@ -1144,9 +1149,9 @@ async fn rejected(
     (n, total): (usize, usize),
     op: &Operation,
     code: ErrorCode,
-    id: Option<Id>,
+    (id, wanted): &(Option<Id>, Option<Outline>),
 ) -> ApiError {
-    let mut error = api::failure(app, caller, op, code, id).await;
+    let mut error = api::failure(app, caller, op, code, *id, wanted.as_ref()).await;
     let mut saved = "Nothing was applied.";
     match code {
         // The answer to a commit can get lost, so only a retry tells.
@@ -1154,8 +1159,8 @@ async fn rejected(
             saved = "It is not known whether the batch was applied.";
             error.next_step = "Repeat the same call with the same idempotency_key.".into();
         }
-        // The fields were already checked, so what is left is a write that opens a review.
-        ErrorCode::InvalidInput if total > 1 => {
+        // No field is wrong, so what is left is a write that opens a review.
+        ErrorCode::InvalidInput if total > 1 && wrong_field().is_none() => {
             error.message = "This item was refused. It may need a review of its own.".into();
             error.next_step = "Send this item alone with its own idempotency_key.".into();
         }

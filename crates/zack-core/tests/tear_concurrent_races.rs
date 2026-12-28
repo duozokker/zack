@@ -396,7 +396,7 @@ async fn draft(w: &World) -> (Id, Id) {
         .ok(
             agent,
             "issue.create",
-            json!({"id":target,"mode":"commit","fields":{"title":"Draft"},
+            json!({"id":target,"mode":"draft","fields":{"title":"Draft"},
             "evidence":{"note":"Checked","source_ref":format!("issue:{source}")}}),
         )
         .await;

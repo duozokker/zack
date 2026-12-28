@@ -20,6 +20,7 @@ dt,dd{padding:10px 12px;border-top:1px solid var(--line);min-width:0;overflow-wr
 dt{color:var(--ink3);padding-right:0}dt:first-of-type,dd:first-of-type{border-top:0}
 code,pre{font:400 13px/20px "Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
 dd code{display:block}
+.exact,.exact .fine{white-space:pre-wrap}
 pre{background:var(--plate);border-radius:8px;padding:12px;margin-top:12px;overflow-x:auto}
 fieldset{border:0;padding:0;margin-top:20px}
 legend{padding:0;font-size:14px;color:var(--ink3);margin-bottom:8px}
@@ -38,6 +39,8 @@ input.code{font-size:20px;letter-spacing:.2em;font-variant-numeric:tabular-nums}
 button{display:block;width:100%;min-height:48px;margin-top:10px;padding:10px 16px;border:1px solid var(--line2);border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-weight:500;cursor:pointer;overflow-wrap:anywhere}
 button.p{background:#536B8F;border-color:transparent;color:#fff}
 button.p:hover{background:#495F82}
+a.b{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:10px;padding:10px 16px;border:1px solid var(--line2);border-radius:8px;color:var(--ink);font-weight:500;text-decoration:none}
+a.b.p{background:#536B8F;border-color:transparent;color:#fff}
 button.q{border-color:transparent;color:var(--ink2)}
 form{margin-top:20px}
 .note{border:1px solid var(--line2);border-radius:8px;padding:10px 12px;margin-bottom:16px;color:var(--needs);font-size:14px;line-height:22px}
