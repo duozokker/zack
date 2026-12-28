@@ -746,8 +746,12 @@ impl State {
             .collect()
     }
     fn at(&self, ids: &[String]) -> Vec<usize> {
-        let all = self.db.issues.iter().enumerate();
-        let at: HashMap<&str, usize> = all.map(|(n, i)| (i.id.as_str(), n)).collect();
+        let all = &self.db.issues;
+        // Mostly one issue is in the hand, and the hand asks on every move.
+        if let [id] = ids {
+            return all.iter().position(|i| i.id == *id).into_iter().collect();
+        }
+        let at: HashMap<&str, usize> = all.iter().map(|i| i.id.as_str()).zip(0..).collect();
         ids.iter()
             .filter_map(|id| at.get(id.as_str()).copied())
             .collect()

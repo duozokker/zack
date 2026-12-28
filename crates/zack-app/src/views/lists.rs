@@ -5,7 +5,7 @@ use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
 pub use crate::state::lists::Place;
-use crate::state::lists::{Do, Over, Part};
+use crate::state::lists::{Aim, Do, Over, Part};
 use crate::state::{Act, Screen, State};
 use rune::{El, col, el, row, text_input};
 
@@ -64,10 +64,15 @@ fn clip(title: &str) -> String {
 pub(super) fn takes(e: El, at: impl Fn(bool) -> Over + Clone + 'static) -> El {
     let (may, over) = (at.clone(), at.clone());
     e.accepts_payload(move |s: &State, held| {
+        if !held.is::<Held>() {
+            return false;
+        }
         let [upper, lower] = [may(false), may(true)];
-        held.is::<Held>()
-            && (s.aim(&s.lists.held, &upper).is_some()
-                || (upper != lower && s.aim(&s.lists.held, &lower).is_some()))
+        // Asked on every move of the pointer. Where the hand is already, the answer is known.
+        let known = |a: &Aim| a.over == upper || a.over == lower;
+        s.lists.aim.as_ref().is_some_and(known)
+            || s.aim(&s.lists.held, &upper).is_some()
+            || (upper != lower && s.aim(&s.lists.held, &lower).is_some())
     })
     .on_payload_hover(move |s: &mut State, h, tx| {
         tx.instant();
