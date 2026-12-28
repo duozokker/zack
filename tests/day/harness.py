@@ -120,6 +120,32 @@ class Verdict:
     metrics: dict[str, Any]
 
 
+def safe_work_parent() -> pathlib.Path:
+    """Pick a parent directory whose ancestors satisfy zack's strict 0o022 check and avoid /tmp when possible."""
+    candidates: list[pathlib.Path] = []
+    if os.environ.get("RUNNER_TEMP"):
+        candidates.append(pathlib.Path(os.environ["RUNNER_TEMP"]) / "zd")
+    candidates.append(pathlib.Path.home() / ".cache" / "zd")
+    candidates.append(pathlib.Path("/tmp") / f"zd-{os.getuid()}")
+    for cand in candidates:
+        probe = cand
+        while not probe.exists() and probe != probe.parent:
+            probe = probe.parent
+        ok = True
+        cur = probe.resolve()
+        while True:
+            mode = cur.stat().st_mode
+            if (mode & 0o1000) == 0 and (mode & 0o022) != 0:
+                ok = False
+                break
+            if cur == cur.parent:
+                break
+            cur = cur.parent
+        if ok:
+            return cand
+    return pathlib.Path("/tmp") / f"zd-{os.getuid()}"
+
+
 def _write(path: pathlib.Path, text: str, mode: int = 0o600) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)

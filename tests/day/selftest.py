@@ -31,6 +31,7 @@ from harness import (
     StoryExpectation,
     Verdict,
     evaluate_story,
+    safe_work_parent,
 )
 
 
@@ -520,7 +521,7 @@ if __name__ == "__main__":
 
     repo = pathlib.Path(__file__).resolve().parents[2]
     zack_bin = pathlib.Path(args.zack_bin_dir or (repo / "target/debug"))
-    work = pathlib.Path(args.work_dir or (repo / ".day-work" / f"selftest-{uuid.uuid4().hex[:8]}"))
+    work = pathlib.Path(args.work_dir or (safe_work_parent() / f"st-{uuid.uuid4().hex[:6]}"))
     harness = DayHarness(repo, work, args.db, zack_bin)
     try:
         harness.start()

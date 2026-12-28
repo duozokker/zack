@@ -22,7 +22,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from harness import DayHarness, HarnessError, Verdict
+from harness import DayHarness, HarnessError, Verdict, safe_work_parent
 from selftest import run_selftests
 from stories import (
     ALL_STORY_IDS,
@@ -83,32 +83,6 @@ def _format_markdown(
     return "\n".join(lines)
 
 
-def _safe_work_parent(repo: pathlib.Path) -> pathlib.Path:
-    """Pick a parent directory whose ancestors satisfy zack's strict 0o022 check and avoid /tmp when possible."""
-    candidates: list[pathlib.Path] = []
-    if os.environ.get("RUNNER_TEMP"):
-        candidates.append(pathlib.Path(os.environ["RUNNER_TEMP"]) / "zd")
-    candidates.append(pathlib.Path.home() / ".cache" / "zd")
-    candidates.append(pathlib.Path("/tmp") / f"zd-{os.getuid()}")
-    for cand in candidates:
-        probe = cand
-        while not probe.exists() and probe != probe.parent:
-            probe = probe.parent
-        ok = True
-        cur = probe.resolve()
-        while True:
-            mode = cur.stat().st_mode
-            if (mode & 0o1000) == 0 and (mode & 0o022) != 0:
-                ok = False
-                break
-            if cur == cur.parent:
-                break
-            cur = cur.parent
-        if ok:
-            return cand
-    return pathlib.Path("/tmp") / f"zack-day-work-{os.getuid()}"
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run Zack black-box day tests (Stories A to I).")
     ap.add_argument(
@@ -140,7 +114,7 @@ def main() -> int:
         client_bin_dir = default_clients
 
     work_dir = pathlib.Path(
-        args.work_dir or (_safe_work_parent(repo) / uuid.uuid4().hex[:6])
+        args.work_dir or (safe_work_parent() / uuid.uuid4().hex[:6])
     ).resolve()
 
     if args.stories == "all":
