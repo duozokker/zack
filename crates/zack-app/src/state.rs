@@ -1284,6 +1284,19 @@ impl State {
 
     /// Run an action and arm its timers.
     pub fn run(&mut self, act: Act, tx: &mut Tx) {
+        let before = (
+            self.screen,
+            self.open.clone(),
+            self.page.clone(),
+            self.field(),
+        );
+        let act = match act {
+            Act::PaletteRun(n) => match self.palette_pick(n) {
+                Some(a) => a,
+                None => return self.arm(tx),
+            },
+            a => a,
+        };
         if let Act::CopyLink(id) = &act {
             let draft = self.db.issue(id).is_some_and(|i| i.draft);
             tx.copy(format!(
@@ -1305,12 +1318,9 @@ impl State {
         {
             tracing::warn!("link not opened: {e:?}");
         }
-        let before = (
-            self.screen,
-            self.open.clone(),
-            self.page.clone(),
-            self.field(),
-        );
+        if let Act::Palette(palette::Do::Copy(text, _)) = &act {
+            tx.copy(text.clone());
+        }
         let edit = matches!(act, Act::Edit(_));
         let comment = matches!(act, Act::EditComment(_));
         let confirm = matches!(act, Act::Sure(Some(_))) && !self.pointer;
@@ -1488,6 +1498,7 @@ impl State {
                 }
             }
         }
+        changed |= self.palette_poll(now, tx);
         self.offer_conflict();
         self.arm(tx);
         changed
@@ -2271,9 +2282,7 @@ impl State {
             }
             Act::OpenPalette => self.open_palette(),
             Act::PaletteRun(n) => {
-                let act = self.results().into_iter().flatten().nth(n).map(|i| i.act);
-                self.ov = None;
-                if let Some(a) = act {
+                if let Some(a) = self.palette_pick(n) {
                     self.apply(a);
                 }
             }
