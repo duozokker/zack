@@ -120,16 +120,23 @@ async fn edits_of_one_project_do_not_take_each_other_back() {
     .await;
     assert_eq!(ui.state.db.project("shop").unwrap().goal, "Sell");
 
-    // A window that has not drawn our own receipts yet is nobody else.
-    let old = ui.state.db.project("shop").unwrap().remote.clone().unwrap();
-    for name in ["Once", "Twice", "Thrice"] {
+    // A window that has not drawn our own receipts yet is nobody else. That holds for what it shows
+    // now, and for the version from before the other person's change.
+    let now = ui.state.db.project("shop").unwrap().remote.clone().unwrap();
+    for (name, rev) in [
+        ("Once", &old.rev),
+        ("Twice", &old.rev),
+        ("Thrice", &now.rev),
+        ("Again", &old.rev),
+    ] {
         let live = ui.state.live.as_mut().unwrap();
-        let input = json!({"id": old.id, "expected": old.rev, "name": name});
-        live.send("project.save", old.rev.clone(), input);
-        until(&mut ui, name, async |s| {
-            s.queued == 0 && s.db.project("shop").is_some_and(|p| p.name == name)
-        })
-        .await;
+        let input = json!({"id": old.id, "expected": rev, "name": name});
+        live.send("project.save", rev.clone(), input);
+        let saved = format!(
+            "SELECT count(*) FROM projects WHERE workspace_id=$1 AND name='{name}' \
+             AND target_date IS NULL AND goal='Sell' AND health='at_risk'"
+        );
+        until(&mut ui, name, async |_| stack.count(&saved).await == 1).await;
     }
 }
 
