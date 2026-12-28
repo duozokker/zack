@@ -170,7 +170,9 @@ fn open(case: &Case) -> Runtime<State> {
         (i.leading, i.trailing, i.height) = (i.leading / k, i.trailing / k, i.height / k);
         rt.set_chrome_insets(i);
     }
-    rt.update(|s, tx| s.poll(0.0, tx));
+    rt.update(|s, tx| {
+        s.poll(0.0, tx);
+    });
     for _ in 0..3 {
         rt.frame(0.0);
     }
