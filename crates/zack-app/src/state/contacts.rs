@@ -50,6 +50,8 @@ pub struct Contacts {
     pub phone: TextEdit,
     /// The four fields as they were before anybody typed in them.
     was: [String; 4],
+    seen: Option<sync::Seen>,
+    note_seen: Option<sync::Seen>,
     pub step: TextEdit,
     pub note: TextEdit,
     pub meeting: bool,
@@ -77,6 +79,8 @@ impl Default for Contacts {
             email: TextEdit::default(),
             phone: TextEdit::default(),
             was: Default::default(),
+            seen: None,
+            note_seen: None,
             step: TextEdit::default(),
             note: TextEdit::default(),
             meeting: false,
@@ -115,8 +119,13 @@ impl Contacts {
         std::array::from_fn(|n| typed[n] != self.was[n].trim())
     }
     /// The contact changed underneath. What is being typed stays, every other field shows the news.
-    fn follow(&mut self, c: &Contact) {
+    fn follow(&mut self, c: &Contact, latest: Option<sync::Seen>) {
         let touched = self.touched();
+        if let Some(latest) = latest {
+            self.seen
+                .get_or_insert_default()
+                .follow(&latest, WIRE, touched);
+        }
         for n in (0..4).filter(|n| !touched[*n]) {
             let new = fields(c)[n];
             if self.was[n] != new {
@@ -600,7 +609,8 @@ impl State {
     pub(super) fn repair_contacts(&mut self) {
         match self.contacts.open.as_ref().map(|id| self.db.contact(id)) {
             Some(Some(c)) => {
-                self.contacts.follow(c);
+                let latest = self.live.as_ref().map(|h| h.seen(&c.id));
+                self.contacts.follow(c, latest);
                 let fix = self.contacts.fix.take();
                 self.contacts.fix = fix.filter(|id| c.notes.iter().any(|n| n.id == *id));
             }
@@ -634,14 +644,21 @@ impl State {
             id: c.id.clone(),
             rev: "0".into(),
         });
-        self.send("contact.save", Some(known), patch);
+        let seen = patch
+            .as_object()
+            .filter(|p| WIRE.iter().any(|k| p.contains_key(*k)))
+            .and_then(|_| self.contacts.seen.clone());
+        self.send_seen("contact.save", Some(known), patch, seen);
     }
     fn patch_note(&mut self, n: &Note, patch: Value) {
         let known = Remote {
             id: n.id.clone(),
             rev: n.rev.clone(),
         };
-        self.send("note.save", Some(known), patch);
+        let seen = patch
+            .get("text")
+            .and_then(|_| self.contacts.note_seen.take());
+        self.send_seen("note.save", Some(known), patch, seen);
     }
     fn new_note(&self, at: String, text: String) -> Note {
         Note {
@@ -939,6 +956,7 @@ impl State {
                     (self.contacts.meeting, self.contacts.day) = (false, 0);
                 }
                 let c = self.db.contact(&id).cloned().unwrap_or(c);
+                self.contacts.seen = self.live.as_ref().map(|h| h.seen(&id));
                 self.contacts.load(&c);
                 self.contacts.on = true;
                 self.contacts.cur = id.clone();
@@ -1100,6 +1118,7 @@ impl State {
                 let Some((_, n)) = self.note(&id) else {
                     return;
                 };
+                self.contacts.note_seen = self.live.as_ref().map(|h| h.seen(&id));
                 self.contacts.words = TextEdit::new(n.text);
                 self.contacts.fix = Some(id);
                 self.contacts.focus = Some("contact-fix");

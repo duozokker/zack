@@ -3,7 +3,7 @@ use crate::model::*;
 use crate::state::contacts::ContactAct;
 use crate::state::*;
 use crate::theme::{Accent, Theme};
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent, KeyFallback, Mods, Tx};
 
 enum K<'a> {
     Char(&'a str),
@@ -44,9 +44,64 @@ fn digit(k: &K) -> Option<usize> {
     }
 }
 
+/// Fields in which Enter starts a new line.
+const LINES: [&str; 3] = ["new-details", "issue-desc", "block-edit"];
+/// Whether this key runs a command here. A held key may type and move, but it runs nothing twice:
+/// Enter would answer one question after the other.
+fn commands(s: &State, k: &K, e: &KeyEvent, tx: &Tx) -> bool {
+    // These layers take the keys themselves, whatever field lies behind them.
+    let layer = matches!(
+        s.ov,
+        Some(Overlay::Menu(_) | Overlay::Peek { .. } | Overlay::Theme | Overlay::Keys)
+    );
+    if e.is_command('k') {
+        true
+    } else if tx.text_focused() && !layer {
+        let line = tx.focused().is_some_and(|f| LINES.contains(&f));
+        matches!(k, K::Esc) || (matches!(k, K::Enter) && (e.mods.cmd || !line))
+    } else {
+        step(k) == 0 && !matches!(k, K::Left | K::Right | K::Tab | K::Other)
+    }
+}
+/// A layer uses up every key. One that was meant for the question behind it says so.
+fn behind(s: &mut State, k: &K, tx: &mut Tx) -> bool {
+    let answers = digit(k).is_some() || matches!(k, K::Enter | K::Char("e" | "E" | "h" | "H"));
+    if answers && s.screen == Screen::Inbox && s.open.is_none() {
+        s.tell_covered(tx);
+    }
+    true
+}
+
+/// The only keys that go through while a broken-off reply holds the keyboard: they close or hide the
+/// window, or are nothing but a modifier or a lock. Any other key does nothing, known here or not.
+fn passes(e: &KeyEvent, tx: &Tx) -> bool {
+    let window = matches!(
+        tx.key_fallback(),
+        Some(KeyFallback::Close | KeyFallback::Minimize | KeyFallback::WindowMenu)
+    );
+    let app = matches!(e.key, Key::Command('q' | 'w' | 'h' | 'm'));
+    let alone = matches!(
+        e.key,
+        Key::Modifier { .. } | Key::CapsLock | Key::NumLock | Key::ScrollLock
+    );
+    window || app || alone
+}
+
 /// `on_key_capture`: true means the key is used up.
 pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     let k = key(e);
+    if s.broken().is_some() && !passes(e, tx) {
+        if matches!(k, K::Esc) && e.mods == Mods::default() && !tx.key_repeat() {
+            tx.instant();
+            s.go_on();
+        } else {
+            s.held_back(e.is_command('c'), tx);
+        }
+        return true;
+    }
+    if tx.key_repeat() && commands(s, &k, e, tx) {
+        return true;
+    }
     let mut go = |s: &mut State, a: Act| {
         s.pointer = false;
         tx.instant();
@@ -91,6 +146,10 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     let on_button = tx.focused().is_some() && matches!(k, K::Enter | K::Char(" "));
     if on_button {
         return false;
+    }
+    // The team sheet is a layer like the others: what lies behind it takes no keys.
+    if s.team && !matches!(k, K::Esc | K::Left | K::Right | K::Tab | K::Other) {
+        return behind(s, &k, tx);
     }
     let now = tx.clock();
     if s.chord_take(now)
@@ -214,8 +273,9 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
                         tx.instant();
                         tx.scroll_into_view(format!("row-{next}"));
                     }
+                    return true;
                 }
-                true
+                behind(s, k, tx)
             }
         },
         Overlay::Theme => {
@@ -237,7 +297,7 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
             if matches!(k, K::Char("?")) {
                 return go(s, Act::CloseOverlay);
             }
-            true
+            behind(s, k, tx)
         }
         Overlay::Conflict(_) if matches!(k, K::Char("z" | "Z")) && s.can_restore_conflict() => {
             go(s, Act::Undo { sure: true })
@@ -267,6 +327,9 @@ fn inbox(s: &mut State, k: &K, tx: &mut Tx) -> bool {
         let mut all: Vec<String> = s.db.inbox.iter().map(|a| a.id.clone()).collect();
         if !s.fold_quiet {
             all.extend(s.db.quiet.iter().map(|q| q.id.clone()));
+        }
+        if all.is_empty() {
+            return true;
         }
         let at = s
             .item
