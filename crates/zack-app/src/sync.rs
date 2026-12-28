@@ -87,12 +87,18 @@ impl Handle {
         key
     }
     /// Send work back: the sentence first, then the move. If the sentence is refused, the move is
-    /// dropped with it, so nobody starts again without knowing why. Returns both keys.
-    pub fn send_back(&mut self, issue: &Remote, text: &str) -> [String; 2] {
+    /// dropped with it, so nobody starts again without knowing why. `replaces` is the refused
+    /// sentence this one stands for. Returns both keys.
+    pub fn send_back(
+        &mut self,
+        issue: &Remote,
+        text: &str,
+        replaces: Option<String>,
+    ) -> [String; 2] {
         let comment = json!(uuid::Uuid::new_v4());
         let key = after_comment(&comment).unwrap_or_default();
         let input = json!({"id": comment, "issue": issue.id, "body": text});
-        let first = self.send("issue.comment", "0".into(), input);
+        let first = self.send_replacing("issue.comment", "0".into(), input, replaces);
         let input = json!({"id": issue.id, "expected": issue.rev, "status": "todo"});
         self.submit(Cmd::Write(
             Pending {

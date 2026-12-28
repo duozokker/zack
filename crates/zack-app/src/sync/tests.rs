@@ -2633,6 +2633,17 @@ fn work_never_goes_back_without_its_sentence() {
     wait(&mut ui, "an empty queue", |_| kept(&device).0 == 0);
     let all = wrote(&fake);
     assert!(all.iter().all(|w| w.0 == "issue.comment"), "{all:?}");
+
+    // The words stand in the field again, and sending them once more takes the work along.
+    assert_eq!(ui.state.reply[I1].text, "The test is missing");
+    fake.lock().unwrap().denied.clear();
+    ui.update(|s, tx| s.run(Act::Reply(I1.into()), tx));
+    wait(&mut ui, "both writes", |_| {
+        wrote(&fake).len() > all.len() + 1
+    });
+    let names: Vec<String> = wrote(&fake).into_iter().map(|w| w.0).collect();
+    assert_eq!(names[all.len()..], ["issue.comment", "issue.transition"]);
+    wait(&mut ui, "nothing left over", |_| kept(&device) == (0, 0));
 }
 
 #[test]

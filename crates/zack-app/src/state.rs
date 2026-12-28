@@ -324,6 +324,10 @@ pub struct State {
     conflicts: VecDeque<Pending>,
     kept: Option<Box<Pending>>,
     refused_comments: VecDeque<Pending>,
+    /// The card each sentence of a send-back was written on, by the key of its comment.
+    sent_back: HashMap<String, String>,
+    /// The refused sentence that stands in the field of a card again.
+    resend: HashMap<String, String>,
     editing_comment: Option<String>,
     pub key_name: TextEdit,
     pub key_value: SecretInput,
@@ -431,6 +435,8 @@ impl State {
             conflicts: VecDeque::new(),
             kept: None,
             refused_comments: VecDeque::new(),
+            sent_back: HashMap::new(),
+            resend: HashMap::new(),
             editing_comment: None,
             key_name: TextEdit::default(),
             key_value: SecretInput::default(),
@@ -745,7 +751,8 @@ impl State {
                 return self.send("issue.transition", Some(issue), json!({"status": "done"}));
             };
             if let Some(live) = &mut self.live {
-                let keys = live.send_back(&issue, text);
+                let keys = live.send_back(&issue, text, self.resend.remove(&ask.id));
+                self.sent_back.insert(keys[0].clone(), ask.id.clone());
                 if let Some(step) = self.undo.last_mut() {
                     step.2.extend(keys);
                 }
@@ -1347,6 +1354,15 @@ impl State {
                         {
                             self.toast = None;
                         }
+                    } else if let Some(ask) = self.sent_back.remove(&write.key) {
+                        // The move went with it, so the card is there again, and so are its words.
+                        let body = write.input["body"].as_str().unwrap_or_default();
+                        let reply = self.reply.entry(ask.clone()).or_default();
+                        if reply.text.is_empty() {
+                            *reply = TextEdit::new(body);
+                        }
+                        self.resend.insert(ask, write.key);
+                        self.say(text, ToastAct::None);
                     } else if write.op == "issue.comment" {
                         self.refused_comments.push_back(write);
                         self.offer_comment();

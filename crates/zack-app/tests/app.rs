@@ -123,7 +123,9 @@ fn a_free_answer_on_a_shared_issue_says_who_reads_it() {
     const LINE: &str = "Everyone who can see Z-38 can read this.";
     let shown = |ui: &Ui, line: &str| {
         let all = ui.0.elements();
-        all.iter().any(|e| e.text.as_deref() == Some(line))
+        // What was just removed is still in the list while it fades.
+        all.iter()
+            .any(|e| !e.exiting && e.text.as_deref() == Some(line))
     };
     let mut ui = Ui::new();
     ui.keys("j");

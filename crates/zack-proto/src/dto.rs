@@ -984,7 +984,7 @@ pub struct Issue {
     )]
     #[schemars(with = "Time")]
     pub expires_at: Option<Time>,
-    /// An open issue blocks this one.
+    // An open issue blocks this one. No description in the schema: `issue.update` is near its limit.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -992,7 +992,7 @@ pub struct Issue {
     )]
     #[schemars(with = "bool")]
     pub blocked: Option<bool>,
-    /// Somebody could start this now.
+    // Somebody could start this now.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
