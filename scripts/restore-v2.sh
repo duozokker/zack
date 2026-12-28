@@ -17,10 +17,10 @@ BEGIN
     IF EXISTS (
         SELECT FROM pg_catalog.pg_class c
         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-        WHERE c.relkind IN ('r', 'p', 'f', 'm')
+        WHERE c.relkind IN ('r', 'p', 'f', 'm', 'v', 'S')
           AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
     ) THEN
-        RAISE EXCEPTION 'Restore requires an empty database. User tables already exist.';
+        RAISE EXCEPTION 'Restore requires an empty database. User tables, views or sequences already exist.';
     END IF;
 END $$;
 SQL

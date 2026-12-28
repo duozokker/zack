@@ -92,6 +92,16 @@ async fn postgres_inventory_and_tenant_isolation() -> Result<(), Box<dyn std::er
 #[tokio::test]
 async fn a_queued_migration_yields_to_readers_and_retries() -> Result<(), Box<dyn std::error::Error>>
 {
+    competing_migration(false).await
+}
+
+#[tokio::test]
+async fn a_migration_retries_when_postgres_picks_it_as_deadlock_victim()
+-> Result<(), Box<dyn std::error::Error>> {
+    competing_migration(true).await
+}
+
+async fn competing_migration(deadlock: bool) -> Result<(), Box<dyn std::error::Error>> {
     use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
     use tokio::time::{Duration, sleep, timeout};
     let Ok(url) = std::env::var("DATABASE_URL") else {
@@ -109,16 +119,26 @@ async fn a_queued_migration_yields_to_readers_and_retries() -> Result<(), Box<dy
     std::fs::create_dir(&dir)?;
     std::fs::write(
         dir.join("0001_lock.sql"),
-        "ALTER TABLE notification_outbox ADD COLUMN queued boolean",
+        "SELECT nextval('attempts');
+         LOCK TABLE second_table IN ACCESS EXCLUSIVE MODE;
+         ALTER TABLE notification_outbox ADD COLUMN queued boolean",
     )?;
     let pool = PgPoolOptions::new()
         .max_connections(3)
         .connect_with(url.parse::<PgConnectOptions>()?.database(&name))
         .await?;
-    sqlx::query("CREATE TABLE notification_outbox(id uuid)")
-        .execute(&pool)
-        .await?;
+    sqlx::raw_sql(
+        "CREATE SEQUENCE attempts;
+        CREATE TABLE second_table(id uuid);
+        CREATE TABLE notification_outbox(id uuid)",
+    )
+    .execute(&pool)
+    .await?;
     let mut holder = pool.begin().await?;
+    // The migration must detect a cycle before the competing transaction.
+    sqlx::query("SET LOCAL deadlock_timeout='8s'")
+        .execute(&mut *holder)
+        .await?;
     sqlx::query("SELECT FROM notification_outbox")
         .execute(&mut *holder)
         .await?;
@@ -130,18 +150,34 @@ async fn a_queued_migration_yields_to_readers_and_retries() -> Result<(), Box<dy
             }
             Ok::<_,sqlx::Error>(())
         }).await??;
-        // The first ALTER must time out before the original reader releases its lock.
-        timeout(
-            Duration::from_millis(2700),
-            sqlx::query("SELECT FROM notification_outbox").execute(&pool),
-        )
-        .await??;
+        if deadlock {
+            // Hold the first table and request the one locked by the
+            // migration. Postgres must cancel its ALTER with 40P01.
+            sqlx::query("SELECT FROM second_table")
+                .execute(&mut *holder)
+                .await?;
+        } else {
+            // The first ALTER must time out before the original reader releases its lock.
+            timeout(
+                Duration::from_millis(2700),
+                sqlx::query("SELECT FROM notification_outbox").execute(&pool),
+            )
+            .await??;
+        }
         holder.commit().await?;
         Ok::<_, Box<dyn std::error::Error>>(())
     };
     let (result, reader) = tokio::join!(migrating, read);
     reader?;
     result?;
+    // Sequences survive transaction rollback. Check that the migration
+    // actually ran again instead of succeeding on its first try.
+    assert!(
+        sqlx::query_scalar::<_, i64>("SELECT last_value FROM attempts")
+            .fetch_one(&pool)
+            .await?
+            >= 2
+    );
     sqlx::query("SELECT queued FROM notification_outbox")
         .execute(&pool)
         .await?;

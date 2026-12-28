@@ -2123,26 +2123,38 @@ async fn queued_writes_check_the_restore_counter_but_committed_retries_still_rep
 /// Count SQLx executions in this request future, independent of other
 /// workspaces, pool maintenance and machine speed. Never record query text.
 async fn within_budget<T>(name: &str, max: usize, request: impl Future<Output = T>) -> T {
-    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-    use tracing::instrument::WithSubscriber;
+    use std::{cell::Cell, sync::Once};
     use tracing_subscriber::{
         Layer, Registry,
+        filter::Targets,
         layer::{Context, SubscriberExt},
+        util::SubscriberInitExt,
     };
 
-    struct Count(Arc<AtomicUsize>);
+    tokio::task_local! { static QUERIES: Cell<usize>; }
+    struct Count;
     impl Layer<Registry> for Count {
         fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, Registry>) {
             if event.metadata().target() == "sqlx::query" {
-                self.0.fetch_add(1, Relaxed);
+                let _ = QUERIES.try_with(|n| n.set(n.get() + 1));
             }
         }
     }
 
-    let count = Arc::new(AtomicUsize::new(0));
-    let subscriber = Registry::default().with(Count(count.clone()));
-    let response = request.with_subscriber(subscriber).await;
-    let used = count.load(Relaxed);
+    // SQLx checks both the log facade and tracing before emitting a
+    // statement event. Register once and scope only the count to this task.
+    static REGISTER: Once = Once::new();
+    REGISTER.call_once(|| {
+        Registry::default()
+            .with(Count)
+            .with(Targets::new().with_target("sqlx::query", tracing::Level::DEBUG))
+            .init();
+    });
+    let (response, used) = QUERIES
+        .scope(Cell::new(0), async {
+            (request.await, QUERIES.with(Cell::get))
+        })
+        .await;
     eprintln!("{name} executed {used} statements (budget {max})");
     assert!(
         (1..=max).contains(&used),

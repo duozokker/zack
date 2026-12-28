@@ -63,14 +63,16 @@ pub enum Output {
     SecretMap(SecretMap),
 }
 
-const MIGRATION_ATTEMPTS: usize = 4;
+// With 2 s lock waits and pauses of 0.5, 1, 2 and then 4 s this is
+// 59.5 s of contention. Do not time out a successful long backfill.
+const MIGRATION_ATTEMPTS: usize = 12;
 
 #[derive(Debug, thiserror::Error)]
 pub enum MigrationFailure {
     #[error(transparent)]
     Sql(#[from] MigrateError),
     #[error(
-        "could not acquire a migration lock in {MIGRATION_ATTEMPTS} attempts (2 s each). Retry after the competing transaction finishes. {0}"
+        "migration lock contention persisted after {MIGRATION_ATTEMPTS} attempts. Retry after the competing transaction finishes. {0}"
     )]
     Busy(#[source] MigrateError),
 }
@@ -95,15 +97,18 @@ pub async fn run_migrations(pool: &PgPool, path: &Path) -> Result<(), MigrationF
             Ok(()) => return Ok(()),
             Err(error) => {
                 let busy = matches!(&error, MigrateError::Execute(e)|MigrateError::ExecuteMigration(e,_)
-                    if e.as_database_error().and_then(|d| d.code()).as_deref()==Some("55P03"));
+                    if matches!(e.as_database_error().and_then(|d| d.code()).as_deref(),
+                        Some("55P03" | "40P01")));
                 if !busy {
                     return Err(error.into());
                 }
                 if attempts == MIGRATION_ATTEMPTS {
                     return Err(MigrationFailure::Busy(error));
                 }
-                // Allow readers queued behind the DDL to run between attempts.
-                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                // SQLx retries only unapplied files. A deadlock victim has
+                // already rolled back, so let old readers finish before retrying.
+                let pause = 500_u64 << (attempts - 1).min(3);
+                tokio::time::sleep(std::time::Duration::from_millis(pause)).await;
             }
         }
     }

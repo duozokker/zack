@@ -54,10 +54,29 @@ async fn activate(app: &App, ws: Id, on: bool) -> Result<(), ErrorCode> {
     tx.commit().await.map_err(db)
 }
 
-async fn start(app: &App) -> Result<Option<Id>, ErrorCode> {
+#[derive(Debug)]
+enum WorkerError {
+    Storage,
+    Installation,
+}
+
+impl From<ErrorCode> for WorkerError {
+    fn from(code: ErrorCode) -> Self {
+        match code {
+            Unavailable => Self::Storage,
+            _ => Self::Installation,
+        }
+    }
+}
+
+async fn start(app: &App) -> Result<Option<Id>, WorkerError> {
     let on = audience(app).is_some();
     let Some(ws) = app.home().await? else {
-        return if on { Err(NotFound) } else { Ok(None) };
+        return if on {
+            Err(WorkerError::Installation)
+        } else {
+            Ok(None)
+        };
     };
     activate(app, ws, on).await?;
     prune(app, ws).await?;
@@ -77,7 +96,10 @@ async fn start(app: &App) -> Result<Option<Id>, ErrorCode> {
         .map_err(db)?;
         drop(tx);
         if !known {
-            connect(app, ws, None, Secret::new(value.clone())?).await?;
+            // Provisioning can contact Slack. Preserve its longer cooldown.
+            connect(app, ws, None, Secret::new(value.clone())?)
+                .await
+                .map_err(|_| WorkerError::Installation)?;
         }
     }
     Ok(Some(ws))
@@ -117,15 +139,16 @@ pub(crate) async fn run(app: Arc<App>, mut stop: watch::Receiver<bool>) {
     while !*stop.borrow() {
         let result = tokio::spawn(worker(app.clone(), stop.clone())).await;
         app.slack.heartbeat.store(0, Ordering::Release);
-        if matches!(result, Ok(Ok(()))) {
-            return;
-        }
-        tracing::warn!("Slack worker unavailable, restarting");
-        let delay = if result.is_err() { 2 } else { 30 };
+        let delay = match result {
+            Ok(Ok(())) => return,
+            Ok(Err(WorkerError::Installation)) => 30,
+            Ok(Err(WorkerError::Storage)) | Err(_) => 2,
+        };
+        tracing::warn!(delay, "Slack worker unavailable, restarting");
         tokio::select! {_=stop.changed()=>return,_=tokio::time::sleep(Duration::from_secs(delay))=>{}}
     }
 }
-async fn worker(app: Arc<App>, mut stop: watch::Receiver<bool>) -> Result<(), ErrorCode> {
+async fn worker(app: Arc<App>, mut stop: watch::Receiver<bool>) -> Result<(), WorkerError> {
     let mut hints = app.core.subscribe_hints();
     let Some(ws) = start(&app).await? else {
         // Disabled installations still accumulate skipped rows.
