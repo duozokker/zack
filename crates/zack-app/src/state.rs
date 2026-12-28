@@ -1959,7 +1959,10 @@ impl State {
                 };
                 self.issue_menu(p, ids, &anchor);
             }
-            Act::Status(ids, st) => self.set_status(ids, st),
+            Act::Status(ids, st) => match st.writes() {
+                Some(stored) => self.write_status(ids, stored),
+                None => self.set_status(ids, st),
+            },
             Act::Priority(ids, p) => {
                 let name = PRIORITY[p as usize];
                 let done = self.set(
@@ -2509,61 +2512,30 @@ impl State {
     }
 
     fn set_status(&mut self, ids: Vec<String>, st: St) {
-        let Some(stored) = st.writes() else {
-            // Needs you and Blocked follow from questions and relations, so ask for one.
-            let Some(id) = ids.first().cloned() else {
-                return;
-            };
-            if self.db.issue(&id).is_none_or(|i| i.draft) {
-                return self.say("Approve the draft first", ToastAct::None);
-            }
-            if st == St::Needs {
-                self.question.clear();
-                self.ov = Some(Overlay::Question { issue: id });
-            } else {
-                let items = self
-                    .db
-                    .issues
-                    .iter()
-                    .filter(|i| i.id != id && !i.draft && i.st != St::Done)
-                    .map(|i| MenuItem {
-                        glyph: Glyph::Ring(i.st),
-                        text: format!("{} {}", i.id, i.title),
-                        on: false,
-                        act: Act::Block(id.clone(), i.id.clone()),
-                    })
-                    .collect();
-                self.menu("Blocked by", &format!("row-{id}"), items);
-            }
+        // Needs you and Blocked follow from questions and relations, so ask for one.
+        let Some(id) = ids.first().cloned() else {
             return;
         };
-        let done = self.set(
-            &ids,
-            format!("moved to {}", st.name()),
-            |_, i| format!("changed status from {} to {}", i.st.name(), st.name()),
-            |i| {
-                i.stored = stored;
-                i.unmet = false;
-            },
-        );
-        // An open question or blocker still decides what is shown. Say so instead of looking broken.
-        if let [id] = &done[..]
-            && let Some(i) = self.db.issue(id)
-            && i.st != st
-        {
-            let why = if i.st == St::Needs {
-                "a question is still open"
-            } else {
-                "another issue still blocks it"
-            };
-            self.say(
-                format!("{id} is set to {}, but {why}", st.name()),
-                ToastAct::Undo,
-            );
+        if self.db.issue(&id).is_none_or(|i| i.draft) {
+            return self.say("Approve the draft first", ToastAct::None);
         }
-        for id in done {
-            let r = self.remote(&id);
-            self.send("issue.transition", r, json!({"status": stored.wire()}));
+        if st == St::Needs {
+            self.question.clear();
+            self.ov = Some(Overlay::Question { issue: id });
+        } else {
+            let items = self
+                .db
+                .issues
+                .iter()
+                .filter(|i| i.id != id && !i.draft && i.st != St::Done)
+                .map(|i| MenuItem {
+                    glyph: Glyph::Ring(i.st),
+                    text: format!("{} {}", i.id, i.title),
+                    on: false,
+                    act: Act::Block(id.clone(), i.id.clone()),
+                })
+                .collect();
+            self.menu("Blocked by", &format!("row-{id}"), items);
         }
     }
 

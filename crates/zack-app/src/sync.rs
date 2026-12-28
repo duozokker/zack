@@ -874,7 +874,9 @@ impl Worker {
                 .unwrap_or("The server refused it")
                 .to_string()),
             Err(Fail::Lost(why)) => Err(why.into()),
-            Err(Fail::Later(_) | Fail::Uncertain | Fail::Reset) => Err("Offline".into()),
+            // Something came back, or half of it.
+            Err(Fail::Uncertain) => Err("The server gave no usable answer".into()),
+            Err(Fail::Later(_) | Fail::Reset) => Err("Offline".into()),
         };
         self.tell(News::Reply(token, answer));
     }
@@ -1039,6 +1041,15 @@ impl Worker {
                         return Err(lost);
                     }
                     self.stale = true;
+                    // A relation touches no field, so any newer revision will do. Its receipt names none,
+                    // which makes the second one of an issue stale every time.
+                    if e["code"] == "stale_revision"
+                        && p.op == "issue.relate"
+                        && let Some(rev) = e["current_rev"].as_str().filter(|r| *r != p.base_rev)
+                    {
+                        self.store.rebase(&p, rev).map_err(sql)?;
+                        continue;
+                    }
                     if e["code"] == "stale_revision"
                         && (matches!(p.op.as_str(), "issue.update" | "issue.transition")
                             || store::whole(&p.op).is_some())
@@ -1981,7 +1992,12 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
                 .map(|d| d.format("%b %-d %Y").to_string())
                 .unwrap_or_default(),
             archived: d["archived"] == true,
-            quiet: d["quiet"] == true,
+            quiet: d["quiet"].is_string(),
+            quiet_since: d["quiet"]
+                .as_str()
+                .and_then(date)
+                .map(short)
+                .unwrap_or_default(),
             remote: remote(r),
         });
     }

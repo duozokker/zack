@@ -32,7 +32,7 @@ fn full() -> Vec<Row> {
             "project",
             "p0",
             json!({"slug": "old", "name": "Old", "tier": "firma", "health": "unknown",
-                "archived": true, "quiet": true}),
+                "archived": true, "quiet": "2026-12-12"}),
         ),
         row(
             "milestone",
@@ -114,6 +114,8 @@ fn an_archived_project_keeps_its_name_and_leaves_the_lists() {
     let db = db(full());
     let old = db.project("old").unwrap();
     assert!(old.archived && old.quiet);
+    assert_eq!(old.quiet_since, "Dec 12");
+    assert!(!db.project("shop").unwrap().quiet);
     let shown: Vec<_> = db.active().map(|p| &*p.id).collect();
     assert_eq!(shown, ["shop"]);
 }
