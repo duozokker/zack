@@ -24,6 +24,8 @@ zeroize.workspace = true
 reqwest.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+# Pages repeat their style and wordmark. Compressed they are about 4 kB.
+tower-http = { version = "0.6", default-features = false, features = ["compression-gzip"] }
 
 # `tests/full_stack_e2e.rs` drives the real server with the real clients.
 [dev-dependencies]

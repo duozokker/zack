@@ -339,8 +339,8 @@ fn everywhere(s: &State, row: &dyn Fn(&'static str, u8, &str, Act) -> Row) -> Ve
     }
     if s.demo {
         v.push(word(
-            &["server", "sign in", "anmelden"],
-            row("connect", 2, "Connect a workspace", Act::Connect),
+            &["connect", "server", "workspace", "anmelden"],
+            row("connect", 2, "Sign in", Act::SignIn),
         ));
     }
     v.extend([
@@ -349,12 +349,6 @@ fn everywhere(s: &State, row: &dyn Fn(&'static str, u8, &str, Act) -> Row) -> Ve
             8,
             "Demo: toggle offline state",
             Act::ToggleOffline,
-        ),
-        row(
-            "demo.unbound",
-            8,
-            "Demo: toggle unbound app",
-            Act::ToggleBound,
         ),
         row(
             "demo.reset",
