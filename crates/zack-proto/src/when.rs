@@ -1,14 +1,18 @@
-//! Reads a day out of a sentence, German and English. A day anywhere in a sentence can be
-//! anything, so only a deadline counts:
+//! Reads a day out of a sentence, German and English, in two levels.
 //!
-//! - The words of the day end the text, in German a verb may follow ("bis Freitag abschicken"),
-//!   or they start it with a colon ("Morgen: ...").
-//! - A calendar date needs a word such as "by" or "am" in front.
-//! - A weekday on its own follows a word with a small first letter: "report friday", not
-//!   "Mrs Friday".
-//! - What is only half understood is left whole, and questions, ranges and negations have no date.
+//! **Taken** ([`Found::taken`]) without asking, only where the sentence asks for that day:
 //!
-//! A missing date is typed in a second, a wrong one is found too late.
+//! - a deadline word stands next to it: "by", "due", "until", "bis", "fällig", "Frist",
+//! - or it says how far off it is: "in 3 days", "in 4 Tagen",
+//! - or the bare day starts or ends a line that tells nothing: "Call Bob tomorrow".
+//!
+//! Never where the line is about what already happened.
+//!
+//! **Offered** is everything else that reads as a date, also in a question or next to a "not". The
+//! words stay, and one key takes it.
+//!
+//! **Neither**: ranges, two days that contradict each other or stand side by side, amounts and
+//! versions. A missing date is typed in a second, a wrong one is found too late.
 
 use crate::Date;
 use chrono::{Datelike, Days, Weekday};
@@ -21,24 +25,20 @@ pub struct Found {
     pub range: Range<usize>,
     /// The input without `range`.
     pub rest: String,
+    /// The line asks for this day. If not, it is only offered.
+    pub taken: bool,
 }
 
 /// The day a text is due, never one before `today`.
 pub fn find(text: &str, today: Date) -> Option<Found> {
     let words = words(text);
-    if text.contains(['?', '？']) || negated(&words) || spans(&words) {
+    if spans(&words) {
         return None;
     }
-    // What could be read from each place on, with the words that lead up to it.
-    let phrases = || {
-        (0..words.len()).filter_map(|at| {
-            let phrase = phrase(&words, at, today)?;
-            Some(Phrase {
-                first: lead(&words, at),
-                ..phrase
-            })
-        })
-    };
+    let phrases = phrases(&words, today);
+    if phrases.iter().any(|p| p.clash) || ranged(&words, &phrases) {
+        return None;
+    }
     let written = words.iter().rposition(|w| !w.text.is_empty())?;
     let ends = |p: &Phrase| {
         let one_more = p.last + 1 == written;
@@ -46,20 +46,207 @@ pub fn find(text: &str, today: Date) -> Option<Found> {
             || one_more && german(&words[p.first..=p.last]) && verb(text, &words[written])
     };
     let opens = |p: &Phrase| p.first == 0 && words[p.last].punct.starts_with(':');
-    // The first place is the longest phrase: a shorter part of a refused one never counts.
-    let taken = |p: Phrase| {
-        let day = p.day.filter(|d| *d >= today)?;
-        meant(text, &words, &p).then_some((p.first, p.end, day))
-    };
-    let (first, end, day) = phrases()
-        .find(ends)
-        .and_then(taken)
-        .or_else(|| phrases().find(opens).and_then(taken))?;
-    let range = cut(text, words[first].start, end);
+    // Two days side by side, "Freitag in einer Woche", are half understood.
+    let beside = |a: &Phrase, b: &Phrase| a.last + 1 == b.at && words[a.last].punct.is_empty();
+    let whole = |p: &&Phrase| !phrases.iter().any(|q| beside(p, q) || beside(q, p));
+    // The day at the end is the likeliest, then one that starts the line with a colon.
+    let mut ordered: Vec<&Phrase> = phrases.iter().filter(whole).collect();
+    ordered.sort_by_key(|p| (!ends(p), !opens(p)));
+    let meant: Vec<&Phrase> = ordered
+        .into_iter()
+        .filter(|p| p.day.is_some_and(|d| d >= today) && meant(text, &words, p))
+        .collect();
+    let sure = meant.iter().find(|p| asks_for(text, &words, p, ends(p)));
+    let p = sure.or_else(|| meant.first())?;
+    let range = cut(text, words[p.first].start, p.end);
     Some(Found {
-        day,
+        day: p.day?,
         rest: [&text[..range.start], &text[range.end..]].concat(),
         range,
+        taken: sure.is_some(),
+    })
+}
+
+/// Every day the words name, with the words that lead up to it. A shorter part of a longer one
+/// never counts.
+fn phrases(words: &[Word], today: Date) -> Vec<Phrase> {
+    let mut all = vec![];
+    let mut at = 0;
+    while at < words.len() {
+        let Some(p) = phrase(words, at, today) else {
+            at += 1;
+            continue;
+        };
+        at = p.last + 1;
+        if !otherwise(words, &p) {
+            all.push(Phrase {
+                first: lead(words, p.at),
+                ..p
+            });
+        }
+    }
+    all
+}
+
+/// What stands next to it makes it something else: an amount, a version, a time of day.
+fn otherwise(words: &[Word], p: &Phrase) -> bool {
+    let next = words
+        .get(p.last + 1)
+        .filter(|_| words[p.last].punct.is_empty())
+        .map_or("", |w| w.text.as_str());
+    // "Friday morning" and "friday week" are more than the day.
+    if among(next, TIMES_OF_DAY) || among(next, "week woche") {
+        return true;
+    }
+    if p.kind != Kind::Date {
+        return false;
+    }
+    let number = |w: &Word| {
+        w.text
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == '.' || c == '-')
+    };
+    let amount = number(&words[p.last]) && among(next, UNITS);
+    let mut front = p.at.checked_sub(1);
+    while front.is_some_and(|k| among(&words[k].text, ARTICLES)) {
+        front = front.and_then(|k| k.checked_sub(1));
+    }
+    let version = number(&words[p.at])
+        && front
+            .is_some_and(|k| among(&words[k].text, VERSIONS) || words[k].text.ends_with("version"));
+    amount || version
+}
+
+/// "4.5" without a year and without the dot that ends a German date: a date or a number.
+fn digits(words: &[Word], p: &Phrase) -> bool {
+    p.kind == Kind::Date && p.last == p.at && words[p.at].text.split('.').count() == 2
+}
+
+/// Whether the word before the day is one of `list`, articles and "spätestens" aside.
+fn asked_with(words: &[Word], p: &Phrase, list: &str) -> bool {
+    let mut k = p.at.checked_sub(1);
+    loop {
+        let Some(at) = k else { return false };
+        let word = &words[at];
+        // "Frist: 9.1." asks across its colon.
+        let joined = word.punct.is_empty() || word.punct == ":" && among(&word.text, NAMED);
+        if joined && among(&word.text, list) {
+            return true;
+        }
+        if !joined || !(among(&word.text, ARTICLES) || among(&word.text, BETWEEN)) {
+            return false;
+        }
+        k = at.checked_sub(1);
+    }
+}
+
+/// "2.1. bis 5.1.", "Monday - Friday", "today or tomorrow": neither day is the deadline.
+fn ranged(words: &[Word], phrases: &[Phrase]) -> bool {
+    let joins = |w: &Word| among(&w.text, "bis to till until und and or oder - – —");
+    let dated = |p: &Phrase| {
+        !digits(words, p) || words[p.at].punct.starts_with('.') || asked_with(words, p, GERMAN_ASKS)
+    };
+    let pair = phrases.windows(2).any(|pair| {
+        let (from, to) = (&pair[0], &pair[1]);
+        let between = &words[from.last + 1..to.at];
+        dated(from)
+            && matches!(words[from.last].punct.as_str(), "" | ".")
+            && between.iter().any(joins)
+            && between.iter().all(|w| {
+                joins(w)
+                    || among(&w.text, ARTICLES)
+                    || among(&w.text, LEADS)
+                    || among(&w.text, BETWEEN)
+            })
+    });
+    // "2. bis 8. März": the first end is only a number.
+    let short = phrases.iter().any(|p| {
+        let joint = (p.first..p.at)
+            .find(|k| joins(&words[*k]))
+            .unwrap_or(p.first);
+        p.kind == Kind::Date
+            && joint < p.at
+            && joins(&words[joint])
+            && joint.checked_sub(1).is_some_and(|k| {
+                words[k].punct.starts_with('.') && day_of_month(&words[k].text).is_some()
+            })
+    });
+    pair || short
+}
+
+/// Whether the line asks for this day, so that it is taken without a question.
+fn asks_for(text: &str, words: &[Word], p: &Phrase, ends: bool) -> bool {
+    // A question, a "not" or a "maybe" asks for nothing yet.
+    let open = text.contains(['?', '？'])
+        || negated(words)
+        || words
+            .iter()
+            .any(|w| among(&w.text, "maybe perhaps probably vielleicht eventuell wohl"));
+    if open || told(text, words) {
+        return false;
+    }
+    // "Bis Freitag!", "Till next week, Tom!" say goodbye.
+    let after: Vec<&Word> = words[p.last + 1..]
+        .iter()
+        .filter(|w| !w.text.is_empty())
+        .collect();
+    // A lone "Morgen" says good morning.
+    let alone = after.is_empty() && (p.first < p.at || words[p.at].text == "morgen");
+    let name = words[p.last].punct.starts_with(',') && matches!(after[..], [w] if !small(text, w));
+    if p.first == 0 && (alone || name) {
+        return false;
+    }
+    let led = |list: &str| words[p.first..p.at].iter().any(|w| among(&w.text, list));
+    // "Away until Monday" and "gültig bis Freitag" say how long, not by when.
+    if led("until till bis") && words.iter().any(|w| among(&w.text, LASTING)) {
+        return false;
+    }
+    if led(DEADLINE) || p.kind == Kind::Ahead {
+        // "bis 3.5 deckeln" may be a price.
+        return !digits(words, p) || words[p.at].punct.starts_with('.');
+    }
+    // "Montag GmbH": a weekday that starts the line needs its colon.
+    let leads = p.first == 0 && (p.kind == Kind::Soon || words[p.last].punct.starts_with(':'));
+    let bare = p.kind != Kind::Date && p.first == p.at && (ends || leads);
+    bare && !finite(words)
+}
+
+/// The line tells what happened. A day next to that is rarely a new deadline.
+fn told(text: &str, words: &[Word]) -> bool {
+    let strong = words.iter().any(|w| among(&w.text, PAST));
+    // "The book must be returned by Friday" asks.
+    let asked = words.iter().enumerate().any(|(k, w)| {
+        among(
+            &w.text,
+            "must should shall need needs muss müssen soll sollen bitte please",
+        ) || w.text == "to" && k > 0 && among(&words[k - 1].text, "has have")
+    });
+    let participle = |w: &Word| {
+        let t = w.text.as_str();
+        let long = t.chars().count() > 4;
+        // "shipped", but not "need" or "proceed".
+        let english = long && t.ends_with("ed") && !t.ends_with("eed");
+        let german = long
+            && small(text, w)
+            && t.ends_with('t')
+            && [
+                "ge", "be", "ver", "er", "abge", "ange", "aufge", "ausge", "einge", "zuge",
+            ]
+            .iter()
+            .any(|start| t.starts_with(start))
+            && !among(t, "bereit gesamt erst bericht");
+        english || german
+    };
+    strong || !asked && words.iter().any(participle)
+}
+
+/// Whether the line has a verb that tells something, and is not only a thing to do.
+fn finite(words: &[Word]) -> bool {
+    words.iter().any(|w| {
+        among(&w.text, SUBJECTS)
+            || among(&w.text, AUXILIARIES)
+            || w.text.ends_with("'s")
+            || w.text.ends_with("’s")
     })
 }
 
@@ -103,12 +290,16 @@ struct Phrase {
     /// None for a day that cannot be meant, such as one that just passed.
     day: Option<Date>,
     kind: Kind,
+    /// The weekday and the date next to it are different days.
+    clash: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
-    /// "today", "next week", "in 3 days".
+    /// "today", "next week".
     Soon,
+    /// "in 3 days".
+    Ahead,
     /// "friday" with nothing that makes it a day: it may be a name.
     Bare,
     /// "next friday", "diesen Freitag".
@@ -281,6 +472,7 @@ fn phrase(words: &[Word], i: usize, today: Date) -> Option<Phrase> {
             end: words[i + k].end,
             day,
             kind,
+            clash: false,
         })
     };
     let w = &words[i];
@@ -340,14 +532,16 @@ fn phrase(words: &[Word], i: usize, today: Date) -> Option<Phrase> {
                 .is_some_and(|w| among(&w.text, "den the") && w.punct.is_empty());
             let date = last + 1 + usize::from(article);
             if let Some(date) = words.get(date).and_then(|_| calendar(words, date, today)) {
-                // "übernächsten" and "next week" say which Friday, a weekday alone does not.
-                let exactly = after_next || tail.is_some();
+                // "this", "übernächsten" and "next week" say which Friday, a weekday alone
+                // does not.
+                let exactly = this || after_next || tail.is_some();
                 let agrees =
                     |d: &Date| d.weekday() == on && (!exactly || day.is_some_and(|x| x == *d));
                 return Some(Phrase {
                     at: i,
                     first: i,
                     day: date.day.filter(agrees),
+                    clash: date.day.is_some_and(|d| !agrees(&d)),
                     ..date
                 });
             }
@@ -365,7 +559,7 @@ fn phrase(words: &[Word], i: usize, today: Date) -> Option<Phrase> {
             "week" | "weeks" | "woche" | "wochen" => 7,
             _ => return None,
         };
-        return found(2, Kind::Soon, after(today, n * unit));
+        return found(2, Kind::Ahead, after(today, n * unit));
     }
 
     calendar(words, i, today)
@@ -382,6 +576,7 @@ fn calendar(words: &[Word], i: usize, today: Date) -> Option<Phrase> {
             end: words[i + k].end,
             day,
             kind: Kind::Date,
+            clash: false,
         })
     };
 
@@ -447,9 +642,40 @@ fn calendar(words: &[Word], i: usize, today: Date) -> Option<Phrase> {
 
 /// Words that lead up to a day and leave with it.
 const LEADS: &str = "bis am zum by on until till due fällig faellig spätestens spaetestens \
-    einschließlich";
-/// Of those, the ones that ask for a day. A calendar date needs one.
-const ASKS: &str = "bis am zum by on until till due";
+    einschließlich deadline frist";
+/// Of those, the ones that make it a deadline.
+const DEADLINE: &str = "bis by until till due fällig faellig spätestens spaetestens \
+    einschließlich deadline frist";
+/// Those that may stand before a colon.
+const NAMED: &str = "due fällig faellig deadline frist";
+/// Digits without a year are a date only after one of these.
+const GERMAN_ASKS: &str = "bis am zum fällig faellig spätestens spaetestens frist deadline";
+/// After a number these make it an amount.
+const UNITS: &str = "% prozent percent euro eur € dollar usd $ chf k mio mrd million millions \
+    millionen milliarden thousand tausend kg g mg t m cm mm km ml l liter litre litres meter \
+    meters mb gb tb kb ms s sec seconds sekunden h std stunden hour hours minuten minutes min \
+    mal times x punkte points stück pcs v volt w kw kwh °c °";
+/// Before digits with a dot these make them a version or a part of a text.
+const VERSIONS: &str = "v ver release build rev revision update firmware patch tag kapitel \
+    chapter abschnitt section § nr no punkt ziffer";
+const TIMES_OF_DAY: &str = "morning evening night afternoon noon früh frueh abend nachmittag \
+    vormittag mittag nacht morgen";
+/// Words that only stand in a line about the past.
+const PAST: &str = "was were been had did got went came met sent paid made left said saw took \
+    gave found told bought brought sold held kept ran wrote spoke began built spent lost won \
+    drove chose broke fell felt flew grew knew threw wore ate drank rang sang stood understood \
+    heard led lent meant slept sought taught caught fought thought war waren warst wart hatte \
+    hatten wurde wurden kam kamen ging gingen lief liefen gab gaben traf trafen sah sahen nahm \
+    nahmen fuhr fuhren rief riefen schrieb schrieben sprach sprachen blieb blieben stand \
+    standen fand fanden hielt hielten ließ ließen brachte brachten dachte dachten konnte \
+    konnten musste mussten lieferte lieferten schickte schickten zahlte zahlten machte machten";
+/// With "until" or "bis", these describe how long something is so.
+const LASTING: &str = "open closed away out off sick unavailable available offline online valid \
+    frozen krank urlaub abwesend geschlossen geöffnet offen weg gültig";
+/// Who does something: then the line tells about it. "it" is mostly what gets done.
+const SUBJECTS: &str = "i we he she they ich wir er sie es";
+const AUXILIARIES: &str = "is are am was were has have had will would can could should may might \
+    must does did do ist sind war waren hat haben hatte wird werden kann können muss soll";
 const ARTICLES: &str = "the der die das den dem";
 const BETWEEN: &str = "spätestens spaetestens einschließlich";
 
@@ -461,7 +687,12 @@ fn lead(words: &[Word], mut first: usize) -> usize {
             w.filter(|w| w.punct.is_empty())
                 .map_or("", |w| w.text.as_str())
         };
-        first -= if among(back(1), LEADS) {
+        // "stop by tomorrow" is a visit, its "by" stays.
+        let visit = back(1) == "by" && among(back(2), "drop stop come swing pop");
+        let named = first
+            .checked_sub(1)
+            .is_some_and(|p| words[p].punct == ":" && among(&words[p].text, NAMED));
+        first -= if named || among(back(1), LEADS) && !visit {
             1
         } else if among(back(1), ARTICLES) && among(back(2), LEADS)
             || back(1) == "der" && back(2) == "in"
@@ -517,16 +748,8 @@ fn meant(text: &str, words: &[Word], p: &Phrase) -> bool {
         && p.first == p.at
         && before(p.at)
             .is_some_and(|k| !small(text, &words[k]) || among(spoken(Some(k)), OF_A_THING));
-    // "bis spätestens den 15.1." asks with "bis".
-    let mut asked = before(p.at);
-    while among(spoken(asked), ARTICLES) || among(spoken(asked), BETWEEN) {
-        asked = asked.and_then(before);
-    }
     // "raise it by 2.5" is an amount: digits without a year need a German word.
-    let digits = p.last == p.at && words[p.at].text.split('.').count() == 2;
-    let asks = if digits { "bis am zum" } else { ASKS };
-    let dated = p.kind != Kind::Date
-        || asked.is_some_and(|k| words[k].punct.is_empty()) && among(spoken(asked), asks);
+    let dated = !digits(words, p) || asked_with(words, p, GERMAN_ASKS);
     !(hangs || half || morning || named) && dated
 }
 
@@ -537,6 +760,8 @@ fn small(text: &str, word: &Word) -> bool {
 /// The one word that may follow a German deadline. An infinitive, so no unit and no noun.
 fn verb(text: &str, word: &Word) -> bool {
     small(text, word)
+        && !among(&word.text, UNITS)
+        && !among(&word.text, TIMES_OF_DAY)
         && (word.text == "fertig" || word.text.ends_with('n') && word.text.chars().count() > 3)
 }
 
