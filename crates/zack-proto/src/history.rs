@@ -1,11 +1,12 @@
 //! What happened, as one plain sentence. The app, the phone and Slack draw the same parts, each
 //! in its own way.
 //!
+//! A sentence claims only what its event proves; where that is not enough it stays neutral.
 //! No text is ever copied out of a change: a title, a comment or a name comes only from
 //! [`Names`], which holds what this reader may see. The one exception is the name of a vault
-//! key, and only the members of its collection ever receive that event.
+//! key, and it is shown only while the reader can still see the key's collection.
 
-use crate::{Change, Date, Event, Id, Ref, Status};
+use crate::{Change, Date, Event, Id, Ref, Status, Time};
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +28,8 @@ pub enum Part {
     },
     Status(Status),
     Day(Date),
+    /// A point in time. Which day that is depends on the time zone of the reader.
+    Time(Time),
 }
 
 /// What the reader of a sentence may see.
@@ -34,6 +37,10 @@ pub trait Names {
     fn person(&self, id: Id) -> Option<String>;
     /// The number of an issue.
     fn issue(&self, id: Id) -> Option<u32>;
+    /// Whether the server said this issue is private. An issue that is only unknown is not.
+    fn private(&self, _issue: Id) -> bool {
+        false
+    }
     /// The name of a `project`, `milestone`, `cycle`, `label`, `saved_view`, `page`, `contact`,
     /// `connector` or `key_collection`.
     fn name(&self, kind: &str, id: Id) -> Option<String>;
@@ -60,15 +67,17 @@ pub fn status_word(status: Status) -> &'static str {
     }
 }
 
-/// The sentence as bare text, with days like `Fri 9 Jan`.
-pub fn plain(parts: &[Part]) -> String {
+/// The sentence as bare text, with days like `Fri 9 Jan` in the reader's time zone.
+pub fn plain<Z: chrono::TimeZone>(parts: &[Part], zone: &Z) -> String {
+    let day = |d: Date| d.format("%a %-d %b").to_string();
     parts
         .iter()
         .map(|part| match part {
             Part::Actor { name, .. } | Part::Person { name, .. } | Part::Text(name) => name.clone(),
             Part::Issue { number, .. } => format!("Z-{number}"),
             Part::Status(s) => status_word(*s).into(),
-            Part::Day(d) => d.format("%a %-d %b").to_string(),
+            Part::Day(d) => day(*d),
+            Part::Time(t) => day(t.with_timezone(zone).date_naive()),
         })
         .collect()
 }
@@ -113,9 +122,14 @@ pub fn sentence(event: &Event, names: &dyn Names) -> Vec<Part> {
         }
         "key.set" => l.key_set(),
         "key.request" | "key.grant" => l.access(),
-        "key.extend" => l.lease(
+        "key.extend" if l.end_moved() => l.lease(
             "{actor} gave {person} more time to use keys",
             "{actor} gave more time to use keys",
+        ),
+        // Another device of the same person gets this too, and ends when the first one does.
+        "key.extend" => l.lease(
+            "{actor} updated key access for {person}",
+            "{actor} updated access to keys",
         ),
         "key.revoke" => l.lease(
             "{actor} ended key access for {person}",
@@ -130,10 +144,14 @@ pub fn sentence(event: &Event, names: &dyn Names) -> Vec<Part> {
             )
         }
         "key.receive" => l.say("{actor} received a one-time secret", &[]),
-        "key.ssh" => l.say("{actor} added an SSH key", &[]),
+        "key.ssh" if l.after("ssh_key").and_then(|k| k.get("verified")) == Some(&true.into()) => {
+            l.say("{actor} confirmed an SSH key", &[])
+        }
+        "key.ssh" | "key.ssh.upload" => l.say("{actor} added an SSH key", &[]),
         "connector.save" => l.connector(),
         "connection.create" => l.say("{actor} connected a new app or agent", &[]),
-        "connection.revoke" => l.say("{actor} disconnected an app or agent", &[]),
+        // Signing out and the server's own safety net look the same.
+        "connection.revoke" => l.say("Zack ended a connection", &[]),
         "migrate.v1" => {
             let n = l.after("imported").and_then(Value::as_u64);
             l.count(
@@ -171,12 +189,20 @@ pub fn folded(events: &[Event], names: &dyn Names) -> Vec<Part> {
         event: first,
         names,
     };
-    let template = if events.iter().all(|e| e.op == "issue.comment") {
+    // What an event did is in its sentence. One line for several only counts them.
+    let zack = |e: &Event| e.op.starts_with("sweep.") || e.op == "connection.revoke";
+    let one_actor = events.iter().all(|e| e.actor == first.actor);
+    let new_comments = events
+        .iter()
+        .all(|event| Line { event, names }.is_new_comment());
+    let template = if one_actor && new_comments {
         "{actor} added {n} comments"
-    } else if events.iter().all(|e| e.op.starts_with("sweep.")) {
-        "Zack made {n} changes"
+    } else if events.iter().all(zack) {
+        "{n} events by Zack"
+    } else if one_actor && !events.iter().any(zack) {
+        "{n} events by {actor}"
     } else {
-        "{actor} made {n} changes"
+        "{n} events"
     };
     l.say(template, &[("n", text(events.len().to_string()))])
 }
@@ -222,6 +248,32 @@ fn ids(value: Option<&Value>) -> Vec<Id> {
 /// A date, or the date of a time.
 fn day(value: &Value) -> Option<Date> {
     value.as_str()?.get(..10)?.parse().ok()
+}
+
+fn time(value: &Value) -> Option<Time> {
+    value.as_str()?.parse().ok()
+}
+
+/// A name as it may stand in a sentence: on one line, without the invisible signs that turn the
+/// text around it, and not endless.
+fn clean(name: &str) -> String {
+    let turns = |c: &char| {
+        matches!(
+            c,
+            '\u{61c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{feff}'
+        ) || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
+    let line: String = name
+        .chars()
+        .filter(|c| !turns(c))
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= 80 {
+        return line;
+    }
+    let short: String = line.chars().take(79).collect();
+    format!("{}…", short.trim_end())
 }
 
 struct Line<'a> {
@@ -276,17 +328,33 @@ impl Line<'_> {
         self.say(template, &[("n", text(n.to_string()))])
     }
 
+    /// Every name a sentence shows goes through here.
+    fn shown(&self, name: &str) -> String {
+        let name = clean(name);
+        if name.is_empty() {
+            self.names.say("Untitled").into()
+        } else {
+            name
+        }
+    }
+
     fn actor(&self) -> Part {
         let id = self.event.actor;
         match self.names.person(id) {
-            Some(name) => Part::Actor { id, name },
+            Some(name) => Part::Actor {
+                id,
+                name: self.shown(&name),
+            },
             None => text(self.names.say("Someone")),
         }
     }
 
     fn person(&self, id: Id) -> Part {
         match self.names.person(id) {
-            Some(name) => Part::Person { id, name },
+            Some(name) => Part::Person {
+                id,
+                name: self.shown(&name),
+            },
             None => text(self.names.say("someone")),
         }
     }
@@ -297,7 +365,8 @@ impl Line<'_> {
         }
         match self.names.issue(id) {
             Some(number) => Part::Issue { id, number },
-            None => text(self.names.say("a private issue")),
+            None if self.names.private(id) => text(self.names.say("a private issue")),
+            None => text(self.names.say("an issue")),
         }
     }
 
@@ -336,9 +405,41 @@ impl Line<'_> {
         self.change(field)?.before.as_ref().filter(|v| !v.is_null())
     }
 
-    /// The field appeared with this event, so the record did too.
-    fn new_field(&self, field: &str) -> bool {
-        self.before(field).is_none() && self.after(field).is_some()
+    /// The record appeared with this event: `field` is there now and nothing had a value before.
+    /// A lone field without its old value is an incomplete record, not a new one.
+    fn created(&self, field: &str) -> bool {
+        let changes = &self.event.changes;
+        self.after(field).is_some()
+            && changes.len() > 1
+            && changes
+                .iter()
+                .all(|c| c.before.as_ref().is_none_or(Value::is_null))
+    }
+
+    /// Nothing that a reader would call a change.
+    fn untouched(&self) -> bool {
+        self.event
+            .changes
+            .iter()
+            .all(|c| QUIET.contains(&c.field.as_str()))
+    }
+
+    /// Both values are on record and they differ.
+    fn replaced(&self, field: &str) -> bool {
+        self.before(field).is_some() && self.after(field).is_some()
+    }
+
+    fn end_moved(&self) -> bool {
+        let end = |lease: Option<&Value>| lease.and_then(|l| time(l.get("expires_at")?));
+        let (old, new) = (end(self.before("lease")), end(self.after("lease")));
+        old.zip(new).is_some_and(|(old, new)| new > old)
+    }
+
+    fn is_new_comment(&self) -> bool {
+        self.event.op == "issue.comment"
+            && self.about().is_none_or(|a| a.0 != "proposal")
+            && self.before("body").is_none()
+            && self.after("body").is_some()
     }
 
     fn edited(&self) -> Vec<Part> {
@@ -357,7 +458,7 @@ impl Line<'_> {
                 } else if self.change("evidence").is_some() {
                     "{actor} added proof to {it}"
                 } else {
-                    "{actor} saved {it} without changing it"
+                    "{actor} saved {it}"
                 },
                 &[],
             );
@@ -494,7 +595,7 @@ impl Line<'_> {
             .copied()
             .collect();
         let one = |id: Id, named, unnamed| match self.names.name("label", id) {
-            Some(name) => self.say(named, &[("name", text(name))]),
+            Some(name) => self.say(named, &[("name", text(self.shown(&name)))]),
             None => self.say(unnamed, &[]),
         };
         match (added.as_slice(), removed.as_slice()) {
@@ -576,8 +677,14 @@ impl Line<'_> {
             } else {
                 (from, to)
             };
+            // What the undo wrote is there now.
+            let template = if self.after("relation").is_some() {
+                "{actor} undid a change and restored the link between {one} and {other}"
+            } else {
+                "{actor} undid a change and removed the link between {one} and {other}"
+            };
             return self.say(
-                "{actor} undid a link between {one} and {other}",
+                template,
                 &[("one", self.issue(one)), ("other", self.issue(other))],
             );
         }
@@ -650,7 +757,11 @@ impl Line<'_> {
     /// "the project Website", or "a project" when the reader may not see it.
     fn named(&self, kind: &str, id: Id) -> Part {
         match self.names.name(kind, id) {
-            Some(name) => text(format!("{} {name}", self.names.say(the(kind)))),
+            Some(name) => text(format!(
+                "{} {}",
+                self.names.say(the(kind)),
+                self.shown(&name)
+            )),
             None => text(self.names.say(one_of(kind))),
         }
     }
@@ -676,18 +787,21 @@ impl Line<'_> {
         );
         let thing = self.thing(kind);
         let say = |template| self.say(template, &[("thing", thing.clone())]);
-        if self.new_field("name") {
+        if self.created("name") {
             return say(match kind {
                 "contact" => "{actor} added {thing}",
                 "saved_view" => "{actor} saved {thing}",
                 _ => "{actor} created {thing}",
             });
         }
-        if self.change("archived").is_some() {
-            return say(match self.after("archived") {
-                Some(Value::Bool(true)) => "{actor} archived {thing}",
-                _ => "{actor} restored {thing}",
-            });
+        if self.untouched() {
+            return say("{actor} saved {thing}");
+        }
+        if self.after("archived") == Some(&true.into()) {
+            return say("{actor} archived {thing}");
+        }
+        if self.before("archived") == Some(&true.into()) {
+            return say("{actor} restored {thing}");
         }
         if let Some(health) = self.change("health").and_then(|c| c.after.as_ref()) {
             return say(match health.as_str() {
@@ -721,31 +835,45 @@ impl Line<'_> {
                 _ => "{actor} changed {thing}",
             });
         }
-        say(if self.change("name").is_some() {
-            "{actor} renamed {thing}"
-        } else {
-            "{actor} changed {thing}"
+        say(match self.change("name") {
+            Some(_) if self.replaced("name") => "{actor} renamed {thing}",
+            Some(_) => "{actor} saved {thing}",
+            None => "{actor} changed {thing}",
         })
     }
 
     fn note(&self) -> Vec<Part> {
         let thing = self.thing("contact");
-        let template = if self.after("archived") == Some(&Value::Bool(true)) {
-            "{actor} removed a note from {thing}"
-        } else if self.new_field("text") {
+        let template = if self.created("text") {
             "{actor} wrote a note about {thing}"
-        } else {
+        } else if self.after("archived") == Some(&true.into()) {
+            "{actor} removed a note from {thing}"
+        } else if self.before("archived") == Some(&true.into()) {
+            "{actor} restored a note about {thing}"
+        } else if self.replaced("text") {
             "{actor} edited a note about {thing}"
+        } else {
+            "{actor} saved a note about {thing}"
         };
         self.say(template, &[("thing", thing)])
     }
 
     fn page(&self) -> Vec<Part> {
         let thing = self.thing("page");
-        let template = if self.new_field("title") {
+        // The version moves with every save.
+        let same = self
+            .event
+            .changes
+            .iter()
+            .all(|c| c.field == "version" || QUIET.contains(&c.field.as_str()));
+        let template = if self.created("title") {
             "{actor} created {thing}"
-        } else if self.after("scope").and_then(Value::as_str) == Some("private") {
+        } else if self.replaced("scope")
+            && self.after("scope").and_then(Value::as_str) == Some("private")
+        {
             "{actor} made {thing} private"
+        } else if same || self.before("title").is_none() && self.after("title").is_some() {
+            "{actor} saved {thing}"
         } else {
             "{actor} edited {thing}"
         };
@@ -753,24 +881,28 @@ impl Line<'_> {
     }
 
     fn answered(&self) -> Vec<Part> {
-        if let Some(d) = self.after("snoozed_until").and_then(day) {
+        if let Some(until) = self.after("snoozed_until").and_then(time) {
             return self.say(
                 "{actor} put a request off until {day}",
-                &[("day", Part::Day(d))],
+                &[("day", Part::Time(until))],
             );
         }
+        // "answered" is also what approving a takeover leaves behind.
         let template = match self.after("state").and_then(Value::as_str) {
-            Some("answered") => "{actor} answered a question",
             Some("approved") => "{actor} approved a request",
             Some("rejected") => "{actor} said no to a request",
             Some("released") => "{actor} let handed-over work go ahead",
-            _ => "{actor} replied to a request",
+            _ => "{actor} responded to a request",
         };
         self.say(template, &[])
     }
 
     fn key_set(&self) -> Vec<Part> {
-        let key = self.after("key_ref");
+        // The event stays readable after the reader left the collection; its key names do not.
+        let visible = self
+            .about()
+            .is_some_and(|(kind, id)| self.names.name(kind, id).is_some());
+        let key = self.after("key_ref").filter(|_| visible);
         let Some(name) = key.and_then(|k| k.get("ref")).and_then(Value::as_str) else {
             return self.say("{actor} saved a key", &[]);
         };
@@ -781,7 +913,7 @@ impl Line<'_> {
             } else {
                 "{actor} saved a new value for the key {name}"
             },
-            &[("name", text(name))],
+            &[("name", text(self.shown(name)))],
         )
     }
 
@@ -797,7 +929,7 @@ impl Line<'_> {
                 "{actor} got access to a key",
                 "{actor} got access to {n} keys",
             ),
-            Some("approved") => {
+            Some("approved") if self.event.op == "key.grant" => {
                 let person = to.map_or(text(self.names.say("someone")), |p| self.person(p));
                 let template = if n == 1 {
                     "{actor} gave {person} access to a key"
@@ -809,6 +941,17 @@ impl Line<'_> {
             Some("rejected") => self.say("{actor} said no to a request for keys", &[]),
             _ if self.event.op == "key.grant" => {
                 self.say("{actor} decided on a request for keys", &[])
+            }
+            // Asked in somebody's name, and the event does not say by whom.
+            state if to.is_some_and(|p| p != self.event.actor) => {
+                let person = to.map_or(text(self.names.say("someone")), |p| self.person(p));
+                let template = match (state, n) {
+                    (Some("approved"), 1) => "{person} got access to a key",
+                    (Some("approved"), _) => "{person} got access to {n} keys",
+                    (_, 1) => "Access to a key was requested for {person}",
+                    _ => "Access to {n} keys was requested for {person}",
+                };
+                self.say(template, &[("person", person), ("n", text(n.to_string()))])
             }
             _ => self.count(
                 n,
@@ -830,15 +973,23 @@ impl Line<'_> {
         let name = self
             .about()
             .and_then(|(_, id)| self.names.name("connector", id));
-        let name = text(name.unwrap_or_else(|| self.names.say("a connected service").into()));
-        let template = if self.new_field("provider") {
+        let name = text(match name {
+            Some(name) => self.shown(&name),
+            None => self.names.say("a connected service").into(),
+        });
+        let switched = self.after("enabled").filter(|_| self.replaced("enabled"));
+        let template = if self.created("provider") {
             "{actor} connected {name}"
+        } else if switched == Some(&false.into()) {
+            "{actor} switched {name} off"
+        } else if switched == Some(&true.into()) {
+            "{actor} switched {name} on"
+        } else if self.untouched()
+            || self.before("provider").is_none() && self.after("provider").is_some()
+        {
+            "{actor} saved {name}"
         } else {
-            match self.after("enabled") {
-                Some(Value::Bool(false)) => "{actor} switched {name} off",
-                Some(Value::Bool(true)) => "{actor} switched {name} on",
-                _ => "{actor} changed the settings of {name}",
-            }
+            "{actor} changed the settings of {name}"
         };
         self.say(template, &[("name", name)])
     }
