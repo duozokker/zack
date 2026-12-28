@@ -852,7 +852,7 @@ async fn deliveries_need_the_secret_of_this_workspace() {
 const NAMES: [(&str, &str, &str); 32] = [
     // Where the number stands
     ("z-{A}-printer",            "Fix the printer",                          "A!"),
-    ("leo/z-{A}-printer",        "Fix the printer",                          "A!"),
+    ("mira/z-{A}-printer",       "Fix the printer",                          "A!"),
     ("feat_z-{A}_printer",       "Fix the printer",                          "A!"),
     ("fix-z-{A}",                "Fix the printer",                          "A!"),
     ("main-2",                   "Z-{A} Fix the printer",                    "A!"),
