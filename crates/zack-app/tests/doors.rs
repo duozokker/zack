@@ -60,6 +60,11 @@ impl Ui {
             _ => panic!("Cmd K is not open"),
         }
     }
+    /// The key of what has the focus.
+    fn focus(&self) -> Option<String> {
+        let mut all = self.0.elements().into_iter();
+        all.find(|e| e.focused)?.key
+    }
     fn label(&self, key: &str) -> String {
         let all = self.0.elements();
         let e = all.iter().find(|e| e.key.as_deref() == Some(key));
@@ -620,9 +625,9 @@ fn focus_returns_to_where_it_was() {
 fn no_focus_is_left_on_the_field_that_is_gone() {
     for row in [None, Some("hide sidebar")] {
         let mut ui = Ui::at(Screen::Issues);
-        assert_eq!(ui.0.focused_key(), None);
+        assert_eq!(ui.focus(), None);
         ui.open();
-        assert_eq!(ui.0.focused_key().as_deref(), Some("palette-input"));
+        assert_eq!(ui.focus().as_deref(), Some("palette-input"));
         if let Some(row) = row {
             ui.keys(row);
             ui.key(Key::Enter);
@@ -759,7 +764,7 @@ fn every_key_on_the_sheet_does_what_stands_beside_it() {
                 for press in presses {
                     let mut ui = start();
                     let before = look(ui.s());
-                    let focus = ui.0.focused_key();
+                    let focus = ui.focus();
                     for k in press {
                         ui.0.key(event(k));
                         ui.0.frame(1.0 / 60.0);
@@ -771,7 +776,7 @@ fn every_key_on_the_sheet_does_what_stands_beside_it() {
                         other.0.frame(1.0 / 60.0);
                         assert_eq!(look(ui.s()), look(other.s()), "{place}: {name}, {keys}");
                     }
-                    works |= look(ui.s()) != before || ui.0.focused_key() != focus;
+                    works |= look(ui.s()) != before || ui.focus() != focus;
                 }
                 // Esc has nothing to close on an empty screen, and you can go where you are.
                 let idle = keys == "escape" || keys.starts_with("g ");
