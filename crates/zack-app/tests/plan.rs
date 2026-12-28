@@ -70,12 +70,9 @@ impl Ui {
         let Some(Overlay::Menu(menu)) = &self.s().ov else {
             panic!("no menu for {text}");
         };
-        let act = menu
-            .items
-            .iter()
-            .find(|i| i.text == text)
-            .map(|i| i.act.clone());
-        self.run(act.unwrap_or_else(|| panic!("{text} is not in the menu")));
+        let at = menu.items.iter().position(|i| i.text == text);
+        let at = at.unwrap_or_else(|| panic!("{text} is not in the menu"));
+        self.run(Act::MenuRun(at));
     }
     fn has(&self, key: &str) -> bool {
         self.0.find(key).is_some()
@@ -428,7 +425,8 @@ fn every_row_does_something() {
         ["cycle.rename", "cycle.days", "cycle.archive"]
     );
     for on in [On::Project("infra".into()), On::Cycle("cycle-27".into())] {
-        for r in actions::rows(ui.s(), &on) {
+        // The first group opens the thing, and here it is open already.
+        for r in actions::rows(ui.s(), &on).iter().filter(|r| r.group > 0) {
             let mut ui = Ui::page("infra");
             let was = (ui.s().db.clone(), format!("{:?}", ui.s().ov));
             ui.run(r.act.clone());
@@ -475,7 +473,8 @@ fn the_roadmap_fits_at_every_zoom() {
                 let room = m[1][0] - m[0][0];
                 assert!(
                     room >= views::projects::MONTH_W - 0.5,
-                    "{z:?} at {w}: {room}"
+                    "{z:?} at {w}: {months:?} in {:?}",
+                    of("chart")
                 );
             }
             for r in months.iter().chain(&of("band-")) {

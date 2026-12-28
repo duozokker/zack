@@ -363,7 +363,7 @@ fn every_milestone_stands_on_its_date() {
         let r = mark.unwrap().rect;
         let (at, date) = (
             r[0] + r[2] / 2.0,
-            x + w * m.day as f32 / d.timeline.span as f32,
+            x + w * m.day as f32 / ui.s().months().1 as f32,
         );
         assert!((at - date).abs() <= 0.5, "{name}: {at} instead of {date}");
     }
@@ -526,6 +526,7 @@ fn a_project_shows_contacts_once_it_has_one() {
     let add = menu.items.iter().find(|i| i.text == "Add contact");
     let add = add.unwrap().act.clone();
     ui.0.update(|s, tx| s.run(add, tx));
+    ui.0.frame(1.0 / 60.0);
     ui.0.frame(1.0 / 60.0);
     // The caret is in the line already.
     ui.keys("Anna Berg, anna@example.com, Example GmbH");

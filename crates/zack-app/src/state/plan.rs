@@ -147,9 +147,12 @@ pub enum Sheet {
     },
 }
 impl Sheet {
-    /// The field it starts in.
+    /// Where it starts: in its field, or on the button that answers the question.
     pub fn field(&self) -> Option<&'static str> {
-        (!matches!(self, Sheet::Sides { .. })).then_some("plan-input")
+        Some(match self {
+            Sheet::Sides { .. } => "plan-save",
+            _ => "plan-input",
+        })
     }
     /// The element it hangs on.
     pub fn anchor(&self) -> String {
@@ -226,7 +229,15 @@ pub fn read_day(text: &str, today: NaiveDate) -> Option<NaiveDate> {
 pub fn read_days(text: &str, today: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
     [" to ", " bis ", " - ", " – "].iter().find_map(|cut| {
         let (a, b) = text.split_once(cut)?;
-        Some((read_day(a, today)?, read_day(b, today)?))
+        let (start, end) = (read_day(a, today)?, read_day(b, today)?);
+        // In January "Dec 28 to Jan 10" began last year.
+        let before = || read_day(a, today.checked_sub_days(Days::new(180))?);
+        let start = if end < start {
+            before().filter(|d| *d <= end).unwrap_or(start)
+        } else {
+            start
+        };
+        Some((start, end))
     })
 }
 /// The first characters, at most `n`.

@@ -277,7 +277,8 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
             );
         }
         chart = chart.child(
-            el().pin(None, Some(32.0), None, Some(0.0))
+            el().key(format!("line-{n}"))
+                .pin(None, Some(32.0), None, Some(0.0))
                 .left_frac(x(*d))
                 .w(1.0)
                 .fill(t.line),
@@ -285,7 +286,8 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
     }
     if !band.is_empty() {
         chart = chart.child(
-            el().pin(Some(0.0), Some(first - 1.0), Some(0.0), None)
+            el().key("band")
+                .pin(Some(0.0), Some(first - 1.0), Some(0.0), None)
                 .h(1.0)
                 .fill(t.line),
         );
@@ -320,7 +322,8 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
         let from = start.map_or(p.from, |d| s.day_at(d));
         let to = target.map(|d| s.day_at(d));
         chart = chart.child(
-            el().pin(Some(0.0), Some(top + ROW_H - 1.0), Some(0.0), None)
+            el().key(format!("lane-{}", p.id))
+                .pin(Some(0.0), Some(top + ROW_H - 1.0), Some(0.0), None)
                 .h(1.0)
                 .fill(t.line),
         );
@@ -347,6 +350,7 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
                         .fill(t.progress),
                 );
             let bar = bar
+                .key(format!("bar-{}", p.id))
                 .role("button")
                 .label(format!("{}, {d} of {total} done", p.name));
             chart = chart.child(focusable(
@@ -360,6 +364,7 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
         {
             chart = chart.child(
                 row()
+                    .key(format!("late-{}", p.id))
                     .pin(None, Some(top + ROW_H / 2.0 - 1.0), None, None)
                     .left_frac(x(to))
                     .w_frac(x(tl.today - to))
@@ -376,12 +381,14 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
                 .left_frac(x(m.day))
                 .ml(-MARK / 2.0);
             let name = format!("{}, {}", m.name, m.date);
+            let e = e.key(format!("mark-{}", m.id));
             chart = chart.child(e.role("image").label(&*name).help(name));
         }
     }
     chart = chart
         .child(
-            el().pin(None, Some(8.0), None, Some(0.0))
+            el().key("today")
+                .pin(None, Some(8.0), None, Some(0.0))
                 .left_frac(x(tl.today))
                 .ml(-0.75)
                 .w(1.5)
@@ -390,6 +397,7 @@ fn roadmap(s: &State, cx: &mut Cx<State>) -> El {
         )
         .child(
             row()
+                .key("today-label")
                 .pin(None, Some(5.0), None, None)
                 .left_frac(x(tl.today))
                 // Wide enough to cover a month name it would otherwise cut.
