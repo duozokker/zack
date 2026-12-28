@@ -10,6 +10,8 @@ pub const SHORTCUT: &str = "ctrl+alt+z";
 /// Drafts kept on this device, over a restart.
 const LINE: &str = "capture";
 const PLACE: &str = "capture.place";
+/// The words of the line that were said to be no day.
+const PLAIN: &str = "capture.plain";
 
 /// Fields of the New issue and New project dialogs.
 #[derive(Clone, Debug)]
@@ -22,6 +24,8 @@ pub struct Draft {
     pub lead: String,
     pub target: String,
     pub private: bool,
+    /// Who may see it is not known, so it is asked for before anything is created.
+    pub ask: bool,
     /// A day picked by hand. It wins over the words of the title.
     pub due: Option<NaiveDate>,
     /// Words of the title that stay words, because their chip was closed.
@@ -39,6 +43,7 @@ pub(super) fn draft() -> Draft {
         lead: String::new(),
         target: String::new(),
         private: false,
+        ask: false,
         due: None,
         plain: String::new(),
         labels: vec![],
@@ -80,6 +85,8 @@ pub enum Do {
     DayMenu,
     Day(Option<NaiveDate>),
     Private,
+    /// The answer where [`Draft::ask`] stands: only me, or everyone.
+    Visible(bool),
     LabelMenu,
     Label(String),
     /// Create what the dialog holds and keep it open for the next one.
@@ -180,6 +187,10 @@ impl State {
             Do::Plain => {
                 if let Some(f) = self.line_day() {
                     self.capture.plain = self.capture.text.text[f.range].trim().into();
+                    let (text, plain) =
+                        (self.capture.text.text.clone(), self.capture.plain.clone());
+                    self.keep_draft(LINE, &text);
+                    self.keep_draft(PLAIN, &plain);
                 }
             }
             Do::Keep => {
@@ -187,9 +198,9 @@ impl State {
                 self.keep_draft(LINE, &text);
             }
             Do::NoDay => {
-                if self.draft.due.take().is_none()
-                    && let Some(f) = self.title_day()
-                {
+                // A picked day goes, and the words under it do not take its place.
+                self.draft.due = None;
+                if let Some(f) = self.title_day() {
                     self.draft.plain = self.draft.title.text[f.range].trim().into();
                 }
             }
@@ -200,13 +211,8 @@ impl State {
                 }
                 self.draft.due = day;
             }
-            Do::Private => {
-                self.draft.private = !self.draft.private;
-                // Nobody else can take a private issue.
-                if self.draft.private && !self.mine(&self.draft.who) {
-                    self.draft.who = self.db.me.clone();
-                }
-            }
+            Do::Private => self.visible(!self.draft.private),
+            Do::Visible(private) => self.visible(private),
             Do::LabelMenu => self.label_menu(),
             Do::Label(name) => {
                 let had = self.draft.labels.len();
@@ -256,6 +262,7 @@ impl State {
             && let Some(text) = self.draft(LINE)
         {
             self.capture.text = TextEdit::new(text);
+            self.capture.plain = self.draft(PLAIN).unwrap_or_default();
         }
         let place = self.draft(PLACE).unwrap_or_default();
         // A project that is gone must not turn a private thought into a shared one.
@@ -302,6 +309,7 @@ impl State {
         self.capture.plain.clear();
         self.capture.list = None;
         self.keep_draft(LINE, "");
+        self.keep_draft(PLAIN, "");
         true
     }
 
@@ -346,6 +354,10 @@ impl State {
         if title.is_empty() {
             return false;
         }
+        if d.ask {
+            self.say("Choose who can see it", ToastAct::None);
+            return false;
+        }
         if d.private && !self.mine(&d.who) {
             self.say("A private issue is for you or your agents", ToastAct::None);
             return false;
@@ -363,6 +375,13 @@ impl State {
         });
         self.cur = id;
         true
+    }
+    fn visible(&mut self, private: bool) {
+        (self.draft.private, self.draft.ask) = (private, false);
+        // Nobody else can take a private issue.
+        if private && !self.mine(&self.draft.who) {
+            self.draft.who = self.db.me.clone();
+        }
     }
     /// Me, one of my agents, or nobody.
     fn mine(&self, who: &str) -> bool {
@@ -413,7 +432,8 @@ impl State {
             "title": n.title, "body": n.body, "project": self.project_id(&n.project),
             "priority": n.prio.map(|p| PRIORITY_WIRE[p as usize]),
             "assignee": self.person_id(&n.who),
-            "scope": n.private.then_some("private"),
+            // Always said, so that nothing has to be guessed when the server sends it back.
+            "scope": if n.private { "private" } else { "workspace" },
             "due_on": n.due.map(|d| d.to_string()),
             "labels": (!labels.is_empty()).then_some(labels),
         });
@@ -446,7 +466,7 @@ impl State {
             item("No day", None),
             item("Today", Some(today)),
             item("Tomorrow", Some(ahead(1))),
-            item("End of the week", Some(next(Weekday::Fri))),
+            item("End of the week", when::end_of_week(today)),
             item("Next week", Some(next(Weekday::Mon))),
             item("In two weeks", Some(ahead(14))),
         ];
@@ -472,11 +492,13 @@ impl State {
             .collect();
         self.menu("Labels", "new-labels", items);
     }
-    /// Gives back what a refused `issue.create` asked for, so sending it again never widens who
-    /// can read it.
-    #[allow(dead_code)] // `frame` calls it where it rebuilds the draft
-    pub(super) fn refused_issue(&self, fields: &Value, d: &mut Draft) {
-        d.private = fields["scope"] == "private";
+    /// Gives back what a refused `issue.create` asked for: who may see it, the day, the labels,
+    /// and that words still in the title are no day. Sending it again never widens who can read
+    /// it: a scope that is not on record is asked for, and private until then.
+    pub fn refused_issue(&self, fields: &Value, d: &mut Draft) {
+        let scope = fields["scope"].as_str();
+        d.private = scope != Some("workspace");
+        d.ask = !matches!(scope, Some("private" | "workspace"));
         d.due = fields["due_on"].as_str().and_then(|s| s.parse().ok());
         d.labels = self
             .db
@@ -489,6 +511,13 @@ impl State {
             })
             .map(|(name, _)| name.clone())
             .collect();
+        let read = d
+            .due
+            .is_none()
+            .then(|| day_in(&d.title.text, "", self.today()));
+        d.plain = read
+            .flatten()
+            .map_or_else(String::new, |f| d.title.text[f.range].trim().into());
     }
 
     // ── Key collections ────────────────────────────────────────────────────

@@ -29,7 +29,7 @@ pub fn view(s: &State) -> El {
             PRIORITY[d.prio as usize],
         ))
         .child(prop(s, Prop::Who, badge(s, &d.who), s.db.name(&d.who)))
-        .child(private(s))
+        .children(audience(s))
         .children(day(s))
         .children(labels(s));
     let body = col()
@@ -117,6 +117,22 @@ fn private(s: &State) -> El {
         e
     };
     press(s, e, Do::Private)
+}
+/// The private switch, or the question where nobody knows yet who may see it.
+fn audience(s: &State) -> Vec<El> {
+    if !s.draft.ask {
+        return vec![private(s)];
+    }
+    let t = &s.t;
+    let answer = |key, name: &str, private| {
+        let e = chip(s, key, name.into()).child(txt(name, META_M, t.ink));
+        press(s, e, Do::Visible(private))
+    };
+    vec![
+        txt("Who can see it?", META, t.ink2),
+        answer("new-private", "Only me", true),
+        answer("new-shared", "Everyone", false),
+    ]
 }
 /// The day, picked or read from the title, and the × that takes it away.
 fn day(s: &State) -> Vec<El> {

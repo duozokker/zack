@@ -4,7 +4,7 @@ use super::*;
 use chrono::{Days, Local};
 use tokio::net::{TcpListener, TcpStream};
 use zack_app::{
-    state::{Act, State, capture::Do},
+    state::{Act, Overlay, State, capture::Do},
     sync, views,
 };
 
@@ -117,4 +117,44 @@ async fn the_server_takes_every_new_field_of_the_dialog_and_a_new_collection() {
         stack.count(KEPT).await == 1
     })
     .await;
+}
+
+#[tokio::test]
+async fn a_refused_draft_is_sent_again_with_the_same_audience() {
+    let stack = Stack::new().await;
+    let home = Temp::new();
+    let mut ui = super::contacts::window(&stack, &home).await;
+    until(&mut ui, "the workspace", async |s| !s.db.me.is_empty()).await;
+    const MADE: &str = "SELECT count(*) FROM issues WHERE workspace_id=$1";
+    let day = chrono::NaiveDate::from_ymd_opt(2030, 5, 6);
+    // The server takes titles of up to 180 letters.
+    let long = format!("{} friday", "x".repeat(200));
+    for (n, private) in [(1, true), (2, false)] {
+        ui.state.apply(Act::New(long.clone()));
+        if private {
+            ui.state.apply(Act::Capture(Do::Private));
+            ui.state.apply(Act::Capture(Do::NoDay));
+        } else {
+            ui.state.apply(Act::Capture(Do::Day(day)));
+        }
+        ui.state.apply(Act::Create);
+        until(&mut ui, "the draft back", async |s| {
+            matches!(s.ov, Some(Overlay::NewIssue))
+        })
+        .await;
+        assert_eq!(
+            (ui.state.draft.private, ui.state.draft.ask),
+            (private, false)
+        );
+        ui.state.draft.title.text = "Door friday".into();
+        ui.state.apply(Act::Create);
+        until(&mut ui, "the issue", async |_| stack.count(MADE).await == n).await;
+        let got = stack
+            .op("issue.get", json!({"ref": format!("Z-{n}")}))
+            .await;
+        let scope = if private { "private" } else { "workspace" };
+        assert_eq!(got["scope"], scope, "{got}");
+        let due = day.filter(|_| !private);
+        assert_eq!(got["due_on"], json!(due), "{got}");
+    }
 }

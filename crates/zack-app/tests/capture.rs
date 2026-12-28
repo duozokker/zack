@@ -1,6 +1,7 @@
 //! The one line, the dates it reads, and what the New issue dialog gained.
 use chrono::NaiveDate;
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
 use zack_app::actions::{self, On};
 use zack_app::model::Issue;
 use zack_app::state::capture::{Do, SHORTCUT};
@@ -240,6 +241,64 @@ fn a_private_issue_goes_only_to_me_or_my_agents() {
     ui.run(Act::DraftSet(Prop::Who, me));
     ui.run(Act::Create);
     assert!(ui.made().private && ui.count() == before + 1);
+}
+
+/// A draft that comes back keeps who may see it, its day, and which words are no day.
+#[test]
+fn a_refused_draft_comes_back_as_it_was_sent() {
+    let mut ui = Ui::new();
+    ui.run(Act::New("Send it friday".into()));
+    let mut d = ui.state().draft.clone();
+    for (scope, private) in [("private", true), ("workspace", false)] {
+        ui.state()
+            .refused_issue(&json!({"scope": scope, "title": "Send it friday"}), &mut d);
+        assert_eq!((d.private, d.ask), (private, false), "{scope}");
+        assert_eq!((d.due, d.plain.as_str()), (None, "friday"));
+    }
+    ui.state()
+        .refused_issue(&json!({"scope": "private", "due_on": "2027-01-04"}), &mut d);
+    assert_eq!(d.due, Some(day(2027, 1, 4)));
+}
+
+#[test]
+fn an_unknown_audience_is_asked_for_and_never_assumed() {
+    let mut ui = Ui::new();
+    let before = ui.count();
+    ui.run(Act::New("Salary talk".into()));
+    let mut d = ui.state().draft.clone();
+    ui.state()
+        .refused_issue(&json!({"title": "Salary talk"}), &mut d);
+    assert!(d.ask && d.private);
+    ui.0.state.draft = d;
+    ui.run(Act::Create);
+    assert!(matches!(ui.state().ov, Some(Overlay::NewIssue)) && ui.count() == before);
+    ui.click("new-shared");
+    assert!(!ui.state().draft.ask && !ui.state().draft.private);
+    ui.run(Act::Create);
+    assert!(!ui.made().private && ui.count() == before + 1);
+}
+
+#[test]
+fn a_dismissed_day_stays_dismissed() {
+    let mut ui = Ui::new();
+    ui.capture(Do::Open);
+    ui.keys("Send it friday");
+    ui.capture(Do::Plain);
+    // As after a restart: only what was kept on the device is left.
+    ui.0.state.capture = Default::default();
+    ui.capture(Do::Open);
+    assert_eq!(ui.state().capture.text.text, "Send it friday");
+    assert!(ui.state().line_day().is_none());
+
+    // Picked by hand, then "No day": the words do not take its place.
+    ui.run(Act::New("Send it friday".into()));
+    ui.capture(Do::Day(Some(day(2026, 12, 27))));
+    ui.capture(Do::Day(None));
+    assert_eq!(ui.state().draft_day(), None);
+    ui.run(Act::New("Send it friday".into()));
+    ui.capture(Do::Day(Some(day(2026, 12, 27))));
+    ui.capture(Do::NoDay);
+    assert_eq!(ui.state().draft_day(), None);
 }
 
 #[test]
