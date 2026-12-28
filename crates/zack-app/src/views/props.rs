@@ -351,7 +351,7 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
     let many = (x.ids.len() > 1).then(|| txt(props::what(&x.ids), num(META), t.ink3));
     let typing = x.field();
     // A window with a field keeps its width while the rows change with every letter.
-    let wide = match x.kind {
+    let wide: f32 = match x.kind {
         Kind::Parent | Kind::BlockedBy | Kind::Blocks | Kind::Duplicate => 380.0,
         _ => 280.0,
     };
