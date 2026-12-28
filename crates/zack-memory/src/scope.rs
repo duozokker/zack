@@ -53,29 +53,186 @@ impl Viewer {
     }
 }
 
-/// `hidden(kind,id,ref)`: objects of workspace $1 that the human $2 must not learn about.
-/// Nil hides everything private. A fact needs the audience it was recorded for, its page
-/// and, transitively, its source. Stored references are canonical, so `ref` finds them.
-/// Use with `WITH RECURSIVE`.
-pub(crate) const HIDDEN: &str = r#"hidden(kind,id,ref) AS (
-    SELECT 'page',p.id,'page:'||p.id FROM pages p WHERE p.workspace_id=$1 AND p.scope='private' AND p.owner_id<>$2
-    UNION
-    SELECT r.kind,r.id,r.kind||':'||r.id FROM issues i
-        JOIN actors a ON a.workspace_id=$1 AND a.id=i.creator_id
-        CROSS JOIN LATERAL (SELECT 'issue' AS kind,i.id UNION ALL
-            SELECT 'comment',c.id FROM comments c WHERE c.workspace_id=$1 AND c.issue_id=i.id) r
-        WHERE i.workspace_id=$1 AND i.scope='private' AND CASE WHEN a.kind='agent' THEN a.owner_id ELSE a.id END<>$2
-    UNION
-    SELECT 'fact',f.id,'fact:'||f.id FROM memory_facts f
-        JOIN pages p ON p.workspace_id=$1 AND p.id=f.page_id
-        WHERE f.workspace_id=$1 AND p.scope='private' AND p.owner_id<>$2
-    UNION
-    SELECT 'fact',f.id,'fact:'||f.id FROM memory_facts f
-        WHERE f.workspace_id=$1 AND f.scope='private' AND f.owner_id<>$2
-    UNION
-    SELECT 'fact',f.id,'fact:'||f.id FROM memory_facts f
-        JOIN hidden h ON h.ref=f.source_ref WHERE f.workspace_id=$1
-)"#;
+/// Two verdicts about one record: whether it is closed to the reader, and whether it was taken away.
+macro_rules! level {
+    ($closed:expr, $gone:expr) => {
+        concat!(
+            "CASE WHEN ",
+            $closed,
+            " THEN 2 WHEN ",
+            $gone,
+            " THEN 1 ELSE 0 END"
+        )
+    };
+}
+/// The same for a record that belongs to the human behind whoever created it.
+macro_rules! made_level {
+    ($alias:literal) => {
+        level!(
+            concat!(
+                $alias,
+                ".scope='private' AND (SELECT CASE WHEN _a.kind='agent' THEN _a.owner_id ELSE _a.id END FROM actors _a
+                    WHERE _a.workspace_id=$1 AND _a.id=",
+                $alias,
+                ".creator_id) IS DISTINCT FROM {reader}"
+            ),
+            concat!($alias, ".archived_at IS NOT NULL")
+        )
+    };
+}
+/// The verdict on one record by itself, without what a fact was taken from. Every kind that can be
+/// named is here. An unknown one yields null, and so does a record without a row.
+const OWN: &str = concat!(
+    "CASE {kind}
+    WHEN 'page' THEN (SELECT ",
+    level!(
+        "_p.scope='private' AND _p.owner_id IS DISTINCT FROM {reader}",
+        "_p.archived_at IS NOT NULL"
+    ),
+    " FROM pages _p WHERE _p.workspace_id=$1 AND _p.id={id})
+    WHEN 'fact' THEN (SELECT greatest(",
+    level!(
+        "_p.scope='private' AND _p.owner_id IS DISTINCT FROM {reader}",
+        "_p.archived_at IS NOT NULL"
+    ),
+    ",",
+    level!(
+        "_f.scope='private' AND _f.owner_id IS DISTINCT FROM {reader}",
+        "_f.archived_at IS NOT NULL"
+    ),
+    ") FROM memory_facts _f JOIN pages _p ON _p.workspace_id=$1 AND _p.id=_f.page_id WHERE _f.workspace_id=$1 AND _f.id={id})
+    WHEN 'issue' THEN (SELECT ",
+    made_level!("_i"),
+    " FROM issues _i WHERE _i.workspace_id=$1 AND _i.id={id})
+    WHEN 'comment' THEN (SELECT greatest(",
+    made_level!("_i"),
+    ",(_c.archived_at IS NOT NULL)::int) FROM comments _c JOIN issues _i ON _i.workspace_id=$1 AND _i.id=_c.issue_id
+        WHERE _c.workspace_id=$1 AND _c.id={id})
+    WHEN 'pr_link' THEN (SELECT greatest(",
+    made_level!("_i"),
+    ",(_c.archived_at IS NOT NULL)::int) FROM pr_links _c JOIN issues _i ON _i.workspace_id=$1 AND _i.id=_c.issue_id
+        WHERE _c.workspace_id=$1 AND _c.id={id})
+    WHEN 'issue_relation' THEN (SELECT max(",
+    made_level!("_i"),
+    ") FROM issue_relations _c JOIN issues _i ON _i.workspace_id=$1 AND _i.id IN (_c.from_id,_c.to_id)
+        WHERE _c.workspace_id=$1 AND _c.id={id})
+    WHEN 'request' THEN (SELECT greatest(coalesce((SELECT ",
+    made_level!("_i"),
+    " FROM issues _i WHERE _i.workspace_id=$1 AND _i.id=_r.issue_id),0),(_r.archived_at IS NOT NULL)::int)
+        FROM requests _r WHERE _r.workspace_id=$1 AND _r.id={id})
+    WHEN 'contact' THEN (SELECT ",
+    made_level!("_k"),
+    " FROM contacts _k WHERE _k.workspace_id=$1 AND _k.id={id})
+    WHEN 'contact_note' THEN (SELECT greatest(",
+    made_level!("_k"),
+    ",(_c.archived_at IS NOT NULL)::int) FROM contact_notes _c JOIN contacts _k ON _k.workspace_id=$1 AND _k.id=_c.contact_id
+        WHERE _c.workspace_id=$1 AND _c.id={id})
+    WHEN 'saved_view' THEN (SELECT ",
+    level!(
+        "_v.visibility='private' AND _v.owner_id<>{actor} AND _v.owner_id IS DISTINCT FROM {reader}",
+        "_v.archived_at IS NOT NULL"
+    ),
+    " FROM saved_views _v WHERE _v.workspace_id=$1 AND _v.id={id})
+    WHEN 'memory_edge' THEN (SELECT ",
+    level!(
+        "_e.scope='private' AND _e.owner_id IS DISTINCT FROM {reader}",
+        "_e.archived_at IS NOT NULL"
+    ),
+    " FROM memory_edges _e WHERE _e.workspace_id=$1 AND _e.id={id})
+    WHEN 'milestone' THEN (SELECT (archived_at IS NOT NULL)::int FROM milestones WHERE workspace_id=$1 AND id={id})
+    WHEN 'cycle' THEN (SELECT (archived_at IS NOT NULL)::int FROM cycles WHERE workspace_id=$1 AND id={id})
+    WHEN 'label' THEN (SELECT (archived_at IS NOT NULL)::int FROM labels WHERE workspace_id=$1 AND id={id})
+    WHEN 'connector' THEN (SELECT (archived_at IS NOT NULL)::int FROM connectors WHERE workspace_id=$1 AND id={id})
+    WHEN 'proposal' THEN (SELECT (archived_at IS NOT NULL)::int FROM proposals WHERE workspace_id=$1 AND id={id})
+    WHEN 'key_collection' THEN (SELECT (archived_at IS NOT NULL)::int FROM key_collections WHERE workspace_id=$1 AND id={id})
+    WHEN 'key_lease' THEN (SELECT 0 FROM key_leases WHERE workspace_id=$1 AND id={id})
+    WHEN 'agent_session' THEN (SELECT 0 FROM agent_sessions WHERE workspace_id=$1 AND id={id})
+    WHEN 'project' THEN (SELECT 0 FROM projects WHERE workspace_id=$1 AND id={id})
+    WHEN 'actor' THEN (SELECT 0 FROM actors WHERE workspace_id=$1 AND id={id}) END"
+);
+
+/// The one answer to "is this hidden?", as SQL for the record (`kind`, `id`) of workspace $1: 0 when
+/// the reader may open it, 1 when it was archived, or what it belongs to was, and 2 when it is not
+/// for them. No row and an unknown kind are 2 as well, and so is a fact that rests on such a source:
+/// it is as open as the worst link of its chain. Projects and people hold nothing private, and
+/// archiving only marks them, so those stay 0.
+///
+/// `reader` is the human whose private records the caller reads, null or nil for nobody. `actor`
+/// only matters for saved views, which an agent can own itself.
+///
+/// Whoever shows a text, a quote or a reference wants 0. An entry of the history is about something
+/// that may be gone, so it only asks for less than 2.
+pub fn standing(kind: &str, id: &str, actor: &str, reader: &str) -> String {
+    let own = |kind: &str, id: &str| {
+        OWN.replace("{kind}", kind)
+            .replace("{id}", id)
+            .replace("{actor}", actor)
+            .replace("{reader}", reader)
+    };
+    // Older private facts name their source in a form that stands for no record.
+    format!(
+        "coalesce(CASE WHEN {kind}='fact' THEN (WITH RECURSIVE _chain(kind,id) AS (
+            SELECT 'fact'::text,{id} UNION
+            SELECT split_part(_s.source_ref,':',1),split_part(_s.source_ref,':',2)::uuid FROM _chain _b
+                JOIN memory_facts _s ON _s.workspace_id=$1 AND _s.id=_b.id
+                WHERE _b.kind='fact' AND _s.source_ref !~ '^(wiki:|Z-|ZCK-)'
+         ) SELECT max(coalesce({},2)) FROM _chain) ELSE {} END,2)",
+        own("_chain.kind", "_chain.id"),
+        own(kind, id)
+    )
+}
+/// Those of the records that not everybody may open, each with the people who may. Nobody means that it
+/// is gone or hidden from all. Kinds that [`standing`] does not judge are passed over.
+pub async fn closed(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    records: &[(String, Id)],
+) -> Result<Vec<(Id, Option<Id>)>, ErrorCode> {
+    let judged = records
+        .iter()
+        .filter(|(kind, _)| OWN.contains(&format!("WHEN '{kind}' THEN")));
+    let (kinds, ids): (Vec<_>, Vec<_>) = judged.cloned().unzip();
+    let nobody = "'00000000-0000-0000-0000-000000000000'::uuid";
+    sqlx::query_as(&format!(
+        "WITH _all AS MATERIALIZED (SELECT DISTINCT kind,id FROM unnest($2::text[],$3::uuid[]) _u(kind,id)),
+            _shut AS MATERIALIZED (SELECT * FROM _all WHERE {}=2)
+         SELECT _shut.id,_h.id FROM _shut LEFT JOIN actors _h ON _h.workspace_id=$1 AND _h.kind='human' AND {}<2",
+        standing("_all.kind", "_all.id", nobody, nobody),
+        standing("_shut.kind", "_shut.id", "_h.id", "_h.id")
+    ))
+    .bind(workspace)
+    .bind(kinds)
+    .bind(ids)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)
+}
+/// Whether the human $2 may open the record. In this crate nobody asks about saved views.
+pub(crate) fn open(kind: &str, id: &str) -> String {
+    format!("{}=0", standing(kind, id, "$2", "$2"))
+}
+/// Fails like a missing record unless the caller may open this one.
+pub(crate) async fn known(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    kind: &str,
+    id: Id,
+) -> Result<(), ErrorCode> {
+    let known: bool = sqlx::query_scalar(&format!("SELECT {}", open("$3::text", "$4::uuid")))
+        .bind(viewer.workspace)
+        .bind(viewer.reader)
+        .bind(kind)
+        .bind(id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(db)?;
+    known.then_some(()).ok_or(ErrorCode::NotFound)
+}
+/// Whether the human $2 may open what the stored reference names. An older form names no record.
+pub(crate) fn open_ref(reference: &str) -> String {
+    let part = |n: u8| format!("split_part({reference},':',{n})");
+    open(&part(1), &format!("{}::uuid", part(2)))
+}
 
 /// `objects`: the live, current form of every referencable object in workspace $1.
 /// `at` dates the content for readers, `changed_at` dates the revision.
@@ -99,6 +256,12 @@ pub(crate) const OBJECTS: &str = r#"objects(kind,id,rev,title,body,at,changed_at
     UNION ALL
     SELECT 'comment',c.id,c.rev,i.title,c.body,c.created_at,c.updated_at,i.project_id,c.archived_at IS NOT NULL OR i.archived_at IS NOT NULL,NULL,NULL,NULL
         FROM comments c JOIN issues i ON i.workspace_id=$1 AND i.id=c.issue_id WHERE c.workspace_id=$1
+    UNION ALL
+    SELECT 'contact',k.id,k.rev,k.name,concat_ws(E'\n',k.company,k.email,k.phone,n.text),greatest(k.updated_at,n.changed_at),
+        greatest(k.updated_at,n.changed_at),k.project_id,k.archived_at IS NOT NULL,NULL,NULL,NULL
+        FROM contacts k LEFT JOIN (SELECT contact_id,string_agg(concat_ws(E'\n',text,array_to_string(attendees,', ')),E'\n' ORDER BY at DESC,id DESC) AS text,
+            max(updated_at) AS changed_at FROM contact_notes WHERE workspace_id=$1 AND archived_at IS NULL GROUP BY contact_id) n
+        ON n.contact_id=k.id WHERE k.workspace_id=$1
 )"#;
 
 pub(crate) struct Object {
@@ -164,9 +327,18 @@ pub(crate) async fn resolve(
         Ref::Object { kind, id } => (kind.clone(), Some(*id)),
     };
     if kind == "page" {
-        let (id,rev,title,body,changed_at)=sqlx::query_as("SELECT id,rev,title,markdown,updated_at FROM pages
-            WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL AND (scope='workspace' OR owner_id=$3)")
-            .bind(viewer.workspace).bind(id).bind(viewer.reader).fetch_optional(&mut **tx).await.map_err(db)?.ok_or(ErrorCode::NotFound)?;
+        let id = id.ok_or(ErrorCode::NotFound)?;
+        let (rev, title, body, changed_at) = sqlx::query_as(&format!(
+            "SELECT rev,title,markdown,updated_at FROM pages WHERE workspace_id=$1 AND id=$3 AND {}",
+            open("'page'", "$3")
+        ))
+        .bind(viewer.workspace)
+        .bind(viewer.reader)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(db)?
+        .ok_or(ErrorCode::NotFound)?;
         return Ok(Object {
             kind: EntityKind::Page,
             id,
@@ -177,9 +349,9 @@ pub(crate) async fn resolve(
         });
     }
     let row: Option<(i64, String, String, Time)> = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}, {OBJECTS}
-         SELECT o.rev,o.title,coalesce(o.body,''),o.changed_at FROM objects o WHERE o.kind=$3 AND o.id=$4
-         AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind=o.kind AND h.id=o.id)"
+        "WITH {OBJECTS}
+         SELECT o.rev,o.title,coalesce(o.body,''),o.changed_at FROM objects o WHERE o.kind=$3 AND o.id=$4 AND {}",
+        open("$3", "$4")
     ))
     .bind(viewer.workspace)
     .bind(viewer.reader)
@@ -206,7 +378,8 @@ pub(crate) async fn is_private(
     object: &Object,
 ) -> Result<bool, ErrorCode> {
     sqlx::query_scalar(&format!(
-        "WITH RECURSIVE {HIDDEN} SELECT EXISTS (SELECT FROM hidden WHERE kind=$3 AND id=$4)"
+        "SELECT {}=2",
+        standing("$3::text", "$4::uuid", "$2::uuid", "$2::uuid")
     ))
     .bind(workspace)
     .bind(Id::nil())

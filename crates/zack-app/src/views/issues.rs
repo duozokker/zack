@@ -3,9 +3,10 @@ use super::widgets::*;
 use crate::icons;
 use crate::model::*;
 use crate::state::{Act, Prop, Screen, State};
+use crate::theme::Tokens;
 use rune::{Cx, El, col, el, row};
 
-pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     let t = &s.t;
     let my = s.screen == Screen::My;
     let tabs = if my {
@@ -88,7 +89,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         );
     }
     e = e.child(if s.board {
-        board(s, cx.window_size().0)
+        board(s, room.width)
     } else {
         scroll("issues")
             .role("listbox")
@@ -108,7 +109,6 @@ const BAR: f32 = 52.0;
 /// Grouped rows, used by the issue lists, project pages and cycles.
 pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
     let t = &s.t;
-    let height = cx.window_size().1;
     let pool = s.pool();
     if pool.is_empty() {
         let clear = link(t, "Clear filters", t.ink2, Act::ClearFilter);
@@ -124,43 +124,110 @@ pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
             return None;
         }
         let folded = s.fold.contains(&st);
-        let key = format!("group-{st:?}");
-        let mut head = row()
-            .h(32.0)
-            .pl(40.0)
-            .pr(16.0)
-            .gap(10.0)
-            .items_center()
-            .fill(t.group)
-            .child(ring(t, st))
-            .child(txt(st.name(), MEDIUM, t.ink2))
-            .child(txt(list.len().to_string(), num(BODY), t.ink3))
-            .child(gap());
-        if folded {
-            head = head.child(ic(&icons::CHEV, 12.0, t.ink3));
-        }
-        if t.glass() {
-            // Only a header that sticks (or is about to) covers rows. Elsewhere the pane shows through.
-            if cx.window_layout_with(&key, |r| r[1] < BAR + 32.0) == Some(true) {
-                let [top, bottom] = t.sticky(BAR, 32.0, height);
-                head = head.gradient(top, bottom);
-            }
-        }
-        let head = focusable(
-            head.key(key)
-                .sticky_top(0.0)
-                .role("button")
-                .label(format!("{}, {}", st.name(), list.len()))
-                .expanded(!folded)
-                .on_press(on(Act::Fold(st))),
-            t,
-        );
+        let head = Head {
+            key: format!("group-{st:?}"),
+            mark: ring(t, st),
+            name: st.name(),
+            count: list.len(),
+            fold: Act::Fold(st),
+        };
+        let head = head.group(s, cx, BAR, 40.0, folded);
         let mut g = col().key(format!("g-{st:?}")).child(head);
         if !folded {
             g = g.children(list.into_iter().map(|i| issue_row(s, i)));
         }
         Some(g)
     }))
+}
+
+/// What stands above a group of a list, and above a column of a board.
+pub(super) struct Head {
+    pub key: String,
+    pub mark: El,
+    pub name: &'static str,
+    pub count: usize,
+    pub fold: Act,
+}
+impl Head {
+    /// `bar` is where the list starts below the window's top, `left` lines the mark up with the rows.
+    pub fn group(self, s: &State, cx: &mut Cx<State>, bar: f32, left: f32, folded: bool) -> El {
+        let t = &s.t;
+        let mut head = row()
+            .h(32.0)
+            .pl(left)
+            .pr(16.0)
+            .gap(10.0)
+            .items_center()
+            .fill(t.group)
+            .child(self.mark)
+            .child(txt(self.name, MEDIUM, t.ink2))
+            .child(txt(self.count.to_string(), num(BODY), t.ink3))
+            .child(gap());
+        if folded {
+            head = head.child(ic(&icons::CHEV, 12.0, t.ink3));
+        }
+        if t.glass() {
+            // Only a header that sticks (or is about to) covers rows. Elsewhere the pane shows through.
+            if cx.window_layout_with(&self.key, move |r| r[1] < bar + 32.0) == Some(true) {
+                let [top, bottom] = t.sticky(bar, 32.0, cx.window_size().1);
+                head = head.gradient(top, bottom);
+            }
+        }
+        focusable(
+            head.key(self.key)
+                .sticky_top(0.0)
+                .role("button")
+                .label(format!("{}, {}", self.name, self.count))
+                .expanded(!folded)
+                .on_press(on(self.fold)),
+            t,
+        )
+    }
+    /// A column folded to its edge. `e` is the empty column with what it does on a drop.
+    pub fn rail(self, t: &Tokens, e: El) -> El {
+        let rail = e
+            .w(44.0)
+            .py(9.0)
+            .gap(6.0)
+            .items_center()
+            .border(1.0, t.line)
+            .hover_fill(t.hover)
+            .child(self.mark)
+            .child(txt(self.name, META_M, t.ink2))
+            .child(txt(self.count.to_string(), num(BODY), t.ink3))
+            .child(ic(&icons::CHEV, 12.0, t.ink3))
+            .self_start()
+            .role("button")
+            .label(format!("{}, {}. Show column", self.name, self.count))
+            .help(format!("Show {}", self.name.to_lowercase()))
+            .on_press(on(self.fold));
+        focusable(rail, t)
+    }
+    /// A column with its cards. Only one that `folds` can go back to its edge.
+    pub fn column(self, t: &Tokens, e: El, folds: bool, cards: El) -> El {
+        let mut head = row()
+            .h(32.0)
+            .px(8.0)
+            .gap(10.0)
+            .items_center()
+            .child(self.mark)
+            .child(txt(self.name, MEDIUM, t.ink2))
+            .child(txt(self.count.to_string(), num(BODY), t.ink3));
+        if folds {
+            head = head.child(gap()).child(ic(&icons::CHEV, 12.0, t.ink3));
+            head = head
+                .role("button")
+                .label(format!("Hide {}", self.name.to_lowercase()))
+                .on_press(on(self.fold));
+        }
+        // Equal shares of the panel, never narrower than 216.
+        e.w(0.0)
+            .grow(1.0)
+            .min_w(216.0)
+            .min_h(0.0)
+            .child(head)
+            .child(cards)
+    }
 }
 
 fn hover_cursor(id: String) -> impl Fn(&mut State, bool, &mut rune::Tx) + 'static {
@@ -183,6 +250,41 @@ fn open(id: String) -> impl Fn(&mut State, &mut rune::Tx) + 'static {
     }
 }
 
+/// What picks an issue: the small box, and more room around it for the press. It keeps its key.
+fn pick(s: &State, i: &Issue, shown: bool) -> El {
+    let (t, sel) = (&s.t, s.sel.contains(&i.id));
+    let e = row()
+        .key(format!("pick-{}", i.id))
+        .radius(6.0)
+        .items_center()
+        .children(shown.then(|| checkbox(t, sel).key(format!("box-{}", i.id))))
+        .role("checkbox")
+        .checked(sel)
+        .label(format!("Select {}", i.number()))
+        .on_press(on(Act::Pick(i.id.clone())));
+    if shown {
+        focusable(e, t)
+    } else {
+        e.focusable(false)
+    }
+}
+/// The left edge of a row, up to its status and as high as the row, picks it and never opens it.
+/// The box in it shows only when it is `shown`. The edge is always there and keeps its key, so a
+/// press that arrives together with the pointer ends on what it began on.
+fn pick_edge(s: &State, i: &Issue, shown: bool) -> El {
+    pick(s, i, shown)
+        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+        .w(32.0)
+        .pl(8.0)
+}
+/// The box on a card, left of the badge. What takes the press is 28 px wide and high, so a press
+/// beside the small box picks too and never opens the card.
+fn pick_corner(s: &State, i: &Issue) -> El {
+    pick(s, i, true)
+        .pin(None, Some(6.0), Some(32.0), None)
+        .size(28.0, 28.0)
+        .justify_center()
+}
 pub fn issue_row(s: &State, i: &Issue) -> El {
     let t = &s.t;
     let (cur, sel) = (s.cur == i.id, s.sel.contains(&i.id));
@@ -199,29 +301,14 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
     } else if cur {
         e = e.fill(t.cursor);
     }
-    // Every row reserves the checkbox, so nothing moves when it appears.
-    let mut pick = el().size(14.0, 14.0);
-    if sel || cur || !s.sel.is_empty() {
-        pick = focusable(
-            pick.child(checkbox(t, sel))
-                .role("checkbox")
-                .checked(sel)
-                .label(format!("Select {}", i.number()))
-                .on_press(on(Act::Pick(i.id.clone()))),
-            t,
-        );
-    }
-    if cur {
-        // Keyboard focus. The fill alone is too faint on some themes.
-        e = e.child(tick(t));
-    }
     let (style, ink) = if done {
         (BODY, t.ink3)
     } else {
         (MEDIUM, t.ink)
     };
     e = e
-        .child(pick)
+        // Every row reserves the checkbox, so nothing moves when it appears.
+        .child(el().size(14.0, 14.0))
         .child(issue_ring(t, i))
         .child(
             row()
@@ -263,6 +350,12 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
                 .radius(6.0),
         );
     }
+    e = e.child(pick_edge(s, i, sel || cur || !s.sel.is_empty()));
+    if cur {
+        // Keyboard focus. The fill alone is too faint on some themes. Last and with a key, so the
+        // rest of the row keeps its place and its identity.
+        e = e.child(tick(t).key("tick"));
+    }
     e.key(format!("row-{}", i.id))
         .role("option")
         .label(format!("{} {}, {}", i.number(), i.title, i.st.name()))
@@ -285,100 +378,73 @@ fn approve(s: &State, i: &Issue) -> El {
 
 // ── Board ──────────────────────────────────────────────────────────────────
 
-fn board(s: &State, width: f32) -> El {
-    let t = &s.t;
-    let pool = s.pool();
-    // Same shares as the layout below, so a title can be cut between words before it is drawn.
-    let rail = s.fold.contains(&St::Done);
-    let n = St::ORDER.len() as f32;
-    let side = if s.mini { 52.0 } else { 220.0 };
-    let inner = width - side - 8.0 - 2.0 - 24.0 - 8.0 * (n - 1.0);
+/// The room for a title on a card: the same shares as the layout below, so it can be cut between
+/// words before it is drawn.
+pub(super) fn title_width(width: f32, columns: usize, rail: bool) -> f32 {
+    let n = columns as f32;
+    let inner = width - 24.0 - 8.0 * (n - 1.0);
     let share = if rail {
         (inner - 44.0) / (n - 1.0)
     } else {
         inner / n
     };
-    let line = share.max(216.0) - 8.0 - 28.0;
+    share.max(216.0) - 8.0 - 28.0
+}
+pub(super) fn columns(key: &str) -> El {
     row()
-        .key("board")
+        .key(key)
         .grow(1.0)
         .min_h(0.0)
         .padding(12.0)
         .gap(8.0)
         .scroll_x()
-        .children(St::ORDER.into_iter().map(|st| {
-            let list: Vec<&Issue> = pool.iter().copied().filter(|i| i.st == st).collect();
-            let over = s.drop_on == Some(st);
-            let count = txt(list.len().to_string(), num(BODY), t.ink3);
-            let mut e = col().key(format!("col-{st:?}")).radius(8.0);
-            if over {
-                e = e.fill(t.hover);
-            }
-            e = e
-                .on_payload_hover(move |s: &mut State, h, _| {
-                    let inside = !h.left();
-                    if inside {
-                        s.drop_on = Some(st);
-                    } else if s.drop_on == Some(st) {
-                        s.drop_on = None;
-                    }
-                })
-                .on_payload_drop_as::<State, String>(move |s, id, _, tx| {
+}
+
+fn board(s: &State, width: f32) -> El {
+    let t = &s.t;
+    let pool = s.pool();
+    let line = title_width(width, St::ORDER.len(), s.fold.contains(&St::Done));
+    columns("board").children(St::ORDER.into_iter().map(|st| {
+        let list: Vec<&Issue> = pool.iter().copied().filter(|i| i.st == st).collect();
+        let over = s.drop_on == Some(st);
+        let head = Head {
+            key: String::new(),
+            mark: ring(t, st),
+            name: st.name(),
+            count: list.len(),
+            fold: Act::Fold(st),
+        };
+        let mut e = col().key(format!("col-{st:?}")).radius(8.0);
+        if over {
+            e = e.fill(t.hover);
+        }
+        e = e
+            .on_payload_hover(move |s: &mut State, h, _| {
+                let inside = !h.left();
+                if inside {
+                    s.drop_on = Some(st);
+                } else if s.drop_on == Some(st) {
                     s.drop_on = None;
-                    s.pointer = true;
-                    if s.db.issue(id).is_some_and(|i| i.st != st) {
-                        s.run(Act::Status(vec![id.clone()], st), tx);
-                    }
-                });
-            if st == St::Done && s.fold.contains(&st) {
-                let rail = e
-                    .w(44.0)
-                    .py(9.0)
-                    .gap(6.0)
-                    .items_center()
-                    .border(1.0, t.line)
-                    .hover_fill(t.hover)
-                    .child(ring(t, st))
-                    .child(txt("Done", META_M, t.ink2))
-                    .child(count)
-                    .child(ic(&icons::CHEV, 12.0, t.ink3))
-                    .self_start()
-                    .role("button")
-                    .label(format!("Done, {}. Show column", list.len()))
-                    .help("Show done")
-                    .on_press(on(Act::Fold(st)));
-                return focusable(rail, t);
-            }
-            let mut head = row()
-                .h(32.0)
-                .px(8.0)
-                .gap(10.0)
-                .items_center()
-                .child(ring(t, st))
-                .child(txt(st.name(), MEDIUM, t.ink2))
-                .child(count);
-            if st == St::Done {
-                head = head.child(gap()).child(ic(&icons::CHEV, 12.0, t.ink3));
-                head = head
-                    .role("button")
-                    .label("Hide done")
-                    .on_press(on(Act::Fold(st)));
-            }
-            // Equal shares of the panel, never narrower than 216.
-            e.w(0.0)
-                .grow(1.0)
-                .min_w(216.0)
-                .min_h(0.0)
-                .child(head)
-                .child(
-                    scroll(&format!("cards-{st:?}"))
-                        .children(list.into_iter().map(|i| card(s, i, line))),
-                )
-        }))
+                }
+            })
+            .on_payload_drop_as::<State, String>(move |s, id, _, tx| {
+                s.drop_on = None;
+                s.pointer = true;
+                if s.db.issue(id).is_some_and(|i| i.st != st) {
+                    s.run(Act::Status(vec![id.clone()], st), tx);
+                }
+            });
+        if st == St::Done && s.fold.contains(&st) {
+            return head.rail(t, e);
+        }
+        let cards =
+            scroll(&format!("cards-{st:?}")).children(list.into_iter().map(|i| card(s, i, line)));
+        head.column(t, e, st == St::Done, cards)
+    }))
 }
 
 /// At most `lines` lines, ending on a whole word. Rune's own line clamp cuts inside words.
-fn clamp(title: &str, width: f32, lines: f32) -> String {
+pub(super) fn clamp(title: &str, width: f32, lines: f32) -> String {
     let fits = |s: &str| {
         rune::text::measure(s, &[], MEDIUM, Some(width)).1 <= MEDIUM.line_height * lines + 0.5
     };
@@ -396,6 +462,16 @@ fn clamp(title: &str, width: f32, lines: f32) -> String {
     title.to_string()
 }
 
+pub(super) fn blank_card(t: &Tokens) -> El {
+    col()
+        .mx(4.0)
+        .mb(6.0)
+        .px(13.0)
+        .py(11.0)
+        .radius(8.0)
+        .fill(t.elevated)
+}
+
 fn card(s: &State, i: &Issue, line: f32) -> El {
     let t = &s.t;
     let mut foot = row().h(22.0).gap(7.0).items_center().child(prio(t, i.prio));
@@ -410,13 +486,7 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
     } else if let Some((n, st)) = i.pr {
         foot = foot.child(pr_chip(t, n, st, false));
     }
-    let mut e = col()
-        .mx(4.0)
-        .mb(6.0)
-        .px(13.0)
-        .py(11.0)
-        .radius(8.0)
-        .fill(t.elevated)
+    let mut e = blank_card(t)
         .child(
             row()
                 .gap(8.0)
@@ -432,6 +502,14 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
                 .mb(8.0),
         )
         .child(foot);
+    let sel = s.sel.contains(&i.id);
+    if sel {
+        e = e.fill(t.accent.tint);
+    }
+    if !s.sel.is_empty() {
+        // Last and with a key, so the rest of the card keeps its place and its identity.
+        e = e.child(pick_corner(s, i));
+    }
     let edge = if s.cur == i.id { t.accent.mark } else { t.line };
     e = if i.draft {
         e.border(1.0, t.draft).border_dash(2.0, 3.0)
@@ -444,12 +522,13 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
     e.key(format!("row-{}", i.id))
         .role("option")
         .label(format!("{} {}, {}", i.number(), i.title, i.st.name()))
+        .checked(sel)
         .on_hover_change(hover_cursor(i.id.clone()))
         .on_press(open(i.id.clone()))
 }
 
 /// Floating bar for the selection.
-fn capsule(s: &State) -> El {
+pub fn capsule(s: &State) -> El {
     let t = &s.t;
     let b = |l: &str, p: Prop| {
         button(t, Kind::Quiet, None, l, "", Act::BulkMenu(p)).key(format!("bulk-{p:?}"))

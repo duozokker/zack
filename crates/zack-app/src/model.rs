@@ -98,6 +98,8 @@ pub struct Who {
     pub id: String,
     pub name: String,
     pub human: bool,
+    /// The person an agent works for. Empty for people.
+    pub boss: String,
     pub short: String,
     pub remote: Option<Remote>,
 }
@@ -153,6 +155,13 @@ pub enum Side {
     Product,
 }
 
+/// A due date as it is shown, with its day on the timeline.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Due {
+    pub label: String,
+    pub day: i32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Issue {
     pub id: String,
@@ -169,6 +178,7 @@ pub struct Issue {
     pub pr: Option<(u32, PrState)>,
     pub subs: Vec<String>,
     pub blocks: Vec<String>,
+    pub due: Option<Due>,
     pub desc: String,
     pub stand: Option<Stand>,
     pub draft: bool,
@@ -193,6 +203,7 @@ impl Issue {
             pr: None,
             subs: vec![],
             blocks: vec![],
+            due: None,
             desc: String::new(),
             stand: None,
             draft: false,
@@ -297,6 +308,8 @@ pub enum AskKind {
     Single,
     Keys,
     Multi,
+    /// Something to know that cannot be answered here.
+    Notice,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -350,7 +363,13 @@ pub struct Quiet {
     pub at: String,
     pub q: String,
     pub text: String,
+    /// What became of the answer in the session that waited for it.
+    pub went: String,
+    /// What a person can paste into that session, so that it reads exactly this answer.
+    pub line: String,
     pub receipt: Receipt,
+    /// When it was answered here. The server has no such card yet, or never will.
+    pub made: Option<std::time::Instant>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -448,6 +467,77 @@ pub struct Page {
     pub remote: Option<Remote>,
 }
 
+/// How far a contact is. The words are also the columns of the board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Stage {
+    Lead,
+    Talking,
+    Offer,
+    Won,
+    Lost,
+}
+impl Stage {
+    pub const ALL: [Stage; 5] = [
+        Stage::Lead,
+        Stage::Talking,
+        Stage::Offer,
+        Stage::Won,
+        Stage::Lost,
+    ];
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Lead => "Lead",
+            Stage::Talking => "Talking",
+            Stage::Offer => "Offer",
+            Stage::Won => "Won",
+            Stage::Lost => "Lost",
+        }
+    }
+    pub fn wire(self) -> &'static str {
+        match self {
+            Stage::Lead => "lead",
+            Stage::Talking => "talking",
+            Stage::Offer => "offer",
+            Stage::Won => "won",
+            Stage::Lost => "lost",
+        }
+    }
+}
+
+/// One entry in the timeline of a contact.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub id: String,
+    pub rev: String,
+    pub meeting: bool,
+    pub at: String,
+    pub text: String,
+    pub with: Vec<String>,
+    pub who: String,
+}
+
+/// Somebody a project talks to. The next step is an ordinary issue.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Contact {
+    pub id: String,
+    pub project: String,
+    pub name: String,
+    pub company: String,
+    pub email: String,
+    pub phone: String,
+    pub stage: Stage,
+    pub owner: String,
+    /// Who added it.
+    pub creator: String,
+    pub next: String,
+    pub private: bool,
+    /// Newest first.
+    pub notes: Vec<Note>,
+    /// Since the newest note, "3d".
+    pub up: String,
+    pub remote: Option<Remote>,
+}
+
 /// The visible window of the roadmap, in days from its first month.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Timeline {
@@ -480,6 +570,7 @@ pub struct Db {
     pub views: Vec<SavedView>,
     pub label_ids: HashMap<String, String>,
     pub pages: Vec<Page>,
+    pub contacts: Vec<Contact>,
     pub timeline: Timeline,
     pub cycle: Option<Cycle>,
     pub earlier: Vec<Cycle>,
@@ -516,6 +607,7 @@ impl Db {
             views: vec![],
             label_ids: HashMap::new(),
             pages: vec![],
+            contacts: vec![],
             timeline: Timeline {
                 months: vec![],
                 span: 151,
@@ -535,6 +627,20 @@ impl Db {
     }
     pub fn project(&self, id: &str) -> Option<&Project> {
         self.projects.iter().find(|p| p.id == id)
+    }
+    /// Whether it is you or an agent of yours.
+    pub fn is_mine(&self, id: &str) -> bool {
+        let boss = self.person(id).filter(|w| !w.human).map(|w| &*w.boss);
+        !self.me.is_empty() && boss.unwrap_or(id) == self.me
+    }
+    /// Whether you look after a contact: its owner does, and without one whoever added it.
+    pub fn keeps(&self, c: &Contact) -> bool {
+        let who = if c.owner.is_empty() {
+            &c.creator
+        } else {
+            &c.owner
+        };
+        self.is_mine(who)
     }
     pub fn agent(&self, id: &str) -> Option<&Agent> {
         self.agents.iter().find(|a| a.id == id)
@@ -556,6 +662,16 @@ impl Db {
     }
     pub fn page_mut(&mut self, id: &str) -> Option<&mut Page> {
         self.pages.iter_mut().find(|p| p.id == id)
+    }
+    pub fn contact(&self, id: &str) -> Option<&Contact> {
+        self.contacts.iter().find(|c| c.id == id)
+    }
+    pub fn contact_mut(&mut self, id: &str) -> Option<&mut Contact> {
+        self.contacts.iter_mut().find(|c| c.id == id)
+    }
+    /// The step that is still ahead. A finished one is history.
+    pub fn next_step(&self, c: &Contact) -> Option<&Issue> {
+        self.issue(&c.next).filter(|i| i.st != St::Done)
     }
     /// Open issues that block this one.
     pub fn blockers(&self, id: &str) -> Vec<&Issue> {

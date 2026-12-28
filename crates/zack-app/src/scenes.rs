@@ -1,4 +1,6 @@
 //! Named still states for `--scene`. Each one is reached through the same actions a person would use.
+use crate::signin::{Agent, Step};
+use crate::state::contacts::ContactAct;
 use crate::state::*;
 use crate::theme::{Accent, Theme};
 use rune::TextEdit;
@@ -29,8 +31,56 @@ fn theme_popover(s: &mut State, t: Theme) {
 fn accent(s: &mut State, a: Accent) {
     at(s, [Act::Go(Screen::Inbox), Act::Accent(a)]);
 }
+/// Somebody else answers the handoff while a reply to it is being written.
+fn interrupted(s: &mut State, t: Theme) {
+    theme(s, t);
+    let mut reply = TextEdit::new("Keep the old webhook until Friday");
+    reply.focused = true;
+    s.reply.insert("i1".into(), reply);
+    let before = s.before_news();
+    let mut db = s.db.clone();
+    db.inbox.retain(|a| a.id != "i1");
+    s.replace_db(db);
+    s.after_news(before, false);
+}
 fn projects(s: &mut State, t: PTab) {
     at(s, [Act::Go(Screen::Projects), Act::ProjectTab(t)]);
+}
+
+/// The first screen, without a workspace behind it.
+fn welcome(s: &mut State, step: Step) {
+    let t = s.t;
+    *s = State::welcome(Some("https://zack.example".into()), None);
+    s.t = t;
+    if let Some(w) = &mut s.welcome {
+        w.step = step;
+    }
+    s.freeze();
+}
+fn approve() -> Step {
+    Step::Approve {
+        link: "https://zack.example/connect/K7Q4-M2XD".into(),
+        code: "K7Q4-M2XD".into(),
+    }
+}
+fn agents(note: Option<&str>) -> Step {
+    let agent = |name: &str, text: &str| Agent {
+        name: name.into(),
+        text: text.into(),
+        ok: true,
+    };
+    let found = vec![
+        agent("Claude Code", "connected, 13 old entries removed"),
+        agent("Codex", "connected, 7 old entries removed"),
+        agent("Cursor", "already connected"),
+        agent("OpenCode", "connected"),
+    ];
+    Step::Agents(found, note.map(String::from))
+}
+fn contacts(s: &mut State, acts: impl IntoIterator<Item = ContactAct>) {
+    at(s, [Act::OpenProject("checkout".into())]);
+    let acts = [ContactAct::Tab(true)].into_iter().chain(acts);
+    at(s, acts.map(Act::Contact));
 }
 
 type Scene = (&'static str, fn(&mut State));
@@ -38,6 +88,8 @@ type Scene = (&'static str, fn(&mut State));
 pub static SCENES: &[Scene] = &[
     ("inbox-dark", |s| at(s, [Act::Go(Screen::Inbox)])),
     ("inbox-released", |s| at(s, [Act::Choose("i1".into(), 0)])),
+    ("inbox-interrupted-dark", |s| interrupted(s, Theme::Dark)),
+    ("inbox-interrupted-light", |s| interrupted(s, Theme::Light)),
     ("issues-dark", issues),
     ("issues-cursor-dark", |s| {
         issues(s);
@@ -79,4 +131,37 @@ pub static SCENES: &[Scene] = &[
     ("projects-overview", |s| projects(s, PTab::Overview)),
     ("projects-roadmap", |s| projects(s, PTab::Roadmap)),
     ("vault-dark", |s| at(s, [Act::OpenVault])),
+    ("welcome-dark", |s| welcome(s, Step::Ready)),
+    ("welcome-light", |s| {
+        theme(s, Theme::Light);
+        welcome(s, Step::Ready);
+    }),
+    ("welcome-address", |s| {
+        *s = State::welcome(None, None);
+        s.freeze();
+    }),
+    ("welcome-approve", |s| welcome(s, approve())),
+    ("welcome-agents", |s| welcome(s, agents(None))),
+    ("welcome-agents-switched", |s| {
+        let note = "Your agents act for you now, no longer for Mara.";
+        welcome(s, agents(Some(note)));
+    }),
+    ("welcome-failed", |s| {
+        let why = "The code expired before it was approved.";
+        welcome(s, Step::Failed(why.into()));
+    }),
+    ("agents-unknown", |s| {
+        at(s, [Act::Go(Screen::Inbox)]);
+        s.agents_open =
+            Some("The agents on this computer may still belong to somebody else.".into());
+    }),
+    ("welcome-sample", |s| {
+        *s = State::demo();
+        at(s, [Act::Go(Screen::Inbox)]);
+    }),
+    ("contacts-list", |s| contacts(s, [])),
+    ("contacts-board", |s| contacts(s, [ContactAct::Board(true)])),
+    ("contacts-open", |s| {
+        contacts(s, [ContactAct::Open("lena".into())])
+    }),
 ];

@@ -2,38 +2,12 @@
 //! Issues and pages open read-only. Hidden and missing records give the same answer.
 use super::*;
 use sqlx::postgres::PgRow;
-use zack_core::page_visible;
+use zack_core::access::{open_sql, standing_sql};
 use zack_proto::{Fact, FactListInput, List, Page};
 
 /// Rows per list on the front page.
 const ROWS: i64 = 20;
 const COMMENTS: i64 = 30;
-
-/// Collects whole pieces of markup up to a size in bytes, so no stored text can push a
-/// page over its limit or cut it inside a tag.
-struct Bounded {
-    html: String,
-    left: usize,
-    full: bool,
-}
-impl Bounded {
-    fn new(left: usize) -> Self {
-        Self {
-            html: String::new(),
-            left,
-            full: false,
-        }
-    }
-    /// Whether the piece fitted. Nothing is added after the first one that did not.
-    fn push(&mut self, piece: &str) -> bool {
-        self.full |= piece.len() > self.left;
-        if !self.full {
-            self.left -= piece.len();
-            self.html.push_str(piece);
-        }
-        !self.full
-    }
-}
 
 // Markdown
 
@@ -199,13 +173,8 @@ fn span(text: &str) -> Option<(String, usize)> {
 
 const INTRO: &str = "<h1>Sign in to Zack</h1><p>We mail you a code. There is no password.</p>";
 
-/// How to get the app and the command, below the sign-in and at the end of the home page.
-pub(super) fn get_zack(app: &App) -> String {
-    format!(
-        "<h2>Desktop app &amp; CLI</h2><p><a href=\"/download\">Download desktop app &amp; CLI</a>, then connect this device:</p><pre>zack connect --url {}</pre>",
-        esc(&app.core.public_origin)
-    )
-}
+/// Below the sign-in and at the end of the home page.
+pub(super) const GET_ZACK: &str = "<p class=\"more\"><a href=\"/download\">Get the Zack app</a><a href=\"/connect\">Enter a code</a></p>";
 fn front(path: &str) -> SignIn<'_> {
     SignIn {
         path,
@@ -229,6 +198,14 @@ pub(super) async fn home(State(app): AppRef, request: Request) -> Response {
     let (parts, _) = request.into_parts();
     let run = async {
         match person(&app, &parts).await? {
+            Some(caller) if parts.uri.query() == Some(ALL) => {
+                let mut tx = app
+                    .scoped(caller.principal.workspace, caller.principal.actor)
+                    .await?;
+                let list = computers(&app, &mut tx, &caller, 28_000).await?;
+                let body = format!("<h1>Signed in as you</h1>{list}{BACK}");
+                Ok(page(200, "Signed in as you", &body))
+            }
             Some(caller) => overview(&app, &caller).await,
             None => Ok(front("/").show(&app, &parts, 200, None)),
         }
@@ -236,7 +213,22 @@ pub(super) async fn home(State(app): AppRef, request: Request) -> Response {
     run.await.unwrap_or_else(failed)
 }
 pub(super) async fn home_post(State(app): AppRef, request: Request) -> Response {
-    enter(&app, "/", request).await
+    let run = async {
+        let (parts, form) = submitted(&app, request).await?;
+        let Some(caller) = person(&app, &parts).await? else {
+            return Ok(front("/").post(&app, &parts, &form).await);
+        };
+        let Some(id) = form.action.strip_prefix("end:") else {
+            return Ok(redirect("/"));
+        };
+        if !csrf_valid(&app, &holder(&caller), "/logout", &form.csrf) {
+            return Err(ErrorCode::Forbidden);
+        }
+        let id = id.parse().map_err(|_| ErrorCode::NotFound)?;
+        oauth::end_own(&app, &caller, id).await?;
+        Ok(redirect("/#computers"))
+    };
+    run.await.unwrap_or_else(failed)
 }
 pub(super) async fn logout(State(app): AppRef, request: Request) -> Response {
     let run = async {
@@ -261,18 +253,107 @@ async fn overview(app: &App, caller: &Caller) -> Result<Response, ErrorCode> {
     let needs = needs_you(&mut tx, &viewer).await?;
     let issues = open_issues(&mut tx, &viewer).await?;
     let pages = recent_pages(&mut tx, &viewer).await?;
+    let computers = computers(app, &mut tx, caller, 5_000).await?;
     drop(tx);
     let main = format!(
-        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/download\">Download</a><a href=\"/slack\">Slack</a><form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
+        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/slack\">Slack</a><form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
 <section class=\"card\"><h1>Needs you</h1>{needs}</section>
 <section class=\"card\"><h2>Open issues</h2>{issues}</section>
 <section class=\"card\"><h2>Wiki</h2>{pages}</section>
-<section class=\"card\">{}</section>",
+<section class=\"card\" id=\"computers\"><h2>Signed in as you</h2>{computers}</section>
+{GET_ZACK}",
         cut(&caller.name, 80),
-        csrf(app, &holder(caller), "/logout"),
-        get_zack(app)
+        csrf(app, &holder(caller), "/logout")
     );
     Ok(layout(200, "Home", " class=\"wide\"", &main))
+}
+/// The query that shows every computer.
+const ALL: &str = "computers=all";
+
+/// The computers, browsers and agents of this person, each with the button that signs it out.
+async fn computers(
+    app: &App,
+    tx: &mut Tx<'_>,
+    caller: &Caller,
+    limit: usize,
+) -> Result<String, ErrorCode> {
+    let p = caller.principal;
+    let rows = sqlx::query(
+        "SELECT *,count(*) OVER () AS total FROM (
+           SELECT c.id,a.id=$2 AS me,a.name,coalesce(c.host,c.device_label) AS place,c.client_id='zack-web' AS web,
+                  coalesce(t.last_used_at,c.last_used_at) AS used,c.created_at
+           FROM connections c JOIN actors a ON a.workspace_id=c.workspace_id AND a.id=c.actor_id
+           LEFT JOIN token_families f ON f.workspace_id=c.workspace_id AND f.connection_id=c.id
+           LEFT JOIN api_tokens t ON t.workspace_id=c.workspace_id AND t.id=c.id
+           WHERE c.workspace_id=$1 AND $2 IN (a.id,a.owner_id) AND c.revoked_at IS NULL AND c.archived_at IS NULL
+             AND a.enabled AND a.archived_at IS NULL
+             AND (f.revoked_at IS NULL AND f.expires_at>now() OR t.id IS NOT NULL AND t.revoked_at IS NULL)
+           UNION ALL
+           SELECT t.id,a.id=$2,a.name,t.name,false,t.last_used_at,t.created_at
+           FROM api_tokens t JOIN actors a ON a.workspace_id=t.workspace_id AND a.id=t.actor_id
+           WHERE t.workspace_id=$1 AND $2 IN (a.id,a.owner_id) AND t.revoked_at IS NULL
+             AND a.enabled AND a.archived_at IS NULL
+             AND NOT EXISTS(SELECT FROM connections c WHERE c.workspace_id=t.workspace_id AND c.id=t.id)
+         ) signed_in ORDER BY id=$3 DESC,coalesce(used,created_at) DESC,id LIMIT 200",
+    )
+    .bind(p.workspace)
+    .bind(p.actor)
+    .bind(p.connection)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    let mut out = Bounded::new(limit);
+    let mut shown = 0;
+    for row in &rows {
+        let (id, me): (Id, bool) = (row.get("id"), row.get("me"));
+        let (name, place): (&str, &str) = (row.get("name"), row.get("place"));
+        let title = match (row.get("web"), me) {
+            (true, _) => cut(place, 80),
+            (_, true) => format!("You on {}", cut(place, 80)),
+            (_, false) => format!("{} on {}", cut(name, 80), cut(place, 80)),
+        };
+        let used = match row.get::<Option<Time>, _>("used") {
+            Some(at) => format!("Last used {}", ago(at)),
+            None => format!("Signed in {}", ago(row.get("created_at"))),
+        };
+        let end = if id == p.connection {
+            "<span class=\"chip\">This browser</span>".into()
+        } else {
+            format!("<button name=\"action\" value=\"end:{id}\">Sign out</button>")
+        };
+        let whose = if me { "" } else { "Your agent · " };
+        let piece = format!(
+            "<li><div><span><b>{title}</b><small>{whose}{used}</small></span>{end}</div></li>"
+        );
+        if !out.push(&piece) {
+            break;
+        }
+        shown += 1;
+    }
+    let total = rows.first().map_or(0, |r| r.get::<i64, _>("total"));
+    let more = if total > shown {
+        format!(
+            "<p class=\"fine\">{} more. <a href=\"/?{ALL}\">Show all</a></p>",
+            total - shown
+        )
+    } else {
+        String::new()
+    };
+    Ok(format!(
+        "<form method=\"post\" action=\"/\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><ul class=\"rows ends\">{}</ul></form>{more}",
+        csrf(app, &holder(caller), "/logout"),
+        out.html
+    ))
+}
+pub(super) fn ago(at: Time) -> String {
+    let minutes = (Utc::now() - at).num_minutes();
+    let (n, unit) = match minutes {
+        ..=0 => return "just now".into(),
+        1..=59 => (minutes, "minute"),
+        60..=1439 => (minutes / 60, "hour"),
+        _ => (minutes / 1440, "day"),
+    };
+    format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
 }
 /// A list of links within `limit` bytes. Every row carries the `total` of its query.
 fn list(rows: &[PgRow], limit: usize, empty: &str, item: impl Fn(&PgRow) -> Item) -> String {
@@ -332,7 +413,7 @@ fn words(code: &str) -> String {
 /// cannot be decided there, so it is left out. Whoever approves keys still sees those,
 /// without the issue.
 async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode> {
-    let rows = sqlx::query(concat!(
+    let rows = sqlx::query(&format!(
         "SELECT *,count(*) OVER () AS total FROM (
            SELECT r.id,r.kind,r.created_at AS at,who.name AS requester,worker.name AS receiver,i.number,
                   coalesce(jsonb_array_length(b.refs),0) AS keys,
@@ -343,32 +424,30 @@ async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode
            LEFT JOIN key_batches b ON b.workspace_id=r.workspace_id AND b.id=r.id
            LEFT JOIN actors worker ON worker.workspace_id=r.workspace_id
              AND worker.id=coalesce(b.target_actor_id,r.claimed_by,r.target_id)
-           LEFT JOIN issues i ON i.workspace_id=r.workspace_id AND i.id=r.issue_id AND ",
-        issue_visible!(),
-        "  WHERE r.workspace_id=$1 AND r.archived_at IS NULL
+           LEFT JOIN issues i ON i.workspace_id=r.workspace_id AND i.id=r.issue_id AND {known}
+             WHERE r.workspace_id=$1 AND r.archived_at IS NULL
              AND (r.snoozed_until IS NULL OR r.snoozed_until<=now())
              AND (r.kind='key' OR r.issue_id IS NULL OR i.id IS NOT NULL)
+             AND {DECIDES}
              AND CASE r.kind
                WHEN 'handoff' THEN r.state='pending_release' AND coalesce(r.deadline>now(),true)
-                 AND $2 IN (worker.id,worker.owner_id)
-               WHEN 'ask' THEN r.target_id=$2 AND (r.state='fallback' OR r.state='pending'
-                 AND (coalesce(r.deadline>now(),true) OR r.body->>'fallback' IS NOT NULL))
-               WHEN 'takeover' THEN r.target_id=$2 AND r.state='pending' AND EXISTS(SELECT FROM requests p
+               WHEN 'ask' THEN r.state='fallback' OR r.state='pending'
+                 AND (coalesce(r.deadline>now(),true) OR r.body->>'fallback' IS NOT NULL)
+               WHEN 'takeover' THEN r.state='pending' AND EXISTS(SELECT FROM requests p
                  WHERE p.workspace_id=$1 AND p.id=r.parent_id AND p.state='released' AND p.deadline>now())
-               ELSE r.target_id=$2 AND r.state='pending' AND coalesce(r.deadline>now(),true) END
-             AND NOT (r.kind='key' AND EXISTS(SELECT FROM requests h WHERE h.workspace_id=$1
-               AND h.key_batch_id=r.id AND h.id<>r.id AND h.kind='handoff' AND h.state IN ('open','pending_release')))
+               ELSE r.state='pending' AND coalesce(r.deadline>now(),true) END
            UNION ALL
            SELECT p.id,p.op,p.created_at,who.name,NULL,i.number,0,
                   CASE p.op WHEN 'issue.create' THEN p.frozen_input->'fields'->>'title'
                     WHEN 'page.save' THEN p.frozen_input->>'title' END,NULL
            FROM proposals p
            JOIN actors who ON who.workspace_id=p.workspace_id AND who.id=p.author_id
-           LEFT JOIN issues i ON i.workspace_id=p.workspace_id AND i.id=p.target_id AND p.op='issue.update' AND ",
-        issue_visible!(),
-        "  WHERE p.workspace_id=$1 AND p.reviewer_id=$2 AND p.archived_at IS NULL
+           LEFT JOIN issues i ON i.workspace_id=p.workspace_id AND i.id=p.target_id AND p.op='issue.update' AND {known}
+             WHERE p.workspace_id=$1 AND p.reviewer_id=$2 AND p.archived_at IS NULL
              AND p.state='pending' AND p.expires_at>now()
-         ) waiting ORDER BY at DESC,id LIMIT $5"
+         ) waiting ORDER BY at DESC,id LIMIT $5",
+        // What was asked about an issue outlives it. Only an issue that is not for them closes it.
+        known = format!("{}<2", standing_sql("'issue'", "i.id"))
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
@@ -379,7 +458,7 @@ async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode
     .await
     .map_err(db)?;
     let empty = "All clear. Nothing waiting on you.";
-    Ok(list(&rows, 9_000, empty, |row| {
+    Ok(list(&rows, 8_000, empty, |row| {
         let text = |name: &str| row.get::<Option<String>, _>(name);
         let receiver = text("receiver").unwrap_or_default();
         let title = text("title").unwrap_or_default();
@@ -406,13 +485,13 @@ async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode
     }))
 }
 async fn open_issues(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode> {
-    let rows = sqlx::query(concat!(
+    let rows = sqlx::query(&format!(
         "SELECT i.id,i.number,i.title,i.status,p.name AS project,count(*) OVER () AS total FROM issues i
          LEFT JOIN projects p ON p.workspace_id=i.workspace_id AND p.id=i.project_id
-         WHERE i.workspace_id=$1 AND i.status NOT IN ('done','canceled') AND i.archived_at IS NULL AND ",
-        issue_visible!(),
-        " ORDER BY array_position(ARRAY['in_progress','in_review','todo','triage','backlog'],i.status),
-           i.updated_at DESC,i.number DESC LIMIT $5"
+         WHERE i.workspace_id=$1 AND i.status NOT IN ('done','canceled') AND i.archived_at IS NULL AND {open}
+         ORDER BY array_position(ARRAY['in_progress','in_review','todo','triage','backlog'],i.status),
+           i.updated_at DESC,i.number DESC LIMIT $5",
+        open = open_sql("'issue'", "i.id")
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
@@ -422,7 +501,7 @@ async fn open_issues(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCo
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
-    Ok(list(&rows, 8_000, "No open issues.", |row| Item {
+    Ok(list(&rows, 6_000, "No open issues.", |row| Item {
         href: format!("/issues/{}", row.get::<Id, _>("id")),
         title: row.get("title"),
         detail: joined(&[
@@ -434,13 +513,13 @@ async fn open_issues(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCo
 }
 async fn recent_pages(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode> {
     // A shared name wins over a private one, so a private page behind it needs its id.
-    let rows = sqlx::query(concat!(
+    let rows = sqlx::query(&format!(
         "SELECT p.slug,p.title,p.scope,count(*) OVER () AS total,
                 CASE WHEN p.scope='private' AND EXISTS(SELECT FROM page_aliases a WHERE a.workspace_id=$1
                   AND a.slug=p.slug AND a.scope='workspace' AND a.page_id<>p.id) THEN p.id::text ELSE p.slug END AS name
-         FROM pages p WHERE p.workspace_id=$1 AND p.archived_at IS NULL AND ",
-        page_visible!(),
-        " ORDER BY p.updated_at DESC,p.id LIMIT $5"
+         FROM pages p WHERE p.workspace_id=$1 AND p.archived_at IS NULL AND {open}
+         ORDER BY p.updated_at DESC,p.id LIMIT $5",
+        open = open_sql("'page'", "p.id")
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
@@ -450,7 +529,7 @@ async fn recent_pages(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorC
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
-    Ok(list(&rows, 7_000, "No pages yet.", |row| Item {
+    Ok(list(&rows, 5_000, "No pages yet.", |row| Item {
         href: format!("/wiki/{}", row.get::<&str, _>("name")),
         title: row.get("title"),
         detail: row.get("slug"),
@@ -468,7 +547,9 @@ fn missing() -> Response {
     page(
         404,
         "Not found",
-        "<h1>Nothing to see here</h1><p>The link is wrong, or you have no access to what it names.</p><p><a href=\"/\">← Back to home</a></p>",
+        &format!(
+            "<h1>Nothing to see here</h1><p>The link is wrong, or you have no access to what it names.</p>{BACK}"
+        ),
     )
 }
 fn issue_path(id: &str) -> Option<String> {
@@ -546,13 +627,13 @@ async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, Erro
     let p = caller.principal;
     let mut tx = app.scoped(p.workspace, p.actor).await?;
     let viewer = Viewer::load(&mut tx, p).await?;
-    let issue = sqlx::query(concat!(
+    let issue = sqlx::query(&format!(
         "SELECT i.number,i.title,i.body,i.status,i.priority,i.scope,i.stand,p.name AS project,a.name AS assignee
          FROM issues i
          LEFT JOIN projects p ON p.workspace_id=i.workspace_id AND p.id=i.project_id
          LEFT JOIN actors a ON a.workspace_id=i.workspace_id AND a.id=i.assignee_id
-         WHERE i.workspace_id=$1 AND i.id=$5 AND i.archived_at IS NULL AND ",
-        issue_visible!()
+         WHERE i.workspace_id=$1 AND i.id=$5 AND i.archived_at IS NULL AND {open}",
+        open = open_sql("'issue'", "i.id")
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
@@ -679,7 +760,7 @@ async fn wiki_page(app: &App, caller: &Caller, slug: String) -> Result<Response,
     let mut text = Bounded::new(18_000);
     markdown(&page.markdown, &mut text);
     let mut main = format!(
-        "<div class=\"bar\"><p><a href=\"/\">← Back to workspace</a></p></div>
+        "<div class=\"bar\"><p><a href=\"/\">← Back to inbox</a></p></div>
 <article class=\"card\"><div class=\"top\"><code>{}</code><span>Updated {}</span></div><h1>{}</h1>{}{}</article>",
         cut(&page.slug, 120),
         page.updated_at.format("%b %-d, %Y"),

@@ -1,10 +1,10 @@
 //! The REST adapter, and the one path every adapter dispatches through.
 use crate::{
     App, AppRef, Problem,
-    auth::{self, Caller},
-    db, json,
+    auth::{self, Caller, Needs},
+    db, is_json, json,
     keys::{b64, sha256, unb64},
-    problem, read, text,
+    not_json, problem, read, text,
 };
 use axum::{
     Router,
@@ -287,23 +287,114 @@ pub(crate) fn explain(op: &Operation, body: &[u8]) -> ApiError {
 pub(crate) async fn failure(
     app: &App,
     caller: &Caller,
-    op: &Operation,
+    (op, needs): (&Operation, Needs),
     code: ErrorCode,
     id: Option<Id>,
 ) -> ApiError {
     let mut error = problem(code, None);
-    let personal = matches!(
-        op.name,
-        "key.grant"
-            | "key.extend"
-            | "key.revoke"
-            | "key.ssh"
-            | "proposal.resolve"
-            | "request.answer"
-    );
-    if code == ErrorCode::Forbidden && personal && !caller.is_person() {
-        error.message = "Only a signed-in person can decide this.".into();
-        error.next_step = "Ask them to decide in the browser or in the Zack app.".into();
+    if code == ErrorCode::Forbidden && !caller.meets(needs) {
+        let origin = &app.core.public_origin;
+        let (message, next) = match (needs, op.name, id) {
+            // The card of a request or a batch has its id.
+            (Needs::Browser, "key.grant" | "request.answer", Some(id)) => (
+                "Keys are released in the browser, by a signed-in person.",
+                format!("Release keys in the browser: {origin}/approve/{id}"),
+            ),
+            (Needs::Browser, "key.extend", _) => (
+                "Keys are released in the browser, by a signed-in person.",
+                "Ask for the key with key.request. The answer names the page where a person releases it.".into(),
+            ),
+            (Needs::Browser, ..) => (
+                "Only a person who is signed in in the browser can decide this about keys.",
+                format!("Ask a person to decide it with a browser session at {origin}."),
+            ),
+            (Needs::NotSaved, "key.set", _) => (
+                "A person stores keys in the browser, not with a saved sign-in.",
+                format!("Store the key in the browser: {origin}/keys"),
+            ),
+            (Needs::NotSaved, ..) => (
+                "A saved sign-in cannot decide who releases a key.",
+                format!("Make or change the collection in the browser: {origin}/keys"),
+            ),
+            _ => (
+                "Only a signed-in person can decide this.",
+                "Ask them to decide in the browser or in the Zack app.".into(),
+            ),
+        };
+        (error.message, error.next_step) = (message.into(), next);
+    }
+    if let (true, false, Some(message)) = (
+        code == ErrorCode::Forbidden,
+        caller.human,
+        match op.name {
+            "key.collection" => Some(
+                "An agent makes a collection for its own person, who then approves, and names nobody else in it. It never changes who may see, add or approve.",
+            ),
+            "key.set" => Some(
+                "An agent adds new keys where it may write. It never replaces a key that is there.",
+            ),
+            _ => None,
+        },
+    ) {
+        error.message = message.into();
+        let page = format!("{}/keys", app.core.public_origin);
+        error.next_step = match &caller.of {
+            Some(name) if op.name == "key.collection" => {
+                format!("{name} can add people on the Keys page: {page}")
+            }
+            _ => format!("Ask a person to do it in the browser: {page}"),
+        };
+    }
+    let told = match (op.name, code) {
+        ("contact.save", ErrorCode::Forbidden) if !caller.meets(Needs::Person) => Some((
+            "An agent changes only contacts of its own person and ones without an owner, and only whoever added a contact decides who sees it.",
+            "Leave a note on the contact with note.save.",
+        )),
+        ("contact.save", ErrorCode::Forbidden) => Some((
+            "Only whoever added a contact decides who sees it.",
+            "Ask them to change it.",
+        )),
+        ("contact.save", ErrorCode::InvalidTransition) => Some((
+            "A private contact can only belong to the person who added it, because nobody else sees it.",
+            "Make them the owner first, or keep the contact shared.",
+        )),
+        ("contact.save", ErrorCode::InvalidInput) => Some((
+            "The name, the owner, the next step or the project does not fit this contact.",
+            "Give a new contact a name and a project that is not archived. The owner is a member, and next is an issue of the same project that everybody who sees the contact can read.",
+        )),
+        ("note.save", ErrorCode::Forbidden) => Some((
+            "Only the author changes a note. The person who owns the contact can remove it.",
+            "Write a note of your own.",
+        )),
+        ("note.save", ErrorCode::InvalidTransition) => Some((
+            "A removed note cannot be changed.",
+            "Bring it back as it was with archived false, then change it.",
+        )),
+        _ => None,
+    };
+    if let Some((message, next)) = told {
+        error.message = message.into();
+        error.next_step = next.into();
+    }
+    let p = caller.principal;
+    if let ("request.answer" | "request.stop", ErrorCode::InvalidTransition, Some(id)) =
+        (op.name, code, id)
+    {
+        // The caller may see it, or the answer would have been that there is none.
+        if let Ok(mut tx) = app.scoped(p.workspace, p.actor).await
+            && let Ok(true) = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT FROM requests WHERE workspace_id=$1 AND id=$2 AND kind='ask' AND state='answered')",
+            )
+            .bind(p.workspace)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await
+        {
+            error.message =
+                "An answer is final, because the agent may already work with it.".into();
+            error.next_step = "Write what has changed as a comment on the issue.".into();
+        }
+        return error;
     }
     if code != ErrorCode::StaleRevision {
         return error;
@@ -318,6 +409,8 @@ pub(crate) async fn failure(
         "cycle.save" => "cycles",
         "label.save" => "labels",
         "view.save" => "saved_views",
+        "contact.save" => "contacts",
+        "note.save" => "contact_notes",
         "page.save" => "pages",
         "key.collection" => "key_collections",
         "connector.save" => "connectors",
@@ -325,7 +418,6 @@ pub(crate) async fn failure(
         _ => return error,
     };
     let Some(id) = id else { return error };
-    let p = caller.principal;
     if let Ok(mut tx) = app.scoped(p.workspace, p.actor).await {
         let rev: Result<Option<i64>, _> = sqlx::query_scalar(&format!(
             "SELECT rev FROM {table} WHERE workspace_id=$1 AND id=$2"
@@ -366,6 +458,9 @@ async fn op(
     Path(name): Path<String>,
     request: Request,
 ) -> Result<Response, Problem> {
+    if !is_json(request.headers()) {
+        return Ok(not_json());
+    }
     let (parts, body) = read(request).await?;
     let caller = auth::authenticate(&app, &parts, &body).await?;
     let op = operation(&name).ok_or_else(|| Problem(unknown_op(&name)))?;
@@ -425,6 +520,7 @@ async fn op(
         }
     };
     let deadline = Deadline::now() + DEADLINE;
+    let needs = auth::needs(&input);
     match run(
         &app,
         &caller,
@@ -437,14 +533,17 @@ async fn op(
     .await
     {
         Ok(reply) => success(reply),
-        Err(code) => Err(Problem(failure(&app, &caller, op, code, id).await)),
+        Err(code) => Err(Problem(failure(&app, &caller, (op, needs), code, id).await)),
     }
 }
 /// Private request bytes are cleared as soon as the typed input exists.
 fn wipe(op: &Operation, body: Bytes) {
-    if op.channel != OpChannel::Public
-        && let Ok(mut bytes) = body.try_into_mut()
-    {
+    if op.channel != OpChannel::Public {
+        clear(body);
+    }
+}
+pub(crate) fn clear(body: Bytes) {
+    if let Ok(mut bytes) = body.try_into_mut() {
         bytes.as_mut().zeroize();
     }
 }
@@ -481,7 +580,7 @@ mod tests {
 
     #[test]
     fn ops_pages_cover_the_registry_once() {
-        for (mcp, total) in [(false, 55), (true, 52)] {
+        for (mcp, total) in [(false, 58), (true, 55)] {
             let mut input = OpsInput {
                 name: None,
                 kind: None,

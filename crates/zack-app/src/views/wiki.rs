@@ -1,16 +1,22 @@
 //! Wiki & Memory: page tree, the compiled page, its facts and backlinks.
+use super::Room;
 use super::widgets::*;
 use crate::icons;
 use crate::model::*;
 use crate::state::{Act, State};
 use rune::{
-    Cx, El, InlineAlign, InlineBox, Link, LinkPaint, Span, TextStyle, col, el, row, text_input,
+    El, InlineAlign, InlineBox, Link, LinkPaint, Span, TextStyle, col, el, row, text_input,
 };
 use rune_mermaid::{DiagramStyle, FlowchartGeometry};
 
 const TITLE_EDIT: usize = usize::MAX;
 
-pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
+/// The tree gives way before the page does.
+fn tree_width(room: Room) -> f32 {
+    if room.width < 640.0 { 150.0 } else { 220.0 }
+}
+
+pub fn view(s: &State, room: Room) -> El {
     let t = &s.t;
     let Some(p) = s.db.page(&s.page) else {
         let new = button(
@@ -55,15 +61,19 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
         top = top.child(ghost(t, &l, t.ink2, Act::Jump("back")));
     }
     col().grow(1.0).min_h(0.0).child(top).child(
-        row().grow(1.0).min_h(0.0).child(tree(s)).child(
-            scroll(&format!("doc-{}", p.id))
-                .items_center()
-                .child(doc(s, p)),
-        ),
+        row()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(tree(s, tree_width(room)))
+            .child(scroll(&format!("doc-{}", p.id)).items_center().child(doc(
+                s,
+                p,
+                room.width - tree_width(room),
+            ))),
     )
 }
 
-fn tree(s: &State) -> El {
+fn tree(s: &State, width: f32) -> El {
     let t = &s.t;
     let entry = |p: &Page, deep: bool| {
         let cur = p.id == s.page;
@@ -112,7 +122,7 @@ fn tree(s: &State) -> El {
         .child(ic(&icons::PLUS, 14.0, t.ink3))
         .child(txt("New page", BODY, t.ink3));
     pane("tree")
-        .w(220.0)
+        .w(width)
         .padding(8.0)
         .border_sides([0.0, 1.0, 0.0, 0.0], t.line)
         .role("tree")
@@ -224,7 +234,7 @@ fn editable(s: &State, e: El, n: usize, label: &str) -> El {
         .on_press(on(Act::Edit(n)))
 }
 
-fn doc(s: &State, p: &Page) -> El {
+fn doc(s: &State, p: &Page, width: f32) -> El {
     let t = &s.t;
     let mut facts: Vec<&Fact> = p.facts.iter().collect();
     facts.sort_by_key(|f| std::cmp::Reverse(date_key(&f.date)));
@@ -261,7 +271,7 @@ fn doc(s: &State, p: &Page) -> El {
     let mut above = 20.0;
     for (n, b) in p.body.iter().enumerate() {
         // Headings stand 28 below whatever precedes them, its own margin included.
-        let x = block(s, b, n);
+        let x = block(s, b, n, width.min(680.0) - 64.0);
         e = e.child(if matches!(b, Block::H(_)) {
             x.mt(28.0 - above)
         } else {
@@ -359,7 +369,7 @@ fn fact(s: &State, f: &Fact) -> El {
         .child(txt(&f.source, META.lh(20.0), t.ink3))
 }
 
-fn block(s: &State, b: &Block, n: usize) -> El {
+fn block(s: &State, b: &Block, n: usize, width: f32) -> El {
     let t = &s.t;
     if s.editing == Some(n) {
         let e = match b {
@@ -399,11 +409,11 @@ fn block(s: &State, b: &Block, n: usize) -> El {
             .mb(14.0)
             .items_start()
             .children(l.iter().map(|x| issue_chip(s, x, true))),
-        Block::Mermaid(x) => figure(s, x, n),
+        Block::Mermaid(x) => figure(s, x, n, width),
     }
 }
 
-fn figure(s: &State, src: &str, n: usize) -> El {
+fn figure(s: &State, src: &str, n: usize, width: f32) -> El {
     let t = &s.t;
     let part = |v: bool, l: &str| (None, l.to_string(), s.source == v, Act::Source(v));
     let tabs = row().px(8.0).pt(8.0).justify_end().raise().child(segment(
@@ -431,7 +441,8 @@ fn figure(s: &State, src: &str, n: usize) -> El {
         style.note_fill = t.plate;
         style.note_border = t.line2;
         style.font = MEDIUM;
-        style.max_width = 614.0;
+        // The column, without the border.
+        style.max_width = width - 2.0;
         // Tight ranks, so the words keep their full size inside the reading column.
         let style = style.flowchart_geometry(
             FlowchartGeometry::default()
@@ -444,10 +455,14 @@ fn figure(s: &State, src: &str, n: usize) -> El {
         // A diagram that does not parse shows its source, it never breaks the page.
         rune_mermaid::render(src, &style)
             .map(|d| {
-                col()
-                    .items_center()
+                // It shrinks to three quarters and no further. What is wider than that scrolls.
+                row()
+                    .key(format!("figure-{n}"))
                     .mt(-6.0)
+                    .scroll_x()
+                    .child(gap())
                     .child(d.role("image").label("Flow diagram"))
+                    .child(gap())
             })
             .unwrap_or_else(source)
     };

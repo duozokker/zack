@@ -30,4 +30,18 @@ base64.workspace = true
 sha2.workspace = true
 ed25519-dalek.workspace = true
 rune         = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+rune-notify  = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+rune-update  = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = ["win-install", "native-dialog"] }
 rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+
+[build-dependencies]
+# Only the writer of Windows resources, no dependencies.
+rune-update  = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = ["win-resources"] }
+
+[package.metadata.rune.bundle]
+name = "Zack"
+id = "io.github.duozokker.zack"
+schemes = ["zack"]
+copyright = "© Zack contributors"
+min_macos = "13.0"
+publisher = "CN=Zack"

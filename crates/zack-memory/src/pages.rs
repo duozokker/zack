@@ -1,19 +1,15 @@
 //! Compiled pages: current Markdown, immutable versions, reserved slugs and agent suggestions.
 use crate::{
     Tx,
-    graph::EDGES,
+    graph::edges,
     index, links,
-    scope::{self, HIDDEN, Viewer, object_ref},
+    scope::{self, Viewer, object_ref, open_ref},
     wire::{Cursor, count, db, json, nonblank, page_size, rev, unword, word},
 };
 use std::collections::HashMap;
 use zack_proto::*;
 
 const MAX_MARKDOWN: usize = 256 * 1024;
-/// Whether the evidence of version `v` may be shown. Needs `hidden`, which only finds
-/// canonical references. Older forms the migration could not resolve stay out.
-const PROOF_VISIBLE: &str = "(v.evidence->>'source_ref' !~ '^(wiki:|Z-|ZCK-)'
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.ref=v.evidence->>'source_ref'))";
 
 pub async fn get(
     tx: &mut Tx<'_>,
@@ -71,14 +67,15 @@ async fn load_many(
         Id,
         Time,
     );
-    let rows: Vec<Row> = sqlx::query_as(
+    let rows: Vec<Row> = sqlx::query_as(&format!(
         "SELECT p.id,coalesce(v.rev,p.rev),coalesce(v.slug,p.slug),coalesce(v.title,p.title),coalesce(v.markdown,p.markdown),
             p.project_id,p.purpose,p.scope,coalesce(v.author_id,p.author_id),coalesce(v.created_at,p.updated_at)
          FROM pages p LEFT JOIN page_versions v ON v.workspace_id=$1 AND v.page_id=p.id AND v.rev=$3
             AND (v.scope='workspace' OR v.owner_id=$4)
-         WHERE p.workspace_id=$1 AND p.id=ANY($2) AND p.archived_at IS NULL AND (p.scope='workspace' OR p.owner_id=$4)
+         WHERE p.workspace_id=$1 AND p.id=ANY($2) AND {}=0
          AND ($3 IS NULL OR v.rev IS NOT NULL) ORDER BY p.id",
-    )
+        scope::standing("'page'", "p.id", "$4", "$4")
+    ))
     .bind(viewer.workspace)
     .bind(ids)
     .bind(version.map(Rev::get))
@@ -119,11 +116,12 @@ async fn backlinks(
     ids: &[Id],
 ) -> Result<HashMap<Id, Vec<Ref>>, ErrorCode> {
     let rows: Vec<(Id, String, Id)> = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}, {EDGES}
+        "WITH {}
          SELECT e.to_object,e.from_kind,e.from_object FROM edges e
          WHERE e.to_kind='page' AND e.to_object=ANY($3) AND e.from_object<>e.to_object
          GROUP BY e.to_object,e.from_kind,e.from_object
-         ORDER BY e.to_object,count(DISTINCT e.source_ref) DESC,max(e.source_at) DESC,e.from_object"
+         ORDER BY e.to_object,count(DISTINCT e.source_ref) DESC,max(e.source_at) DESC,e.from_object",
+        edges()
     ))
     .bind(viewer.workspace)
     .bind(viewer.reader)
@@ -400,8 +398,7 @@ pub async fn history(
         Some([rev]) => Some(rev.parse::<i64>().map_err(|_| ErrorCode::InvalidInput)?),
         None => None,
     };
-    sqlx::query("SELECT FROM pages WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL AND (scope='workspace' OR owner_id=$3)")
-      .bind(viewer.workspace).bind(input.page).bind(viewer.reader).fetch_optional(&mut **tx).await.map_err(db)?.ok_or(ErrorCode::NotFound)?;
+    scope::known(tx, viewer, "page", input.page).await?;
     let total: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM page_versions WHERE workspace_id=$1 AND page_id=$2 AND (scope='workspace' OR owner_id=$3)",
     )
@@ -420,13 +417,14 @@ pub async fn history(
         Time,
         Option<serde_json::Value>,
     );
+    // Older forms of a reference the migration could not resolve name no record, so they stay out.
     let rows: Vec<Row> = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}
-         SELECT v.rev,v.title,v.slug,v.markdown,v.author_id,v.created_at,
-            CASE WHEN v.evidence IS NULL THEN NULL WHEN {PROOF_VISIBLE} THEN v.evidence END
+        "SELECT v.rev,v.title,v.slug,v.markdown,v.author_id,v.created_at,
+            CASE WHEN v.evidence IS NULL THEN NULL WHEN {} THEN v.evidence END
          FROM page_versions v WHERE v.workspace_id=$1 AND v.page_id=$3 AND (v.scope='workspace' OR v.owner_id=$2)
             AND ($4::bigint IS NULL OR v.rev<$4)
-         ORDER BY v.rev DESC LIMIT $5"
+         ORDER BY v.rev DESC LIMIT $5",
+        open_ref("(v.evidence->>'source_ref')")
     ))
     .bind(viewer.workspace)
     .bind(viewer.reader)

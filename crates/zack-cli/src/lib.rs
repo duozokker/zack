@@ -1,23 +1,38 @@
+// `door.rs` is for what runs on the computers of people.
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
 #[cfg(not(unix))]
 compile_error!("zack-cli relies on Unix file modes, file locks and domain sockets");
 
 pub mod adapters;
 pub mod argv;
+pub mod asks;
+pub mod bridge;
 pub mod client;
 pub mod commands;
 pub mod connect;
 pub mod daemon;
-pub mod dir;
+pub mod document;
+pub mod door;
 pub mod error;
 pub mod export;
 pub mod jsonc;
 pub mod keys;
+pub mod legacy;
+pub mod loopback;
 pub mod mcp_stdio;
 #[cfg(feature = "migration")]
 mod migrate;
 pub mod profile;
 pub mod proof;
+pub mod receipt;
+pub mod seat;
+pub mod setup;
+pub mod terms;
 pub mod toml_section;
+pub mod wake;
+pub mod yaml_entry;
+
+pub use door::dir;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use client::Client;
@@ -36,7 +51,7 @@ pub(crate) fn now() -> Time {
 #[command(
     name = "zack",
     version,
-    about = "Start with zack connect --url https://zack.artesiana.de",
+    about = "Start with zack connect",
     after_help = "Every operation also works as words, for example: zack proposal list --state pending\nEvery operation by name: zack ops --names\nFields of one operation: zack issue update --help"
 )]
 pub struct Cli {
@@ -51,8 +66,15 @@ pub struct Cli {
 pub enum Command {
     /// Sign in and set up every agent client on this machine.
     Connect {
+        /// Server to use. Default: the one this computer is connected to.
         #[arg(long)]
-        url: String,
+        url: Option<String>,
+        /// Sign in with another account.
+        #[arg(long)]
+        switch: bool,
+        /// Report progress as one JSON object per line.
+        #[arg(long)]
+        json: bool,
         /// Install the two-tool MCP surface.
         #[arg(long)]
         code: bool,
@@ -63,13 +85,26 @@ pub enum Command {
         #[arg(long)]
         label: Option<String>,
     },
+    /// Check the setup on this computer and repair it.
+    Doctor,
+    /// Sign this computer out and remove Zack from every agent client.
+    Disconnect,
+    /// For `install.sh`, which checked the release before.
+    #[command(hide = true)]
+    Setup {
+        #[command(subcommand)]
+        action: setup::Setup,
+    },
     /// Wake registered local agent sessions when an outcome arrives.
     Daemon {
         #[arg(long)]
         foreground: bool,
+        /// A sign-in that has ended is a success, or launchd would start this again and again.
+        #[arg(long, hide = true, requires = "foreground")]
+        launchd: bool,
         #[arg(long)]
         socket: Option<PathBuf>,
-        /// Install and start the systemd user service.
+        /// Install and start the listener as a service of this user.
         #[arg(long, conflicts_with_all = ["foreground", "socket"])]
         install_service: bool,
     },
@@ -163,6 +198,31 @@ pub enum Command {
         /// Write everything in one transaction, unless something blocks it.
         #[arg(long)]
         apply: bool,
+        /// Only contacts and their notes, into a workspace that was imported before.
+        #[arg(long)]
+        contacts: bool,
+    },
+    /// Add what an earlier import left behind to the workspace in DATABASE_URL.
+    ///
+    /// Without --apply it does the whole work, prints the report and takes everything back.
+    #[command(
+        after_help = "Environment:\n  DATABASE_URL  v2 database, signed in as the owner of its tables\n\nNothing written in v2 is overwritten, and a second run changes nothing. Stored keys are not touched."
+    )]
+    MigrateV1Rest {
+        /// Connection string of the v1 copy the workspace was imported from.
+        #[arg(long)]
+        from: String,
+        /// The database that is meant. Nothing happens in another one.
+        ///
+        /// SELECT current_database()||'@'||system_identifier FROM pg_control_system()
+        #[arg(long, value_name = "NAME@NUMBER")]
+        target: String,
+        /// Keep the result. Takes `apply_with` from the dry run on the same database.
+        #[arg(long, value_name = "DIGEST")]
+        apply: Option<String>,
+        /// Dry run on a copy of a v2 database that does not have the migrations yet. Locks it.
+        #[arg(long, conflicts_with = "apply")]
+        before_deploy: bool,
     },
     /// Dispatch a named operation with JSON on stdin.
     Op {
@@ -352,27 +412,66 @@ pub async fn run(cli: Cli) -> Result<u8> {
             args,
         }
     };
-    let exe = || std::env::current_exe().at("zack binary");
+    // A Mac names the link that started this. Linux names the file in the app behind it.
+    let exe = |store: &Store| -> Result<PathBuf> {
+        let file = std::env::current_exe().at("zack binary")?;
+        let link = receipt::Receipt::of(store)?.link_to(&file);
+        Ok(link.unwrap_or(file))
+    };
     match cli.command {
         Command::Connect {
             url,
+            switch,
+            json,
             code,
             no_daemon,
             label,
         } => {
+            let homes = adapters::Homes::from_env()?;
+            let store = Store::from_env_for_setup(&homes.home)?;
             let options = connect::Options {
                 url,
+                mode: if switch {
+                    connect::Mode::Switch
+                } else {
+                    connect::Mode::Connect
+                },
                 code,
                 daemon: !no_daemon,
                 label,
-                exe: exe()?,
-                homes: adapters::Homes::from_env()?,
+                exe: exe(&store)?,
+                homes,
+                json,
                 second: Duration::from_secs(1),
             };
-            connect::run(&Store::from_env()?, options).await?;
+            connect::run(&store, options).await?;
+        }
+        Command::Doctor => {
+            let homes = adapters::Homes::from_env()?;
+            let store = Store::from_env_for_setup(&homes.home)?;
+            let id = store.select(profile.as_deref())?;
+            let options = connect::Options {
+                url: Some(store.load(&id)?.origin.clone()),
+                mode: connect::Mode::Repair,
+                code: adapters::uses_code(&receipt::Receipt::of(&store)?, &id),
+                daemon: true,
+                label: None,
+                exe: exe(&store)?,
+                homes,
+                json: false,
+                second: Duration::from_secs(1),
+            };
+            connect::run(&store, options).await?;
+        }
+        Command::Disconnect => {
+            connect::disconnect(&Store::from_env()?, &adapters::Homes::from_env()?).await?;
+        }
+        Command::Setup { action } => {
+            setup::run(&adapters::Homes::from_env()?, action).await?;
         }
         Command::Daemon {
             foreground,
+            launchd,
             socket,
             install_service,
         } => {
@@ -380,12 +479,15 @@ pub async fn run(cli: Cli) -> Result<u8> {
             let id = store.select(profile.as_deref())?;
             if install_service {
                 let homes = adapters::Homes::from_env()?;
-                let path = daemon::install_service(&store, &id, &exe()?, &homes)?;
+                let path = connect::install_listener(&store, &id, &exe(&store)?, &homes).await?;
                 commands::print_line(&format!("Installed {}", path.display()))?;
             } else if foreground {
-                daemon::run(&store, &id, socket).await?;
+                match daemon::run(&store, &id, socket).await {
+                    Err(Error::Reconnect(_)) if launchd => {}
+                    result => result?,
+                }
             } else {
-                let status = daemon::start_detached(&store, &id, &exe()?, socket).await?;
+                let status = daemon::start_detached(&store, &id, &exe(&store)?, socket).await?;
                 commands::print_line(&status.to_string())?;
             }
         }
@@ -398,7 +500,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
                         Error::invalid("--since takes \"last\" or a sequence number.")
                     })?),
                 };
-            commands::prime(&open()?, since, project).await?;
+            commands::prime(&open()?, since, project, None).await?;
         }
         Command::Wait {
             cursor,
@@ -465,7 +567,18 @@ pub async fn run(cli: Cli) -> Result<u8> {
                 .await
                 .at("MCP transport")?;
         }
-        Command::MigrateV1 { from, apply, .. } => return migrate_v1(&from, apply).await,
+        Command::MigrateV1 {
+            from,
+            apply,
+            contacts,
+            ..
+        } => return migrate_v1(&from, apply, contacts).await,
+        Command::MigrateV1Rest {
+            from,
+            target,
+            apply,
+            before_deploy,
+        } => return migrate_v1_rest(&from, &target, apply.as_deref(), before_deploy).await,
         Command::Op {
             name,
             idempotency_key,
@@ -566,9 +679,18 @@ async fn run_keys(client: &Client, action: Keys) -> Result<u8> {
 }
 
 #[cfg(feature = "migration")]
-use migrate::migrate_v1;
+use migrate::{migrate_v1, migrate_v1_rest};
 #[cfg(not(feature = "migration"))]
-async fn migrate_v1(_from: &str, _apply: bool) -> Result<u8> {
+async fn migrate_v1_rest(
+    from: &str,
+    _target: &str,
+    apply: Option<&str>,
+    _before_deploy: bool,
+) -> Result<u8> {
+    migrate_v1(from, apply.is_some(), false).await
+}
+#[cfg(not(feature = "migration"))]
+async fn migrate_v1(_from: &str, _apply: bool, _contacts: bool) -> Result<u8> {
     Err(Error::invalid(
         "This build has no database access. Build the importer with:\ncargo run -p zack-cli --features migration -- migrate-v1 --from <dsn> --dry-run",
     ))
@@ -580,6 +702,10 @@ mod tests {
     #[test]
     fn command_shapes() {
         for args in [
+            "connect",
+            "connect --switch --json",
+            "doctor",
+            "disconnect",
             "connect --url https://example.org",
             "connect --url https://example.org --code --no-daemon --label laptop",
             "daemon --foreground --socket /tmp/z.sock",
@@ -597,6 +723,9 @@ mod tests {
             "keys receive 320ef76a-f682-42ec-b075-1f391ba74d90 --expected 1",
             "keys receive 320ef76a-f682-42ec-b075-1f391ba74d90 --expected 1 --env A -- cmd",
             "migrate-v1 --from local --dry-run",
+            "migrate-v1-rest --from local --target zack@7",
+            "migrate-v1-rest --from local --target zack@7 --apply 5d41",
+            "migrate-v1-rest --from local --target zack@7 --before-deploy",
             "op cycle.save",
         ] {
             Cli::try_parse_from(std::iter::once("zack").chain(args.split_whitespace())).unwrap();
@@ -609,6 +738,10 @@ mod tests {
             "daemon --install-service --foreground",
             "migrate-v1 --from local",
             "migrate-v1 --from local --dry-run --apply",
+            "migrate-v1-rest --from local",
+            "migrate-v1-rest --from local --apply 5d41",
+            "migrate-v1-rest --from local --before-deploy",
+            "migrate-v1-rest --from local --target zack@7 --apply",
         ] {
             let args = std::iter::once("zack").chain(args.split_whitespace());
             assert!(Cli::try_parse_from(args).is_err());

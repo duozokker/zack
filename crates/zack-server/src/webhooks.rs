@@ -12,7 +12,7 @@ use axum::{
     Router,
     body::Bytes,
     extract::{Query, Request, State},
-    http::{HeaderMap, HeaderValue, header},
+    http::{HeaderMap, header},
     response::{IntoResponse, Response},
     routing,
 };
@@ -1103,7 +1103,7 @@ async fn callback(State(app): AppRef, request: Request) -> Response {
     let mut reply = html::notice(status, title, body);
     reply.headers_mut().insert(
         header::SET_COOKIE,
-        HeaderValue::from_static("zack_slack_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"),
+        auth::set_cookie(&app, STATE_COOKIE, "", 0),
     );
     reply
 }

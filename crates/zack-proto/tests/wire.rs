@@ -86,8 +86,8 @@ fn patches_distinguish_omission_and_clear() {
 #[test]
 fn registry_is_closed_and_complete() {
     let ops = list_ops(None, None, false);
-    assert_eq!(ops.len(), 55);
-    for (kind, n) in [(Kind::Read, 20), (Kind::Write, 31), (Kind::Destructive, 4)] {
+    assert_eq!(ops.len(), 58);
+    for (kind, n) in [(Kind::Read, 21), (Kind::Write, 33), (Kind::Destructive, 4)] {
         assert_eq!(ops.iter().filter(|o| o.kind == kind).count(), n)
     }
     for op in &ops {
@@ -106,7 +106,7 @@ fn registry_is_closed_and_complete() {
         );
     }
     let public = list_ops(None, None, true);
-    assert_eq!(public.len(), 52);
+    assert_eq!(public.len(), 55);
     let delivery = public.iter().find(|o| o.name == "request.deliver").unwrap();
     assert!(
         !to_string(&delivery.input_schema)
@@ -285,5 +285,36 @@ fn project_and_workspace_cycle_fields() {
     assert_eq!(
         to_value(from_value::<Filter>(filter.clone()).unwrap()).unwrap(),
         filter
+    );
+}
+
+/// Released listeners refuse a field they do not know. So the new fields travel only when there
+/// is something in them, and the reply to a beat never has any.
+#[test]
+fn receipts_and_lines_are_optional() {
+    let session = json!({"id":Id::nil(),"rev":"1","connection":Id::nil(),"actor":Id::nil(),
+        "state":"idle","listener":true,"last_seen":"2027-01-02T03:04:05Z","acked":"0"});
+    assert_eq!(
+        to_value(from_value::<AgentSession>(session.clone()).unwrap()).unwrap(),
+        session
+    );
+    let receipt = json!({"request":Id::nil(),"state":"open_session",
+        "at":"2027-01-02T03:04:05Z","client":"codex"});
+    let mut row = session;
+    row["receipts"] = json!([receipt]);
+    assert_eq!(
+        to_value(from_value::<AgentSession>(row.clone()).unwrap()).unwrap(),
+        row
+    );
+    let beat = json!({"session_id":Id::nil(),"state":"working","listener":false});
+    assert_eq!(
+        to_value(from_value::<SessionBeatInput>(beat.clone()).unwrap()).unwrap(),
+        beat
+    );
+    let brief =
+        json!({"actor":Id::nil(),"through":"0","open":[],"unread":[],"changes":[],"more":false});
+    assert_eq!(
+        to_value(from_value::<Brief>(brief.clone()).unwrap()).unwrap(),
+        brief
     );
 }

@@ -1,5 +1,6 @@
 //! The `zack migrate-v1` binary between two temporary databases. Needs `DATABASE_URL`.
 #![cfg(feature = "migration")]
+#![allow(clippy::disallowed_methods)]
 use serde_json::Value;
 use sqlx::PgPool;
 use std::{path::Path, process::Output};
@@ -114,4 +115,31 @@ async fn imports(source: String, target: String) {
     assert!(again.status.success());
     assert_eq!(report(&again)["tables"]["task"]["imported"], 0);
     assert_eq!(issues().await, 4);
+
+    // Contacts follow later on their own, even when something else moved on in v1.
+    sqlx::raw_sql(
+        "UPDATE task SET title='Changed' WHERE num=1;
+         INSERT INTO crm_contact(project_id,name) VALUES('20000000-0000-4000-8000-000000000001','Anna Berg')",
+    )
+    .execute(&v1)
+    .await
+    .unwrap();
+    assert_eq!(
+        zack(&source, "--apply", &[kek, db]).await.status.code(),
+        Some(1)
+    );
+    for imported in [1, 0] {
+        let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_zack"))
+            .args(["migrate-v1", "--from", &source, "--apply", "--contacts"])
+            .env_clear()
+            .envs([db])
+            .output()
+            .await
+            .unwrap();
+        assert!(output.status.success());
+        assert_eq!(
+            report(&output)["tables"]["crm_contact"]["imported"],
+            imported
+        );
+    }
 }

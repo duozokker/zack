@@ -245,7 +245,7 @@ pub async fn project_list(
 }
 
 /// Zero creates, a positive revision replaces exactly that version.
-fn guard(expected: Rev, current: Option<Rev>) -> Result<(), ErrorCode> {
+pub(crate) fn guard(expected: Rev, current: Option<Rev>) -> Result<(), ErrorCode> {
     match (expected, current) {
         (Rev::ZERO, None) => Ok(()),
         (Rev::ZERO, Some(_)) => Err(StaleRevision),

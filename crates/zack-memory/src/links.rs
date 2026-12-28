@@ -1,7 +1,7 @@
 //! Deterministic `[[wikilink]]` extraction and the graph edges derived from it.
 use crate::{
     Tx,
-    scope::{OBJECTS, Viewer, object_ref},
+    scope::{OBJECTS, Viewer, object_ref, open},
     wire::db,
 };
 use std::{
@@ -351,7 +351,7 @@ async fn resolve_rows(
         slugs.push(slug);
         numbers.push(number);
     }
-    sqlx::query_as(
+    sqlx::query_as(&format!(
         "WITH t AS MATERIALIZED (
             SELECT * FROM unnest($3::text[],$4::text[],$5::bigint[]) WITH ORDINALITY t(qualifier,slug,number,ord)
          ), named(ord,pick,kind,id,title,owner) AS (
@@ -362,16 +362,15 @@ async fn resolve_rows(
                 FROM t JOIN page_aliases a ON a.workspace_id=$1 AND a.slug=t.slug
                 JOIN pages p ON p.workspace_id=$1 AND p.id=a.page_id AND p.archived_at IS NULL
                 LEFT JOIN projects j ON j.workspace_id=$1 AND j.id=p.project_id
-                WHERE (t.qualifier IS NULL OR t.qualifier=j.slug) AND ($2::uuid IS NULL OR p.scope='workspace' OR p.owner_id=$2)
+                WHERE t.qualifier IS NULL OR t.qualifier=j.slug
             UNION ALL
             SELECT t.ord,2,'issue',i.id,i.title,NULL FROM t JOIN issues i ON i.workspace_id=$1 AND i.number=t.number
-                JOIN actors a ON a.workspace_id=$1 AND a.id=i.creator_id
-                WHERE $2 IS NULL OR i.scope='workspace' OR CASE WHEN a.kind='agent' THEN a.owner_id ELSE a.id END=$2
          ), placed AS (
             SELECT n.*,rank() OVER (PARTITION BY ord ORDER BY pick,owner IS NOT NULL) AS place FROM named n
-            WHERE $2::uuid IS NULL OR (n.owner IS NULL OR n.owner=$2)
+            WHERE $2::uuid IS NULL OR (n.owner IS NULL OR n.owner=$2) AND {}
          ) SELECT ord,kind,id,title,owner FROM placed WHERE place=1 ORDER BY ord,id",
-    )
+        open("n.kind", "n.id")
+    ))
     .bind(workspace)
     .bind(reader)
     .bind(qualifiers)
@@ -465,7 +464,7 @@ pub(crate) async fn sync(tx: &mut Tx<'_>, workspace: Id, text: Text<'_>) -> Resu
     Ok(())
 }
 
-/// Re-derives the links of every page, issue and comment that mentions one of `keys`, whose
+/// Re-derives the links of every page, issue, comment and contact that mentions one of `keys`, whose
 /// meaning changed. With a project, also of those that already lead to it or its pages by a
 /// qualified link, because its previous name is not known here.
 pub(crate) async fn revisit(
@@ -490,7 +489,7 @@ pub(crate) async fn revisit(
         "WITH {OBJECTS}
          SELECT o.kind,o.id,o.rev,o.changed_at,o.body,e.id FROM objects o
          JOIN memory_entities e ON e.workspace_id=$1 AND e.kind=o.kind AND e.object_id=o.id
-         WHERE o.kind IN ('page','issue','comment') AND o.id=ANY($2)
+         WHERE o.kind IN ('page','issue','comment','contact') AND o.id=ANY($2)
          ORDER BY o.kind,o.id"
     ))
     .bind(workspace)

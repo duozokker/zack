@@ -17,6 +17,8 @@ cargo install --locked --path crates/zack-cli
 zack connect --url http://localhost:3000
 ```
 
+A build from source knows no server, so it asks for the address once. `cargo run` and `cargo test` reach nothing outside this machine: [.cargo/config.toml](.cargo/config.toml) says why and how to change it.
+
 The first person to sign in becomes the owner. This setup uses a public vault key, so do not store real secrets in it. For a real server see [Deploy](docs/DEPLOY.md).
 
 The desktop app, with sample data:
@@ -29,7 +31,7 @@ On Linux it needs `libxkbcommon-dev` and `libwayland-dev`.
 
 ## Command line
 
-`zack connect` signs in and sets up Claude Code, Codex, Cursor, Antigravity and OpenCode where it finds them.
+`zack connect` signs in and sets up Claude Code, Codex, Cursor, Antigravity, Gemini CLI, OpenCode and Hermes where it finds them. `zack doctor` repairs that, `zack disconnect` takes it back.
 
 ```sh
 zack prime --since last                 # what changed since the last briefing
@@ -39,7 +41,7 @@ zack keys set mail/MAIL_API_KEY         # hidden prompt, never an argument
 zack keys run mail/MAIL_API_KEY -- ./send   # runs with the key, output is scrubbed
 ```
 
-Each of the 55 operations also works as words: `zack issue list`, `zack proposal list --state pending`.
+Each of the 58 operations also works as words: `zack issue list`, `zack proposal list --state pending`.
 
 ## MCP and Code Mode
 
@@ -76,6 +78,7 @@ This runs the formatter, Clippy without warnings, every test and the frozen MCP 
 
 ```sh
 cargo test -p zack-cli --features migration    # needs DATABASE_URL
+cargo test -p zack-core --test migrate_v1 --test migrate_v1_rest
 ```
 
 [full_stack_e2e.rs](crates/zack-server/tests/full_stack_e2e.rs) starts the real server and the real `zack` binary and follows one handoff with a key from the request to the waiting agent.

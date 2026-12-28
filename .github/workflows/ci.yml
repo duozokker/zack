@@ -34,7 +34,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}
         run: scripts/check-migrations.sh "$BASE"
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - name: Frozen MCP bytes (2866 / 830 / 847)
+      - name: Frozen MCP bytes (2918 / 830 / 847)
         run: scripts/verify-all.sh fixtures
       - run: cargo fmt --all --check
       - uses: Swatinem/rust-cache@v2
@@ -75,6 +75,25 @@ jobs:
       # The migration test passes without checking anything when DATABASE_URL is unset.
       - name: Test, with live Postgres and the tear-pbt properties
         run: cargo test --locked --workspace --no-fail-fast -- --test-threads=4
+        env:
+          DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
+      # The programs just built, in the schema the tests left: two agents work through every case.
+      - name: Two agents in the lab
+        timeout-minutes: 3
+        env:
+          DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
+        run: |
+          lab=$RUNNER_TEMP/lab
+          trap 'scripts/lab-env.sh stop "$lab"' EXIT
+          for step in start probe verify; do
+            scripts/lab-env.sh $step "$lab" > "$RUNNER_TEMP/$step.txt" 2>&1 || {
+              cat "$RUNNER_TEMP/$step.txt"
+              echo "::error title=lab-env.sh $step::$(grep -A1 -E '^(FAIL|lab-env:)' "$RUNNER_TEMP/$step.txt" | tr -s '\n ' ' ')"
+              exit 1
+            }
+          done
+          cat "$RUNNER_TEMP/verify.txt"
+      - run: cargo test --locked -p zack-cli --features migration
         env:
           DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
       # Whoever tries out a branch takes the programs this job tested instead of building them again.
@@ -149,6 +168,72 @@ jobs:
           path: ${{ runner.temp }}/zack-app.png
           if-no-files-found: ignore
 
+  # Real clients at pinned versions, a real server and a scripted model.
+  day:
+    name: day (${{ matrix.client }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - client: claude
+            others: codex,opencode
+          - client: codex
+            others: claude,opencode
+          - client: opencode
+            others: claude,codex
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: zack
+          POSTGRES_PASSWORD: zack
+          POSTGRES_DB: zack_v2
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U zack -d zack_v2"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p zack-cli -p zack-server
+      - uses: actions/upload-artifact@v7
+        with:
+          name: day-test-binaries-${{ matrix.client }}
+          path: |
+            target/debug/zack
+            target/debug/zack-server
+          retention-days: 3
+      - run: npm install --global @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0 @opencode/cli@2.6.7
+      # Codex builds its sandbox in a user namespace, which this image forbids to plain programs.
+      - name: Let the sandbox of Codex start
+        if: matrix.client == 'codex'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: An answer goes to the session that asked, once
+        run: python3 -I scripts/day-test/run.py --keep
+        env:
+          DAY_TEST_SKIP: ${{ matrix.others }}
+          DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: day-test-${{ matrix.client }}
+          path: |
+            /tmp/zack-day-*/*.jsonl
+            /tmp/zack-day-*/*.log
+            /tmp/zack-day-*/*.screen
+            /tmp/zack-day-*/*.touched
+            /tmp/zack-day-*/lab/.operator/server.log
+          include-hidden-files: true
+          if-no-files-found: ignore
+
   # The image builds from a filtered context (.dockerignore), so a file the
   # build reads can be present in the other jobs and missing in production.
   image:
@@ -168,66 +253,11 @@ jobs:
           test "$(docker compose exec -T zack id -u)" = 65532
           docker compose exec -T zack zack --version
 
-  day-test:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    services:
-      db:
-        image: pgvector/pgvector:pg17
-        env:
-          POSTGRES_USER: zack
-          POSTGRES_PASSWORD: zack
-          POSTGRES_DB: zack_day_test
-        ports:
-          - 5432/tcp
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U zack -d zack_day_test"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - uses: actions/cache@v4
-        with:
-          path: tests/day/.clients
-          key: day-clients-${{ runner.os }}-${{ hashFiles('tests/day/clients.json') }}
-      - name: Install pinned agent clients from npm
-        run: tests/day/install-clients.sh tests/day/.clients
-      - name: Build zack-server and zack CLI
-        run: cargo build --locked -p zack-server -p zack-cli
-      - name: Run stand-in self-check and black-box day stories
-        timeout-minutes: 5
-        env:
-          DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_day_test
-        run: |
-          python3 tests/day/run.py \
-            --stories added \
-            --zack-bin-dir target/debug \
-            --client-bin-dir tests/day/.clients/node_modules/.bin \
-            --work-dir "$RUNNER_TEMP/zd" \
-            --wake-timeout 5 \
-            --settle 2 \
-            --report-md "$GITHUB_STEP_SUMMARY" \
-            --json-out "$RUNNER_TEMP/day-test-report.json"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: day-test-report
-          path: ${{ runner.temp }}/day-test-report.json
-          if-no-files-found: ignore
-
   # Required status check aggregator for main. Runs even if a job failed or was
   # cancelled, because GitHub counts a skipped required check as passed. A draft
   # leaves out the image, so this fails on a draft until a full run has passed.
   check:
-    needs: [lint, test, image, day-test]
+    needs: [lint, test, image, day]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -235,7 +265,7 @@ jobs:
     steps:
       - name: Every part passed
         env:
-          RESULTS: lint=${{ needs.lint.result }} test=${{ needs.test.result }} image=${{ needs.image.result }} day-test=${{ needs.day-test.result }}
+          RESULTS: lint=${{ needs.lint.result }} test=${{ needs.test.result }} image=${{ needs.image.result }} day=${{ needs.day.result }}
         run: |
           echo "$RESULTS"
-          [ "$RESULTS" = "lint=success test=success image=success day-test=success" ]
+          [ "$RESULTS" = "lint=success test=success image=success day=success" ]
