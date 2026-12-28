@@ -1,5 +1,6 @@
 //! The phone companion: plain forms without script, each page far below 50 kB.
 //! GET only displays. POST checks origin, CSRF, identity, revision and expiry.
+mod agents;
 mod home;
 
 use crate::{
@@ -28,7 +29,7 @@ use std::{
     fmt::Write,
     sync::{Arc, LazyLock},
 };
-use zack_core::{Deadline, Output, Tx, access::Viewer, issue_visible};
+use zack_core::{Deadline, Output, Tx, access::Viewer, issue_visible, projects};
 use zack_proto::{
     ErrorCode, Id, Input, IssueGetInput, KeyGrantInput, Minutes, PageGetInput,
     ProposalResolveInput, Ref, Reply, RequestAnswerInput, Rev, Review, Target, Time, operation,
@@ -62,6 +63,7 @@ pub fn routes() -> Router<Arc<App>> {
             "/wiki/{*slug}",
             routing::get(home::wiki).post(home::wiki_post),
         )
+        .route("/agents", routing::get(agents::show).post(agents::save))
         // The address of v1.
         .route(
             "/desktop-app",
@@ -217,6 +219,7 @@ struct Form {
     rev: Option<Rev>,
     minutes: Option<u16>,
     answer: String,
+    agent: Option<Id>,
 }
 
 /// The signed-in person. Agents and API tokens have no business on these pages.
@@ -769,6 +772,9 @@ fn proposal_question(op: &str, title: &str) -> String {
     match op {
         "issue.create" => format!("Create the issue “{title}”?"),
         "issue.update" => "Change this issue?".into(),
+        "issue.transition" => "Cancel this issue?".into(),
+        "project.save" => format!("Save the project “{title}”?"),
+        "label.save" => format!("Save the label “{title}”?"),
         _ => format!("Publish the page “{title}”?"),
     }
 }
@@ -1020,9 +1026,16 @@ async fn fetch(app: &App, caller: &Caller, input: Input) -> Result<Value, ErrorC
 /// What a proposal would write, and the record it would change.
 struct Draft {
     fields: Value,
-    target: Option<Input>,
-    /// A page is saved whole, so a project it leaves out is cleared.
-    replaces: bool,
+    target: Current,
+    /// These records are saved whole, so what the proposal leaves out is cleared.
+    replaces: &'static [&'static str],
+}
+enum Current {
+    /// The proposal creates the record.
+    None,
+    Read(Input),
+    /// Already loaded. None if the record is gone.
+    Found(Option<Value>),
 }
 /// Puts the current values next to the proposed ones. The reads check access. Core
 /// rejects an approval once the record moved past the revision of the proposal.
@@ -1033,18 +1046,23 @@ async fn compare(
     draft: Draft,
 ) -> Result<(), ErrorCode> {
     let mut current = Value::Null;
-    let update = draft.target.is_some() && found.open();
-    if let Some(input) = draft.target.filter(|_| update) {
-        match fetch(app, caller, input).await {
+    let update = !matches!(draft.target, Current::None) && found.open();
+    match draft.target {
+        Current::Read(input) if update => match fetch(app, caller, input).await {
             Ok(value) => current = value,
             Err(ErrorCode::NotFound) => found.unseen = true,
             Err(code) => return Err(code),
-        }
+        },
+        Current::Found(Some(value)) => current = value,
+        Current::Found(None) => found.unseen = update,
+        _ => {}
     }
     let update = update && !found.unseen;
     let mut after = draft.fields;
-    if update && draft.replaces && after.get("project").is_none() {
-        after["project"] = Value::Null;
+    for name in draft.replaces.iter().filter(|_| update) {
+        if after.get(name).is_none() {
+            after[*name] = Value::Null;
+        }
     }
     for (name, after) in after.as_object().into_iter().flatten() {
         if matches!(name.as_str(), "id" | "expected" | "evidence") {
@@ -1084,13 +1102,14 @@ async fn proposal(
         "issue.update" => &input["patch"],
         _ => &input,
     };
-    let title = fields["title"].as_str().unwrap_or_default().to_owned();
+    let title = fields["title"].as_str().or(fields["name"].as_str());
+    let title = title.unwrap_or_default().to_owned();
     let mut context = vec![];
     let evidence: Option<Value> = row.get("evidence");
     if let Some(text) = evidence.as_ref().and_then(|e| e["note"].as_str()) {
         context.push(format!("Reason given: {text}"));
     }
-    let issue = if op == "issue.update" {
+    let issue = if matches!(op, "issue.update" | "issue.transition") {
         visible_issue(tx, viewer, row.get("target_id")).await?
     } else {
         None
@@ -1099,15 +1118,22 @@ async fn proposal(
         kind: kind.into(),
         id: row.get("target_id"),
     };
+    let exists = row.get::<i64, _>("base_rev") != 0;
     let target = match op {
-        "issue.create" => None,
-        "issue.update" => Some(Input::IssueGet(Box::new(IssueGetInput {
-            r#ref: object("issue"),
-            limit: Some(1),
-            cursor: None,
-        }))),
-        _ if row.get::<i64, _>("base_rev") == 0 => None,
-        _ => Some(Input::PageGet(Box::new(PageGetInput {
+        "issue.create" => Current::None,
+        "issue.update" | "issue.transition" => {
+            Current::Read(Input::IssueGet(Box::new(IssueGetInput {
+                r#ref: object("issue"),
+                limit: Some(1),
+                cursor: None,
+            })))
+        }
+        _ if !exists => Current::None,
+        "project.save" | "label.save" => {
+            let op = serde_json::from_value(op.into()).map_err(|_| ErrorCode::Unavailable)?;
+            Current::Found(projects::current(tx, viewer, op, row.get("target_id")).await?)
+        }
+        _ => Current::Read(Input::PageGet(Box::new(PageGetInput {
             r#ref: object("page"),
             version: None,
         }))),
@@ -1115,7 +1141,11 @@ async fn proposal(
     let draft = Draft {
         fields: fields.clone(),
         target,
-        replaces: op == "page.save",
+        replaces: match op {
+            "page.save" => &["project"],
+            "project.save" => &["side", "goal", "lead_id", "start_date", "target_date"],
+            _ => &[],
+        },
     };
     let found = Decision {
         id,

@@ -26,10 +26,10 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 7 | `event.list` | read | `subject?:Ref,P` | `List<Event>` | zack_workspace / execute |
 | 8 | `event.undo` | destructive | `event_id:Id` | `Event` | zack_workspace / apply |
 | 9 | `project.list` | read | `id?:Id,archived?:bool,P` | `List<ProjectDetail>` | zack_project / execute |
-| 10 | `project.save` | write | `S,name:str,slug:str,tier:Tier,side?:Side,goal?:str,lead_id?:Id,start_date?:Date,target_date?:Date,health:Health,archived:bool` | `Project` | zack_project / apply |
+| 10 | `project.save` | write | `S,name:str,slug:str,tier:Tier,side?:Side,goal?:str,lead_id?:Id,start_date?:Date,target_date?:Date,health:Health,archived:bool,evidence?:Proof` | `Project` | zack_project / apply |
 | 11 | `milestone.save` | write | `S,project:Id,name:str,due_on?:Date` | `Milestone` | zack_project / apply |
 | 12 | `cycle.save` | write | `S,project?:Id,name:str,start:Date,end:Date` | `Cycle` | zack_project / apply |
-| 13 | `label.save` | write | `S,name:str,color:str` | `Label` | zack_project / apply |
+| 13 | `label.save` | write | `S,name:str,color:str,evidence?:Proof` | `Label` | zack_project / apply |
 | 14 | `view.save` | write | `S,name:str,filter:Filter,layout:Layout,visibility:Scope` | `View` | zack_project / apply |
 | 15 | `issue.list` | read | `filter?:Filter,view?:Id,P` | `List<Issue>` | zack_issue / execute |
 | 16 | `issue.get` | read | `ref:Ref,P` | `IssueDetail` | zack_issue / execute |
@@ -118,13 +118,14 @@ Issue = Row + Fields + {number:uint,status:Status,creator:Id,expires_at?:Time,up
 Relation = blocks | relates | duplicate
 Edge = {from:Id,to:Id,relation:Relation,removed:bool}
 Comment = Row + {issue:Id,author:Id,body:str,evidence?:Proof,at:Time}
-IssueDetail = Issue + {relations:Edge[],comments:List<Comment>,children:Id[],prs:PrLink[]}
+IssueDetail = Issue + {relations:Edge[],comments:List<Comment>,children:Id[],prs:PrLink[],proof?:Vouched}
+Vouched = {by:pull_request|person|agent,note:str,source_ref:Ref,quote?:str}
 PrTarget = {connector:Id,repo_id:str,number:uint}
 PrLink = {repo_id:str,number:uint,url:str,state:open|closed|merged,head_sha:str}
 ProposalState = pending | accepted | rejected | expired
 Review = approve | reject
 Proposal = Row + {kind:draft|suggestion,state:ProposalState,author:Id,reviewer:Id,
-  op:issue.create|issue.update|page.save,input:TypedInput,evidence?:Proof,expires_at:Time}
+  op:issue.create|issue.update|issue.transition|page.save|project.save|label.save,input:TypedInput,evidence?:Proof,expires_at:Time}
 IssueOrProposal = issue(value:Issue) | proposal(value:Proposal)
 PageOrProposal = page(value:Page) | proposal(value:Proposal)
 Resolution = {proposal:Proposal,applied?:VersionedRef}
@@ -194,6 +195,26 @@ Config = github(installation_id:str,repo_id:str,project:Id,on_open?:Status,on_me
 
 Only ASCII uppercase identifier names with digits after the first character and underscores are valid env names. Collection slugs are immutable lowercase ASCII letters, digits and hyphens. Target selection always resolves a specific authenticated installation. `key.grant` uses the batch revision. `key.extend` and `key.revoke` use lease revisions. `key.receive` uses the one-use receipt revision. Require matching provider and config tag. See [connector configuration](CONNECTOR_SPEC.md) for event names and provider credential handling.
 
+## Rights of an agent
+
+An agent works for the person who owns it. It does its own work alone. What belongs to somebody else it suggests, as a proposal with evidence that this person decides. Everything it does alone is signed by the agent and can be undone. Once a Slack message about it went out, `event.undo` answers `invalid_transition` and says what works instead: reopen a finished issue, change the assignee, or cancel a new issue.
+
+| Agent does | Alone | Otherwise |
+|---|---|---|
+| finish an issue | assigned to this agent, with evidence. If the issue requires a review it goes to `in_review` instead of `done` | `forbidden` |
+| create an issue | in the workspace. A private one needs the private grant | draft for its person |
+| change title or body | only this agent wrote them, or `commit` is explicitly `true` and its person owns the issue | suggestion |
+| take an issue from somebody else's side | never | suggestion to them |
+| cancel an issue | made by an agent of the same person and assigned to this one. Evidence names the reason | suggestion to the person behind the creator |
+| save a project or label | new, or it belongs to its person: the lead, otherwise whoever made it | suggestion to that person |
+
+The owner restricts an agent with an explicit `false` in its policy: `commit` for all of the table, `complete` for finishing alone. A policy that is not set means yes. Only the signed-in owner can change it, on the page `/agents`. No operation reads or writes it, so no token can widen its own rights.
+
+- The issue itself, also through a fact taken from it, is no evidence that it is done. It may carry the reason to cancel it.
+- `proof.by` says whose word the evidence is. `pull_request`: GitHub reported the linked pull request as merged. `person`: a person moved the issue to where it is, or wrote the cited comment or answer on this issue. `agent`: anything else.
+- A second open proposal of the same author with the same op, source, title and base revision answers `invalid_transition` and names the first one. A change without a title counts as the same if the whole patch is.
+- Canceling signals `outcome` to the creator, the assignee and the people behind them.
+
 ## Errors
 
 Use the following closed ErrorCode set. Return a localized message with the safe offending field and a concrete next step with visible IDs substituted. The final column is the recovery template.
@@ -243,7 +264,7 @@ Split Streamable HTTP `/mcp/code` has 2 tools, 830 bytes, ceiling 1,000 bytes.
 
 - `execute` validates the whole array as reads first. Run independent reads concurrently on read-only connections with one 10 s wall deadline and cancellation. Return ordered `{results:[{data,seq}|{error}]}`. Rejection of one valid read leaves the others intact. Clients compute locally from JSON. The host accepts no source code.
 - `apply` validates and stages 1–20 writes as one ordered transaction. Use one stable key for the outer payload, reserve unique item keys from (outer key, index) under a separate namespace, and preserve the original caller identity. A single-item call uses the original key across transports. Check every member, target, revision and permission before committing any. No substitution from earlier results. Multiple items cannot write the same aggregate. A batch that would create a domain review must contain just that one item. Return `{results:[{data,seq,event_id}]}` or one `{pending:Card}`, or one error identifying the failed index in the message. Keep key requests and human decisions single-item so a native batch gets exactly one card. Reject mixed reviewers.
-- Each MCP mutation has a typed preview. Existing explicit policy may authorize a reversible action directly. Otherwise present the recipient, exact before/after fields, scope, target, expiry, actor and decision on one card. The human decision runs via the authenticated app or HTML form. Approval rechecks the digest, current authority of requester and approver, all versions and expiry inside the commit. Reject stale or altered payloads. A pending domain proposal, handoff release or key batch uses its own review, with no wrapper approval. Human-only actions remain human-only on every adapter. Grouped calls share the same checks.
+- Each MCP mutation has a typed preview. What an agent does alone is listed under [Rights of an agent](#rights-of-an-agent). Otherwise present the recipient, exact before/after fields, scope, target, expiry, actor and decision on one card. The human decision runs via the authenticated app or HTML form. Approval rechecks the digest, current authority of requester and approver, all versions and expiry inside the commit. Reject stale or altered payloads. A pending domain proposal, handoff release or key batch uses its own review, with no wrapper approval. Human-only actions remain human-only on every adapter. Grouped calls share the same checks.
 - Above 8,000 UTF-8 bytes for the whole tool result, store full JSON privately and return `{file,count,fields,preview_rows}` under the limit. Use a scoped MCP resource URI on HTTP, an owner-only file on stdio. Resource access, limits and deletion are in [Connector Spec](CONNECTOR_SPEC.md). Apply the threshold before JSON-RPC framing. A bundle offloads identically.
 
 Example tool arguments for a restart and an idempotent comment.

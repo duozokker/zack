@@ -8,6 +8,7 @@ pub mod issues;
 pub mod migrate_v1;
 pub mod projects;
 pub mod requests;
+pub mod rights;
 pub mod sweep;
 pub mod sync;
 use sqlx::{
@@ -249,9 +250,17 @@ impl Core {
             }
             auth::Write::Fresh(digest) => digest,
         };
+        // One open suggestion of a kind is enough. A second one would only be another card.
+        let twin = match rights::outline(&input) {
+            Some(wanted) => rights::twin(tx, p, &wanted).await?,
+            None => None,
+        };
         let start = sync::progress(tx, p.workspace).await?;
         let seen = sync::before(tx, p, &input).await?;
         let output = self.route(tx, call, input).await?;
+        if twin.is_some() && waits(&output) {
+            return Err(ErrorCode::InvalidTransition);
+        }
         if sync::progress(tx, p.workspace).await? == start {
             sync::after(tx, p, seen, &output).await?;
         }
@@ -529,10 +538,15 @@ fn opened_review(done: &Done) -> bool {
         return false;
     };
     match done.op {
-        "issue.create" | "issue.update" | "page.save" => value["type"] == "proposal",
+        "issue.create" | "issue.update" | "issue.transition" | "page.save" | "project.save"
+        | "label.save" => waits(&done.output),
         "request.claim" => value["state"] == "pending_release",
         _ => false,
     }
+}
+/// A proposal in place of the record that was to be written.
+fn waits(output: &Output) -> bool {
+    matches!(output, Output::Public(value) if value["type"] == "proposal")
 }
 
 #[derive(Debug, thiserror::Error)]

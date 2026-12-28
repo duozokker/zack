@@ -997,7 +997,14 @@ fn proposal_card(p: &Proposal) -> Result<Card, ErrorCode> {
             "Suggested change".to_owned(),
             json(&v.patch)?,
         ),
+        TypedInput::IssueTransition(v) => (
+            object("issue", v.id),
+            "Suggested to cancel".to_owned(),
+            json(v)?,
+        ),
         TypedInput::PageSave(v) => (object("page", v.id), v.title.clone(), json(v)?),
+        TypedInput::ProjectSave(v) => (object("project", v.id), v.name.clone(), json(v)?),
+        TypedInput::LabelSave(v) => (object("label", v.id), v.name.clone(), json(v)?),
     };
     let bookkeeping = ["id", "expected", "evidence", "mode"];
     Ok(Card {

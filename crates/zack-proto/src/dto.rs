@@ -946,6 +946,33 @@ pub struct Comment {
     pub evidence: Option<Proof>,
     pub at: Time,
 }
+/// Whose word a proof is.
+#[derive(
+    Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum VouchedBy {
+    /// GitHub reported the linked pull request as merged.
+    PullRequest,
+    /// A person moved the issue, or said it in a comment or an answer on it.
+    Person,
+    /// Nothing but what the agent says.
+    Agent,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Vouched {
+    pub by: VouchedBy,
+    pub note: String,
+    pub source_ref: Ref,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "String")]
+    pub quote: Option<String>,
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IssueDetail {
@@ -1059,6 +1086,14 @@ pub struct IssueDetail {
     pub comments: List<Comment>,
     pub children: Vec<Id>,
     pub prs: Vec<PrLink>,
+    /// What the issue was handed in, finished or canceled on.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Vouched")]
+    pub proof: Option<Vouched>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1124,6 +1159,12 @@ pub enum ProposalOp {
     IssueUpdate,
     #[serde(rename = "page.save")]
     PageSave,
+    #[serde(rename = "issue.transition")]
+    IssueTransition,
+    #[serde(rename = "project.save")]
+    ProjectSave,
+    #[serde(rename = "label.save")]
+    LabelSave,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1983,12 +2024,26 @@ pub struct List<T> {
     pub cursor: Option<String>,
     pub total_count: u32,
 }
+/// What every frozen input has in common. The operation that the proposal names describes the rest,
+/// so the schema lists this shape once instead of each input in full.
+#[derive(JsonSchema)]
+#[allow(dead_code)]
+struct Frozen {
+    id: Id,
+    expected: Rev,
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum TypedInput {
     IssueCreate(IssueCreateInput),
     IssueUpdate(IssueUpdateInput),
     PageSave(PageSaveInput),
+    #[schemars(with = "Frozen")]
+    IssueTransition(IssueTransitionInput),
+    #[schemars(skip)]
+    ProjectSave(ProjectSaveInput),
+    #[schemars(skip)]
+    LabelSave(LabelSaveInput),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
@@ -2333,6 +2388,13 @@ pub struct ProjectSaveInput {
     pub target_date: Option<Date>,
     pub health: Health,
     pub archived: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Proof")]
+    pub evidence: Option<Proof>,
 }
 pub type ProjectSaveOutput = Project;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2383,6 +2445,13 @@ pub struct LabelSaveInput {
     #[serde(deserialize_with = "text::<_, 180>")]
     #[schemars(length(max = 180))]
     pub color: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Proof")]
+    pub evidence: Option<Proof>,
 }
 pub type LabelSaveOutput = Label;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

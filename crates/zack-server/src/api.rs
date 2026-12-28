@@ -16,7 +16,10 @@ use axum::{
 use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
-use zack_core::{Deadline, Envelope, Output};
+use zack_core::{
+    Deadline, Envelope, Output, audit,
+    rights::{self, Outline},
+};
 use zack_proto::{
     ApiError, ApiReply, Card, CardKind, Change, ErrorCode, Id, Input, Kind, List, OpChannel,
     OpSpec, Operation, OpsInput, Proposal, Ref, Rev, Seq, TypedInput, list_ops, operation,
@@ -62,7 +65,15 @@ fn review(mut value: Value) -> Result<Value, ErrorCode> {
             "Suggested change".into(),
             serde_json::to_value(&v.patch),
         ),
+        TypedInput::IssueTransition(v) => (
+            "issue",
+            v.id,
+            "Suggested to cancel".into(),
+            serde_json::to_value(v),
+        ),
         TypedInput::PageSave(v) => ("page", v.id, v.title.clone(), serde_json::to_value(v)),
+        TypedInput::ProjectSave(v) => ("project", v.id, v.name.clone(), serde_json::to_value(v)),
+        TypedInput::LabelSave(v) => ("label", v.id, v.name.clone(), serde_json::to_value(v)),
     };
     let subject = Ref::Object {
         kind: kind.into(),
@@ -278,8 +289,12 @@ pub(crate) async fn failure(
     op: &Operation,
     code: ErrorCode,
     id: Option<Id>,
+    wanted: Option<&Outline>,
 ) -> ApiError {
     let mut error = problem(code, None);
+    if !caller.human {
+        refused(app, caller, op, code, wanted, &mut error).await;
+    }
     let personal = matches!(
         op.name,
         "key.grant"
@@ -292,6 +307,9 @@ pub(crate) async fn failure(
     if code == ErrorCode::Forbidden && personal && !caller.is_person() {
         error.message = "Only a signed-in person can decide this.".into();
         error.next_step = "Ask them to decide in the browser or in the Zack app.".into();
+    }
+    if code == ErrorCode::InvalidTransition && op.name == "event.undo" {
+        error.message = stuck(app, caller, id).await.into();
     }
     if code != ErrorCode::StaleRevision {
         return error;
@@ -326,9 +344,70 @@ pub(crate) async fn failure(
     }
     error
 }
+/// Why an undo is refused, and what still works. The app shows this sentence as it is.
+async fn stuck(app: &App, caller: &Caller, event: Option<Id>) -> &'static str {
+    let p = caller.principal;
+    let told = async {
+        let mut tx = app.scoped(p.workspace, p.actor).await?;
+        match event {
+            Some(event) => audit::told(&mut tx, p.workspace, event).await,
+            None => Ok(None),
+        }
+    };
+    let Ok(Some((about, op))) = told.await else {
+        return "Could not undo. The current state does not allow it.";
+    };
+    match (about.as_deref(), op.as_str()) {
+        (Some("issue.done"), _) => "The message is out. Reopen the issue instead.",
+        (Some("issue.assigned"), "issue.create") => "The message is out. Cancel the issue instead.",
+        (Some("issue.assigned"), _) => "The message is out. Change the assignee instead.",
+        _ => "The message is out, so this cannot be undone.",
+    }
+}
+/// What an agent has to do instead, where the bare code would leave it guessing.
+async fn refused(
+    app: &App,
+    caller: &Caller,
+    op: &Operation,
+    code: ErrorCode,
+    wanted: Option<&Outline>,
+    error: &mut ApiError,
+) {
+    let (message, next) = match (code, op.name) {
+        (ErrorCode::InvalidTransition, _) => {
+            let p = caller.principal;
+            let Some(wanted) = wanted else { return };
+            let Ok(mut tx) = app.scoped(p.workspace, p.actor).await else {
+                return;
+            };
+            let Ok(Some(first)) = rights::twin(&mut tx, p, wanted).await else {
+                return;
+            };
+            error.message = format!("You already suggested this. Proposal {first} is still open.");
+            error.next_step = format!("Wait for the decision on proposal {first}.");
+            return;
+        }
+        (ErrorCode::InvalidInput, "issue.transition") => (
+            "An agent needs evidence to hand in, finish or cancel an issue. The issue itself is no proof that it is done.",
+            "Send evidence with a note and a source_ref. Cite a comment on the issue with the result, or the reason to cancel.",
+        ),
+        (ErrorCode::InvalidInput, "project.save" | "label.save") => (
+            "A person has to agree to this change, and it has no valid evidence.",
+            "Send evidence with a note for that person and a source_ref you can read.",
+        ),
+        (ErrorCode::Forbidden, "issue.transition") => (
+            "This agent may not make that move. It finishes only what is assigned to it, while its owner allows that.",
+            "Comment with the result, or hand the work to whoever holds the issue.",
+        ),
+        _ => return,
+    };
+    error.message = message.into();
+    error.next_step = next.into();
+}
 pub(crate) fn object_id(body: &[u8]) -> Option<Id> {
     #[derive(Deserialize)]
     struct Object {
+        #[serde(alias = "event_id")]
         id: Id,
     }
     serde_json::from_slice::<Object>(body).ok().map(|o| o.id)
@@ -398,9 +477,12 @@ async fn op(
         ));
     }
     let deadline = Deadline::now() + DEADLINE;
+    let wanted = rights::outline(&input);
     match run(&app, &caller, op, input, key, deadline, false).await {
         Ok(reply) => success(reply),
-        Err(code) => Err(Problem(failure(&app, &caller, op, code, id).await)),
+        Err(code) => Err(Problem(
+            failure(&app, &caller, op, code, id, wanted.as_ref()).await,
+        )),
     }
 }
 /// Private request bytes are cleared as soon as the typed input exists.

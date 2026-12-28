@@ -488,6 +488,15 @@ async fn replayed(
                 json(&PageOrProposal::Proposal { value })
             }
         },
+        Input::IssueTransition(_) | Input::ProjectSave(_) | Input::LabelSave(_)
+            if result["type"] == "proposal" =>
+        {
+            let IssueOrProposal::Proposal { mut value } = unjson(result)? else {
+                return Err(Unavailable);
+            };
+            crate::issues::redact_proposal(tx, viewer, &mut value).await?;
+            json(&IssueOrProposal::Proposal { value })
+        }
         Input::GraphLink(_) => {
             let edge: GraphEdge = unjson(result)?;
             let open: Option<bool> = sqlx::query_scalar(

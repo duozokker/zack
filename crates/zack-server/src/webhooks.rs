@@ -707,7 +707,7 @@ async fn transition(
     let Input::IssueTransition(input) = input else {
         return Err(ErrorCode::Unavailable);
     };
-    let output = issues::issue_transition(tx, call, *input).await?;
+    let output = issues::issue_transition(tx, call, *input).await?.done()?;
     let workspace = principal.workspace;
     let seq = frames::next_seq(tx, workspace).await?;
     let event: Id = sqlx::query_scalar(

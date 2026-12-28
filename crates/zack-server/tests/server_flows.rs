@@ -34,6 +34,9 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 const GITHUB: &str = "github-test-secret";
 const SLACK: &str = "slack-test-secret";
 const VERIFIER: &str = "a-pkce-verifier-of-sufficient-length-0123456789";
+#[path = "server_flows/agent_rights.rs"]
+mod agent_rights;
+
 const DEVICE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const FORM: &str = "application/x-www-form-urlencoded";
 const CANARY: &str = "CANARY_SERVER_SECRET_5512";

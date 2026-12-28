@@ -2,8 +2,8 @@
 //! Issues and pages open read-only. Hidden and missing records give the same answer.
 use super::*;
 use sqlx::postgres::PgRow;
-use zack_core::page_visible;
-use zack_proto::{Fact, FactListInput, List, Page};
+use zack_core::{page_visible, rights};
+use zack_proto::{Fact, FactListInput, List, Page, VouchedBy};
 
 /// Rows per list on the front page.
 const ROWS: i64 = 20;
@@ -206,7 +206,7 @@ pub(super) fn get_zack(app: &App) -> String {
         esc(&app.core.public_origin)
     )
 }
-fn front(path: &str) -> SignIn<'_> {
+pub(super) fn front(path: &str) -> SignIn<'_> {
     SignIn {
         path,
         intro: INTRO,
@@ -263,7 +263,7 @@ async fn overview(app: &App, caller: &Caller) -> Result<Response, ErrorCode> {
     let pages = recent_pages(&mut tx, &viewer).await?;
     drop(tx);
     let main = format!(
-        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/download\">Download</a><a href=\"/slack\">Slack</a><form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
+        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/agents\">Agents</a><a href=\"/download\">Download</a><a href=\"/slack\">Slack</a><form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
 <section class=\"card\"><h1>Needs you</h1>{needs}</section>
 <section class=\"card\"><h2>Open issues</h2>{issues}</section>
 <section class=\"card\"><h2>Wiki</h2>{pages}</section>
@@ -361,10 +361,12 @@ async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode
            UNION ALL
            SELECT p.id,p.op,p.created_at,who.name,NULL,i.number,0,
                   CASE p.op WHEN 'issue.create' THEN p.frozen_input->'fields'->>'title'
-                    WHEN 'page.save' THEN p.frozen_input->>'title' END,NULL
+                    WHEN 'page.save' THEN p.frozen_input->>'title'
+                    WHEN 'project.save' THEN p.frozen_input->>'name'
+                    WHEN 'label.save' THEN p.frozen_input->>'name' END,NULL
            FROM proposals p
            JOIN actors who ON who.workspace_id=p.workspace_id AND who.id=p.author_id
-           LEFT JOIN issues i ON i.workspace_id=p.workspace_id AND i.id=p.target_id AND p.op='issue.update' AND ",
+           LEFT JOIN issues i ON i.workspace_id=p.workspace_id AND i.id=p.target_id AND p.op IN ('issue.update','issue.transition') AND ",
         issue_visible!(),
         "  WHERE p.workspace_id=$1 AND p.reviewer_id=$2 AND p.archived_at IS NULL
              AND p.state='pending' AND p.expires_at>now()
@@ -540,6 +542,13 @@ fn unread(code: ErrorCode) -> Response {
         code => failed(code),
     }
 }
+fn whose(by: VouchedBy) -> &'static str {
+    match by {
+        VouchedBy::PullRequest => "The pull request was merged",
+        VouchedBy::Person => "A person",
+        VouchedBy::Agent => "Only the agent itself",
+    }
+}
 const CUT: &str = "<p class=\"fine\">This is not all of it. Open it in the Zack app.</p>";
 
 async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, ErrorCode> {
@@ -576,6 +585,7 @@ async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, Erro
     .fetch_all(&mut *tx)
     .await
     .map_err(db)?;
+    let proof = rights::vouched(&mut tx, &viewer, id).await?;
     drop(tx);
 
     let number: i64 = issue.get("number");
@@ -603,6 +613,11 @@ async fn issue_page(app: &App, caller: &Caller, id: Id) -> Result<Response, Erro
     ] {
         let text = stand.as_ref().and_then(|s| s[name].as_str());
         fact(label, text.unwrap_or_default());
+    }
+    if let Some(proof) = proof {
+        let canceled = issue.get::<&str, _>("status") == "canceled";
+        fact(if canceled { "Reason" } else { "Proof" }, &proof.note);
+        fact("Whose word", whose(proof.by));
     }
     let mut body = Bounded::new(10_000);
     markdown(&or("body", ""), &mut body);

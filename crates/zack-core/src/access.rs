@@ -161,6 +161,11 @@ impl Viewer {
         self.human || self.policy.get(policy) == Some(&serde_json::Value::Bool(true))
     }
 
+    /// What an agent does alone unless its owner said no.
+    pub fn allowed(&self, policies: &[&str]) -> bool {
+        self.human || crate::rights::allows(&self.policy, policies)
+    }
+
     /// The human whose private records are readable. Nil owns nothing.
     pub fn reader(&self) -> Id {
         if self.delegated {
