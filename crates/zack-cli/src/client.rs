@@ -719,6 +719,18 @@ impl Client {
             Err(api_error(status, &bytes))
         }
     }
+    /// One signed GET, such as a page of `/api/v1/sync`.
+    pub async fn get(&self, target: &str) -> Result<Zeroizing<Vec<u8>>> {
+        let request = Request {
+            method: Method::GET,
+            target,
+            body: b"",
+            headers: vec![],
+            // A first page of the replica collects the whole workspace.
+            timeout: Some(TIMEOUT * 2),
+        };
+        Ok(self.fetch(&request).await?.1)
+    }
     pub async fn get_ops(
         &self,
         name: Option<&str>,

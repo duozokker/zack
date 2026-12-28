@@ -15,6 +15,7 @@ pub mod document;
 pub mod door;
 pub mod error;
 pub mod export;
+pub mod export_workspace;
 pub mod jsonc;
 pub mod keys;
 pub mod legacy;
@@ -109,6 +110,8 @@ pub enum Command {
         #[arg(long, conflicts_with_all = ["foreground", "socket"])]
         install_service: bool,
     },
+    /// Write everything you may see into a folder that reads without Zack.
+    Export(export_workspace::Args),
     /// Compact briefing.
     Prime {
         /// "last" or a sequence number.
@@ -495,6 +498,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
                 commands::print_line(&status.to_string())?;
             }
         }
+        Command::Export(args) => export_workspace::run(&open()?, args).await?,
         Command::Prime { since, project } => {
             let since =
                 match since.as_deref() {
@@ -714,6 +718,7 @@ mod tests {
             "connect --url https://example.org --code --no-daemon --label laptop",
             "daemon --foreground --socket /tmp/z.sock",
             "daemon --install-service",
+            "export ./backup",
             "prime --since last",
             "wait --cursor 0",
             "mcp --code --profile p",
