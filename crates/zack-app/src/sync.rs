@@ -1992,7 +1992,12 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
                 .map(|d| d.format("%b %-d %Y").to_string())
                 .unwrap_or_default(),
             archived: d["archived"] == true,
-            quiet: d["quiet"] == true,
+            quiet: d["quiet"].is_string(),
+            quiet_since: d["quiet"]
+                .as_str()
+                .and_then(date)
+                .map(short)
+                .unwrap_or_default(),
             remote: remote(r),
         });
     }
