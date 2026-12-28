@@ -212,7 +212,11 @@ fn runs_out(s: &State, i: &Issue) -> Option<El> {
 /// The issues inside this one, and those it depends on.
 pub fn subs(s: &State, i: &Issue) -> Option<El> {
     let (a, b) = (children(s, i), relations(s, i));
-    (a.is_some() || b.is_some()).then(|| col().children(a).children(b))
+    (a.is_some() || b.is_some()).then(|| {
+        let e = col().key("subs");
+        e.children(a.map(|a| a.key("children")))
+            .children(b.map(|b| b.key("relations")))
+    })
 }
 
 fn children(s: &State, i: &Issue) -> Option<El> {
@@ -231,7 +235,9 @@ fn children(s: &State, i: &Issue) -> Option<El> {
         format!("{done} of {}", subs.len())
     };
     let mut e = section(s, "Sub-issues", &note).children(subs.iter().map(|x| {
+        // With a key each, the field below keeps the focus when a line comes in above it.
         line(s, &x.id)
+            .key(format!("sub-{}", x.id))
             .child(issue_ring(t, x))
             .child(number(t, x, BODY, t.ink3))
             .child(cut(&x.title, BODY, t.ink))
@@ -261,7 +267,9 @@ fn children(s: &State, i: &Issue) -> Option<El> {
                     s.props.adding = None;
                 }
             });
-        field(t, input, s.props.sub.focused).mt(4.0)
+        field(t, input, s.props.sub.focused)
+            .key("sub-field")
+            .mt(4.0)
     } else {
         let e = row()
             .key("sub-add")
@@ -290,33 +298,35 @@ fn relations(s: &State, i: &Issue) -> Option<El> {
         to,
         remove: true,
     };
-    let mut all: Vec<(&'static Icon, &str, &Issue, Do)> = vec![];
+    // A fixed name for the row, then what it says.
+    let mut all: Vec<(&'static Icon, &str, &str, &Issue, Do)> = vec![];
     if let Some(x) = s.db.issue(&i.parent) {
         let act = Do::Parent(me(), String::new());
-        all.push((&icons::SUB, "Part of", x, act));
+        all.push((&icons::SUB, "parent", "Part of", x, act));
     }
     for x in s.db.blockers(&i.id) {
         let act = link(Link::Blocks, vec![x.id.clone()], me());
-        all.push((&icons::BLOCK, "Blocked by", x, act));
+        all.push((&icons::BLOCK, "blocked-by", "Blocked by", x, act));
     }
     for x in i.blocks.iter().filter_map(|x| s.db.issue(x)) {
         let act = link(Link::Blocks, me(), vec![x.id.clone()]);
-        all.push((&icons::RIGHT, "Blocks", x, act));
+        all.push((&icons::RIGHT, "blocks", "Blocks", x, act));
     }
     if let Some(x) = s.db.issue(&i.duplicate) {
         let act = link(Link::Duplicate, me(), vec![x.id.clone()]);
-        all.push((&icons::COPY, "Duplicate of", x, act));
+        all.push((&icons::COPY, "duplicate-of", "Duplicate of", x, act));
     }
     for x in s.db.issues.iter().filter(|x| x.duplicate == i.id) {
         let act = link(Link::Duplicate, vec![x.id.clone()], me());
-        all.push((&icons::COPY, "Duplicate", x, act));
+        all.push((&icons::COPY, "duplicate", "Duplicate", x, act));
     }
     if all.is_empty() {
         return None;
     }
-    let rows = all.into_iter().map(|(g, word, x, act)| {
+    let rows = all.into_iter().map(|(g, key, word, x, act)| {
         let name = format!("Remove “{word} {}”", x.id);
         let e = line(s, &x.id)
+            .key(format!("relation-{key}-{}", x.id))
             .pr(2.0)
             .hover_group()
             .child(
@@ -336,7 +346,7 @@ fn relations(s: &State, i: &Issue) -> Option<El> {
         // Quiet until somebody is at the line, by pointer or by key.
         e.child(
             icon_button(t, &icons::X, &name, Act::Props(act))
-                .key(format!("unlink-{word}-{}", x.id))
+                .key(format!("unlink-{key}-{}", x.id))
                 .group_opacity(0.0, 1.0),
         )
     });
@@ -405,7 +415,9 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
             .flat_map(|c| {
                 n += 1;
                 let sel = chosen.as_ref() == Some(&c.id);
-                let line = c.line.then(|| hair(t.line).my(4.0));
+                let line = c
+                    .line
+                    .then(|| hair(t.line).my(4.0).key(format!("above-{}", c.id)));
                 let digit = (typing.is_none() && n < 10).then_some(n);
                 line.into_iter().chain([choice(s, x, c, sel, digit)])
             })

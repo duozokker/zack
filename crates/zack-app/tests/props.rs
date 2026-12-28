@@ -45,8 +45,9 @@ impl Ui {
         }
         ui
     }
+    /// A tenth of a second. A window with a field takes no press before its place is known.
     fn draw(&mut self) {
-        for _ in 0..3 {
+        for _ in 0..6 {
             self.0.frame(1.0 / 60.0);
         }
     }
@@ -497,7 +498,7 @@ fn a_parent_is_never_a_child_or_from_somewhere_else() {
     ui.key(Key::Enter);
     assert_eq!(ui.issue(ONE).parent, to);
     assert!(ui.issue(&to).subs.contains(&ONE.into()));
-    ui.click(&format!("unlink-Part of-{to}"));
+    ui.click(&format!("unlink-parent-{to}"));
     assert_eq!(
         (&*ui.issue(ONE).parent, ui.toast()),
         ("", &*format!("Z-40 removed from {to}"))
@@ -507,21 +508,21 @@ fn a_parent_is_never_a_child_or_from_somewhere_else() {
 
 #[test]
 fn every_relation_can_be_made_and_removed() {
-    for (kind, word) in [
-        (Kind::BlockedBy, "Blocked by"),
-        (Kind::Blocks, "Blocks"),
-        (Kind::Duplicate, "Duplicate of"),
+    for (kind, key) in [
+        (Kind::BlockedBy, "blocked-by"),
+        (Kind::Blocks, "blocks"),
+        (Kind::Duplicate, "duplicate-of"),
     ] {
         let mut ui = Ui::open(|_| ());
         let before = ui.s().db.clone();
         ui.ask(kind);
         ui.keys("50");
         ui.key(Key::Enter);
-        let x = format!("unlink-{word}-Z-50");
+        let x = format!("unlink-{key}-Z-50");
         assert!(ui.has(&x), "{:?}", ui.shown("unlink"));
         assert!(ui.el(&x).label.unwrap().contains("Z-50"));
         // A circle is not offered.
-        if word != "Duplicate of" {
+        if key != "duplicate-of" {
             ui.ask(Kind::Blocks);
             assert!(!ui.has("choice-Z-50"));
             ui.act(Act::CloseOverlay);
