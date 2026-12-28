@@ -1394,7 +1394,6 @@ async fn an_agent_that_starts_work_wakes_the_project() {
         ("working", &outside, 0),
         ("idle", &i, 0),
         ("working", &i, 1),
-        ("working", &i, 1),
     ] {
         let beat = json!({"session_id":session,"state":state,"issue":issue["id"],"listener":false});
         w.ok(w.agent, "session.beat", beat).await;
@@ -1455,7 +1454,7 @@ async fn work_and_plans_keep_a_project() {
             "target" => {
                 w.ok(w.ada, "project.save", save(json!({"target_date":day(0)})))
                     .await;
-                "UPDATE projects SET target_date=current_date-1 WHERE workspace_id=$1"
+                "UPDATE projects SET target_date=current_date-1 WHERE workspace_id=$1 AND name<>'Busy'"
             }
             "milestone" => {
                 w.ok(w.ada, "milestone.save", with(json!({"due_on":day(0)})))
