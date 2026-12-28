@@ -707,11 +707,11 @@ fn examples() -> Vec<(Event, &'static str)> {
         ),
         (
             request("key.request", access_for(MIRA, "pending", 1)),
-            "Mira asked for access to a key",
+            "Access to a key was requested for Mira",
         ),
         (
             request("key.request", access_for(MIRA, "pending", 2)),
-            "Mira asked for access to 2 keys",
+            "Access to 2 keys was requested for Mira",
         ),
         // Asked in Ada's name, as after a handoff: who asked is not in the event.
         (
@@ -782,7 +782,10 @@ fn examples() -> Vec<(Event, &'static str)> {
             ),
             "Mira gave Ada more time to use keys",
         ),
-        (save("key.ssh", "actor", json!([])), "Mira added an SSH key"),
+        (
+            save("key.ssh", "actor", json!([])),
+            "Mira uploaded an SSH key",
+        ),
         (
             save(
                 "key.ssh",
@@ -793,7 +796,7 @@ fn examples() -> Vec<(Event, &'static str)> {
         ),
         (
             save("key.ssh.upload", "public_key", json!([])),
-            "Mira added an SSH key",
+            "Mira uploaded an SSH key",
         ),
         (
             save(

@@ -147,7 +147,7 @@ pub fn sentence(event: &Event, names: &dyn Names) -> Vec<Part> {
         "key.ssh" if l.after("ssh_key").and_then(|k| k.get("verified")) == Some(&true.into()) => {
             l.say("{actor} confirmed an SSH key", &[])
         }
-        "key.ssh" | "key.ssh.upload" => l.say("{actor} added an SSH key", &[]),
+        "key.ssh" | "key.ssh.upload" => l.say("{actor} uploaded an SSH key", &[]),
         "connector.save" => l.connector(),
         "connection.create" => l.say("{actor} connected a new app or agent", &[]),
         // Signing out and the server's own safety net look the same.
@@ -942,8 +942,9 @@ impl Line<'_> {
             _ if self.event.op == "key.grant" => {
                 self.say("{actor} decided on a request for keys", &[])
             }
-            // Asked in somebody's name, and the event does not say by whom.
-            state if to.is_some_and(|p| p != self.event.actor) => {
+            // Passive: the event does not say who asked. After a handoff it was somebody else
+            // than the one the access is for.
+            state => {
                 let person = to.map_or(text(self.names.say("someone")), |p| self.person(p));
                 let template = match (state, n) {
                     (Some("approved"), 1) => "{person} got access to a key",
@@ -953,11 +954,6 @@ impl Line<'_> {
                 };
                 self.say(template, &[("person", person), ("n", text(n.to_string()))])
             }
-            _ => self.count(
-                n,
-                "{actor} asked for access to a key",
-                "{actor} asked for access to {n} keys",
-            ),
         }
     }
 
