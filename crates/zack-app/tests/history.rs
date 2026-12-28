@@ -326,7 +326,7 @@ fn changes_close_together_by_one_actor_are_one_line() {
     let all = lines(&db, &issue, &newest_first, at(0).with_timezone(&Local));
     let parts: Vec<usize> = all.iter().map(|l| l.parts.len()).collect();
     assert_eq!(parts, [3, 0, 0], "five minutes from the first one");
-    assert!(all[0].text.ends_with("made 3 changes"), "{}", all[0].text);
+    assert!(all[0].text.starts_with("3 events by "), "{}", all[0].text);
     assert!(
         all[0].undo.is_none(),
         "one takes back a change, not a bundle"

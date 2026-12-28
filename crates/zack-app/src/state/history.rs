@@ -276,7 +276,7 @@ pub fn lines(db: &Db, issue: &Issue, events: &[Event], now: DateTime<Here>) -> V
             key: e.id.to_string(),
             name: actor(&parts),
             who,
-            text: plain(&parts),
+            text: plain(&parts, &Here),
             at: clock(e.at, now),
             say: false,
             undone: events.iter().any(|u| u.inverse_of == Some(e.id)),
@@ -322,7 +322,7 @@ pub fn lines(db: &Db, issue: &Issue, events: &[Event], now: DateTime<Here>) -> V
                     key: format!("fold-{}", run[0].id),
                     name: actor(&parts),
                     who: change(run[0]).who,
-                    text: plain(&parts),
+                    text: plain(&parts, &Here),
                     at: clock(run[run.len() - 1].at, now),
                     say: false,
                     undone: false,
@@ -607,7 +607,7 @@ impl State {
             open: None,
         };
         let text = match events[..at].iter().find(|e| touched(e)) {
-            Some(e) => format!("Not undone: {} since", plain(&sentence(e, &names))),
+            Some(e) => format!("Not undone: {} since", plain(&sentence(e, &names), &Here)),
             None => format!("Not undone: {} changed since", issue.id),
         };
         self.say(text, ToastAct::None);
