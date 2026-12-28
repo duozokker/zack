@@ -66,7 +66,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .child(groups(s, cx))
     });
     if !s.sel.is_empty() {
-        e = e.child(capsule(s));
+        e = e.child(capsule(s, cx.window_size().0));
     }
     e
 }
@@ -657,23 +657,42 @@ fn menu(e: El, id: String) -> El {
     })
 }
 
+/// How many of these buttons fit beside the count and the ×. If not all do, the "…" needs room too.
+fn fitting(names: &[&str], count: &str, room: f32) -> usize {
+    let wide = |s: &str, style| rune::text::measure(s, &[], style, None).0.ceil();
+    // Border, padding, the count and the ×, then each button with its gap.
+    let ends = 2.0 + 22.0 + wide(count, num(BOLD)) + 6.0 + 34.0;
+    let mut used = ends;
+    let ends: Vec<f32> = names
+        .iter()
+        .map(|n| {
+            used += wide(n, MEDIUM) + 20.0 + 6.0;
+            used
+        })
+        .collect();
+    match ends.last() {
+        Some(all) if *all > room => ends.iter().take_while(|x| **x + 34.0 <= room).count(),
+        _ => names.len(),
+    }
+}
+
 /// Floating bar for the selection.
-fn capsule(s: &State) -> El {
+fn capsule(s: &State, width: f32) -> El {
     let t = &s.t;
-    let b = |l: &str, p: Prop| {
-        button(t, Kind::Quiet, None, l, "", Act::BulkMenu(p)).key(format!("bulk-{p:?}"))
-    };
-    // The same rows the right-click offers.
-    let on = On::Issues(s.sel.iter().cloned().collect());
-    let more = actions::rows(s, &on).into_iter().filter_map(|r| {
-        let name = match r.id {
-            "issue.labels" => "Label",
-            "issue.archive" => "Archive",
-            _ => return None,
-        };
-        Some(button(t, Kind::Quiet, None, name, "", r.act).key(format!("bulk-{}", r.id)))
-    });
-    let bar = row()
+    // An open issue covers the right side of the list.
+    let side = if s.mini { 52.0 } else { 220.0 };
+    let drawer = if s.open.is_some() { 480.0 } else { 0.0 };
+    let room = width - side - 8.0 - drawer - 24.0;
+    let count = format!("{} selected", s.sel.len());
+    let all = s.bar();
+    let names: Vec<&str> = all.iter().map(|b| b.1).collect();
+    let n = fitting(&names, &count, room);
+    let mut all = all.into_iter();
+    let shown = all
+        .by_ref()
+        .take(n)
+        .map(|(key, name, act)| button(t, Kind::Quiet, None, name, "", act).key(key));
+    let mut bar = row()
         .key("capsule")
         .h(44.0)
         .pl(14.0)
@@ -682,20 +701,26 @@ fn capsule(s: &State) -> El {
         .items_center()
         .role("toolbar")
         .label("Selection")
-        .child(txt(format!("{} selected", s.sel.len()), num(BOLD), t.ink).mr(6.0))
-        .child(b("Status", Prop::Status))
-        .child(b("Assign", Prop::Who))
-        .child(b("Priority", Prop::Priority))
-        .child(b("Project", Prop::Project))
-        .children(more)
-        .child(icon_button(
-            t,
-            &icons::X,
-            "Clear selection, Esc",
-            Act::Unselect,
-        ));
+        .child(txt(count, num(BOLD), t.ink).mr(6.0))
+        .children(shown);
+    let rest: Vec<El> = all
+        .map(|(key, ..)| el().absolute(0.0, 0.0).size(28.0, 28.0).inert().key(key))
+        .collect();
+    if !rest.is_empty() {
+        // The windows of the hidden buttons hang on this one, also when a key opens them.
+        let more = icon_button(t, &icons::MORE, "More", Act::Lists(Do::Rest(n)));
+        // As high as the bar, so that its menu opens above the bar like the other windows.
+        let more = row().h(44.0).items_center().child(more.children(rest));
+        bar = bar.child(more.key("bulk-more"));
+    }
+    let bar = bar.child(icon_button(
+        t,
+        &icons::X,
+        "Clear selection, Esc",
+        Act::Unselect,
+    ));
     row()
-        .pin(Some(0.0), None, Some(0.0), Some(16.0))
+        .pin(Some(0.0), None, Some(drawer), Some(16.0))
         .justify_center()
         .raise()
         .child(sheen(t, overlay(t, bar)))

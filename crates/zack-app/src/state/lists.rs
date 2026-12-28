@@ -182,6 +182,8 @@ pub enum Do {
     /// The list of archived issues.
     Archived,
     Restore(Remote, String),
+    /// What the bar of a selection has no room for, from this button on.
+    Rest(usize),
 }
 
 /// What this part remembers while the window is open.
@@ -304,10 +306,7 @@ pub(crate) fn moved(rows: &[crate::store::Row], id: &str, patch: &Value) -> Opti
         return None;
     }
     // One line for the whole workspace, whatever the priority.
-    let near = || {
-        rows.iter()
-            .filter(move |r| r.kind == "issue" && r.id != id)
-    };
+    let near = || rows.iter().filter(move |r| r.kind == "issue" && r.id != id);
     let place = |r: &crate::store::Row| {
         let at = &r.data["position"];
         let at = at.as_f64().or_else(|| at.as_str()?.parse().ok())?;
@@ -345,8 +344,41 @@ fn between(above: Option<f64>, below: Option<f64>, n: usize) -> Option<Vec<f64>>
 }
 
 impl State {
+    /// The buttons for a selection, the most used first: key, name, action. The same rows the
+    /// right-click offers.
+    pub fn bar(&self) -> Vec<(String, &'static str, Act)> {
+        let own = [
+            ("Status", Prop::Status),
+            ("Assign", Prop::Who),
+            ("Priority", Prop::Priority),
+            ("Project", Prop::Project),
+        ];
+        let own = own.map(|(name, p)| (format!("bulk-{p:?}"), name, Act::BulkMenu(p)));
+        let on = On::Issues(self.sel.iter().cloned().collect());
+        let more = crate::actions::rows(self, &on).into_iter().filter_map(|r| {
+            let name = match r.id {
+                "issue.labels" => "Label",
+                "issue.due" => "Due date",
+                "issue.archive" => "Archive",
+                _ => return None,
+            };
+            Some((format!("bulk-{}", r.id), name, r.act))
+        });
+        own.into_iter().chain(more).collect()
+    }
     pub(super) fn lists(&mut self, act: Do) {
         match act {
+            Do::Rest(n) => {
+                let rest = self.bar().into_iter().skip(n);
+                let item = |(_, name, act): (String, &str, Act)| MenuItem {
+                    glyph: Glyph::None,
+                    text: name.into(),
+                    on: false,
+                    act,
+                };
+                let items = rest.map(item).collect();
+                self.menu("", "bulk-more", items);
+            }
             Do::Group(g) => self.set_how(|how| how.0 = g),
             Do::Sort(x) => self.set_how(|how| how.1 = x),
             Do::Fold(Part::Status(st)) => self.fold_group(st),

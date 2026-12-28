@@ -934,5 +934,8 @@ mod frame;
 #[path = "desktop/lists.rs"]
 mod lists;
 
+#[path = "desktop/props.rs"]
+mod props;
+
 #[path = "desktop/writes.rs"]
 mod writes;

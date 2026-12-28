@@ -778,6 +778,77 @@ fn a_view_is_renamed_updated_hidden_and_archived_each_with_a_way_back() {
     assert_eq!(view(&s).unwrap(), old);
 }
 
+/// The smallest window, folded sidebar or not, with an open issue or not. What has no room is behind
+/// the "…", and the small windows open from there as they do from their buttons.
+#[test]
+fn the_bar_of_a_selection_fits_and_hides_nothing() {
+    use zack_app::state::props::Kind;
+    let all = [
+        "bulk-Status",
+        "bulk-Who",
+        "bulk-Priority",
+        "bulk-Project",
+        "bulk-issue.labels",
+        "bulk-issue.due",
+    ];
+    for (width, open) in [(1440.0, false), (960.0, false), (960.0, true)] {
+        let mut s = workspace(20);
+        let ids = s.ordered().into_iter().filter(|i| !i.draft).take(12);
+        let ids: Vec<String> = ids.map(|i| i.id.clone()).collect();
+        s.sel.extend(ids.iter().cloned());
+        s.open = open.then(|| ids[0].clone());
+        let mut ui = Ui::new(s);
+        ui.0.set_viewport((width, 600.0), 1.0);
+        ui.settle();
+        let rect = |ui: &Ui, key: &str| {
+            let all = ui.0.elements();
+            let it = all.iter().find(|e| e.key.as_deref() == Some(key));
+            it.unwrap_or_else(|| panic!("no {key} at {width}")).rect
+        };
+        let [x, _, w, _] = rect(&ui, "capsule");
+        let end = width - if open { 480.0 } else { 0.0 };
+        assert!(x >= 220.0 && x + w <= end, "{x} {w} at {width}");
+        let more = ui.has("bulk-more");
+        assert_eq!(more, open, "at {width}");
+        for key in all {
+            let [bx, _, bw, _] = rect(&ui, key);
+            assert!(bx >= x && bx + bw <= x + w, "{key} sticks out at {width}");
+        }
+        // Every action is there, by its button or behind the "…".
+        let bar = ui.s().bar();
+        assert_eq!(bar.len(), all.len());
+        if more {
+            let (x, y) = ui.at("bulk-more");
+            ui.0.pointer_move(x, y);
+            ui.0.pointer_down(x, y);
+            ui.0.pointer_up(x, y);
+            ui.settle();
+            let Some(Overlay::Menu(m)) = &ui.s().ov else {
+                panic!("no menu");
+            };
+            let [_, my, _, mh] = rect(&ui, "menu");
+            assert!(
+                my + mh <= rect(&ui, "capsule")[1],
+                "the menu covers the bar"
+            );
+            let last: Vec<&str> = m.items.iter().map(|i| i.text.as_str()).collect();
+            assert!(last.ends_with(&["Label", "Due date"]), "{last:?}");
+            let n = m.items.len() - 1;
+            ui.run(Act::MenuRun(n));
+        } else {
+            ui.run(bar.into_iter().next_back().unwrap().2);
+        }
+        let Some(Overlay::Props(sheet)) = &ui.s().ov else {
+            panic!("no window at {width}");
+        };
+        assert_eq!((&sheet.kind, sheet.ids.len()), (&Kind::Due, 12));
+        let [_, top, _, _] = rect(&ui, "capsule");
+        let [sx, sy, sw, sh] = rect(&ui, "props-sheet");
+        assert!(sy >= 0.0 && sy + sh <= top, "{sy} {sh} over {top}");
+        assert!(sx >= 0.0 && sx + sw <= width, "{sx} {sw} at {width}");
+    }
+}
+
 /// More views than fit: the open one is in sight, whichever way it was opened.
 #[test]
 fn the_tab_of_the_open_view_is_in_sight() {
