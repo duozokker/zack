@@ -101,14 +101,26 @@ pub(super) fn dialog(s: &State, size: (f32, f32), name: &str, w: f32, body: El) 
     layer(size, scrim)
 }
 
-pub fn view(s: &State, size: (f32, f32)) -> Option<El> {
-    Some(match s.ov.as_ref()? {
+/// What floats, from the bottom up. A menu hangs on a chip of the dialog it was opened from, so that
+/// dialog stays underneath.
+pub fn view(s: &State, size: (f32, f32)) -> Vec<El> {
+    match &s.ov {
+        Some(Overlay::Menu(m)) => match m.back.as_deref().and_then(|b| sheet(s, size, b)) {
+            Some(under) => vec![under, menu(s, m).raise()],
+            None => vec![menu(s, m)],
+        },
+        Some(o) => sheet(s, size, o).into_iter().collect(),
+        None => vec![],
+    }
+}
+fn sheet(s: &State, size: (f32, f32), ov: &Overlay) -> Option<El> {
+    Some(match ov {
         Overlay::Palette { .. } => palette::view(s, size),
         Overlay::Peek { id } => peek(s, size, s.db.issue(id)?),
         Overlay::Menu(m) => menu(s, m),
         Overlay::Theme => theme(s),
         Overlay::NewIssue => dialog(s, size, "New issue", 560.0, new_issue::view(s)),
-        Overlay::Capture => dialog(s, size, "New issue", 560.0, capture::view(s)),
+        Overlay::Capture => dialog(s, size, "Quick capture", 560.0, capture::view(s)),
         Overlay::Props(x) => props::sheet(s, size, x),
         Overlay::Plan(x) => plan::sheet(s, x),
         Overlay::NewProject => new_project(s, size),
@@ -834,6 +846,7 @@ fn add_key(s: &State, size: (f32, f32), now: &str) -> El {
             .child(field(t, name, s.key_name.focused))
             .child(field(t, value, false))
             .child(cols)
+            .children(capture::collection(s))
             .child(para(
                 "Goes straight to the vault, signed by this device. Nobody can read it back here, agents ask you first.",
                 META,
@@ -847,7 +860,8 @@ fn add_key(s: &State, size: (f32, f32), now: &str) -> El {
                 BODY,
                 t.ink2,
             ))
-            .child(cols);
+            .child(cols)
+            .children(capture::collection(s));
     }
     let mut bar = foot(s).child(button(
         t,

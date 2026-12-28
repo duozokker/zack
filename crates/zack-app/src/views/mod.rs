@@ -128,9 +128,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.team {
         root = root.child(overlays::team(s));
     }
-    if let Some(o) = overlays::view(s, size) {
-        root = root.child(o);
-    }
+    root = root.children(overlays::view(s, size));
     if let Some(x) = overlays::toast(s) {
         root = root.child(x);
     }

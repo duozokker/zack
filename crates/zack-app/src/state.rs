@@ -1561,6 +1561,7 @@ impl State {
                             .find(|p| p.remote.as_ref().is_some_and(|r| f["project"] == r.id))
                             .map(|p| p.id.clone())
                             .unwrap_or_default();
+                        self.refused_issue(f, &mut d);
                         if self.ov.is_none() {
                             self.draft = d;
                             self.ov = Some(Overlay::NewIssue);
