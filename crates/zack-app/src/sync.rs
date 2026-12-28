@@ -470,7 +470,8 @@ struct Worker {
     done: HashMap<String, String>,
     uncertain: HashSet<String>,
     // A second command can arrive while the first is already in flight.
-    own_revs: HashMap<String, (String, String)>,
+    // By object: the revisions our own writes replaced one after the other, and the newest one.
+    own_revs: HashMap<String, (Vec<String>, String)>,
     // Live metadata from key.list. Never persisted in the replica.
     leases: HashMap<String, Value>,
     vault_open: bool,
@@ -930,22 +931,34 @@ impl Worker {
                 };
             }
             Cmd::Write(mut p, replaces) => {
-                if store::whole(&p.op).is_some() {
-                    let (Ok(rows), Ok(pending)) = (self.store.rows(), self.store.pending()) else {
+                // The window may not have seen our last receipts yet. They are no change of others.
+                if let Some(id) = p.input["id"].as_str()
+                    && let Some((from, to)) = self.own_revs.get(id)
+                    && from.iter().any(|rev| p.input["expected"] == *rev)
+                {
+                    p.input["expected"] = json!(to);
+                    p.base_rev = to.clone();
+                }
+                if let Some((kind, _)) = store::whole(&p.op) {
+                    let (Ok(mut rows), Ok(pending)) = (self.store.rows(), self.store.pending())
+                    else {
                         return self.tell(News::Say(
                             "Not saved. Cannot read the local copy. Restart Zack and try again."
                                 .into(),
                         ));
                     };
+                    // The object as the window showed it. If it is newer by now, the server says so,
+                    // and the edit moves on by field.
+                    if let Some(row) = rows
+                        .iter_mut()
+                        .find(|r| r.kind == kind && p.input["id"] == *r.id)
+                        && row.rev != p.base_rev
+                        && let Ok(Some(old)) = self.store.seen(kind, &row.id, &p.base_rev)
+                    {
+                        row.data = old;
+                    }
                     // What still waits counts as well, or the second edit takes the first one back.
                     complete(&mut p, &overlay(rows, &pending));
-                }
-                if let Some(id) = p.input["id"].as_str()
-                    && let Some((from, to)) = self.own_revs.get(id)
-                    && p.input["expected"] == *from
-                {
-                    p.input["expected"] = json!(to);
-                    p.base_rev = to.clone();
                 }
                 if self.store.push_replacing(&p, replaces.as_deref()).is_err() {
                     let text = "Not saved. Check disk space and try again.".to_string();
@@ -1009,7 +1022,15 @@ impl Worker {
                     let event = v["event_id"].as_str();
                     let inverse = self.store.settle(&p.key, event, advance).map_err(sql)?;
                     if let Some(to) = rev {
-                        self.own_revs.insert(id.into(), (p.base_rev.clone(), to));
+                        if v["data"]["id"] == id {
+                            self.store.received(&p, &to).map_err(sql)?;
+                        }
+                        let own = self.own_revs.entry(id.into()).or_default();
+                        if own.1 != p.base_rev {
+                            own.0.clear();
+                        }
+                        own.0.push(p.base_rev.clone());
+                        own.1 = to;
                     }
                     if inverse && event.is_none() {
                         self.tell(News::Say(
