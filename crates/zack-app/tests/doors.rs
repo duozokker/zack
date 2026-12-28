@@ -532,6 +532,34 @@ fn what_the_server_found_too_shows_once() {
 }
 
 #[test]
+fn the_sentence_is_shown_without_what_is_no_sentence() {
+    let mut ui = Ui::of(served(), 1440.0, 900.0);
+    let page = ui.s().db.pages[0].clone();
+    ui.open();
+    ui.keys("qqq");
+    for (excerpt, shown) in [
+        (
+            format!(
+                "--- portable: true --- # {} The **gate** opens at",
+                page.name
+            ),
+            "The gate opens at…",
+        ),
+        ("week **settles** daily.".into(), "…week settles daily."),
+    ] {
+        ui.0.update(|s, _| {
+            s.palette_typed(0.0);
+            let id = format!("r-{}", page.id);
+            s.palette_answer(found(vec![hit("page", &id, &page.name, &excerpt)]));
+        });
+        ui.0.frame(1.0 / 60.0);
+        let all = ui.0.elements();
+        let texts: Vec<_> = all.iter().filter_map(|e| e.text.as_deref()).collect();
+        assert!(texts.contains(&shown), "{shown}: {texts:?}");
+    }
+}
+
+#[test]
 fn hits_stay_while_they_fit_and_go_when_they_do_not() {
     let mut s = served();
     s.db.issue_mut("Z-49").unwrap().title = "Quarterly numbers".into();

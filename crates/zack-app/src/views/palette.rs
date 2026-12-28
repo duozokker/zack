@@ -62,15 +62,27 @@ pub fn keycaps(t: &Tokens, keys: &str) -> Vec<El> {
     keys.split(' ').filter(|k| !k.is_empty()).map(one).collect()
 }
 
-/// The part of an excerpt around the first match, on one line, and the bytes that matched.
-fn sentence(excerpt: &str) -> (String, Vec<(usize, usize)>) {
+/// The part of an excerpt around the first match, on one line, and the bytes that matched. `title`
+/// stands above it already.
+fn sentence(excerpt: &str, title: &str) -> (String, Vec<(usize, usize)>) {
+    let mut words: Vec<&str> = excerpt.split_whitespace().collect();
+    // What a page says about itself between two `---`.
+    if words.first() == Some(&"---")
+        && let Some(end) = words[1..].iter().position(|w| *w == "---")
+    {
+        words.drain(..end + 2);
+    }
     // Marks of Markdown say nothing here.
-    let words = excerpt.split_whitespace();
-    let words = words.filter(|w| {
+    words.retain(|w| {
         !w.chars()
             .all(|c| matches!(c, '#' | '-' | '>' | '|' | '*' | '`'))
     });
-    let line = words.collect::<Vec<_>>().join(" ");
+    let name: Vec<&str> = title.split_whitespace().collect();
+    let same = |(w, n): (&&str, &&str)| w.replace("**", "") == **n;
+    if words.len() > name.len() && words.iter().zip(&name).all(same) {
+        words.drain(..name.len());
+    }
+    let line = words.join(" ");
     let mut from = 0;
     if let Some(at) = line.find("**")
         && let Some((n, _)) = line[..at].char_indices().rev().nth(36)
@@ -78,7 +90,9 @@ fn sentence(excerpt: &str) -> (String, Vec<(usize, usize)>) {
         from = line[n..at].find(' ').map_or(n, |x| n + x + 1);
     }
     let mut out = String::new();
-    if from > 0 {
+    // The server cuts in the middle of a sentence as well.
+    let first = line[from..].trim_start_matches('*').chars().next();
+    if from > 0 || first.is_some_and(char::is_lowercase) {
         out.push('…');
     }
     let mut marks = vec![];
@@ -87,6 +101,9 @@ fn sentence(excerpt: &str) -> (String, Vec<(usize, usize)>) {
             marks.push((out.len(), out.len() + part.len()));
         }
         out.push_str(part);
+    }
+    if out.ends_with(|c: char| c.is_alphanumeric() || c == ',') {
+        out.push('…');
     }
     (out, marks)
 }
@@ -133,7 +150,7 @@ fn item(s: &State, i: PalItem, at: usize, sel: usize) -> El {
     }
     e = e.h(height(&i)).child(top);
     if !i.excerpt.is_empty() {
-        let (text, marks) = sentence(&i.excerpt);
+        let (text, marks) = sentence(&i.excerpt, &i.text);
         let spans = marks
             .into_iter()
             .map(|(a, b)| Span::new(a, b).weight(500.0).color(t.ink2))
