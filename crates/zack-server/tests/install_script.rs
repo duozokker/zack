@@ -136,6 +136,17 @@ fi"#;
             .output()
             .unwrap()
     }
+    fn run_from_a_pipe(&self) {
+        let path = format!("{}:/usr/bin:/bin", self.dir.join("bin").display());
+        let out = Command::new("sh")
+            .stdin(fs::File::open(&self.script).unwrap())
+            .current_dir(&self.dir)
+            .env_clear()
+            .env("HOME", self.dir.join("home"))
+            .env("PATH", path)
+            .output();
+        out.unwrap();
+    }
     fn ok(&self, args: &[&str], env: &[(&str, &str)]) -> String {
         let out = self.run(args, env);
         let text = String::from_utf8(out.stdout).unwrap();
@@ -238,6 +249,47 @@ fn without_a_server_the_app_opens_and_nobody_signs_in() {
         assert!(text.contains(&format!("https://newest.example/{name} |")));
         let marks = ["@BASE@", "@FROM@", "@KEY@", "@SSH_KEY@", "@ORIGIN@"];
         assert!(!marks.iter().any(|mark| text.contains(mark)), "{name}");
+    }
+}
+/// `curl | sh` and `irm | iex` hand on what came until the connection broke.
+#[test]
+fn half_a_script_does_nothing() {
+    let lab = Lab::new("Linux");
+    let text = fs::read_to_string(&lab.script).unwrap();
+    let whole = text.trim_end();
+    let lines = whole.match_indices('\n').map(|(at, _)| at + 1);
+    for cut in lines.chain(whole.len() - 40..whole.len()) {
+        fs::write(&lab.script, &whole[..cut]).unwrap();
+        lab.run_from_a_pipe();
+        assert!(!lab.dir.join("log").exists(), "ran after {cut} bytes");
+    }
+    assert_eq!(lab.left(), "");
+    fs::write(&lab.script, whole).unwrap();
+    lab.run_from_a_pipe();
+    assert!(lab.dir.join("log").exists());
+
+    // Anywhere but on Windows, the whole script only says that it is for Windows.
+    let all = r#"$text = [IO.File]::ReadAllText($env:SCRIPT).TrimEnd()
+$ends = @(0..($text.Length - 1) | Where-Object { $text[$_] -eq "`n" }) + (($text.Length - 60)..$text.Length)
+foreach ($end in $ends) {
+  $global:LASTEXITCODE = 0
+  try { Invoke-Expression $text.Substring(0, $end) 2>$null } catch [Management.Automation.ParseException] { } catch { "$end $_" }
+  if ($LASTEXITCODE) { "ran $($text.Length - $end)" }
+}"#;
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/src/install.ps1");
+    let done = Command::new("pwsh")
+        .args(["-NoProfile", "-NoExit", "-Command", all])
+        .stdin(std::process::Stdio::null())
+        .env("SCRIPT", script)
+        .output();
+    match done {
+        Ok(done) => {
+            let said = String::from_utf8_lossy(&done.stdout);
+            // Behind it stands the prompt of `-NoExit`.
+            assert_eq!(said.split("\nPS ").next(), Some("ran 0"), "{said}");
+        }
+        // The machines at GitHub have it.
+        Err(e) => assert!(std::env::var_os("CI").is_none(), "pwsh: {e}"),
     }
 }
 #[test]

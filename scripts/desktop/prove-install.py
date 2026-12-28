@@ -373,7 +373,7 @@ def without_a_server(site, work, before):
         command = f"curl -fsSL {site.release}/install.sh | sh -s -- {' '.join(args)}"
         print(f"\n$ {command}", flush=True)
         done = run("sh", "-c", command, env=person(CURL_CA_BUNDLE=str(work / "tls.pem")))
-        print(done.stdout + done.stderr, flush=True)
+        print(done.stdout, flush=True)
         check(done.returncode == 0, f"the line without a server ends well (status {done.returncode})")
     go()
     app_runs("opened by the line without a server")

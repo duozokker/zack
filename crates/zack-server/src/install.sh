@@ -200,4 +200,5 @@ main() {
   [ -z "${failed:-}" ] || exit 1
 }
 
-main "$@"
+# Half a download does nothing: until the last sign, no shell runs any of this.
+{ main "$@"; }

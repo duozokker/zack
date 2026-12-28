@@ -2357,7 +2357,7 @@ async fn download(State(app): AppRef, request: Request) -> Response {
     let origin = esc(&app.core.public_origin);
     let line = format!("<pre class=\"line\">curl -fsSL {origin}/install.sh | sh</pre>");
     let shell = format!("<pre class=\"line\">irm {origin}/install.ps1 | iex</pre>");
-    let does = "<p>It checks the signature, installs Zack for your user and opens it. Then your browser opens. Approve once, and the app, the <code>zack</code> command and the agents on this computer are connected.</p>";
+    let does = "<p>It checks the signature of the app, installs it for your user and opens it. Then your browser opens. Approve once, and the app, the <code>zack</code> command and the agents on this computer are connected.</p>";
     let release = release(&app);
     let base = release.as_ref().map(|(base, _)| esc(base));
     let button = |file: &str, label: &str| {

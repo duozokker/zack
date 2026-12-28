@@ -7,9 +7,9 @@
 # It needs no administrator and works in Windows PowerShell 5.1 and in PowerShell 7.
 param([switch]$Uninstall)
 
-# In a scope of its own, because `iex` runs this in the window of the person.
+# In a scope of its own, because `iex` runs this in the window of the person. Half a download does
+# nothing, because the last sign closes this block.
 & {
-  param([bool]$Remove)
   $ErrorActionPreference = 'Stop'
   # Windows PowerShell draws a bar that makes a download many times slower.
   $ProgressPreference = 'SilentlyContinue'
@@ -119,7 +119,7 @@ param([switch]$Uninstall)
 
   $tmp = Join-Path ([IO.Path]::GetTempPath()) "zack-$([guid]::NewGuid().ToString('N'))"
   [void](New-Item -ItemType Directory $tmp)
-  try { if ($Remove) { Uninstall-Zack } else { Install-Zack } }
+  try { if ($Uninstall) { Uninstall-Zack } else { Install-Zack } }
   catch {
     $Host.UI.WriteErrorLine("zack: $($_.Exception.Message)")
     # `exit` would close the window of a person. Whoever started PowerShell only for this gets a status.
@@ -128,4 +128,4 @@ param([switch]$Uninstall)
     $global:LASTEXITCODE = 1
   }
   finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
-} $Uninstall
+}

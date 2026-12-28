@@ -342,7 +342,7 @@ Keep v1 stopped, with its database and volume, for at least 30 days. Then take a
 
 ## Desktop and CLI releases
 
-A tag `v2-desktop-<version>` that matches the workspace version runs [desktop-release.yml](../.github/workflows/desktop-release.yml) and opens a **draft** release on GitHub. A person publishes it, and that makes it the latest one. The workflow has no access to the v1 R2 bucket, and v1 apps read another feed with another key.
+A tag `v2-desktop-<version>` that matches the workspace version runs [desktop-release.yml](../.github/workflows/desktop-release.yml) and opens a **draft** release on GitHub. A person publishes it, and that makes it the latest one. A release that is not signed is a prerelease and never becomes the latest. The workflow has no access to the v1 R2 bucket, and v1 apps read another feed with another key.
 
 | File | Content |
 |---|---|

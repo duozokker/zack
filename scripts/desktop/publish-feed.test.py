@@ -10,6 +10,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -66,12 +67,32 @@ def sign(seed, message, work):
     return base64.b64encode((work / "signature").read_bytes()).decode()
 
 
+def the_latest_is_signed(work):
+    """The last step of desktop-release.yml. The line in the README leads to the latest release."""
+    text = (HERE / "../../.github/workflows/desktop-release.yml").read_text()
+    step = textwrap.dedent(text.split("- name: Open a draft release")[1].split("run: |\n")[1])
+    whole = ("install.sh", "install.ps1", "SHA256SUMS.sig", "SHA256SUMS.sshsig")
+    for missing in (None, *whole):
+        folder = work / f"draft-{missing}"
+        (folder / "dist").mkdir(parents=True)
+        for name in whole:
+            (folder / "dist" / name).write_text("" if name == missing else "x")
+        (folder / "gh").write_text('#!/bin/sh\necho "$@" > asked\n')
+        (folder / "gh").chmod(0o755)
+        env = {"PATH": f"{folder}:{os.environ['PATH']}", "GITHUB_REF_NAME": "v2-desktop-1.0.0", "VERSION": "1.0.0", "UPDATE_KEY": "x"}
+        subprocess.run(["bash", "-eo", "pipefail", "-c", step], cwd=folder, env=env, check=True, stdout=subprocess.DEVNULL)
+        asked = (folder / "asked").read_text()
+        assert "--draft" in asked and ("--prerelease --latest=false" in asked) == (missing is not None), (missing, asked)
+        print(f"ok    a release {f'without {missing} never becomes' if missing else 'with everything becomes'} the latest")
+
+
 def main():
     tmp = tempfile.TemporaryDirectory()
     hub = pathlib.Path(tmp.name)
     rel, work = hub / "releases/download", hub / "work"
     for d in (hub / "bin", rel, work):
         d.mkdir(parents=True)
+    the_latest_is_signed(work)
     (hub / "bin/gh").write_text(GH)
     (hub / "bin/gh").chmod(0o755)
 

@@ -20,7 +20,7 @@ On Windows, in PowerShell:
 irm https://github.com/duozokker/zack/releases/latest/download/install.ps1 | iex
 ```
 
-It checks the signature, installs Zack for your user and opens it. Look around with sample data, or enter the address of your server.
+It checks the signature of the app, installs it for your user and opens it. Look around with sample data, or enter the address of your server.
 
 ## Quickstart
 

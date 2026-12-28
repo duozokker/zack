@@ -4607,7 +4607,9 @@ async fn the_download_page_offers_the_line_then_the_file() {
         for one in [&line, &shell] {
             assert_eq!(first.contains(one), lines.contains(&one), "{agent}");
         }
-        assert!(first.contains("checks the signature") && !first.contains("class=\"p\""));
+        assert!(
+            first.contains("checks the signature of the app") && !first.contains("class=\"p\"")
+        );
         assert_eq!(
             second.matches("class=\"p\"").count(),
             files.len(),

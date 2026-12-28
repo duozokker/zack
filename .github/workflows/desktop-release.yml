@@ -314,6 +314,7 @@ jobs:
           sh scripts/sshsig.sh "$RUNNER_TEMP/release.pem" dist/SHA256SUMS
           test -s dist/SHA256SUMS.sshsig
       # Publishing makes it the latest release, and /releases/latest/download/install.sh is in the README.
+      # Without a signature or a script it stays a prerelease, which GitHub never calls the latest.
       # `create` fails when the release exists, so no file is ever replaced.
       - name: Open a draft release
         env:
@@ -324,6 +325,13 @@ jobs:
           notes="Check downloads against SHA256SUMS."
           # publish-feed.py knows this sentence. Without it a release without a feed is an error.
           [ -n "$UPDATE_KEY" ] || notes="This version does not update itself. $notes"
+          kind=()
+          for file in install.sh install.ps1 SHA256SUMS.sig SHA256SUMS.sshsig; do
+            if [ ! -s "dist/$file" ]; then
+              echo "::warning::$file is missing, so this is a prerelease and the install line stays with the version before."
+              kind=(--prerelease --latest=false)
+            fi
+          done
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --verify-tag --draft \
+            --verify-tag --draft "${kind[@]}" \
             --title "Zack v2 desktop $VERSION" --notes "$notes"
