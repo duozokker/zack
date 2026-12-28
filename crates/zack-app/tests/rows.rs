@@ -234,10 +234,10 @@ fn a_menu_opened_by_key_brings_its_row_back_into_sight() {
         assert!(ui.rect(&row).is_none(), "{row} is built out of sight");
         ui.keys("s");
         ui.settle();
-        assert!(matches!(&ui.s().ov, Some(Overlay::Menu(m)) if m.anchor == row));
+        assert!(matches!(&ui.s().ov, Some(Overlay::Props(x)) if x.anchor == row));
         assert!(ui.in_sight(&row), "board {board}: {:?}", ui.rect(&row));
         let [x, y, _, h] = ui.rect(&row).unwrap();
-        let [mx, my, _, mh] = ui.rect("menu").expect("the menu is drawn");
+        let [mx, my, _, mh] = ui.rect("props-sheet").expect("the menu is drawn");
         assert!(
             (mx - x).abs() <= 16.0 && ((my - y - h).abs() <= 8.0 || (my + mh - y).abs() <= 8.0),
             "board {board}: the menu at {mx}, {my} is not beside {:?}",

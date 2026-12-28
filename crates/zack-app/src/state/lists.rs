@@ -772,6 +772,11 @@ impl State {
     pub fn order(&self) -> Vec<String> {
         self.ordered().into_iter().map(|i| i.id.clone()).collect()
     }
+    /// Whether `key` is a row of the list on screen, also one that is not built because it is far away.
+    pub fn lists_row(&self, key: &str) -> bool {
+        let id = key.strip_prefix("row-").filter(|_| self.is_list());
+        id.is_some_and(|id| self.ordered().iter().any(|i| i.id == id))
+    }
     pub(super) fn first(&self) -> String {
         self.ordered()
             .first()

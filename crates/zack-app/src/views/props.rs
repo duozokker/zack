@@ -493,18 +493,23 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
         .label(format!("{}, {}", x.title(), props::what(&x.ids)))
         .modal_tx(true, close)
         .on_layout_tx(move |s: &mut State, [x, y, _, h], tx| {
-            if s.props.top.is_none() {
-                // The menu may be too long for both sides of the pointer. Then it moves up.
-                let y = if menu {
-                    y.min(size.1 - 8.0 - h).max(8.0)
-                } else {
-                    y
-                };
-                s.props.top = Some([x, y]);
-            }
-            if s.props.at.is_none() {
-                tx.read_layout(anchor.clone(), |s: &mut State, at, tx| {
+            // The menu may be too long for both sides of the pointer. Then it moves up.
+            let y = if menu {
+                y.min(size.1 - 8.0 - h).max(8.0)
+            } else {
+                y
+            };
+            if s.props.at.is_some() {
+                s.props.top.get_or_insert([x, y]);
+            } else {
+                let row = anchor.clone();
+                tx.read_layout(anchor.clone(), move |s: &mut State, at, tx| {
+                    // The list still scrolls to its row. This runs again as soon as it is there.
+                    if at.is_none() && s.lists_row(&row) {
+                        return;
+                    }
                     s.props.at = at;
+                    s.props.top.get_or_insert([x, y]);
                     if at.is_none() {
                         // A key opened it, and the bar has no button for that or no room for it.
                         tx.read_layout("capsule", |s: &mut State, at, _| {

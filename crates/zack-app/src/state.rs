@@ -1483,10 +1483,13 @@ impl State {
         self.apply(act);
         self.landed();
         // Only rows in sight are built, and a menu needs its row to stand beside.
-        if let Some(Overlay::Menu(m)) = &self.ov
-            && m.anchor.starts_with("row-")
-        {
-            tx.scroll_into_view(m.anchor.clone());
+        let beside = match &self.ov {
+            Some(Overlay::Menu(m)) => Some(&m.anchor),
+            Some(Overlay::Props(x)) if self.props.at.is_none() => Some(&x.anchor),
+            _ => None,
+        };
+        if let Some(row) = beside.filter(|a| a.starts_with("row-")) {
+            tx.scroll_into_view(row.clone());
         }
         let field = self.field();
         let page = self.focus.take();
