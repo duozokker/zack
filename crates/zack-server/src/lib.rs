@@ -385,7 +385,9 @@ async fn retry_github(
     request: Request,
     next: Next,
 ) -> Result<Response, Problem> {
-    if request.uri().path() != "/api/github/webhook" || app.config.github_webhook_secret.is_none() {
+    let path = request.uri().path();
+    let by_hand = path == "/api/github/webhook" && app.config.github_webhook_secret.is_some();
+    if !by_hand && !path.starts_with("/api/github/hook/") {
         return Ok(next.run(request).await);
     }
     let (parts, bytes) = read(request).await?;
