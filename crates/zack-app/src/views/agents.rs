@@ -109,12 +109,20 @@ fn agents(s: &State) -> El {
             .child(cell(0.15, row().child(cut(&a.machine, BODY, t.ink2))))
             .child(cell(0.18, row().child(cut(&a.wake, BODY, t.ink2))))
             .child(cell(0.19, row().child(cut(&a.access, BODY, t.ink3))))
-            .child(row().w(126.0).gap(8.0).justify_end().children(revoke(
-                s,
-                format!("a:{}", a.id),
-                &what,
-                Act::RevokeAgent(a.id.clone()),
-            )));
+            .child(
+                row()
+                    .w(126.0)
+                    .mr(-8.0)
+                    .gap(8.0)
+                    .justify_end()
+                    .children(revoke(
+                        s,
+                        format!("a:{}", a.id),
+                        &what,
+                        Act::RevokeAgent(a.id.clone()),
+                    )),
+            );
+        let e = motion::fade(s.newcomer.as_ref() == Some(&a.id), e);
         actions::menu(e, move |_| On::Agent(id.clone()))
     });
     let (outer, inner) = tables("agents");
@@ -180,7 +188,12 @@ fn vault(s: &State) -> El {
             l.machine.clone()
         };
         let ends = if l.min < 10 { t.needs.ink } else { t.ink };
-        let mut acts = row().w(ACTS_W).items_center().gap(8.0).justify_end();
+        let mut acts = row()
+            .w(ACTS_W)
+            .mr(-8.0)
+            .items_center()
+            .gap(8.0)
+            .justify_end();
         if !l.all && s.sure.as_ref() != Some(&id) {
             let e = ghost(t, "Grant machine access", t.ink2, Act::Extend(l.id.clone()));
             acts = acts

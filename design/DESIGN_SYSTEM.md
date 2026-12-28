@@ -135,7 +135,7 @@ Tracking in points. Tabular numbers for IDs, times, counts, dates and countdowns
 
 ## 3 Space, radius, lines, depth
 
-- **Space:** 2, 4, 6, 8, 10, 12, 16, 20, 24, 28, 32. Inside a group 6 to 10, between groups 24 or more.
+- **Space:** 2, 4, 6, 8, 10, 12, 16, 20, 24, 28, 32. Inside a group 6 to 10, between groups 24 or more. Groups of an issue list stand 12 apart.
 - **Radius:** 2.5 bead · 4 checkbox, key cap, label, code · 5 agent badge · 6 row, button, tab, segment · 8 option, field, large button, board card, Handoff Stand · 10 main panel · 12 decision card, connect box, overlays · 999 search pill, filter chip, person badge.
 - **Lines:** 1 pt, `line` for structure, `line2` for anything you can press or type into. Rune snaps to device pixels.
 - **Draft edge:** 1 pt `draft`, `border_dash(2, 3)`, inset 4 pt top and bottom of the row, so two drafts in a row stand 8 apart. The draft box in the inspector keeps `idle`, `border_dash(3, 3)`.
@@ -158,7 +158,8 @@ Nothing else has a shadow.
 | Glass pane | `.backdrop_blur(22.0).fill(overlay)` |
 | Glass ground and edge | `.gradient(top, bottom)`, `.linear_gradient(angle, stops)` |
 | Hover, press | `.hover_fill(hover)`, `.press_fill(pressed)` |
-| Issue list | `virtual_rows` with sticky group headers, stable key = issue ID |
+| Tooltip | `.help(words).help_keys(keys)`, look set once per view with `cx.help_look` |
+| Issue list | one `virtual_rows` list for all groups, sticky group headers, stable key = issue ID, half a view built around what is in sight |
 | Overlays | rune-kit `Dialog`, `Popover`, `Menu`, `ToastStack`, `Sheet` |
 | Diagram | rune-mermaid, node fill `elevated`, node edge `line2`, arrows `idle` |
 | Keyboard action | `tx.instant()` |
@@ -169,15 +170,37 @@ Not allowed because Rune or the budget cannot carry them: blend modes, CSS filte
 
 ## 5 Motion
 
+An action lands whole in its own frame: every handler calls `tx.instant()`. Nothing else moves unless it is in this table, and only when the pointer asked for it. By keyboard everything takes one frame.
+
 | Trigger | Motion |
 |---|---|
-| Any keyboard action, theme switch, screen change, palette, peek | none, next frame |
-| Button or option held by pointer | scale 0.98, 120 ms |
+| Any keyboard action, theme switch, screen change, tab, board, palette, peek, closing anything | none, same frame |
+| Hover | fill in at once, out in 100 ms |
+| Small button held by pointer | scale 0.98, 120 ms |
+| Option, row, tab, segment, sidebar line held by pointer | `pressed` fill, no scale |
 | Popover, menu, team drawer by pointer | scale 0.97 and fade from the trigger corner, 120 ms |
+| Chevron at "Handled" by pointer | turns a quarter, 120 ms. The rows are simply there |
+| Next question after an answer by pointer | 6 pt up and fade, 160 ms |
 | Issue inspector by pointer | 16 pt from the right and fade, 180 ms |
 | Toast | 8 pt up and fade, 200 ms, stays 7 s, a new toast replaces the old |
+| An agent connects while you watch | its row fades in once, 200 ms. Nothing around it glides |
+| Card in the hand | solid, and the place it left at 40 %. It lands without a glide |
 
-Ease-out `cubic-bezier(.23, 1, .32, 1)`; in Rune a tween, or `motion::SNAP` for the inspector. Closing is instant. Reduced motion: fades only. No loops anywhere, including "working" states.
+One curve: ease-out `cubic-bezier(.23, 1, .32, 1)`, no springs. `views/motion.rs` is the only file that names a curve or a duration, and a test says so. Reduced motion: fades only. No loops anywhere, including "working" states.
+
+### 5.1 Sound
+
+Five sounds, on by default, one switch "Sounds" under the accents (`S` while the popover is open), remembered on the device.
+
+| Moment | Sound |
+|---|---|
+| Your answer is sent, by pointer or key | short dry tap, 0.1 s |
+| An agent starts waiting for you | one soft note, 0.9 s, at most once in 10 s |
+| A card lands in another column | wooden tick, 0.1 s |
+| An agent connects | two rising notes, 0.7 s |
+| The server refuses a change | two low knocks, 0.6 s |
+
+Never on hover, navigation, opening, closing or typing, and never while a workspace loads. Files in `crates/zack-app/assets/sounds`, 48 kHz mono, peak between -22 and -15 dBFS. The system's volume and mute apply. No audio device stays open while nothing sounds.
 
 ## 6 Layout
 
@@ -249,13 +272,17 @@ Also: `unknown` health is a hollow `idle` dot with "No update". A label's stored
 
 **Badge** 18 (28 in a handoff). Person: circle, one letter. Agent: square, radius 5, two lowercase letters. Fill `plate`, edge `line2`, text `ink2` 600. State dot only in the presence strip: 7 pt bottom right with a 1.5 pt cutout ring in the sidebar color. Badges there are 4 apart and never overlap.
 
-**Buttons** 28 high, 36 for the one action of a page, 22 for the micro button inside a row or card (12 pt text, radius 6, `control` with `line2`; only "Approve" on drafts). Filled: `accent.solid`, white. Secondary: `control` with `line2`. Quiet: no edge, `ink2`. Text action in tables: 500, underlined on hover. One filled button per screen.
+**Buttons** 28 high, 36 for the one action of a page, 22 for the micro button inside a row or card (12 pt text, radius 6, `control` with `line2`; only "Approve" on drafts). Filled: `accent.solid`, white. Secondary: `control` with `line2`. Quiet: no edge, `ink2`. Text action in tables: 12 / 500, no edge, `hover` fill, and its word ends on the column edge. One filled button per screen.
 
 **Option** min 40 high, radius 8, 6 apart, full width. Key cap, label, consequence on the right in `meta`, at least 16 apart. When the option is narrower than 460, the consequence goes to a second line under the label, on all options of the card. First option is the recommended one and filled. Checked multi-choice: `accent.tint` with `accent.mark` edge, and one filled "Confirm Germany, Austria" button below.
 
-**Segment** 28 high, inner 22. Used for List/Board, access time, health, Sales/Product. The active part is `selected`, never accent.
+**Segment** 28 high, inner 22, one `line2` edge around all parts, no track. Used for List/Board, access time, health, Sales/Product. The active part is `selected` with radius 3 and no edge, never accent. Idle words are `ink3`.
 
-**Tab** 26 high, active `selected`. A 1 × 16 divider in `line2` separates the screen title from the tabs. Tabs that do not fit go into a "More" menu at the end; when the active one is in there, the button carries its name. **Label** 18 high, gray, no colored dots. **Filter chip** 22 high with a close mark. **Issue chip** 22 high: ring, ID, title, and always shows the live status.
+**Tab** 26 high, active `selected`. A 1 × 16 divider in `line2` separates the screen title from the tabs. Tabs that do not fit go into a "More" menu at the end; when the active one is in there, the button carries its name. **Label** 18 high, 5 inside, `plate`, no edge, gray, no colored dots. **Filter chip** 22 high with a close mark. **Issue chip** 22 high: ring, ID, title, and always shows the live status.
+
+**Key cap** 18 high, radius 4, 1 pt `line`; on a filled button `on_line`. **Tooltip** the overlay surface, 12 pt, keys as caps. Only where a word is missing: icon buttons and the folded sidebar, there to the right. **Search hits** in the palette stand in `ink` 600, the rest of the line in `ink2`.
+
+**Baselines** 12 pt text in a centered row beside 13 pt text sits 0.5 pt lower (`low`, `low20` in `widgets.rs`), so both stand on one line.
 
 **Field** min 36 high. Focus: `accent.mark` edge and a 3 pt `accent.tint` halo. **Focus ring** elsewhere: 2 pt `accent.mark`, 1 pt outside, keyboard only.
 

@@ -61,6 +61,6 @@ pub fn section(s: &State, i: &Issue) -> El {
                 t,
             ));
         }
-        e.child(txt(&a.at, num(META).lh(20.0), t.ink3))
+        e.child(low20(txt(&a.at, num(META).lh(20.0), t.ink3)))
     }))
 }

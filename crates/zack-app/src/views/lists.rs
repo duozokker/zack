@@ -19,6 +19,7 @@ pub fn saved_views(s: &State) -> El {
                 .count();
         let e = table_row(t)
             .hover_fill(t.hover)
+            .press_fill(t.pressed)
             .child(cell(240.0, row().child(cut(&v.name, MEDIUM, t.ink))))
             .child(cell(0.0, row().child(cut(&v.caption, BODY, t.ink2))))
             .child(

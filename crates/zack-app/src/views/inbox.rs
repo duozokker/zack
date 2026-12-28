@@ -14,21 +14,21 @@ pub fn view(s: &State, width: f32) -> El {
     let tight = width - side - 10.0 - 341.0 - 64.0 - 50.0 < TIGHT;
     let t = &s.t;
     let d = &s.db;
-    let mut list = pane("inbox-list")
-        .w(341.0)
-        .pt(4.0)
+    let title = head(t)
+        .child(txt("Inbox", BOLD, t.ink).role("heading"))
+        .child(txt(d.inbox.len().to_string(), num(BODY), t.ink3));
+    let mut list = scroll("inbox-list")
+        .pt(8.0)
         .pb(8.0)
-        .border_sides([0.0, 1.0, 0.0, 0.0], t.line)
         .role("listbox")
-        .label("Inbox")
-        .child(group(s, "Needs you", d.inbox.len(), None));
+        .label("Inbox");
     for a in &d.inbox {
         list = list.child(entry(s, &a.id, &a.from, &a.q, &a.issue, &a.at, false));
     }
     if d.inbox.is_empty() {
         list = list.child(txt("All answered.", BODY, t.ink3).px(16.0).pt(6.0).pb(14.0));
     }
-    list = list.child(group(s, "Handled", d.quiet.len(), Some(s.fold_quiet)).mt(8.0));
+    list = list.child(handled(s).mt(12.0));
     if !s.fold_quiet {
         for q in &d.quiet {
             list = list.child(entry(s, &q.id, &q.from, &q.q, &q.issue, &q.at, true));
@@ -55,6 +55,13 @@ pub fn view(s: &State, width: f32) -> El {
         }
     };
     let key = s.item.clone().unwrap_or_default();
+    let body = motion::step(s.stepping.is_some() && s.stepping == s.item, body);
+    let list = col()
+        .w(341.0)
+        .min_h(0.0)
+        .border_sides([0.0, 1.0, 0.0, 0.0], t.line)
+        .child(title)
+        .child(motion::still(list));
     row().grow(1.0).min_h(0.0).child(list).child(
         scroll(&format!("card-{key}"))
             .fill(t.recess)
@@ -66,31 +73,37 @@ pub fn view(s: &State, width: f32) -> El {
     )
 }
 
-fn group(s: &State, name: &str, n: usize, folded: Option<bool>) -> El {
+/// The questions that are behind you, folded away until you want them.
+fn handled(s: &State) -> El {
     let t = &s.t;
-    let mut e = row()
+    let n = s.db.quiet.len();
+    let open = !s.fold_quiet;
+    let e = row()
         .h(32.0)
         .px(16.0)
         .gap(10.0)
         .items_center()
-        .child(txt(name, MEDIUM, t.ink2))
+        .hover_fill(t.hover)
+        .press_fill(t.pressed)
+        .child(txt("Handled", MEDIUM, t.ink2))
         .child(txt(n.to_string(), num(BODY), t.ink3))
-        .child(gap());
-    if let Some(f) = folded {
-        let e2 = e.child(ic(
-            if f { &icons::CHEV } else { &icons::DOWN },
-            12.0,
-            t.ink3,
-        ));
-        e = focusable(
-            e2.role("button")
-                .label(format!("Handled, {n}"))
-                .expanded(!f)
-                .on_press(on(Act::FoldQuiet)),
-            t,
-        );
-    }
-    e
+        .child(gap())
+        .child(motion::turn(open, ic(&icons::CHEV, 14.0, t.ink3)));
+    focusable(
+        e.key("handled")
+            .role("button")
+            .label(format!("Handled, {n}"))
+            .expanded(open)
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                s.pointer = !tx.by_keys();
+                // By pointer the chevron turns. All else in the list is told to stand still.
+                if !s.pointer {
+                    tx.instant();
+                }
+                s.run(Act::FoldQuiet, tx);
+            }),
+        t,
+    )
 }
 
 fn entry(s: &State, id: &str, from: &str, q: &str, issue: &str, at: &str, quiet: bool) -> El {
@@ -105,7 +118,7 @@ fn entry(s: &State, id: &str, from: &str, q: &str, issue: &str, at: &str, quiet:
         .items_start()
         .radius(6.0);
     if cur {
-        e = e.fill(t.cursor).child(tick(t));
+        e = e.fill(t.cursor);
     } else {
         e = e.hover_fill(t.hover);
     }
@@ -119,7 +132,9 @@ fn entry(s: &State, id: &str, from: &str, q: &str, issue: &str, at: &str, quiet:
     } else {
         format!("{issue}, {}", s.db.name(from))
     };
-    e.child(badge(s, from))
+    let e = e
+        .press_fill(t.pressed)
+        .child(badge(s, from))
         .child(
             col()
                 .grow(1.0)
@@ -128,8 +143,10 @@ fn entry(s: &State, id: &str, from: &str, q: &str, issue: &str, at: &str, quiet:
                 .child(para(whole(s, q), style, ink))
                 .child(cut(who, META.lh(20.0), t.ink3)),
         )
-        .child(txt(at, num(META).lh(20.0), t.ink3))
-        .key(format!("item-{id}"))
+        .child(low20(txt(at, num(META).lh(20.0), t.ink3)));
+    // Last and with a key, so the rest of the row keeps its place and its identity.
+    let e = if cur { e.child(tick(t).key("tick")) } else { e };
+    e.key(format!("item-{id}"))
         .role("option")
         .label(q)
         .checked(cur)
@@ -153,7 +170,7 @@ fn surface(s: &State) -> El {
 }
 fn footer(s: &State) -> El {
     row()
-        .px(12.0)
+        .px(14.0)
         .py(10.0)
         .gap(4.0)
         .items_center()
@@ -279,7 +296,8 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
         ))
         .child(gap());
     if let Some(i) = s.db.issue(&a.issue).filter(|i| !i.blocks.is_empty()) {
-        foot = foot.child(txt(format!("Unblocks {}", i.blocks.join(", ")), META, t.ink3).pr(10.0));
+        let words = format!("Unblocks {}", i.blocks.join(", "));
+        foot = foot.child(low(txt(words, META, t.ink3)).pr(10.0));
     }
     sheen(
         t,
@@ -348,7 +366,7 @@ fn access(s: &State, a: &Ask, standalone: bool, tight: bool) -> El {
     };
     let e = e
         .child(segment(t, "Access time", parts))
-        .child(txt(note, META, t.ink3));
+        .child(low(txt(note, META, t.ink3)));
     if standalone { e.mt(12.0) } else { e }
 }
 
@@ -416,7 +434,11 @@ fn pair(label: El, note: El, tight: bool) -> El {
     if tight {
         col().py(8.0).child(label).child(note)
     } else {
-        row().items_center().child(label).child(gap()).child(note)
+        row()
+            .items_center()
+            .child(label)
+            .child(gap())
+            .child(low(note))
     }
     .grow(1.0)
     .min_w(0.0)
@@ -438,17 +460,22 @@ fn option(
         .pr(13.0)
         .gap(10.0)
         .items_center()
-        .radius(8.0)
-        .press_scale(0.98);
+        .radius(8.0);
     let (ink, sub) = if filled {
         (t.on, t.on2)
     } else {
         (t.ink, t.ink3)
     };
     e = if filled {
-        e.pr(10.0).fill(t.accent.solid).hover_fill(t.accent.hover)
+        e.pr(10.0)
+            .fill(t.accent.solid)
+            .hover_fill(t.accent.hover)
+            .press_fill(t.accent.solid)
     } else {
-        e.fill(t.control).border(1.0, t.line2).hover_fill(t.hover)
+        e.fill(t.control)
+            .border(1.0, t.line2)
+            .hover_fill(t.hover)
+            .press_fill(t.pressed)
     };
     e = e
         .child(cap(t, Cap::T(&(n + 1).to_string()), filled))
@@ -532,7 +559,8 @@ fn keys(s: &State, a: &Ask) -> El {
                 .px(12.0)
                 .gap(10.0)
                 .items_center()
-                .hover_fill(t.hover);
+                .hover_fill(t.hover)
+                .press_fill(t.pressed);
             if n > 0 {
                 e = e.border_sides([1.0, 0.0, 0.0, 0.0], t.line);
             }
@@ -564,7 +592,7 @@ fn ticks(s: &State, a: &Ask, tight: bool) -> El {
                 .gap(10.0)
                 .items_center()
                 .radius(8.0)
-                .press_scale(0.98);
+                .press_fill(t.pressed);
             e = if o.on {
                 e.fill(t.accent.tint).border(1.0, t.accent.mark)
             } else {

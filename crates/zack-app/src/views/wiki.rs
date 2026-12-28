@@ -79,7 +79,7 @@ fn tree(s: &State) -> El {
         e = if cur {
             e.fill(t.selected)
         } else {
-            e.hover_fill(t.hover)
+            e.hover_fill(t.hover).press_fill(t.pressed)
         };
         let c = if cur { t.ink } else { t.ink2 };
         let e = e
@@ -213,6 +213,8 @@ fn editor(s: &State, style: TextStyle, multi: bool, label: &str) -> El {
         .return_inserts_newline(multi)
         .on_edit(|s: &mut State| &mut s.block_edit)
         .on_submit(|s: &mut State, tx| {
+            tx.instant();
+            s.pointer = false;
             s.run(Act::EndEdit, tx);
             tx.blur();
         })
@@ -351,7 +353,11 @@ fn fact(s: &State, f: &Fact) -> El {
     }
     let mut middle = row().grow(1.0).w(0.0).min_w(0.0).gap(6.0).child(words);
     if let Some(d) = &f.superseded {
-        middle = middle.child(txt(format!("· Superseded {d}"), META.lh(20.0), t.ink2));
+        middle = middle.child(low20(txt(
+            format!("· Superseded {d}"),
+            META.lh(20.0),
+            t.ink2,
+        )));
     }
     row()
         .py(9.0)
@@ -359,7 +365,7 @@ fn fact(s: &State, f: &Fact) -> El {
         .border_sides([1.0, 0.0, 0.0, 0.0], t.line)
         .child(txt(&f.date, num(BODY), t.ink3).w(56.0))
         .child(middle)
-        .child(txt(&f.source, META.lh(20.0), t.ink3))
+        .child(low20(txt(&f.source, META.lh(20.0), t.ink3)))
 }
 
 fn block(s: &State, b: &Block, n: usize) -> El {

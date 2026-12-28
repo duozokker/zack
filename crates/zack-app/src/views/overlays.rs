@@ -6,9 +6,7 @@ use crate::icons;
 use crate::model::*;
 use crate::state::*;
 use crate::theme::{Accent, Theme, Tokens};
-use rune::{
-    Align, El, ScrollSpec, Side as Edge, Transition, col, el, row, secret_input, text_input,
-};
+use rune::{Align, El, ScrollSpec, Side as Edge, col, el, row, secret_input, text_input};
 
 const KEYS: [(&str, &[(&str, &str)]); 4] = [
     (
@@ -62,16 +60,10 @@ const KEYS: [(&str, &[(&str, &str)]); 4] = [
     ),
 ];
 
-fn close(s: &mut State) {
+/// A press outside. Esc goes through `keys.rs`.
+fn close(s: &mut State, tx: &mut rune::Tx) {
+    tx.instant();
     s.apply(Act::CloseOverlay);
-}
-/// Popovers opened by pointer grow in 120 ms. Keyboard opens are instant.
-fn grow(s: &State, e: El) -> El {
-    let small = Transition::asymmetric(
-        Transition::scale(0.97).combined(Transition::opacity()),
-        Transition::none(),
-    );
-    e.transition(if s.pointer { small } else { Transition::none() })
 }
 fn layer(size: (f32, f32), e: El) -> El {
     el().key("layer")
@@ -90,7 +82,7 @@ pub(super) fn dialog(s: &State, size: (f32, f32), name: &str, w: f32, body: El) 
         .child(body.max_h((size.1 * 0.72).round()).clip_rounded(12.0))
         .role("dialog")
         .label(name.to_string())
-        .modal(true, close);
+        .modal_tx(true, close);
     let scrim = col()
         .absolute(0.0, 0.0)
         .size(size.0, size.1)
@@ -121,7 +113,7 @@ pub fn view(s: &State, size: (f32, f32)) -> Option<El> {
 
 pub(super) fn foot(s: &State) -> El {
     row()
-        .px(12.0)
+        .px(20.0)
         .py(10.0)
         .gap(4.0)
         .items_center()
@@ -171,10 +163,10 @@ fn peek(s: &State, size: (f32, f32), i: &Issue) -> El {
     let bar = foot(s)
         .py(8.0)
         .children(caps(t, "J"))
-        .child(txt("Next", META, t.ink3).ml(2.0))
+        .child(low(txt("Next", META, t.ink3)).ml(2.0))
         .child(el().w(8.0))
         .children(caps(t, "K"))
-        .child(txt("Previous", META, t.ink3).ml(2.0))
+        .child(low(txt("Previous", META, t.ink3)).ml(2.0))
         .child(gap())
         .child(button(
             t,
@@ -221,7 +213,7 @@ fn menu(s: &State, m: &Menu) -> El {
         r = if n == m.sel {
             r.fill(t.selected)
         } else {
-            r.hover_fill(t.hover)
+            r.hover_fill(t.hover).press_fill(t.pressed)
         };
         r = r
             .children(glyph(s, &i.glyph))
@@ -242,10 +234,11 @@ fn menu(s: &State, m: &Menu) -> El {
     } else {
         m.title.clone()
     });
-    grow(
-        s,
-        e.modal(true, close)
+    motion::pop(
+        s.pointer,
+        e.modal_tx(true, close)
             .anchored(m.anchor.clone(), Edge::Bottom, Align::Start, 4.0),
+        motion::Corner::TopLeft,
     )
 }
 
@@ -350,7 +343,8 @@ fn theme(s: &State) -> El {
             .role("radio")
             .checked(on_)
             .label(a.name())
-            .on_hover_change(move |s: &mut State, over, _| {
+            .on_hover_change(move |s: &mut State, over, tx| {
+                tx.instant();
                 if over {
                     s.accent_over = Some(a);
                 } else if s.accent_over == Some(a) {
@@ -388,9 +382,34 @@ fn theme(s: &State) -> El {
                 .role("radiogroup")
                 .label("Accent")
                 .children(Accent::ALL.map(swatch)),
-        );
-    let e = sheen(t, overlay(t, e)).raise().modal(true, close);
-    grow(s, e.pin(Some(8.0), None, None, Some(90.0)))
+        )
+        .child(hair(t.line).my(7.0))
+        .child(focusable(
+            row()
+                .key("sounds")
+                .h(28.0)
+                .px(6.0)
+                .gap(8.0)
+                .items_center()
+                .radius(6.0)
+                .hover_fill(t.hover)
+                .press_fill(t.pressed)
+                .child(checkbox(t, s.sounds))
+                .child(txt("Sounds", META_M, t.ink2))
+                .child(gap())
+                .child(cap(t, Cap::T("S"), false))
+                .role("checkbox")
+                .checked(s.sounds)
+                .label("Sounds")
+                .on_press(on(Act::Sounds)),
+            t,
+        ));
+    let e = sheen(t, overlay(t, e)).raise().modal_tx(true, close);
+    motion::pop(
+        s.pointer,
+        e.pin(Some(8.0), None, None, Some(90.0)),
+        motion::Corner::BottomLeft,
+    )
 }
 
 pub(super) fn prop(s: &State, p: Prop, g: El, l: &str) -> El {
@@ -732,7 +751,10 @@ fn add_key(s: &State, size: (f32, f32), now: &str) -> El {
             .color(t.ink)
             .autofocus()
             .on_edit(|s: &mut State| &mut s.key_name)
-            .on_submit(|_: &mut State, tx| tx.focus("key-value", false));
+            .on_submit(|_: &mut State, tx| {
+                tx.instant();
+                tx.focus("key-value", false);
+            });
         let value = secret_input(&s.key_value, BODY)
             .key("key-value")
             .label("Value")
@@ -893,10 +915,15 @@ pub fn team(s: &State) -> El {
                 .children(rows);
         }
     }
-    let e = overlay(t, e)
-        .raise()
-        .modal(true, |s: &mut State| s.team = false);
-    grow(s, e.pin(Some(8.0), None, None, Some(58.0)))
+    let e = overlay(t, e).raise().modal_tx(true, |s: &mut State, tx| {
+        tx.instant();
+        s.team = false;
+    });
+    motion::pop(
+        s.pointer,
+        e.pin(Some(8.0), None, None, Some(58.0)),
+        motion::Corner::BottomLeft,
+    )
 }
 
 pub fn toast(s: &State) -> Option<El> {
@@ -943,15 +970,11 @@ pub fn toast(s: &State) -> Option<El> {
     };
     // Above the comment field and the selection bar.
     let lift = s.open.is_some() || (!s.sel.is_empty() && s.is_list() && !s.is_board());
-    let e = overlay(t, e)
-        .key("toast")
-        .role("status")
-        .label(&*x.text)
+    let e = e.key("toast").role("status").label(&*x.text);
+    // The shell has a name of its own, or the next toast would grow out of this one.
+    let e = overlay(t, col().child(e))
+        .key(format!("toast-{}", x.id))
         .paint_order(40);
     let e = e.pin(None, None, Some(20.0), Some(if lift { 84.0 } else { 20.0 }));
-    let rise = Transition::asymmetric(
-        Transition::offset(0.0, 8.0).combined(Transition::opacity()),
-        Transition::none(),
-    );
-    Some(e.transition(if s.pointer { rise } else { Transition::none() }))
+    Some(motion::rise(s.pointer, e))
 }

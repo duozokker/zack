@@ -4,9 +4,13 @@ use super::widgets::*;
 use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
+use crate::sound::Sound;
 use crate::state::{Act, Prop, Screen, State};
 use crate::theme::Tokens;
-use rune::{Cx, El, col, el, row};
+use rune::{Cx, El, GrowthSpec, col, el, row};
+use std::cell::RefCell;
+use std::fmt::Write;
+use std::rc::Rc;
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let t = &s.t;
@@ -112,8 +116,9 @@ const BAR: f32 = 52.0;
 /// Grouped rows, used by the issue lists, project pages and cycles.
 pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
     let t = &s.t;
-    let pool = s.pool();
-    if pool.is_empty() {
+    let height = cx.window_size().1;
+    let pool = by_state(s);
+    if pool.iter().all(Vec::is_empty) {
         let clear = link(t, "Clear filters", t.ink2, Act::ClearFilter);
         return match (s.screen, &s.proj) {
             (Screen::My, _) => empty(t, "Nothing assigned to you", "Press C to add one.", None),
@@ -121,26 +126,129 @@ pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
             _ => empty(t, "No issue matches", "", Some(clear)),
         };
     }
-    col().children(St::ORDER.into_iter().filter_map(|st| {
-        let list: Vec<&Issue> = pool.iter().copied().filter(|i| i.st == st).collect();
+    // One list for all groups: a list of its own per group would build a whole view of rows for
+    // every group below the fold.
+    let (mut lines, mut heads, mut of) = (vec![], vec![], 0);
+    for (st, list) in St::ORDER.into_iter().zip(pool) {
         if list.is_empty() {
-            return None;
+            continue;
         }
-        let folded = s.fold.contains(&st);
-        let head = Head {
-            key: format!("group-{st:?}"),
-            mark: ring(t, st),
-            name: st.name(),
-            count: list.len(),
-            fold: Act::Fold(st),
-        };
-        let head = head.group(s, cx, BAR, 40.0, folded);
-        let mut g = col().key(format!("g-{st:?}")).child(head);
-        if !folded {
-            g = g.children(list.into_iter().map(|i| issue_row(s, i)));
+        if !lines.is_empty() {
+            lines.push(Line::Space(st));
         }
-        Some(g)
-    }))
+        // Only a header that sticks (or is about to) covers rows. Elsewhere the pane shows through.
+        let stuck =
+            t.glass() && cx.window_layout_with(&head_key(st), |r| r[1] < BAR + 32.0) == Some(true);
+        heads.push(lines.len());
+        lines.push(Line::Head(st, list.len(), stuck));
+        if !s.fold.contains(&st) {
+            let n = list.len();
+            lines.extend(list.into_iter().zip(of..).map(|(at, n)| Line::Issue(at, n)));
+            of += n;
+        }
+    }
+    let tall: Rc<[f32]> = lines.iter().map(Line::height).collect();
+    rows(
+        "groups".into(),
+        lines,
+        of,
+        36.0,
+        move |s, line| match line {
+            Line::Head(st, n, stuck) => group_head(s, *st, *n, stuck.then_some(height)),
+            Line::Issue(at, _) => s.db.issues.get(*at).map_or_else(el, |i| issue_row(s, i)),
+            Line::Space(_) => el().h(SPACE),
+        },
+    )
+    .virtual_row_heights(move |_: &State, n| tall[n])
+    .virtual_sticky_headers(heads)
+}
+
+fn head_key(st: St) -> String {
+    format!("group-{st:?}")
+}
+
+/// The header of a group. `stuck` is the window's height while the header covers rows on glass.
+fn group_head(s: &State, st: St, count: usize, stuck: Option<f32>) -> El {
+    let head = Head {
+        key: head_key(st),
+        mark: ring(&s.t, st),
+        name: st.name(),
+        count,
+        fold: Act::Fold(st),
+    };
+    head.band(s, stuck.map(|h| (BAR, h)), 40.0, s.fold.contains(&st))
+}
+
+/// Where the issues of this screen stand in the database, one list per state in [`St::ORDER`].
+fn by_state(s: &State) -> [Vec<usize>; 6] {
+    let mut out: [Vec<usize>; 6] = Default::default();
+    for (n, i) in s.db.issues.iter().enumerate().filter(|(_, i)| s.shows(i)) {
+        if let Some(at) = St::ORDER.iter().position(|st| *st == i.st) {
+            out[at].push(n);
+        }
+    }
+    out
+}
+
+/// One line of a long list. An issue is its place in the database and its place in the list.
+#[derive(Clone, Copy)]
+enum Line {
+    Head(St, usize, bool),
+    Issue(usize, usize),
+    Space(St),
+}
+impl Line {
+    fn height(&self) -> f32 {
+        match self {
+            Line::Head(..) => HEAD,
+            Line::Issue(..) => 36.0,
+            Line::Space(_) => SPACE,
+        }
+    }
+}
+const HEAD: f32 = 32.0;
+/// The air above every group but the first.
+const SPACE: f32 = 12.0;
+
+/// A long list. Rune builds the lines in sight and half a view around them, so a key press costs
+/// the same with fifty issues and with five thousand. `of` is how many issues a screen reader hears.
+fn rows(
+    key: String,
+    lines: Vec<Line>,
+    of: usize,
+    height: f32,
+    build: impl Fn(&State, &Line) -> El + 'static,
+) -> El {
+    let lines: Rc<[Line]> = lines.into();
+    let (keys, places) = (lines.clone(), lines.clone());
+    // One buffer for all names: this runs for every issue, in sight or not.
+    let name = RefCell::new(String::new());
+    col()
+        .key(key)
+        .growth(GrowthSpec::default())
+        .virtual_rows_key_with(
+            lines.len(),
+            height,
+            move |s: &State, n, emit| {
+                let mut name = name.borrow_mut();
+                name.clear();
+                let _ = match keys[n] {
+                    Line::Head(st, ..) => write!(name, "group-{st:?}"),
+                    Line::Space(st) => write!(name, "space-{st:?}"),
+                    Line::Issue(at, _) => match s.db.issues.get(at) {
+                        Some(i) => write!(name, "row-{}", i.id),
+                        None => Ok(()),
+                    },
+                };
+                emit(&name);
+            },
+            move |s: &State, n| build(s, &lines[n]),
+        )
+        .virtual_overscan(0.5, 0.25)
+        .virtual_row_set_pos(move |n| match places[n] {
+            Line::Issue(_, at) => Some((at + 1, Some(of))),
+            _ => None,
+        })
 }
 
 /// What stands above a group of a list, and above a column of a board.
@@ -154,9 +262,18 @@ pub(super) struct Head {
 impl Head {
     /// `bar` is where the list starts below the window's top, `left` lines the mark up with the rows.
     pub fn group(self, s: &State, cx: &mut Cx<State>, bar: f32, left: f32, folded: bool) -> El {
+        // Only a header that sticks (or is about to) covers rows. Elsewhere the pane shows through.
+        let stuck = s.t.glass()
+            && cx.window_layout_with(&self.key, move |r| r[1] < bar + HEAD) == Some(true);
+        let height = cx.window_size().1;
+        self.band(s, stuck.then_some((bar, height)), left, folded)
+    }
+    /// The same where the caller knows whether the header covers rows: the top of the list and the
+    /// height of the window, if it does.
+    fn band(self, s: &State, stuck: Option<(f32, f32)>, left: f32, folded: bool) -> El {
         let t = &s.t;
         let mut head = row()
-            .h(32.0)
+            .h(HEAD)
             .pl(left)
             .pr(16.0)
             .gap(10.0)
@@ -167,14 +284,11 @@ impl Head {
             .child(txt(self.count.to_string(), num(BODY), t.ink3))
             .child(gap());
         if folded {
-            head = head.child(ic(&icons::CHEV, 12.0, t.ink3));
+            head = head.child(ic(&icons::CHEV, 14.0, t.ink3));
         }
-        if t.glass() {
-            // Only a header that sticks (or is about to) covers rows. Elsewhere the pane shows through.
-            if cx.window_layout_with(&self.key, move |r| r[1] < bar + 32.0) == Some(true) {
-                let [top, bottom] = t.sticky(bar, 32.0, cx.window_size().1);
-                head = head.gradient(top, bottom);
-            }
+        if let Some((bar, height)) = stuck {
+            let [top, bottom] = t.sticky(bar, HEAD, height);
+            head = head.gradient(top, bottom);
         }
         focusable(
             head.key(self.key)
@@ -198,7 +312,7 @@ impl Head {
             .child(self.mark)
             .child(txt(self.name, META_M, t.ink2))
             .child(txt(self.count.to_string(), num(BODY), t.ink3))
-            .child(ic(&icons::CHEV, 12.0, t.ink3))
+            .child(ic(&icons::CHEV, 14.0, t.ink3))
             .self_start()
             .role("button")
             .label(format!("{}, {}. Show column", self.name, self.count))
@@ -217,7 +331,7 @@ impl Head {
             .child(txt(self.name, MEDIUM, t.ink2))
             .child(txt(self.count.to_string(), num(BODY), t.ink3));
         if folds {
-            head = head.child(gap()).child(ic(&icons::CHEV, 12.0, t.ink3));
+            head = head.child(gap()).child(ic(&icons::CHEV, 14.0, t.ink3));
             head = head
                 .role("button")
                 .label(format!("Hide {}", self.name.to_lowercase()))
@@ -234,9 +348,11 @@ impl Head {
 }
 
 fn hover_cursor(id: String) -> impl Fn(&mut State, bool, &mut rune::Tx) + 'static {
-    move |s, over, _| {
-        // Hover moves the cursor, so Space always peeks what you look at. A menu keeps its row.
-        if over && s.ov.is_none() {
+    move |s, over, tx| {
+        tx.instant();
+        // Hover moves the cursor, so Space always peeks what you look at. A menu keeps its row, and
+        // a lifted card keeps the cursor instead of handing it to whatever it passes.
+        if over && s.ov.is_none() && s.lift.is_none() {
             s.cur = id.clone();
         }
     }
@@ -244,6 +360,7 @@ fn hover_cursor(id: String) -> impl Fn(&mut State, bool, &mut rune::Tx) + 'stati
 fn open(id: String) -> impl Fn(&mut State, &mut rune::Tx) + 'static {
     move |s, tx| {
         s.pointer = true;
+        tx.instant();
         let act = if tx.mods().shift {
             Act::PickTo(id.clone())
         } else {
@@ -281,10 +398,6 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
             t,
         );
     }
-    if cur {
-        // Keyboard focus. The fill alone is too faint on some themes.
-        e = e.child(tick(t));
-    }
     let (style, ink) = if done {
         (BODY, t.ink3)
     } else {
@@ -301,7 +414,7 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
         )
         .child(cut(&i.title, style, ink));
     if i.draft {
-        e = e.child(txt(format!("by {}", s.db.name(&i.who)), META, t.ink3));
+        e = e.child(low(txt(format!("by {}", s.db.name(&i.who)), META, t.ink3)));
     }
     e = e.child(gap());
     if i.draft {
@@ -316,7 +429,9 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
         let p = s.db.project(&i.project);
         let mut c = row().w(92.0).gap(7.0).items_center();
         if let Some(p) = p {
-            c = c.child(bead(t, p.bead)).child(cut(&p.name, META, t.ink3));
+            c = c
+                .child(bead(t, p.bead))
+                .child(low(cut(&p.name, META, t.ink3)));
         }
         e = e.child(c);
     }
@@ -324,7 +439,7 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
         row()
             .w(34.0)
             .justify_end()
-            .child(txt(&i.up, num(META), t.ink3)),
+            .child(low(txt(&i.up, num(META), t.ink3))),
     );
     if i.draft {
         e = e.child(
@@ -333,9 +448,15 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
                 .radius(6.0),
         );
     }
+    if cur {
+        // Keyboard focus. The fill alone is too faint on some themes. Last and with a key, so the
+        // rest of the row keeps its place and its identity.
+        e = e.child(tick(t).key("tick"));
+    }
     let e = e
         .key(format!("row-{}", i.id))
         .role("option")
+        .press_fill(t.pressed)
         .label(format!("{} {}, {}", i.number(), i.title, i.st.name()))
         .checked(sel)
         .on_hover_change(hover_cursor(i.id.clone()))
@@ -382,11 +503,8 @@ pub(super) fn columns(key: &str) -> El {
 
 fn board(s: &State, width: f32) -> El {
     let t = &s.t;
-    let pool = s.pool();
     let line = title_width(s, width, St::ORDER.len(), s.fold.contains(&St::Done));
-    columns("board").children(St::ORDER.into_iter().map(|st| {
-        let list: Vec<&Issue> = pool.iter().copied().filter(|i| i.st == st).collect();
-        let over = s.drop_on == Some(st);
+    columns("board").children(St::ORDER.into_iter().zip(by_state(s)).map(|(st, list)| {
         let head = Head {
             key: String::new(),
             mark: ring(t, st),
@@ -395,11 +513,12 @@ fn board(s: &State, width: f32) -> El {
             fold: Act::Fold(st),
         };
         let mut e = col().key(format!("col-{st:?}")).radius(8.0);
-        if over {
+        if s.drop_on == Some(st) {
             e = e.fill(t.hover);
         }
         e = e
-            .on_payload_hover(move |s: &mut State, h, _| {
+            .on_payload_hover(move |s: &mut State, h, tx| {
+                tx.instant();
                 let inside = !h.left();
                 if inside {
                     s.drop_on = Some(st);
@@ -410,15 +529,28 @@ fn board(s: &State, width: f32) -> El {
             .on_payload_drop_as::<State, String>(move |s, id, _, tx| {
                 s.drop_on = None;
                 s.pointer = true;
+                tx.instant();
                 if s.db.issue(id).is_some_and(|i| i.st != st) {
+                    s.sound(Sound::Drop);
                     s.run(Act::Status(vec![id.clone()], st), tx);
                 }
             });
         if st == St::Done && s.fold.contains(&st) {
             return head.rail(t, e);
         }
-        let cards =
-            scroll(&format!("cards-{st:?}")).children(list.into_iter().map(|i| card(s, i, line)));
+        let of = list.len();
+        let cards = list.into_iter().zip(0..).map(|(at, n)| Line::Issue(at, n));
+        let cards = rows(
+            format!("deck-{st:?}"),
+            cards.collect(),
+            of,
+            120.0,
+            move |s, l| match l {
+                Line::Issue(at, _) => s.db.issues.get(*at).map_or_else(el, |i| card(s, i, line)),
+                _ => el(),
+            },
+        );
+        let cards = scroll(&format!("cards-{st:?}")).child(cards);
         head.column(t, e, st == St::Done, cards)
     }))
 }
@@ -489,7 +621,22 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
         e.border(1.0, edge)
     };
     if !i.draft {
-        e = e.drag_payload(i.id.clone());
+        // The card in the hand is solid, and the place it left is a hollow.
+        let id = i.id.clone();
+        e = e
+            .drag_payload(i.id.clone())
+            .drag_preview_opacity(1.0)
+            .on_payload_drag_start(move |s: &mut State, _, tx| {
+                tx.instant();
+                s.lift = Some(id.clone());
+            })
+            .on_payload_drag_end(|s: &mut State, _, tx| {
+                tx.instant();
+                s.lift = None;
+            });
+        if s.lift.as_ref() == Some(&i.id) {
+            e = e.opacity(0.4);
+        }
     }
     let e = e
         .key(format!("row-{}", i.id))

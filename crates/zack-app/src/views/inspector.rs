@@ -25,6 +25,8 @@ pub fn view(s: &State) -> El {
         ))
         .child(icon_button(t, &icons::X, "Close, Esc", Act::Close));
     let commit = |s: &mut State, tx: &mut rune::Tx| {
+        tx.instant();
+        s.pointer = false;
         s.commit_inspector();
         tx.blur();
     };
@@ -124,6 +126,7 @@ pub fn view(s: &State) -> El {
         .on_edit(|s: &mut State| &mut s.comment)
         .on_submit(|s: &mut State, tx| {
             tx.instant();
+            s.pointer = false;
             s.run(Act::Comment, tx);
         });
     let foot = col()
@@ -163,7 +166,8 @@ pub(super) fn line(s: &State, id: &str) -> El {
         .gap(8.0)
         .items_center()
         .radius(6.0)
-        .hover_fill(t.hover);
+        .hover_fill(t.hover)
+        .press_fill(t.pressed);
     focusable(
         e.role("button")
             .label(name)
@@ -204,7 +208,7 @@ pub fn stand(s: &State, x: &Stand, full: bool) -> El {
         .children(rows.into_iter().map(|(k, v, c)| {
             row()
                 .gap(8.0)
-                .child(txt(k, META.lh(20.0), t.ink3).w(52.0))
+                .child(low20(txt(k, META.lh(20.0), t.ink3)).w(52.0))
                 .child(
                     para(v, if k == "Needs" { MEDIUM } else { BODY }, c)
                         .grow(1.0)

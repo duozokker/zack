@@ -100,6 +100,16 @@ impl State {
                 Act::ThemePicker,
                 "Shift V",
             ),
+            c(
+                if self.sounds {
+                    "Turn sounds off"
+                } else {
+                    "Turn sounds on"
+                },
+                &icons::PALETTE,
+                Act::Sounds,
+                "",
+            ),
         ]);
         v.extend(Theme::ALL.map(|t| {
             c(

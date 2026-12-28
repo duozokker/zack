@@ -6,6 +6,7 @@ pub mod icons;
 pub mod keys;
 pub mod model;
 pub mod scenes;
+pub mod sound;
 pub mod state;
 pub mod store;
 pub mod sync;
