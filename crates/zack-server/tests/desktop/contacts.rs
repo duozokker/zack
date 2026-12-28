@@ -7,7 +7,7 @@ use zack_app::{
 
 type Window = rune::Runtime<State>;
 
-async fn window(stack: &Stack, home: &Temp) -> Window {
+pub(super) async fn window(stack: &Stack, home: &Temp) -> Window {
     let (key, tokens) = stack.desktop().await;
     let login = sync::Login {
         origin: stack.origin.clone(),
@@ -24,7 +24,7 @@ async fn window(stack: &Stack, home: &Temp) -> Window {
     )
 }
 /// Runs the window until `ready`. A write that the server refuses fails at once.
-async fn until(ui: &mut Window, what: &str, ready: impl AsyncFn(&State) -> bool) {
+pub(super) async fn until(ui: &mut Window, what: &str, ready: impl AsyncFn(&State) -> bool) {
     let end = Instant::now() + Duration::from_secs(25);
     loop {
         ui.update(|s, tx| {
