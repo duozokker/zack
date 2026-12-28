@@ -4,7 +4,7 @@ use super::{history, props};
 use crate::icons;
 use crate::model::*;
 use crate::state::{Act, State};
-use rune::{El, Icon, col, el, row, text_input};
+use rune::{El, col, el, row, text_input};
 
 pub fn view(s: &State) -> El {
     let t = &s.t;
@@ -91,33 +91,6 @@ pub fn view(s: &State) -> El {
             .mt(18.0),
     );
     body = body.children(props::subs(s, i));
-    let by = s.db.blockers(&i.id);
-    if !by.is_empty() || !i.blocks.is_empty() {
-        let rel = |g: &'static Icon, l: &str, x: &Issue| {
-            line(s, &x.id)
-                .child(
-                    row()
-                        .w(88.0)
-                        .gap(6.0)
-                        .items_center()
-                        .child(ic(g, 14.0, t.ink3))
-                        .child(txt(l, BODY, t.ink3)),
-                )
-                .child(issue_ring(t, x))
-                .child(number(t, x, BODY, t.ink3))
-                .child(cut(&x.title, BODY, t.ink))
-        };
-        body = body.child(
-            section(s, "Relations", "")
-                .children(by.into_iter().map(|x| rel(&icons::BLOCK, "Blocked by", x)))
-                .children(
-                    i.blocks
-                        .iter()
-                        .filter_map(|x| s.db.issue(x))
-                        .map(|x| rel(&icons::RIGHT, "Blocks", x)),
-                ),
-        );
-    }
     body = body.child(history::section(s, i));
     let input = text_input(&s.comment, BODY)
         .key("comment")
