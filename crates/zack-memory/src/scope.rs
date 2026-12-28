@@ -185,6 +185,23 @@ pub fn standing(kind: &str, id: &str, actor: &str, reader: &str) -> String {
 pub(crate) fn open(kind: &str, id: &str) -> String {
     format!("{}=0", standing(kind, id, "$2", "$2"))
 }
+/// Fails like a missing record unless the caller may open this one.
+pub(crate) async fn known(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    kind: &str,
+    id: Id,
+) -> Result<(), ErrorCode> {
+    let known: bool = sqlx::query_scalar(&format!("SELECT {}", open("$3::text", "$4::uuid")))
+        .bind(viewer.workspace)
+        .bind(viewer.reader)
+        .bind(kind)
+        .bind(id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(db)?;
+    known.then_some(()).ok_or(ErrorCode::NotFound)
+}
 /// Whether the human $2 may open what the stored reference names. An older form names no record.
 pub(crate) fn open_ref(reference: &str) -> String {
     let part = |n: u8| format!("split_part({reference},':',{n})");
@@ -283,6 +300,28 @@ pub(crate) async fn resolve(
         Ref::Wiki(slug) => ("page".to_owned(), page_by_slug(tx, viewer, slug).await?),
         Ref::Object { kind, id } => (kind.clone(), Some(*id)),
     };
+    if kind == "page" {
+        let id = id.ok_or(ErrorCode::NotFound)?;
+        let (rev, title, body, changed_at) = sqlx::query_as(&format!(
+            "SELECT rev,title,markdown,updated_at FROM pages WHERE workspace_id=$1 AND id=$3 AND {}",
+            open("'page'", "$3")
+        ))
+        .bind(viewer.workspace)
+        .bind(viewer.reader)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(db)?
+        .ok_or(ErrorCode::NotFound)?;
+        return Ok(Object {
+            kind: EntityKind::Page,
+            id,
+            rev,
+            title,
+            body,
+            changed_at,
+        });
+    }
     let row: Option<(i64, String, String, Time)> = sqlx::query_as(&format!(
         "WITH {OBJECTS}
          SELECT o.rev,o.title,coalesce(o.body,''),o.changed_at FROM objects o WHERE o.kind=$3 AND o.id=$4 AND {}",
