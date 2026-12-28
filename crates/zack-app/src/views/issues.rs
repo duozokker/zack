@@ -4,7 +4,7 @@ use super::widgets::*;
 use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
-use crate::sound::Sound;
+use crate::state::lists::{Do, Over, Part};
 use crate::state::{Act, Prop, Screen, State};
 use crate::theme::Tokens;
 use rune::{Cx, El, GrowthSpec, col, el, row};
@@ -15,31 +15,7 @@ use std::rc::Rc;
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let t = &s.t;
     let my = s.screen == Screen::My;
-    let tabs = if my {
-        vec![]
-    } else {
-        ["All", "Active"]
-            .into_iter()
-            .map(String::from)
-            .chain(s.db.views.iter().map(|v| v.name.clone()))
-            .map(|v| (v.clone(), s.view == v, Act::View(v)))
-            .collect()
-    };
-    let mut tools = vec![];
-    if !my {
-        tools.push(
-            button(
-                t,
-                Kind::Quiet,
-                Some(&icons::FILTER),
-                "Filter",
-                "",
-                Act::FilterMenu,
-            )
-            .key("filter"),
-        );
-    }
-    tools.extend(lists::tools(s));
+    let mut tools = lists::tools(s);
     let part = |i, name: &str, board| {
         let c = if s.board == board { t.ink } else { t.ink3 };
         (
@@ -49,53 +25,34 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             Act::Board(board),
         )
     };
-    tools.push(segment(
-        t,
-        "Layout",
-        vec![
-            part(&icons::LIST, "List", false),
-            part(&icons::BOARD, "Board", true),
-        ],
-    ));
-    let mut e = col().grow(1.0).min_h(0.0).child(header(
-        t,
-        if my { "My Issues" } else { "All Issues" },
-        tabs,
-        tools,
-    ));
-    let saved = s.db.views.iter().any(|v| v.filter == s.filter);
-    if !my && !s.filter.is_empty() && !saved {
-        e = e.child(
-            row()
-                .h(40.0)
-                .pl(16.0)
-                .pr(10.0)
-                .gap(6.0)
-                .items_center()
-                .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
-                .children(s.filter_parts().into_iter().map(|(name, rest)| {
-                    let chip = row()
-                        .h(22.0)
-                        .px(8.0)
-                        .gap(5.0)
-                        .items_center()
-                        .radius(11.0)
-                        .border(1.0, t.line2)
-                        .hover_fill(t.hover)
-                        .child(txt(&name, META, t.ink2))
-                        .child(ic(&icons::X, 12.0, t.ink2));
-                    let chip = chip.role("button").label(format!("Remove filter {name}"));
-                    focusable(chip.on_press(on(Act::SetFilter(rest))), t)
-                }))
-                .child(gap())
-                .child(if s.can_save_view() {
-                    button(t, Kind::Quiet, None, "Save view", "", Act::SaveView)
-                } else {
-                    txt("This filter can’t be saved", META, t.ink3)
-                }),
-        );
+    if !s.is_archived() {
+        tools.push(segment(
+            t,
+            "Layout",
+            vec![
+                part(&icons::LIST, "List", false),
+                part(&icons::BOARD, "Board", true),
+            ],
+        ));
     }
-    e = e.child(if s.board {
+    let title = match () {
+        _ if my => "My Issues",
+        _ if s.is_archived() => "Archived issues",
+        _ => "All Issues",
+    };
+    let mut top = head(t)
+        .pr(16.0)
+        .child(txt(title, BOLD, t.ink).role("heading"));
+    if !my {
+        let line = el().size(1.0, 16.0).ml(6.0).mr(2.0).fill(t.line2);
+        top = top.child(line).child(lists::tabs(s));
+    }
+    let top = top.child(gap()).children(tools);
+    let e = col().grow(1.0).min_h(0.0).child(top);
+    if s.is_archived() {
+        return e.child(lists::archived(s));
+    }
+    let mut e = e.children(lists::chips(s)).child(if s.board {
         board(s, cx.window_size().0)
     } else {
         scroll("issues")
@@ -117,44 +74,56 @@ const BAR: f32 = 52.0;
 pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
     let t = &s.t;
     let height = cx.window_size().1;
-    let pool = by_state(s);
-    if pool.iter().all(Vec::is_empty) {
+    let all = s.arrange();
+    if all.parts.iter().all(|p| p.1.is_empty()) {
+        let sifted = !s.sieve().0.is_empty() || s.sieve().1.is_some();
         let clear = link(t, "Clear filters", t.ink2, Act::ClearFilter);
         return match (s.screen, &s.proj) {
-            (Screen::My, _) => empty(t, "Nothing assigned to you", "Press C to add one.", None),
+            (Screen::My, _) if !sifted => {
+                empty(t, "Nothing assigned to you", "Press C to add one.", None)
+            }
             (Screen::Projects, _) => empty(t, "No issues yet", "Press C to add one.", None),
-            _ => empty(t, "No issue matches", "", Some(clear)),
+            _ => empty(t, "No issue matches", "", sifted.then_some(clear)),
         };
     }
     // One list for all groups: a list of its own per group would build a whole view of rows for
     // every group below the fold.
+    let names: Rc<[String]> = all.parts.iter().map(|p| part_key(&p.0)).collect();
     let (mut lines, mut heads, mut of) = (vec![], vec![], 0);
-    for (st, list) in St::ORDER.into_iter().zip(pool) {
+    for (n, (part, list)) in all.parts.iter().enumerate() {
         if list.is_empty() {
             continue;
         }
         if !lines.is_empty() {
-            lines.push(Line::Space(st));
+            lines.push(Line::Space(n));
         }
-        // Only a header that sticks (or is about to) covers rows. Elsewhere the pane shows through.
-        let stuck =
-            t.glass() && cx.window_layout_with(&head_key(st), |r| r[1] < BAR + 32.0) == Some(true);
-        heads.push(lines.len());
-        lines.push(Line::Head(st, list.len(), stuck));
-        if !s.fold.contains(&st) {
-            let n = list.len();
-            lines.extend(list.into_iter().zip(of..).map(|(at, n)| Line::Issue(at, n)));
-            of += n;
+        if *part != Part::All {
+            // Only a header that sticks (or is about to) covers rows. Elsewhere the pane shows
+            // through.
+            let key = format!("group-{}", names[n]);
+            let stuck =
+                t.glass() && cx.window_layout_with(&key, |r| r[1] < BAR + 32.0) == Some(true);
+            heads.push(lines.len());
+            lines.push(Line::Head(n, stuck));
+        }
+        if !s.is_folded(part) {
+            let places = list.iter().zip(of..);
+            lines.extend(places.map(|(at, n)| Line::Issue(*at, n)));
+            of += list.len();
         }
     }
     let tall: Rc<[f32]> = lines.iter().map(Line::height).collect();
     rows(
         "groups".into(),
         lines,
+        names,
         of,
         36.0,
         move |s, line| match line {
-            Line::Head(st, n, stuck) => group_head(s, *st, *n, stuck.then_some(height)),
+            Line::Head(n, stuck) => {
+                let (part, list) = &all.parts[*n];
+                group_head(s, part, list.len(), stuck.then_some(height))
+            }
             Line::Issue(at, _) => s.db.issues.get(*at).map_or_else(el, |i| issue_row(s, i)),
             Line::Space(_) => el().h(SPACE),
         },
@@ -163,39 +132,75 @@ pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
     .virtual_sticky_headers(heads)
 }
 
-fn head_key(st: St) -> String {
-    format!("group-{st:?}")
+/// Names a group in the keys of its elements.
+fn part_key(part: &Part) -> String {
+    match part {
+        Part::Status(st) => format!("{st:?}"),
+        Part::Person(id) => format!("person-{id}"),
+        Part::Project(id) => format!("project-{id}"),
+        Part::Priority(p) => format!("priority-{p}"),
+        Part::Milestone(id) => format!("milestone-{id}"),
+        Part::All => "all".into(),
+    }
+}
+/// What stands above a group: its mark and its name.
+fn part_face(s: &State, part: &Part) -> (El, String) {
+    let t = &s.t;
+    let none = |i, name: &str| (ic(i, 14.0, t.ink3), name.to_string());
+    match part {
+        Part::Status(st) => (ring(t, *st), st.name().into()),
+        Part::Priority(p) => (prio(t, *p), PRIORITY[*p as usize].into()),
+        Part::Person(id) if id.is_empty() => none(&icons::USER, "Nobody"),
+        Part::Person(id) => (badge(s, id), s.db.name(id).into()),
+        Part::Project(id) => match s.db.project(id) {
+            Some(p) => (bead16(t, p.bead), p.name.clone()),
+            None => none(&icons::PROJECT, "No project"),
+        },
+        Part::Milestone(id) => match s.milestone(id) {
+            Some(m) => {
+                let reached = m.day < s.db.timeline.today && !m.date.is_empty();
+                // Two projects may both have a "Launch".
+                let same = |p: &&Project| p.ms.iter().chain(&p.undated).any(|x| x.id == *id);
+                let home = s.db.projects.iter().find(same).map(|p| &p.name);
+                let name = match home {
+                    Some(p) if s.proj.is_none() => format!("{}, {p}", m.name),
+                    _ => m.name.clone(),
+                };
+                (diamond(t, reached, 12.0), name)
+            }
+            None => none(&icons::CALENDAR, "No milestone"),
+        },
+        Part::All => (el(), String::new()),
+    }
 }
 
 /// The header of a group. `stuck` is the window's height while the header covers rows on glass.
-fn group_head(s: &State, st: St, count: usize, stuck: Option<f32>) -> El {
+fn group_head(s: &State, part: &Part, count: usize, stuck: Option<f32>) -> El {
+    let (mark, name) = part_face(s, part);
     let head = Head {
-        key: head_key(st),
-        mark: ring(&s.t, st),
-        name: st.name(),
+        key: format!("group-{}", part_key(part)),
+        mark,
+        name,
         count,
-        fold: Act::Fold(st),
+        fold: Act::Lists(Do::Fold(part.clone())),
     };
-    head.band(s, stuck.map(|h| (BAR, h)), 40.0, s.fold.contains(&st))
-}
-
-/// Where the issues of this screen stand in the database, one list per state in [`St::ORDER`].
-fn by_state(s: &State) -> [Vec<usize>; 6] {
-    let mut out: [Vec<usize>; 6] = Default::default();
-    for (n, i) in s.db.issues.iter().enumerate().filter(|(_, i)| s.shows(i)) {
-        if let Some(at) = St::ORDER.iter().position(|st| *st == i.st) {
-            out[at].push(n);
-        }
+    let mut e = head.band(s, stuck.map(|h| (BAR, h)), 40.0, s.is_folded(part));
+    if lists::is_aimed(s, part) {
+        e = e.fill(s.t.selected);
     }
-    out
+    let over = Over::Part(part.clone());
+    let e = lists::takes(e, move |_| over.clone());
+    // How the list is grouped and sorted.
+    actions::menu(e, |_| On::Nothing)
 }
 
-/// One line of a long list. An issue is its place in the database and its place in the list.
+/// One line of a long list. An issue is its place in the database and its place in the list, a
+/// group its place in [`Arranged::parts`](crate::state::lists::Arranged).
 #[derive(Clone, Copy)]
 enum Line {
-    Head(St, usize, bool),
+    Head(usize, bool),
     Issue(usize, usize),
-    Space(St),
+    Space(usize),
 }
 impl Line {
     fn height(&self) -> f32 {
@@ -211,10 +216,12 @@ const HEAD: f32 = 32.0;
 const SPACE: f32 = 12.0;
 
 /// A long list. Rune builds the lines in sight and half a view around them, so a key press costs
-/// the same with fifty issues and with five thousand. `of` is how many issues a screen reader hears.
+/// the same with fifty issues and with five thousand. `names` are the groups, `of` is how many
+/// issues a screen reader hears.
 fn rows(
     key: String,
     lines: Vec<Line>,
+    names: Rc<[String]>,
     of: usize,
     height: f32,
     build: impl Fn(&State, &Line) -> El + 'static,
@@ -233,8 +240,8 @@ fn rows(
                 let mut name = name.borrow_mut();
                 name.clear();
                 let _ = match keys[n] {
-                    Line::Head(st, ..) => write!(name, "group-{st:?}"),
-                    Line::Space(st) => write!(name, "space-{st:?}"),
+                    Line::Head(n, _) => write!(name, "group-{}", names[n]),
+                    Line::Space(n) => write!(name, "space-{}", names[n]),
                     Line::Issue(at, _) => match s.db.issues.get(at) {
                         Some(i) => write!(name, "row-{}", i.id),
                         None => Ok(()),
@@ -252,14 +259,14 @@ fn rows(
 }
 
 /// What stands above a group of a list, and above a column of a board.
-pub(super) struct Head {
+pub(super) struct Head<N = &'static str> {
     pub key: String,
     pub mark: El,
-    pub name: &'static str,
+    pub name: N,
     pub count: usize,
     pub fold: Act,
 }
-impl Head {
+impl<N: AsRef<str>> Head<N> {
     /// `bar` is where the list starts below the window's top, `left` lines the mark up with the rows.
     pub fn group(self, s: &State, cx: &mut Cx<State>, bar: f32, left: f32, folded: bool) -> El {
         // Only a header that sticks (or is about to) covers rows. Elsewhere the pane shows through.
@@ -280,7 +287,7 @@ impl Head {
             .items_center()
             .fill(t.group)
             .child(self.mark)
-            .child(txt(self.name, MEDIUM, t.ink2))
+            .child(cut(self.name.as_ref(), MEDIUM, t.ink2))
             .child(txt(self.count.to_string(), num(BODY), t.ink3))
             .child(gap());
         if folded {
@@ -294,7 +301,7 @@ impl Head {
             head.key(self.key)
                 .sticky_top(0.0)
                 .role("button")
-                .label(format!("{}, {}", self.name, self.count))
+                .label(format!("{}, {}", self.name.as_ref(), self.count))
                 .expanded(!folded)
                 .on_press(on(self.fold)),
             t,
@@ -310,13 +317,13 @@ impl Head {
             .border(1.0, t.line)
             .hover_fill(t.hover)
             .child(self.mark)
-            .child(txt(self.name, META_M, t.ink2))
+            .child(txt(self.name.as_ref(), META_M, t.ink2))
             .child(txt(self.count.to_string(), num(BODY), t.ink3))
             .child(ic(&icons::CHEV, 14.0, t.ink3))
             .self_start()
             .role("button")
-            .label(format!("{}, {}. Show column", self.name, self.count))
-            .help(format!("Show {}", self.name.to_lowercase()))
+            .label(format!("{}, {}. Show column", self.name.as_ref(), self.count))
+            .help(format!("Show {}", self.name.as_ref().to_lowercase()))
             .on_press(on(self.fold));
         focusable(rail, t)
     }
@@ -328,13 +335,13 @@ impl Head {
             .gap(10.0)
             .items_center()
             .child(self.mark)
-            .child(txt(self.name, MEDIUM, t.ink2))
+            .child(cut(self.name.as_ref(), MEDIUM, t.ink2))
             .child(txt(self.count.to_string(), num(BODY), t.ink3));
         if folds {
             head = head.child(gap()).child(ic(&icons::CHEV, 14.0, t.ink3));
             head = head
                 .role("button")
-                .label(format!("Hide {}", self.name.to_lowercase()))
+                .label(format!("Hide {}", self.name.as_ref().to_lowercase()))
                 .on_press(on(self.fold));
         }
         // Equal shares of the panel, never narrower than 216.
@@ -453,7 +460,8 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
         // rest of the row keeps its place and its identity.
         e = e.child(tick(t).key("tick"));
     }
-    let e = e
+    let e = lists::grip(s, e.children(lists::line(s, &i.id, 1.0)), i, true);
+    let e = over(e, &i.id)
         .key(format!("row-{}", i.id))
         .role("option")
         .press_fill(t.pressed)
@@ -462,6 +470,11 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
         .on_hover_change(hover_cursor(i.id.clone()))
         .on_press(open(i.id.clone()));
     menu(e, i.id.clone())
+}
+/// Issues that fall on this one land above or below it.
+fn over(e: El, id: &str) -> El {
+    let id = id.to_string();
+    lists::takes(e, move |low| Over::Issue(id.clone(), low))
 }
 fn dashed(s: &State) -> El {
     el().border(1.0, s.t.draft).border_dash(2.0, 3.0).inert()
@@ -503,46 +516,35 @@ pub(super) fn columns(key: &str) -> El {
 
 fn board(s: &State, width: f32) -> El {
     let t = &s.t;
-    let line = title_width(s, width, St::ORDER.len(), s.fold.contains(&St::Done));
-    columns("board").children(St::ORDER.into_iter().zip(by_state(s)).map(|(st, list)| {
+    let all = s.arrange();
+    let done = |p: &Part| *p == Part::Status(St::Done) && s.is_folded(p);
+    let rail = all.parts.iter().any(|p| done(&p.0));
+    let line = title_width(s, width, all.parts.len(), rail);
+    columns("board").children(all.parts.iter().map(|(part, list)| {
+        let (mark, name) = part_face(s, part);
+        let key = part_key(part);
         let head = Head {
             key: String::new(),
-            mark: ring(t, st),
-            name: st.name(),
+            mark,
+            name,
             count: list.len(),
-            fold: Act::Fold(st),
+            fold: Act::Lists(Do::Fold(part.clone())),
         };
-        let mut e = col().key(format!("col-{st:?}")).radius(8.0);
-        if s.drop_on == Some(st) {
+        let mut e = col().key(format!("col-{key}")).radius(8.0);
+        if lists::is_aimed(s, part) {
             e = e.fill(t.hover);
         }
-        e = e
-            .on_payload_hover(move |s: &mut State, h, tx| {
-                tx.instant();
-                let inside = !h.left();
-                if inside {
-                    s.drop_on = Some(st);
-                } else if s.drop_on == Some(st) {
-                    s.drop_on = None;
-                }
-            })
-            .on_payload_drop_as::<State, String>(move |s, id, _, tx| {
-                s.drop_on = None;
-                s.pointer = true;
-                tx.instant();
-                if s.db.issue(id).is_some_and(|i| i.st != st) {
-                    s.sound(Sound::Drop);
-                    s.run(Act::Status(vec![id.clone()], st), tx);
-                }
-            });
-        if st == St::Done && s.fold.contains(&st) {
+        let over = Over::Part(part.clone());
+        let e = lists::takes(e, move |_| over.clone());
+        if done(part) {
             return head.rail(t, e);
         }
         let of = list.len();
-        let cards = list.into_iter().zip(0..).map(|(at, n)| Line::Issue(at, n));
+        let cards = list.iter().zip(0..).map(|(at, n)| Line::Issue(*at, n));
         let cards = rows(
-            format!("deck-{st:?}"),
+            format!("deck-{key}"),
             cards.collect(),
+            Rc::new([]),
             of,
             120.0,
             move |s, l| match l {
@@ -550,8 +552,8 @@ fn board(s: &State, width: f32) -> El {
                 _ => el(),
             },
         );
-        let cards = scroll(&format!("cards-{st:?}")).child(cards);
-        head.column(t, e, st == St::Done, cards)
+        let cards = scroll(&format!("cards-{key}")).child(cards);
+        head.column(t, e, *part == Part::Status(St::Done), cards)
     }))
 }
 
@@ -620,24 +622,8 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
     } else {
         e.border(1.0, edge)
     };
-    if !i.draft {
-        // The card in the hand is solid, and the place it left is a hollow.
-        let id = i.id.clone();
-        e = e
-            .drag_payload(i.id.clone())
-            .drag_preview_opacity(1.0)
-            .on_payload_drag_start(move |s: &mut State, _, tx| {
-                tx.instant();
-                s.lift = Some(id.clone());
-            })
-            .on_payload_drag_end(|s: &mut State, _, tx| {
-                tx.instant();
-                s.lift = None;
-            });
-        if s.lift.as_ref() == Some(&i.id) {
-            e = e.opacity(0.4);
-        }
-    }
+    let e = lists::grip(s, e.children(lists::line(s, &i.id, 4.0)), i, false);
+    let e = over(e, &i.id);
     let e = e
         .key(format!("row-{}", i.id))
         .role("option")
@@ -664,6 +650,16 @@ fn capsule(s: &State) -> El {
     let b = |l: &str, p: Prop| {
         button(t, Kind::Quiet, None, l, "", Act::BulkMenu(p)).key(format!("bulk-{p:?}"))
     };
+    // The same rows the right-click offers.
+    let on = On::Issues(s.sel.iter().cloned().collect());
+    let more = actions::rows(s, &on).into_iter().filter_map(|r| {
+        let name = match r.id {
+            "issue.labels" => "Label",
+            "issue.archive" => "Archive",
+            _ => return None,
+        };
+        Some(button(t, Kind::Quiet, None, name, "", r.act).key(format!("bulk-{}", r.id)))
+    });
     let bar = row()
         .key("capsule")
         .h(44.0)
@@ -678,6 +674,7 @@ fn capsule(s: &State) -> El {
         .child(b("Assign", Prop::Who))
         .child(b("Priority", Prop::Priority))
         .child(b("Project", Prop::Project))
+        .children(more)
         .child(icon_button(
             t,
             &icons::X,
