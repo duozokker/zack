@@ -720,7 +720,8 @@ fn a_row_that_opens_the_sheet_leaves_the_field_behind_it_alone() {
     assert!(ui.s().ov.is_none());
 }
 
-/// The menu hangs on the row, the property or the selection bar behind Cmd K.
+/// The window hangs on the row, the property or the selection bar behind Cmd K. Rows with a few
+/// values open them inside Cmd K, so this is one that looks through all issues.
 #[test]
 fn a_menu_out_of_cmd_k_is_on_the_screen_and_picks_with_a_key() {
     let mock = State::mock();
@@ -757,26 +758,24 @@ fn a_menu_out_of_cmd_k_is_on_the_screen_and_picks_with_a_key() {
         s.cur.clone_from(&one);
         let mut ui = Ui::of(s, 1440.0, 900.0);
         ui.open();
-        ui.keys("move to project");
-        assert_eq!(items(ui.s())[0].id, "issue.move", "{place}");
+        ui.keys("blocked by");
+        assert_eq!(items(ui.s())[0].id, "issue.blocked_by", "{place}");
         ui.key(Key::Enter);
+        ui.0.frame(0.2);
         ui.0.frame(0.2);
         let Some(Overlay::Props(m)) = &ui.s().ov else {
             panic!("{place}: no menu");
         };
-        let rows = ui.s().choices(m);
-        let last = rows.len() - 1;
-        assert_eq!(rows[last].text, "No project");
-        let (x, y) = ui.0.find("choice-").expect(place);
+        let first = ui.s().choices(m)[0].id.clone();
+        let (x, y) = ui.0.find(&format!("choice-{first}")).expect(place);
         assert!(
             (0.0..1440.0).contains(&x) && (0.0..900.0).contains(&y),
             "{place}: the menu stands at {x}, {y}"
         );
-        ui.keys(&(last + 1).to_string());
+        ui.key(Key::Enter);
         assert!(ui.s().ov.is_none(), "{place}");
-        for id in ids {
-            assert_eq!(ui.s().db.issue(id).unwrap().project, "", "{place}: {id}");
-        }
+        let blocks = &ui.s().db.issue(&first).unwrap().blocks;
+        assert!(ids.iter().all(|id| blocks.contains(id)), "{place}");
         // The keyboard belongs to the screen again.
         ui.keys("c");
         assert!(matches!(ui.s().ov, Some(Overlay::NewIssue)), "{place}");
