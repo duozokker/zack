@@ -540,6 +540,10 @@ impl State {
             if n == 0 && typed[0].is_empty() {
                 typed[0].clone_from(&c.name);
             }
+            // The field shows what was kept, or the next save would bring the rest back.
+            if self.contacts.edits()[n].text != typed[n] {
+                *self.contacts.edits()[n] = TextEdit::new(typed[n].clone());
+            }
             self.contacts.was[n].clone_from(&typed[n]);
             if fields(&c)[n] != typed[n] {
                 patch[WIRE[n]] = if typed[n].is_empty() {

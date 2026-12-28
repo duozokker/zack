@@ -1,7 +1,7 @@
 //! Deterministic domain-to-skill export of published workspace knowledge.
 use crate::{
     Tx, links,
-    scope::{self, HIDDEN, Viewer, object_ref},
+    scope::{self, Viewer, object_ref, open},
     wire::{db, instant, json},
 };
 use chrono::SecondsFormat;
@@ -111,7 +111,7 @@ const SNAPSHOT: &str = r#"selected AS (
     SELECT f.* FROM memory_facts f JOIN selected p ON p.id=f.page_id
     WHERE f.workspace_id=$1 AND f.valid_from<=$5 AND (f.valid_until IS NULL OR f.valid_until>$5)
     AND 'fact:'||f.id IN (SELECT ref FROM portable)
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind='fact' AND h.id=f.id)
+    AND FACT_OPEN
 ), size AS (
     SELECT (SELECT count(*) FROM selected) AS pages,
         (SELECT coalesce(sum(octet_length(markdown)+octet_length(title)+$8),0) FROM selected)
@@ -893,7 +893,8 @@ pub async fn export(
     };
     let approvals = Approvals::load(tx, viewer.workspace).await?;
     let (through, pages): (i64, Option<serde_json::Value>) = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}, {REVIEWED}, {PORTABLE}, {SNAPSHOT}"
+        "WITH RECURSIVE {REVIEWED}, {PORTABLE}, {}",
+        SNAPSHOT.replace("FACT_OPEN", &open("'fact'", "f.id"))
     ))
     .bind(viewer.workspace)
     .bind(Id::nil())

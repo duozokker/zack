@@ -30,6 +30,9 @@ use zack_server::{
 };
 use zack_vault::VaultRoot;
 
+#[path = "flows/visibility.rs"]
+mod visibility;
+
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const GITHUB: &str = "github-test-secret";
 const SLACK: &str = "slack-test-secret";

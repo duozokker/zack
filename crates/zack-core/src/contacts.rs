@@ -4,13 +4,13 @@
 //! places every other issue has, so nothing here reminds anybody of anything.
 
 use crate::access::{
-    Cursor, Get, Viewer, accountable, concealed, db, json, object, page_size, person, total,
-    visible, wire,
+    Cursor, Get, Viewer, accountable, cited, concealed, db, json, object, page_size, person,
+    standing_sql, total, visible, wire,
 };
 use crate::backlinks::refresh;
 use crate::projects::{guard, projects};
 use crate::sync::{Audience, Frame, bump_epoch, diff};
-use crate::{Call, Tx, contact_visible, issue_visible};
+use crate::{Call, Tx, contact_visible};
 use sqlx::{Row, postgres::PgRow};
 use std::collections::HashMap;
 use zack_proto::{ErrorCode::*, *};
@@ -32,16 +32,13 @@ fn contact(row: &PgRow) -> Result<Contact, ErrorCode> {
         archived: row.get::<Option<Time>, _>("archived_at").is_some(),
     })
 }
-/// Whether the next step is an issue that this viewer may not know. Alias `k`, with the binds of
+/// Whether the next step is an issue that this viewer cannot open. Alias `k`, with the binds of
 /// `contact_visible`.
-macro_rules! next_hidden {
-    () => {
-        concat!(
-            "EXISTS(SELECT FROM issues i WHERE i.workspace_id=k.workspace_id AND i.id=k.next_id AND NOT ",
-            issue_visible!(),
-            ") AS next_hidden"
-        )
-    };
+fn next_hidden() -> String {
+    format!(
+        "(k.next_id IS NOT NULL AND {}>0) AS next_hidden",
+        standing_sql("'issue'", "k.next_id")
+    )
 }
 /// The contact as somebody reads it. An issue can become private after a shared contact named it.
 fn shown(row: &PgRow) -> Result<Contact, ErrorCode> {
@@ -70,12 +67,10 @@ pub(crate) async fn contacts(
     viewer: &Viewer,
     ids: &[Id],
 ) -> Result<Vec<Contact>, ErrorCode> {
-    sqlx::query(concat!(
-        "SELECT k.*,",
-        next_hidden!(),
-        " FROM contacts k WHERE k.workspace_id=$1 AND k.id=ANY($5) AND ",
-        contact_visible!(),
-        " ORDER BY k.id"
+    sqlx::query(&format!(
+        "SELECT k.*,{} FROM contacts k WHERE k.workspace_id=$1 AND k.id=ANY($5) AND {} ORDER BY k.id",
+        next_hidden(),
+        contact_visible!()
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
@@ -188,14 +183,13 @@ pub async fn contact_list(
     }
     // Naming a contact finds it either way. A plain list shows active ones.
     let archived = input.archived.or(input.id.is_none().then_some(false));
-    let rows = sqlx::query(concat!(
-        "WITH found AS (SELECT k.*,",
-        next_hidden!(),
-        ",lower(k.name) AS place,count(*) OVER () AS total FROM contacts k WHERE k.workspace_id=$1 AND ",
-        contact_visible!(),
-        " AND ($5::uuid IS NULL OR k.project_id=$5) AND ($6::uuid IS NULL OR k.id=$6) AND ($7::text IS NULL OR k.stage=$7)
+    let rows = sqlx::query(&format!(
+        "WITH found AS (SELECT k.*,{},lower(k.name) AS place,count(*) OVER () AS total FROM contacts k WHERE k.workspace_id=$1 AND {}
+           AND ($5::uuid IS NULL OR k.project_id=$5) AND ($6::uuid IS NULL OR k.id=$6) AND ($7::text IS NULL OR k.stage=$7)
            AND ($8::boolean IS NULL OR (k.archived_at IS NOT NULL)=$8))
-         SELECT * FROM found WHERE $9::text IS NULL OR (place,id)>($9,$10::uuid) ORDER BY place,id LIMIT $11"
+         SELECT * FROM found WHERE $9::text IS NULL OR (place,id)>($9,$10::uuid) ORDER BY place,id LIMIT $11",
+        next_hidden(),
+        contact_visible!()
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
@@ -330,8 +324,12 @@ pub async fn contact_save(
             }
         }
     }
-    let moved = old.is_none_or(|c| c.project != project);
+    // An agent that reads nothing private would lock itself out of what it wrote.
     let turned = old.is_none_or(|c| c.scope != scope);
+    if turned && scope == Scope::Private && !viewer.delegated {
+        return Err(Forbidden);
+    }
+    let moved = old.is_none_or(|c| c.project != project);
     let place = projects(tx, workspace, &[project]).await?.pop();
     // What is there stays editable. Nothing new comes into an archived project.
     if place.ok_or(NotFound)?.archived && moved {
@@ -408,7 +406,12 @@ pub async fn contact_save(
     .await
     .map_err(db)?;
     let mut saved = contact(&row)?;
-    if before.as_ref().is_some_and(|b| b.scope != saved.scope) {
+    let fate = before
+        .as_ref()
+        .is_some_and(|b| b.archived != saved.archived);
+    if before.as_ref().is_some_and(|b| b.scope != saved.scope)
+        || fate && cited(tx, workspace, "contact", saved.id).await?
+    {
         bump_epoch(tx, workspace).await?;
     }
     // The stricter of both audiences keeps what was private out of the shared history.
@@ -435,9 +438,25 @@ pub async fn contact_save(
 async fn wrote(tx: &mut Tx<'_>, viewer: &Viewer, note: &ContactNote) -> Result<bool, ErrorCode> {
     Ok(accountable(tx, viewer.workspace, note.author).await? == viewer.owner)
 }
+/// Whether this viewer took the note away.
+async fn removed(tx: &mut Tx<'_>, viewer: &Viewer, note: &ContactNote) -> Result<bool, ErrorCode> {
+    let by: Option<Id> = sqlx::query_scalar(
+        "SELECT actor_id FROM audit_events WHERE workspace_id=$1 AND subjects @> ARRAY[$2]
+           AND safe_changes @> '[{\"field\":\"archived\",\"after\":true}]' ORDER BY sync_seq DESC LIMIT 1",
+    )
+    .bind(viewer.workspace)
+    .bind(object("contact_note", note.id).to_string())
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)?;
+    match by {
+        Some(by) => Ok(accountable(tx, viewer.workspace, by).await? == viewer.owner),
+        None => Ok(false),
+    }
+}
 /// A note is taken away by whoever wrote it, or by the person who looks after the contact: its
 /// owner, and without one whoever added it.
-pub(crate) async fn may_remove(
+async fn may_remove(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
     note: &ContactNote,
@@ -490,8 +509,11 @@ pub async fn note_save(
             && old.text == text
             && old.attendees == attendees
             && input.at.is_none_or(|at| at == old.at);
-        // The name of the author stays on it, so nobody else changes what it says.
-        let allowed = if same {
+        // The name of the author stays on it, so nobody else changes what it says, and nobody else
+        // brings back what the author took away. Whoever took a note away can bring it back.
+        let allowed = if same && old.archived && archived != Some(true) {
+            wrote(tx, &viewer, old).await? || removed(tx, &viewer, old).await?
+        } else if same {
             may_remove(tx, &viewer, old).await?
         } else {
             wrote(tx, &viewer, old).await?
@@ -528,6 +550,13 @@ pub async fn note_save(
     let old = before.as_ref().map(json).transpose()?;
     let changes = diff(&subject, old.as_ref(), Some(&json(&saved)?));
     let audience = circle(tx, workspace, &on).await?;
+    if before
+        .as_ref()
+        .is_some_and(|b| b.archived != saved.archived)
+        && cited(tx, workspace, "contact_note", saved.id).await?
+    {
+        bump_epoch(tx, workspace).await?;
+    }
     let mut frame = Frame::default();
     frame.event(
         "note.save",

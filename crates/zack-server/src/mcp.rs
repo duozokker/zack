@@ -21,14 +21,14 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use tokio::{sync::Notify, task::JoinSet};
 use zack_core::{
     Deadline, Output, Tx,
-    access::{self, Viewer},
+    access::{self, Standing, Viewer},
 };
 use zack_proto::{
     ApiError, ErrorCode, Id, Input, Kind, MCP_CODE_TOOLS_LIST_JSON, MCP_GROUPED_TOOLS_LIST_JSON,
@@ -87,8 +87,10 @@ pub(crate) struct Hub {
 /// readable whenever a part of the text is served.
 struct Offload {
     text: String,
-    sources: Vec<(String, Id)>,
+    sources: Vec<Source>,
 }
+/// A record that a stored result rests on, and how much of it was open to the caller then.
+type Source = (String, Id, Standing);
 impl Default for Hub {
     fn default() -> Self {
         Self {
@@ -598,19 +600,25 @@ impl Named {
         self,
         tx: &mut Tx<'_>,
         viewer: &Viewer,
-    ) -> Result<Option<Vec<(String, Id)>>, ErrorCode> {
-        let mut found = BTreeSet::new();
+    ) -> Result<Option<Vec<Source>>, ErrorCode> {
+        let mut found = HashSet::new();
         let rows = self.rows.iter().map(|r| (r, true));
         for (reference, quoted) in rows.chain(self.others.iter().map(|r| (r, false))) {
             match access::resolve(tx, viewer, reference).await {
-                Ok(source) => {
-                    found.insert(source);
+                Ok((kind, id)) => {
+                    found.insert((kind, id, Standing::Open));
                 }
                 Err(ErrorCode::NotFound) => {
                     let content = matches!(reference, Ref::Object { kind, .. }
                         if matches!(kind.as_str(), "issue" | "page" | "contact"));
                     if quoted && content {
                         return Ok(None);
+                    }
+                    // A history names what was taken away. That can still become private.
+                    if let Ref::Object { kind, id } = reference
+                        && access::standing(tx, viewer, kind, *id).await? == Standing::Archived
+                    {
+                        found.insert((kind.clone(), *id, Standing::Archived));
                     }
                 }
                 Err(code) => return Err(code),
@@ -629,8 +637,12 @@ async fn viewer(app: &App, caller: &Caller) -> Result<(Tx<'static>, Viewer), Err
 /// Whether the caller may still read everything a stored result quotes.
 async fn readable(app: &App, caller: &Caller, offload: &Offload) -> Result<bool, ErrorCode> {
     let (mut tx, viewer) = viewer(app, caller).await?;
-    for (kind, id) in &offload.sources {
-        if !access::visible(&mut tx, &viewer, kind, *id).await? {
+    for (kind, id, then) in &offload.sources {
+        let open = match then {
+            Standing::Open => access::visible(&mut tx, &viewer, kind, *id).await?,
+            _ => access::standing(&mut tx, &viewer, kind, *id).await? != Standing::Hidden,
+        };
+        if !open {
             return Ok(false);
         }
     }

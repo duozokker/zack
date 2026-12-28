@@ -5226,6 +5226,15 @@ async fn a_note_belongs_to_its_author() {
     );
     let gone = w.ok(carol, "note.save", remove(&note, true)).await;
     let back = w.ok(w.bob, "note.save", remove(&gone, false)).await;
+    // What its author took away stays away, whoever keeps the contact.
+    let gone = w.ok(w.bob, "note.save", remove(&back, true)).await;
+    let removal = w.last_event(w.bob, "note.save").await;
+    assert_eq!(
+        w.err(carol, "note.save", remove(&gone, false)).await,
+        Forbidden
+    );
+    assert_eq!(w.undo(carol, &removal).await.err(), Some(Forbidden));
+    let back = w.ok(w.bob_agent, "note.save", remove(&gone, false)).await;
     let fixed = w.ok(w.bob, "note.save", edit(&back)).await;
     all.follow("corrected by the author").await;
     assert_eq!(fixed["author"], json!(w.bob_agent.actor));
@@ -5236,7 +5245,7 @@ async fn a_note_belongs_to_its_author() {
             json!({"subject":format!("contact_note:{}", s(&note["id"]))}),
         )
         .await;
-    assert_eq!(history["total_count"], 6, "every step is in the history");
+    assert_eq!(history["total_count"], 8, "every step is in the history");
 }
 
 #[tokio::test]
@@ -5274,9 +5283,39 @@ async fn an_agent_changes_only_contacts_of_its_own_human() {
     .await;
     let anna = w.ok(w.bob, "contact.save", won(&anna)).await;
     w.ok(w.ada_agent, "contact.save", won(&anna)).await;
-    // It may add contacts for others too.
+    // It may add contacts for others too. From then on they are not its own, not even to undo.
     let new = contact(&project, "Ben", json!({"owner":w.ada.actor}));
-    w.ok(w.bob_agent, "contact.save", new).await;
+    let ben = w.ok(w.bob_agent, "contact.save", new).await;
+    let made = w.last_event(w.bob_agent, "contact.save").await;
+    assert_eq!(w.undo(w.bob_agent, &made).await.err(), Some(Forbidden));
+    let mut all = Followers::new(&w, &[w.ada, w.bob]).await;
+    w.undo(w.ada, &made).await.unwrap();
+    all.follow("undone by its owner").await;
+    // It is out of the way, and it can come back.
+    let input = json!({"project":project,"archived":true});
+    let kept = w.ok(w.ada, "contact.list", input).await;
+    assert_eq!(kept["items"][0]["contact"]["id"], ben["id"]);
+    let there = w.count("SELECT count(*) FROM contacts WHERE workspace_id=$1");
+    assert_eq!(there.await, 2);
+}
+
+/// Without the private grant an agent would write what it can never read or correct.
+#[tokio::test]
+async fn an_agent_locks_itself_out_of_no_contact() {
+    let w = World::new().await;
+    let (project, anna) = customer(&w, w.bob_agent).await;
+    let quiet = contact(&project, "Quiet", json!({"scope":"private"}));
+    let hide = changed(&anna, json!({"scope":"private"}));
+    for input in [&quiet, &hide] {
+        let refused = w.err(w.bob_agent, "contact.save", input.clone()).await;
+        assert_eq!(refused, Forbidden);
+    }
+    w.trust(w.bob_agent, true).await;
+    for input in [quiet, hide] {
+        let saved = w.ok(w.bob_agent, "contact.save", input).await;
+        let seen = w.ok(w.bob, "contact.list", json!({"id":saved["id"]})).await;
+        assert_eq!(seen["items"][0]["contact"], saved);
+    }
 }
 
 #[tokio::test]

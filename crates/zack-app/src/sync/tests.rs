@@ -2665,17 +2665,23 @@ fn undo_takes_back_the_whole_step_wherever_it_is() {
             s.run(Act::Contact(ContactAct::SaveStep), tx);
         });
     };
-    // Still waiting here: both writes are dropped, the server never hears of them.
+    // Still waiting here: the second write never leaves. The first may have got through before the
+    // line went dead, so it is sent once more under its key and then taken back.
     fake.lock().unwrap().down = true;
     step(&mut ui);
     wait(&mut ui, "both queued", |s| s.queued == 2);
     ui.update(|s, tx| s.run(Act::Undo { sure: true }, tx));
-    wait(&mut ui, "both dropped", |s| s.queued == 0);
+    wait(&mut ui, "the second dropped", |s| s.queued < 2);
     {
         let mut f = fake.lock().unwrap();
         f.down = false;
         f.seen.clear();
     }
+    wait(&mut ui, "nothing left", |s| s.queued == 0);
+    assert!(sent::<Value>(&fake, "contact.save").is_empty());
+    let made = sent::<Value>(&fake, "issue.create").len();
+    assert_eq!(sent::<Value>(&fake, "event.undo").len(), made);
+    fake.lock().unwrap().seen.clear();
 
     // On the server already: both events are undone there, the newest first.
     step(&mut ui);

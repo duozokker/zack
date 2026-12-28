@@ -3,7 +3,7 @@
 use crate::{
     Tx,
     index::{self, FOLDED},
-    scope::{self, HIDDEN, OBJECTS, Viewer, object_ref},
+    scope::{self, OBJECTS, Viewer, object_ref, open},
     wire::{Cursor, count, db, from_micros, instant, nonblank, page_size, rev, word},
 };
 use std::cmp::Ordering;
@@ -63,7 +63,7 @@ const DOCUMENTS: &str = r#"eligible AS MATERIALIZED (
         ON e.workspace_id=$1 AND e.kind=o.kind AND e.object_id=o.id AND d.source_rev=o.rev
     WHERE NOT o.archived AND ($3::uuid IS NULL OR o.project_id=$3) AND ($4::text[] IS NULL OR o.kind=ANY($4))
     AND (o.valid_from IS NULL OR o.valid_from<=$5) AND (o.valid_until IS NULL OR o.valid_until>$5)
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind=o.kind AND h.id=o.id)
+    AND ELIGIBLE_OPEN
 ), q AS MATERIALIZED (
     SELECT websearch_to_tsquery('german',$6)||websearch_to_tsquery('english',$6)||websearch_to_tsquery('simple',$6) AS multi,
         websearch_to_tsquery('simple',$6) AS plain,
@@ -147,7 +147,9 @@ pub async fn search(
     .execute(&mut **tx)
     .await
     .map_err(db)?;
-    let documents = DOCUMENTS.replace("ELIGIBLE_FOLDED", FOLDED);
+    let documents = DOCUMENTS
+        .replace("ELIGIBLE_FOLDED", FOLDED)
+        .replace("ELIGIBLE_OPEN", &open("o.kind", "o.id"));
     let channel = |number: u8, table: &str, order: &str| {
         format!(
             "(SELECT ref,{number} AS channel,row_number() OVER (ORDER BY score {order},ref COLLATE \"C\") AS rank FROM {table} ORDER BY rank LIMIT 100)"
@@ -160,7 +162,7 @@ pub async fn search(
         channels.push(channel(3, "nearest", "ASC"));
     }
     let sql = format!(
-        "WITH RECURSIVE {HIDDEN}, {OBJECTS}, {documents}{extra}, ranked AS ({})
+        "WITH {OBJECTS}, {documents}{extra}, ranked AS ({})
          SELECT o.kind,o.id,o.rev,o.title,o.at,o.source_ref,r.ranks FROM
             (SELECT ref,array_agg(rank ORDER BY channel) AS ranks FROM ranked GROUP BY ref) r JOIN eligible o USING (ref)",
         channels.join(" UNION ALL ")
@@ -253,12 +255,13 @@ async fn excerpts(
     let kinds: Vec<_> = hits.iter().map(|(_, h)| h.kind.clone()).collect();
     let ids: Vec<_> = hits.iter().map(|(_, h)| h.id).collect();
     let rows: Vec<(String, String)> = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}, {OBJECTS}
+        "WITH {OBJECTS}
          SELECT o.kind||':'||o.id,ts_headline('german',left(coalesce(o.body,''),60000),
             websearch_to_tsquery('german',$5)||websearch_to_tsquery('english',$5)||websearch_to_tsquery('simple',$5),
             'StartSel=**,StopSel=**,MaxFragments=2,MinWords=10,MaxWords=30,FragmentDelimiter=\" … \"')
          FROM objects o JOIN unnest($3::text[],$4::uuid[]) t(kind,id) ON o.kind=t.kind AND o.id=t.id
-         WHERE NOT EXISTS (SELECT FROM hidden h WHERE h.kind=o.kind AND h.id=o.id)"
+         WHERE {}",
+        open("o.kind", "o.id")
     ))
     .bind(viewer.workspace)
     .bind(viewer.reader)
@@ -363,12 +366,13 @@ pub async fn embed(
     let private = scope::is_private(tx, viewer.workspace, &source).await?;
     let audience = if private { viewer.reader } else { Id::nil() };
     let conflict: bool = sqlx::query_scalar(&format!(
-        "WITH RECURSIVE {HIDDEN}, known AS (
+        "WITH known AS (
             SELECT vector_dims(d.embedding) AS dimensions FROM search_documents d
             JOIN memory_entities e ON e.workspace_id=$1 AND e.id=d.entity_id
             WHERE d.workspace_id=$1 AND d.model=$3 AND d.embedding IS NOT NULL
-            AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind=e.kind AND h.id=e.object_id)
-         ) SELECT EXISTS (SELECT FROM known) AND NOT EXISTS (SELECT FROM known WHERE dimensions=$4)"
+            AND {}
+         ) SELECT EXISTS (SELECT FROM known) AND NOT EXISTS (SELECT FROM known WHERE dimensions=$4)",
+        open("e.kind", "e.object_id")
     ))
     .bind(viewer.workspace)
     .bind(audience)

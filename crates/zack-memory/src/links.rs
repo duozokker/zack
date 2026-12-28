@@ -1,7 +1,7 @@
 //! Deterministic `[[wikilink]]` extraction and the graph edges derived from it.
 use crate::{
     Tx,
-    scope::{HIDDEN, OBJECTS, Viewer, object_ref},
+    scope::{OBJECTS, Viewer, object_ref, open},
     wire::db,
 };
 use std::{
@@ -309,7 +309,7 @@ async fn resolve(
         numbers.push(number);
     }
     let rows: Vec<(String, Id, String, Option<Id>)> = sqlx::query_as(
-        &format!("WITH RECURSIVE {HIDDEN}, t AS MATERIALIZED (
+        &format!("WITH t AS MATERIALIZED (
             SELECT * FROM unnest($3::text[],$4::text[],$5::bigint[]) WITH ORDINALITY t(qualifier,slug,number,ord)
          ), named(ord,pick,kind,id,title,owner) AS (
             SELECT t.ord,0,'project',j.id,j.name,NULL::uuid
@@ -325,8 +325,10 @@ async fn resolve(
          ), placed AS (
             SELECT n.*,rank() OVER (PARTITION BY ord ORDER BY pick,owner IS NOT NULL) AS place FROM named n
             WHERE $2::uuid IS NULL OR (n.owner IS NULL OR n.owner=$2)
-                AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind=n.kind AND h.id=n.id)
-         ) SELECT kind,id,title,owner FROM placed WHERE place=1 ORDER BY ord,id"),
+                AND {}
+         ) SELECT kind,id,title,owner FROM placed WHERE place=1 ORDER BY ord,id",
+            open("n.kind", "n.id")
+        ),
     )
     .bind(workspace)
     .bind(reader)

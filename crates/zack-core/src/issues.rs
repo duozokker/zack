@@ -1062,7 +1062,7 @@ pub async fn issue_create(
     .map_err(db)?;
     match held {
         None => {}
-        Some(None) => return Err(taken(tx, &viewer, &object("issue", input.id)).await),
+        Some(None) => return Err(taken(tx, &viewer, "issue", input.id).await),
         Some(Some(draft)) if visible(tx, &viewer, "proposal", draft).await? => {
             return Err(StaleRevision);
         }
@@ -1559,7 +1559,7 @@ pub async fn issue_comment(
             .await
             .map_err(db)?;
     if held.is_some() {
-        return Err(taken(tx, &viewer, &object("comment", input.id)).await);
+        return Err(taken(tx, &viewer, "comment", input.id).await);
     }
     let row = sqlx::query(
         "INSERT INTO comments(workspace_id,id,issue_id,author_id,body,evidence,created_at)

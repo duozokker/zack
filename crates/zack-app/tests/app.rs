@@ -669,6 +669,14 @@ fn fields_of_a_contact_are_saved_when_left() {
     });
     let lena = ui.contact("Lena Vogt");
     assert!(lena.company.is_empty());
+    // The fields show what was kept, so the next save brings nothing else back.
+    ui.0.update(|s, _| {
+        assert_eq!(s.contacts.name.text, "Lena Vogt");
+        s.contacts.phone.text = "1".repeat(70);
+        s.commit_inspector();
+        assert_eq!(s.contacts.phone.text, "1".repeat(60));
+    });
+    assert_eq!(ui.contact("Lena Vogt").phone, "1".repeat(60));
     // Mara looks after Lena. Whoever added a contact makes it private once it is theirs.
     ui.0.update(|s, _| s.db.contact_mut("lena").unwrap().owner = "leo".into());
     ui.click("contact-more");

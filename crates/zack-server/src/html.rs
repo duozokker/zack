@@ -28,9 +28,10 @@ use std::{
     fmt::Write,
     sync::{Arc, LazyLock},
 };
-use zack_core::{Deadline, Output, Tx, access::Viewer, issue_visible};
+use zack_core::access::{Viewer, open_sql, redact, standing_sql};
+use zack_core::{Deadline, Output, Tx};
 use zack_proto::{
-    ErrorCode, Id, Input, IssueGetInput, KeyGrantInput, Minutes, PageGetInput,
+    ErrorCode, Id, Input, IssueGetInput, KeyGrantInput, Minutes, PageGetInput, Proof,
     ProposalResolveInput, Ref, Reply, RequestAnswerInput, Rev, Review, Target, Time, operation,
 };
 
@@ -806,21 +807,19 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
     let (workspace, me) = (caller.principal.workspace, caller.principal.actor);
     let mut tx = app.scoped(workspace, me).await?;
     let viewer = Viewer::load(&mut tx, caller.principal).await?;
-    let row = sqlx::query(concat!(
+    let row = sqlx::query(&format!(
         "SELECT r.id,r.kind,r.rev,r.state,r.deadline,r.requester_id,r.issue_id,r.claimed_by,
                 r.target_id,coalesce(r.key_batch_id,b.id) AS batch,coalesce(r.deadline<=now(),false) AS due,
                 hidden.issue AND r.kind<>'key' AS withheld,
-                CASE WHEN hidden.issue THEN '{}'::jsonb ELSE r.body END AS body
+                CASE WHEN hidden.issue THEN '{{}}'::jsonb ELSE r.body END AS body
          FROM requests r
-         CROSS JOIN LATERAL (SELECT EXISTS(SELECT FROM issues i WHERE i.workspace_id=r.workspace_id
-           AND i.id=r.issue_id AND NOT ",
-        issue_visible!(),
-        ") AS issue) hidden
+         CROSS JOIN LATERAL (SELECT r.issue_id IS NOT NULL AND {standing}=2 AS issue) hidden
          LEFT JOIN key_batches b ON b.workspace_id=r.workspace_id AND b.id=r.id
          LEFT JOIN actors receiver ON receiver.workspace_id=r.workspace_id
            AND receiver.id=coalesce(r.claimed_by,r.target_id)
          WHERE r.workspace_id=$1 AND r.id=$5 AND r.archived_at IS NULL
-           AND (r.target_id=$2 OR (r.kind='handoff' AND $2 IN (receiver.id,receiver.owner_id)))"
+           AND (r.target_id=$2 OR (r.kind='handoff' AND $2 IN (receiver.id,receiver.owner_id)))",
+        standing = standing_sql("'issue'", "r.issue_id")
     ))
     .bind(workspace)
     .bind(me)
@@ -885,15 +884,14 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         found.receiver = Some(actor_name(&mut tx, workspace, worker).await?);
     }
     if let Some(batch) = row.get::<Option<Id>, _>("batch") {
-        let batch = sqlx::query(concat!(
-            "SELECT b.rev,b.refs,b.minutes,b.issue_id,CASE WHEN EXISTS(SELECT FROM issues i
-                      WHERE i.workspace_id=b.workspace_id AND i.id=b.issue_id AND NOT ",
-            issue_visible!(),
-            ") THEN 'For a private issue' ELSE b.reason END AS reason,b.target_actor_id,b.target_connection_id,
+        let batch = sqlx::query(&format!(
+            "SELECT b.rev,b.refs,b.minutes,b.issue_id,CASE WHEN b.issue_id IS NOT NULL AND {standing}=2 THEN 'For a private issue' ELSE b.reason END AS reason,
+                    b.target_actor_id,b.target_connection_id,
                     a.name,c.device_label
              FROM key_batches b JOIN actors a ON a.workspace_id=b.workspace_id AND a.id=b.target_actor_id
              JOIN connections c ON c.workspace_id=b.workspace_id AND c.id=b.target_connection_id
-             WHERE b.workspace_id=$1 AND b.id=$5"
+             WHERE b.workspace_id=$1 AND b.id=$5",
+        standing = standing_sql("'issue'", "b.issue_id")
         ))
         .bind(workspace)
         .bind(me)
@@ -986,10 +984,10 @@ async fn visible_issue(
     viewer: &Viewer,
     id: Id,
 ) -> Result<Option<Issue>, ErrorCode> {
-    let row = sqlx::query(concat!(
+    let row = sqlx::query(&format!(
         "SELECT i.number,i.title,i.stand FROM issues i
-         WHERE i.workspace_id=$1 AND i.id=$5 AND i.archived_at IS NULL AND ",
-        issue_visible!()
+         WHERE i.workspace_id=$1 AND i.id=$5 AND i.archived_at IS NULL AND {open}",
+        open = open_sql("'issue'", "i.id")
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
@@ -1086,9 +1084,15 @@ async fn proposal(
     };
     let title = fields["title"].as_str().unwrap_or_default().to_owned();
     let mut context = vec![];
+    // Core decides about the reason as it does for every other reader of the proposal.
     let evidence: Option<Value> = row.get("evidence");
-    if let Some(text) = evidence.as_ref().and_then(|e| e["note"].as_str()) {
-        context.push(format!("Reason given: {text}"));
+    let mut evidence: Option<Proof> = evidence
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|_| ErrorCode::Unavailable)?;
+    redact(tx, viewer, &mut evidence).await?;
+    if let Some(proof) = evidence {
+        context.push(format!("Reason given: {}", proof.note));
     }
     let issue = if op == "issue.update" {
         visible_issue(tx, viewer, row.get("target_id")).await?

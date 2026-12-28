@@ -1,18 +1,14 @@
 //! Compiled pages: current Markdown, immutable versions, reserved slugs and agent suggestions.
 use crate::{
     Tx,
-    graph::EDGES,
+    graph::edges,
     index, links,
-    scope::{self, HIDDEN, Viewer, object_ref},
+    scope::{self, Viewer, object_ref, open_ref},
     wire::{Cursor, count, db, json, nonblank, page_size, rev, unword, word},
 };
 use zack_proto::*;
 
 const MAX_MARKDOWN: usize = 256 * 1024;
-/// Whether the evidence of version `v` may be shown. Needs `hidden`, which only finds
-/// canonical references. Older forms the migration could not resolve stay out.
-const PROOF_VISIBLE: &str = "(v.evidence->>'source_ref' !~ '^(wiki:|Z-|ZCK-)'
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.ref=v.evidence->>'source_ref'))";
 
 pub async fn get(
     tx: &mut Tx<'_>,
@@ -85,11 +81,12 @@ async fn load(
 /// supporting revision, then stable id.
 async fn backlinks(tx: &mut Tx<'_>, viewer: &Viewer, page: Id) -> Result<Vec<Ref>, ErrorCode> {
     let rows: Vec<(String, Id)> = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}, {EDGES}
+        "WITH {}
          SELECT e.from_kind,e.from_object FROM edges e
          WHERE e.to_kind='page' AND e.to_object=$3 AND e.from_object<>$3
          GROUP BY e.from_kind,e.from_object
-         ORDER BY count(DISTINCT e.source_ref) DESC,max(e.source_at) DESC,e.from_object"
+         ORDER BY count(DISTINCT e.source_ref) DESC,max(e.source_at) DESC,e.from_object",
+        edges()
     ))
     .bind(viewer.workspace)
     .bind(viewer.reader)
@@ -381,13 +378,13 @@ pub async fn history(
         Time,
         Option<serde_json::Value>,
     );
+    // Older forms of a reference the migration could not resolve name no record, so they stay out.
     let rows: Vec<Row> = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}
-         SELECT v.rev,v.title,v.slug,v.markdown,v.author_id,v.created_at,
-            CASE WHEN {PROOF_VISIBLE} THEN v.evidence END
+        "SELECT v.rev,v.title,v.slug,v.markdown,v.author_id,v.created_at,CASE WHEN {} THEN v.evidence END
          FROM page_versions v WHERE v.workspace_id=$1 AND v.page_id=$3 AND (v.scope='workspace' OR v.owner_id=$2)
             AND ($4::bigint IS NULL OR v.rev<$4)
-         ORDER BY v.rev DESC LIMIT $5"
+         ORDER BY v.rev DESC LIMIT $5",
+        open_ref("(v.evidence->>'source_ref')")
     ))
     .bind(viewer.workspace)
     .bind(viewer.reader)

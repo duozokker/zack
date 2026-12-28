@@ -1,7 +1,7 @@
 //! Temporal facts with half-open validity `[valid_from, valid_until)`.
 use crate::{
     Tx, index,
-    scope::{self, HIDDEN, Viewer, object_ref},
+    scope::{self, Viewer, object_ref, open},
     wire::{
         Cursor, count, db, from_micros, instant, micros, nonblank, page_size, rev, unword, word,
     },
@@ -22,9 +22,6 @@ type Row = (
 );
 const COLUMNS: &str =
     "f.id,f.rev,f.page_id,f.kind,f.text,f.source_ref,f.author_id,f.valid_from,f.valid_until";
-/// The successor's id, if the reader may see the successor. Needs `hidden`.
-const SUCCESSOR: &str = "(SELECT s.id FROM memory_facts s WHERE s.workspace_id=$1 AND s.id=f.superseded_by AND s.archived_at IS NULL
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind='fact' AND h.id=s.id))";
 
 fn fact(row: Row) -> Result<Fact, ErrorCode> {
     let (id, number, page, kind, text, source_ref, author, valid_from, valid_until, superseded_by) =
@@ -61,10 +58,15 @@ pub async fn list(
     }
     scope::resolve(tx, viewer, &object_ref("page", input.page)).await?;
     let matching = format!(
-        "WITH RECURSIVE {HIDDEN}, matching AS (
-            SELECT f.* FROM memory_facts f WHERE f.workspace_id=$1 AND f.page_id=$3 AND f.archived_at IS NULL
-            AND ($4 OR f.valid_from<=$5 AND (f.valid_until IS NULL OR f.valid_until>$5))
-            AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind='fact' AND h.id=f.id))"
+        "WITH matching AS (
+            SELECT f.* FROM memory_facts f WHERE f.workspace_id=$1 AND f.page_id=$3
+            AND ($4 OR f.valid_from<=$5 AND (f.valid_until IS NULL OR f.valid_until>$5)) AND {})",
+        open("'fact'", "f.id")
+    );
+    // A successor the reader may not see stays unnamed.
+    let successor = format!(
+        "CASE WHEN {} THEN f.superseded_by END",
+        open("'fact'", "f.superseded_by")
     );
     let total: i64 = sqlx::query_scalar(&format!("{matching} SELECT count(*) FROM matching"))
         .bind(viewer.workspace)
@@ -76,7 +78,7 @@ pub async fn list(
         .await
         .map_err(db)?;
     let rows: Vec<Row> = sqlx::query_as(&format!(
-        "{matching} SELECT {COLUMNS},{SUCCESSOR} FROM matching f
+        "{matching} SELECT {COLUMNS},{successor} FROM matching f
          WHERE $6::timestamptz IS NULL OR f.valid_from<$6 OR f.valid_from=$6 AND f.id>$7
          ORDER BY f.valid_from DESC,f.id LIMIT $8"
     ))
@@ -133,8 +135,8 @@ pub async fn record(
     }
     viewer.may_change(private)?;
     let taken: Option<bool> = sqlx::query_scalar(&format!(
-        "WITH RECURSIVE {HIDDEN} SELECT NOT EXISTS (SELECT FROM hidden h WHERE h.kind='fact' AND h.id=f.id)
-         FROM memory_facts f WHERE f.workspace_id=$1 AND f.id=$3"
+        "SELECT {}<2 FROM memory_facts f WHERE f.workspace_id=$1 AND f.id=$3",
+        scope::standing("'fact'", "f.id", "$2", "$2")
     ))
     .bind(viewer.workspace)
     .bind(viewer.reader)

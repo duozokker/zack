@@ -1,11 +1,11 @@
 //! What happened in the workspace, for those who may know, and taking it back.
 
 use crate::access::{
-    Cursor, Get, Viewer, concealed, db, json, object, page_size, resolve, total, unjson,
+    Cursor, Get, Viewer, cited, concealed, db, json, object, page_size, resolve, total, unjson,
 };
 use crate::backlinks::Around;
-use crate::sync::{Audience, Frame, after, before};
-use crate::{Call, Output, Tx, index, issue_visible};
+use crate::sync::{Audience, Frame, after, before, bump_epoch};
+use crate::{Call, Output, Tx, index};
 use sqlx::{Row, postgres::PgRow};
 use zack_proto::{ErrorCode::*, *};
 
@@ -61,42 +61,23 @@ async fn shown(tx: &mut Tx<'_>, viewer: &Viewer, row: &PgRow) -> Result<Event, E
     Ok(entry)
 }
 
-/// The audience at commit time and today's rights both have to allow an entry. Alias `e`,
-/// binds $2 actor, $3 owning human, $4 delegated.
-macro_rules! readable {
-    () => {
-        concat!(
-            "SELECT e.*,e.undoable AND NOT EXISTS(SELECT FROM audit_events u WHERE u.workspace_id=e.workspace_id AND u.inverse_of=e.id) AS open
-             FROM audit_events e LEFT JOIN sync_log l ON l.workspace_id=e.workspace_id AND l.sync_seq=e.sync_seq
-             CROSS JOIN LATERAL (SELECT l.audiences->(e.id::text) AS a) s
-             WHERE e.workspace_id=$1 AND (CASE WHEN s.a IS NULL THEN e.actor_id=$2
-               ELSE (s.a->>'workspace')::boolean OR s.a->'actors' ? $2::text OR $4 AND s.a->'owners' ? $3::text END)
-             AND NOT EXISTS(SELECT FROM unnest(e.subjects) x JOIN issues i ON i.workspace_id=e.workspace_id AND i.id=CASE
-                 WHEN x LIKE 'issue:%' THEN split_part(x,':',2)::uuid
-                 WHEN x LIKE 'comment:%' THEN (SELECT c.issue_id FROM comments c WHERE c.workspace_id=e.workspace_id AND c.id=split_part(x,':',2)::uuid) END
-               WHERE NOT ",
-            issue_visible!(),
-            ") AND NOT EXISTS(SELECT FROM unnest(e.subjects) x JOIN pages p ON p.workspace_id=e.workspace_id AND p.id=CASE
-                 WHEN x LIKE 'page:%' THEN split_part(x,':',2)::uuid
-                 WHEN x LIKE 'fact:%' THEN (SELECT f.page_id FROM memory_facts f WHERE f.workspace_id=e.workspace_id AND f.id=split_part(x,':',2)::uuid) END
-               WHERE NOT ",
-            $crate::page_visible!(),
-            ") AND NOT EXISTS(SELECT FROM unnest(e.subjects) x JOIN saved_views v ON v.workspace_id=e.workspace_id
-                 AND v.id=CASE WHEN x LIKE 'saved_view:%' THEN split_part(x,':',2)::uuid END
-               WHERE v.visibility<>'workspace' AND v.owner_id<>$2 AND NOT ($4 AND v.owner_id=$3))
-             AND NOT EXISTS(SELECT FROM unnest(e.subjects) x JOIN requests r ON r.workspace_id=e.workspace_id
-                 AND r.id=CASE WHEN x LIKE 'request:%' THEN split_part(x,':',2)::uuid END
-               JOIN issues i ON i.workspace_id=r.workspace_id AND i.id=r.issue_id WHERE NOT ",
-            issue_visible!(),
-            ") AND NOT EXISTS(SELECT FROM unnest(e.subjects) x JOIN contacts k ON k.workspace_id=e.workspace_id AND k.id=CASE
-                 WHEN x LIKE 'contact:%' THEN split_part(x,':',2)::uuid
-                 WHEN x LIKE 'contact_note:%' THEN (SELECT n.contact_id FROM contact_notes n WHERE n.workspace_id=e.workspace_id AND n.id=split_part(x,':',2)::uuid) END
-               WHERE NOT ",
-            $crate::contact_visible!(),
-            ")"
-        )
-    };
+/// The audience at commit time and today's rights both have to allow an entry. Alias `e`, binds
+/// $2 actor, $3 owning human, $4 delegated. What an entry is about may have been taken away since,
+/// that is what a history is for, but it has to be a record that is not hidden.
+fn readable_sql() -> String {
+    format!(
+        "SELECT e.*,e.undoable AND NOT EXISTS(SELECT FROM audit_events u WHERE u.workspace_id=e.workspace_id AND u.inverse_of=e.id) AS open
+         FROM audit_events e LEFT JOIN sync_log l ON l.workspace_id=e.workspace_id AND l.sync_seq=e.sync_seq
+         CROSS JOIN LATERAL (SELECT l.audiences->(e.id::text) AS a) s
+         WHERE e.workspace_id=$1 AND (CASE WHEN s.a IS NULL THEN e.actor_id=$2
+           ELSE (s.a->>'workspace')::boolean OR s.a->'actors' ? $2::text OR $4 AND s.a->'owners' ? $3::text END)
+         AND NOT EXISTS(SELECT FROM (SELECT split_part(x,':',1) AS kind,split_part(x,':',2) AS id FROM unnest(e.subjects) x) x
+           WHERE x.kind<>ALL('{{{UNSTORED}}}') AND {}=2)",
+        crate::access::standing_sql("x.kind", "x.id::uuid")
+    )
 }
+/// Subjects that name no record of their own, or one that only its audience can judge.
+const UNSTORED: &str = "secret,file,api_token,removed_login";
 
 /// Those of the given entries this viewer may know about.
 pub(crate) async fn readable(
@@ -104,10 +85,9 @@ pub(crate) async fn readable(
     viewer: &Viewer,
     ids: &[Id],
 ) -> Result<std::collections::HashSet<Id>, ErrorCode> {
-    let rows = sqlx::query(concat!(
-        "SELECT id FROM (",
-        readable!(),
-        " AND e.id=ANY($5)) found"
+    let rows = sqlx::query(&format!(
+        "SELECT id FROM ({} AND e.id=ANY($5)) found",
+        readable_sql()
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
@@ -122,7 +102,7 @@ pub(crate) async fn readable(
 
 /// One entry, if this viewer may read it now.
 pub(crate) async fn entry(tx: &mut Tx<'_>, viewer: &Viewer, id: Id) -> Result<Event, ErrorCode> {
-    let row = sqlx::query(concat!(readable!(), " AND e.id=$5"))
+    let row = sqlx::query(&format!("{} AND e.id=$5", readable_sql()))
         .bind(viewer.workspace)
         .bind(viewer.actor)
         .bind(viewer.owner)
@@ -153,11 +133,10 @@ pub async fn event_list(
     };
     let cursors = Cursor::new(call.auth, &("event.list", &subject))?;
     let position: Option<(i64, Id)> = cursors.read(input.cursor.as_deref())?;
-    let rows = sqlx::query(concat!(
-        "WITH found AS (",
-        readable!(),
-        " AND ($5::text IS NULL OR e.subjects @> ARRAY[$5])), counted AS (SELECT *,count(*) OVER () AS total FROM found)
-         SELECT * FROM counted WHERE $6::bigint IS NULL OR (sync_seq,id)<($6,$7) ORDER BY sync_seq DESC,id DESC LIMIT $8"
+    let rows = sqlx::query(&format!(
+        "WITH found AS ({} AND ($5::text IS NULL OR e.subjects @> ARRAY[$5])), counted AS (SELECT *,count(*) OVER () AS total FROM found)
+         SELECT * FROM counted WHERE $6::bigint IS NULL OR (sync_seq,id)<($6,$7) ORDER BY sync_seq DESC,id DESC LIMIT $8",
+        readable_sql()
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
@@ -229,6 +208,9 @@ pub(crate) async fn archive(
     .await
     .map_err(db)?;
     index::forget(tx, call.auth.workspace, kind, id).await?;
+    if cited(tx, call.auth.workspace, kind, id).await? {
+        bump_epoch(tx, call.auth.workspace).await?;
+    }
     removed(tx, call, kind, id, Rev::new(rev)?, audience, last).await?;
     around.stage(tx, call.auth, false).await
 }
@@ -261,7 +243,7 @@ pub async fn event_undo(
     input: EventUndoInput,
 ) -> Result<EventUndoOutput, ErrorCode> {
     let viewer = Viewer::load(tx, call.auth).await?;
-    let row = sqlx::query(concat!(readable!(), " AND e.id=$5"))
+    let row = sqlx::query(&format!("{} AND e.id=$5", readable_sql()))
         .bind(viewer.workspace)
         .bind(viewer.actor)
         .bind(viewer.owner)
@@ -524,13 +506,19 @@ async fn undo_save(
     let mut value = reverted(current.clone(), changes)?;
     let rev = current["rev"].clone();
     if created {
-        if unjson::<Rev>(rev)? != Rev::from(1) {
+        if unjson::<Rev>(rev.clone())? != Rev::from(1) {
             return Err(StaleRevision);
         }
-        if kind == "contact_note"
-            && !contacts::may_remove(tx, viewer, &unjson(current.clone())?).await?
-        {
-            return Err(Forbidden);
+        // Somebody may have quoted a contact or a note, so these are archived, by the same rules as
+        // any other save. The rest holds no text of its own: without a row, nothing about it is shown.
+        if matches!(kind, "contact" | "contact_note") {
+            let taken = serde_json::json!({"id":id,"expected":rev,"archived":true});
+            if kind == "contact" {
+                contacts::contact_save(tx, call, unjson(taken)?).await?;
+            } else {
+                contacts::note_save(tx, call, unjson(taken)?).await?;
+            }
+            return Ok(());
         }
         let bound: bool = sqlx::query_scalar(
             "SELECT $2='project' AND EXISTS(SELECT FROM connectors WHERE workspace_id=$1 AND config->>'project'=$3)",
@@ -559,13 +547,10 @@ async fn undo_save(
                 other => other,
             });
         }
-        if matches!(kind, "project" | "contact") {
+        if kind == "project" {
             index::forget(tx, workspace, kind, id).await?;
         }
         removed(tx, call, kind, id, Rev::from(2), audience, &current).await?;
-        if kind == "contact_note" {
-            contacts::indexed(tx, call, unjson(current["contact"].clone())?).await?;
-        }
         return around.stage(tx, call.auth, false).await;
     }
     let fields = value.as_object_mut().ok_or(Unavailable)?;

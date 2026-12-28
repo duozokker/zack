@@ -1,0 +1,522 @@
+//! One table: every kind of record, every way out of the server, and every reason why somebody else
+//! may no longer read it. What is asked is the same everywhere: does a word of the record, or of a
+//! text that rests on it, still reach Bob?
+use super::*;
+use std::collections::BTreeSet;
+use zack_proto::{Kind, OPERATIONS, dto::REPLICA_KINDS};
+
+/// Why a record is out of reach.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Fate {
+    /// Everybody knew it, then it or what it belongs to became private.
+    Private,
+    /// It was taken away while it was private. What it belonged to was shared afterwards.
+    Archived,
+    /// Everybody knew it, then its creation was undone, and what it belonged to became private.
+    Undone,
+}
+use Fate::{Archived, Private, Undone};
+
+/// The kinds that can hold something private, and what can happen to each. A fact and a request
+/// cannot be taken back, so they only go with their page or issue.
+const HELD: [(&str, &[Fate]); 7] = [
+    ("contact", &[Private, Archived, Undone]),
+    ("contact_note", &[Private, Archived, Undone]),
+    ("issue", &[Private, Undone]),
+    ("comment", &[Private, Archived, Undone]),
+    ("page", &[Private, Undone]),
+    ("fact", &[Private]),
+    ("request", &[Private]),
+];
+/// The others have no text that one person can keep from another, or are shown by who takes part.
+const SHARED: [&str; 13] = [
+    "actor",
+    "agent_session",
+    "label",
+    "project",
+    "milestone",
+    "cycle",
+    "saved_view",
+    "issue_relation",
+    "pr_link",
+    "proposal",
+    "memory_edge",
+    "key_collection",
+    "connector",
+];
+
+struct Side {
+    app: Device,
+    agent: Device,
+    cookie: String,
+}
+impl Side {
+    async fn new(lab: &Lab, name: &str, role: &str) -> Self {
+        let (_, email) = lab.human(name, role).await;
+        let cookie = lab.sign_in(&email).await;
+        Self {
+            app: lab.connect(&cookie, "Zack for Mac", "zack-app").await,
+            agent: lab.connect(&cookie, "Codex", "zack-cli").await,
+            cookie,
+        }
+    }
+    async fn save(&self, lab: &Lab, op: &str, input: Value) -> Value {
+        let key = Id::new_v4().to_string();
+        let res = self.app.op(lab, op, input.clone(), &key).await;
+        assert_eq!(res.status, 200, "{op} {input}: {}", res.body);
+        res.json()
+    }
+}
+
+/// One record and everything that was said about it.
+struct Cell {
+    kind: &'static str,
+    fate: Fate,
+    /// In the record itself.
+    word: String,
+    /// In every text that rests on the record.
+    quote: String,
+    id: Id,
+    /// The contact, issue or page that decides who may read it.
+    root: (&'static str, Id),
+    /// The event that made it.
+    made: String,
+    project: Id,
+    /// A shared issue with a comment that quotes the record.
+    board: Id,
+    /// Bob's page with a fact that rests on the record.
+    page: Id,
+    proposal: Option<String>,
+    /// Bob's own writes, to be sent again.
+    writes: Vec<(&'static str, Value, String)>,
+    /// Large answers Bob's agent already has as files.
+    files: Vec<String>,
+    since: (String, String),
+}
+
+fn issue(id: Id, project: Id, title: &str, body: &str, scope: &str) -> Value {
+    json!({"id":id,"mode":"commit","fields":{"title":title,"body":body,"project":project,"scope":scope}})
+}
+fn page(id: Id, rev: &str, title: &str, scope: &str) -> Value {
+    json!({"id":id,"expected":rev,"slug":format!("p-{id}"),"title":title,"markdown":"Text","purpose":"knowledge","scope":scope})
+}
+fn contact(id: Id, project: Id, name: &str, scope: &str) -> Value {
+    json!({"id":id,"expected":"0","project":project,"name":name,"scope":scope})
+}
+
+impl Cell {
+    async fn new(lab: &Lab, ada: &Side, bob: &Side, kind: &'static str, fate: Fate) -> Self {
+        // Letters only, so that search finds it as one word.
+        let tag: String = Id::new_v4()
+            .simple()
+            .to_string()
+            .chars()
+            .map(|c| char::from(b'a' + c.to_digit(16).unwrap() as u8))
+            .collect();
+        let (word, quote) = (format!("rec{tag}"), format!("say{tag}"));
+        let (id, project, board, own) = (Id::new_v4(), Id::new_v4(), Id::new_v4(), Id::new_v4());
+        let scope = if fate == Archived {
+            "private"
+        } else {
+            "workspace"
+        };
+        ada.save(
+            lab,
+            "project.save",
+            json!({"id":project,"expected":"0","name":"P","slug":format!("p-{project}"),
+            "tier":"firma","health":"unknown","archived":false}),
+        )
+        .await;
+
+        let parent = Id::new_v4();
+        let root = match kind {
+            "contact_note" => ("contact", parent),
+            "comment" | "request" => ("issue", parent),
+            "fact" => ("page", parent),
+            kind => (kind, id),
+        };
+        if root.1 == parent {
+            match root.0 {
+                "contact" => {
+                    let input = contact(parent, project, "Plain", scope);
+                    ada.save(lab, "contact.save", input).await
+                }
+                "issue" => {
+                    let input = issue(parent, project, "Plain", "", scope);
+                    ada.save(lab, "issue.create", input).await
+                }
+                _ => {
+                    let input = page(parent, "0", "Plain", scope);
+                    ada.save(lab, "page.save", input).await
+                }
+            };
+        }
+        let (op, input) = match kind {
+            "contact" => ("contact.save", contact(id, project, &word, scope)),
+            "contact_note" => (
+                "note.save",
+                json!({"id":id,"expected":"0","contact":parent,"text":word}),
+            ),
+            "issue" => ("issue.create", issue(id, project, &word, "", scope)),
+            "comment" => ("issue.comment", json!({"id":id,"issue":parent,"body":word})),
+            "page" => ("page.save", page(id, "0", &word, scope)),
+            "fact" => (
+                "fact.record",
+                json!({"id":id,"page":parent,"kind":"decision","text":word,
+                "source_ref":format!("page:{parent}"),"valid_from":Utc::now()-TimeDelta::hours(1)}),
+            ),
+            "request" => (
+                "request.ask",
+                json!({"id":id,"to":ada.agent.id("actor_id"),"issue":parent,"question":word,
+                "deadline":Utc::now()+TimeDelta::hours(1)}),
+            ),
+            kind => panic!("say how to make a {kind}"),
+        };
+        let made = ada.save(lab, op, input).await["event_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        // The answers with this in them are too large to be sent at once.
+        let filler = "Nothing of interest here. ".repeat(400);
+        let mut cell = Self {
+            kind,
+            fate,
+            word,
+            quote,
+            id,
+            root,
+            made,
+            project,
+            board,
+            page: own,
+            proposal: None,
+            writes: vec![],
+            files: vec![],
+            since: Default::default(),
+        };
+        let proof = json!({"note":cell.quote,"source_ref":format!("{kind}:{id}")});
+        let said = json!({"id":Id::new_v4(),"issue":board,"body":"Look","evidence":proof});
+        bob.save(lab, "page.save", page(own, "0", "Bob's", "workspace"))
+            .await;
+        if fate == Archived {
+            ada.save(
+                lab,
+                "issue.create",
+                issue(board, project, "Board", &filler, scope),
+            )
+            .await;
+            ada.save(lab, "issue.comment", said).await;
+            return cell;
+        }
+        bob.save(
+            lab,
+            "issue.create",
+            issue(board, project, "Board", &filler, scope),
+        )
+        .await;
+        cell.writes
+            .push(("issue.comment", said, Id::new_v4().to_string()));
+        // Only what the graph knows can be the source of a fact or of an edge.
+        if !matches!(kind, "contact_note" | "request") {
+            let fact = json!({"id":Id::new_v4(),"page":own,"kind":"decision","text":cell.quote,
+                "source_ref":format!("{kind}:{id}"),"valid_from":Utc::now()-TimeDelta::hours(1)});
+            cell.writes
+                .push(("fact.record", fact, Id::new_v4().to_string()));
+        }
+        // A drawn edge would keep the creation of a page from being undone.
+        if fate == Private && !matches!(kind, "contact_note" | "request") {
+            let edge = json!({"from":format!("page:{own}"),"to":format!("{kind}:{id}"),"predicate":cell.quote,
+                "source_ref":format!("page:{own}"),"expected":"0","remove":false});
+            cell.writes
+                .push(("graph.link", edge, Id::new_v4().to_string()));
+        }
+        // The next step of somebody else's contact.
+        if kind == "issue" {
+            let mut friend = contact(Id::new_v4(), project, "Friend", "workspace");
+            friend["next"] = json!(id);
+            cell.writes
+                .push(("contact.save", friend, Id::new_v4().to_string()));
+        }
+        for (op, input, key) in &cell.writes {
+            let res = bob.app.op(lab, op, input.clone(), key).await;
+            assert_eq!(res.status, 200, "{kind} {op}: {}", res.body);
+        }
+        let mut draft = page(own, "1", "Better", "workspace");
+        draft["evidence"] = proof;
+        let key = Id::new_v4().to_string();
+        let sent = ada.agent.op(lab, "page.save", draft, &key).await.is(202);
+        cell.proposal = Some(sent.json()["data"]["id"].as_str().unwrap().to_owned());
+
+        for (tool, op, input) in cell.large() {
+            let args = json!({ "op": op, "input": input });
+            let (answer, error) = bob.agent.tool(lab, "/mcp", tool, args).await;
+            assert!(!error, "{op}: {answer}");
+            let file = answer["file"].as_str();
+            cell.files
+                .push(file.unwrap_or_else(|| panic!("{op}: small")).to_owned());
+        }
+        let known = bob.app.read(lab, "/api/v1/sync?since=0&limit=500").await;
+        let known = known.is(200).json();
+        let at = |name: &str| known[name].as_str().unwrap().to_owned();
+        cell.since = (at("high_water"), at("epoch"));
+        cell
+    }
+    fn large(&self) -> [(&'static str, &'static str, Value); 2] {
+        [
+            (
+                "zack_issue",
+                "issue.get",
+                json!({"ref":format!("issue:{}", self.board)}),
+            ),
+            ("zack_workspace", "event.list", json!({"limit":100})),
+        ]
+    }
+
+    /// What one operation is asked. A new read has to say here how it could tell something.
+    fn asked(&self, op: &str) -> Vec<Value> {
+        let own = format!("page:{}", self.page);
+        let this = format!("{}:{}", self.kind, self.id);
+        match op {
+            "prime" => vec![json!({"since":"1"})],
+            "search" => [&self.word, &self.quote]
+                .map(|q| json!({ "query": q }))
+                .to_vec(),
+            "directory" | "project.list" | "inbox.list" | "proposal.list" | "request.list"
+            | "issue.list" | "skill.export" => vec![json!({})],
+            "event.list" => vec![json!({"limit":100}), json!({ "subject": this })],
+            "contact.list" => vec![
+                json!({"project":self.project}),
+                json!({"project":self.project,"archived":true}),
+                json!({"id":self.id}),
+                json!({"id":self.root.1}),
+            ],
+            "issue.get" => vec![
+                json!({"ref":format!("issue:{}", self.board)}),
+                json!({"ref":format!("issue:{}", self.id)}),
+                json!({"ref":format!("issue:{}", self.root.1)}),
+            ],
+            "page.get" => vec![
+                json!({ "ref": own }),
+                json!({"ref":format!("page:{}", self.id)}),
+                json!({"ref":format!("page:{}", self.root.1)}),
+            ],
+            "page.history" => [self.page, self.id].map(|p| json!({ "page": p })).to_vec(),
+            "fact.list" => [self.page, self.root.1]
+                .map(|p| json!({"page":p,"history":true}))
+                .to_vec(),
+            "graph.get" => [own, this]
+                .map(|r| json!({"ref":r,"direction":"both"}))
+                .to_vec(),
+            // These know no text of a record: the operations, keys and connectors. Waiting answers
+            // with the signals that sync has.
+            "ops" | "request.wait" | "key.list" | "key.get" | "connector.list" => vec![],
+            op => panic!("say what {op} could tell about a record"),
+        }
+    }
+    /// Everything the server tells this side, by the way it took.
+    async fn ways_out(&self, lab: &Lab, side: &Side) -> Vec<(String, String)> {
+        let mut out = vec![];
+        for op in OPERATIONS.iter().filter(|op| op.kind == Kind::Read) {
+            for (n, input) in self.asked(op.name).into_iter().enumerate() {
+                let key = Id::new_v4().to_string();
+                let res = side.app.op(lab, op.name, input, &key).await;
+                assert!(res.status < 500, "{}: {}", op.name, res.body);
+                out.push((format!("{} {n}", op.name), res.body));
+            }
+        }
+        let mut paths = vec![
+            "/".to_owned(),
+            format!("/issues/{}", self.board),
+            format!("/issues/{}", self.id),
+            format!("/issues/{}", self.root.1),
+            format!("/wiki/p-{}", self.page),
+            format!("/wiki/p-{}", self.id),
+            format!("/wiki/p-{}", self.root.1),
+            format!("/approve/{}", self.id),
+        ];
+        paths.extend(self.proposal.iter().map(|p| format!("/approve/{p}")));
+        for path in paths {
+            let res = lab.get(&path, &side.cookie).await;
+            assert!(res.status < 500, "{path}: {}", res.body);
+            out.push((format!("web {path}"), res.body));
+        }
+        let (seq, epoch) = &self.since;
+        for path in [
+            "/api/v1/sync?since=0&limit=500".to_owned(),
+            format!("/api/v1/sync?since={seq}&epoch={epoch}&limit=500"),
+        ] {
+            out.push((format!("sync {path}"), side.app.read(lab, &path).await.body));
+        }
+        for (tool, op, input) in self.large() {
+            let args = json!({ "op": op, "input": input });
+            let (answer, _) = side.agent.tool_full(lab, "/mcp", tool, args).await;
+            out.push((format!("mcp {op}"), answer.to_string()));
+        }
+        for (file, (_, op, _)) in self.files.iter().zip(self.large()) {
+            let params = json!({ "uri": format!("{file}?limit=262144") });
+            let read = side.agent.rpc(lab, "/mcp", "resources/read", params).await;
+            out.push((format!("file of {op}"), read.to_string()));
+        }
+        for (op, input, key) in &self.writes {
+            let res = side.app.op(lab, op, input.clone(), key).await;
+            assert!(res.status < 500, "replay {op}: {}", res.body);
+            out.push((format!("replay {op}"), res.body));
+        }
+        out
+    }
+
+    async fn happens(&self, lab: &Lab, ada: &Side) {
+        let archive = |op, rev: &str| (op, json!({"id":self.id,"expected":rev,"archived":true}));
+        match (self.fate, self.kind) {
+            (Private, _) => {}
+            (Archived, "contact") => {
+                let (op, input) = archive("contact.save", "1");
+                ada.save(lab, op, input).await;
+            }
+            (Archived, "contact_note") => {
+                let (op, input) = archive("note.save", "1");
+                ada.save(lab, op, input).await;
+            }
+            // Nothing else can be taken away but by undoing it.
+            _ => {
+                let input = json!({ "event_id": self.made });
+                ada.save(lab, "event.undo", input).await;
+            }
+        }
+        let (kind, id) = self.root;
+        let scope = if self.fate == Archived {
+            "workspace"
+        } else {
+            "private"
+        };
+        if self.fate == Archived {
+            let rev = self.rev(lab, "issues", self.board).await;
+            let input = json!({"id":self.board,"expected":rev,"patch":{"scope":scope}});
+            ada.save(lab, "issue.update", input).await;
+        }
+        let gone = self.fate == Undone && id == self.id;
+        match kind {
+            "contact" => {
+                let rev = self.rev(lab, "contacts", id).await;
+                let input = json!({"id":id,"expected":rev,"scope":scope});
+                ada.save(lab, "contact.save", input).await;
+            }
+            "issue" if !gone => {
+                let rev = self.rev(lab, "issues", id).await;
+                let input = json!({"id":id,"expected":rev,"patch":{"scope":scope}});
+                ada.save(lab, "issue.update", input).await;
+            }
+            "page" if !gone => {
+                let title = if id == self.id { &self.word } else { "Plain" };
+                ada.save(lab, "page.save", page(id, "1", title, scope))
+                    .await;
+            }
+            _ => assert!(gone),
+        }
+    }
+    async fn rev(&self, lab: &Lab, table: &str, id: Id) -> String {
+        let sql = format!("SELECT rev::text FROM {table} WHERE id=$1");
+        sqlx::query_scalar(&sql)
+            .bind(id)
+            .fetch_one(&lab.pool)
+            .await
+            .unwrap()
+    }
+    /// A record that everybody knew and that only went away keeps its history for all of them, and an
+    /// archived contact stays in its project with a flag. Nothing that rests on it is shown.
+    fn may_tell(&self, way: &str, word: &str) -> bool {
+        let history = ["event.list", "mcp event.list", "file of event.list", "sync"];
+        match (self.fate, self.kind) {
+            (Undone, "issue" | "page") => history.iter().any(|w| way.starts_with(w)),
+            (Archived, "contact") => *word == self.word,
+            _ => false,
+        }
+    }
+}
+
+#[test]
+fn every_kind_is_in_the_table() {
+    let listed: BTreeSet<&str> = HELD.iter().map(|h| h.0).chain(SHARED).collect();
+    let known: BTreeSet<&str> = REPLICA_KINDS.split_whitespace().collect();
+    assert_eq!(
+        listed, known,
+        "say in HELD or SHARED whether the new kind can hold something private"
+    );
+}
+
+#[tokio::test]
+async fn no_way_out_tells_what_is_hidden() {
+    let lab = Lab::new().await;
+    let ada = Side::new(&lab, "ada", "owner").await;
+    let bob = Side::new(&lab, "bob", "member").await;
+    let mut leaks = vec![];
+    for (kind, fates) in HELD {
+        for fate in fates {
+            let cell = Cell::new(&lab, &ada, &bob, kind, *fate).await;
+            if *fate != Archived {
+                // Each of these ways does tell, as long as nothing is hidden.
+                let before = cell.ways_out(&lab, &bob).await;
+                let mut told = vec![
+                    "issue.get 0",
+                    "proposal.list",
+                    "event.list 0",
+                    "sync /api/v1/sync?since=0",
+                    "web /approve/",
+                    "mcp issue.get",
+                    "mcp event.list",
+                    "file of issue.get",
+                    "file of event.list",
+                    "replay issue.comment",
+                ];
+                if cell.writes.iter().any(|w| w.0 == "fact.record") {
+                    told.extend([
+                        "fact.list 0",
+                        "search 1",
+                        "web /wiki/",
+                        "replay fact.record",
+                    ]);
+                }
+                for way in told {
+                    let tells = |(w, body): &(String, String)| {
+                        w.starts_with(way) && body.contains(&cell.quote)
+                    };
+                    assert!(before.iter().any(tells), "{kind} {fate:?}: {way}");
+                }
+            }
+            cell.happens(&lab, &ada).await;
+            let mut after = cell.ways_out(&lab, &bob).await;
+            let undo = json!({ "event_id": cell.made });
+            for (name, side) in [("undo", &bob.app), ("undo by the agent", &bob.agent)] {
+                let key = Id::new_v4().to_string();
+                let res = side.op(&lab, "event.undo", undo.clone(), &key).await;
+                assert!((400..500).contains(&res.status.as_u16()), "{}", res.body);
+                after.push((name.into(), res.body));
+            }
+            let id = cell.id.to_string();
+            for (way, body) in &after {
+                for word in [&cell.word, &cell.quote] {
+                    if body.contains(word.as_str()) && !cell.may_tell(way, word) {
+                        let which = if *word == cell.word {
+                            "record"
+                        } else {
+                            "quote"
+                        };
+                        leaks.push(format!("{kind} {fate:?}: {way} tells the {which}"));
+                    }
+                }
+                // The deciding page names what it was asked for, and so does a refused address.
+                if *fate == Private && !way.starts_with("web") && body.contains(&id) {
+                    leaks.push(format!("{kind} {fate:?}: {way} names the record"));
+                }
+            }
+            // It is hidden, not lost: whose it is still reads what rests on it.
+            if *fate == Private {
+                let input = json!({"ref":format!("issue:{}", cell.board)});
+                let mine = ada.save(&lab, "issue.get", input).await.to_string();
+                assert!(mine.contains(&cell.quote), "{kind}");
+            }
+        }
+    }
+    assert!(leaks.is_empty(), "\n{}", leaks.join("\n"));
+}
