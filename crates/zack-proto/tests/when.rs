@@ -47,6 +47,7 @@ fn german_sentences() {
         ("Angebot Morgen schicken", (12, 29), "Angebot schicken"),
         ("Bericht bis zum 9. Januar", (1, 9), "Bericht"),
         ("am 9.1. Angebot", (1, 9), "Angebot"),
+        ("Termin am 9.1 um zehn", (1, 9), "Termin um zehn"),
         ("Angebot bis 15.1", (1, 15), "Angebot"),
         ("Treffen Freitag den 15.1.", (1, 15), "Treffen"),
         ("Abgabe bis einschließlich Freitag", (1, 1), "Abgabe"),
@@ -208,7 +209,6 @@ fn sentences_without_a_date() {
         "as discussed on monday",
         // Numbers that count something else.
         "Rabatt bis 1.5 Mio",
-        "Termin am 9.1 um zehn",
         "Ask Jan 3 questions",
         "Upgrade to 15.1.",
         "Siehe Abschnitt 3.4.",
@@ -245,6 +245,15 @@ fn a_wrong_day_is_worse_than_no_day() {
         "am 3. Januar 2500 Euro zahlen",
         "Treffen am Freitag 14 Uhr",
         "Deliver by 20 May Street",
+        "last week on Friday",
+        "letzte Woche Freitag",
+        "Freitag vor 2 Wochen",
+        "heute vor einem Jahr",
+        "Montag nach Ostern",
+        "Text Mom about Sunday",
+        "Frag Frau Dr. Freitag",
+        "never on friday",
+        "Passt Freitag?",
     ] {
         leaves(today(), text);
     }
