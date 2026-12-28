@@ -275,6 +275,20 @@ fn a_typed_comment_stays_with_its_issue() {
 }
 
 #[test]
+fn an_emptied_comment_stays_empty() {
+    let mut ui = Ui::open(&first());
+    let other = ui.state().db.issues[1].id.clone();
+    ui.click("comment");
+    ui.keys("no");
+    ui.key(Key::Backspace);
+    ui.key(Key::Backspace);
+    assert_eq!(ui.state().comment.text, "");
+    ui.run(Act::Open(other));
+    ui.run(Act::Open(first()));
+    assert_eq!(ui.state().comment.text, "");
+}
+
+#[test]
 fn a_comment_that_was_sent_is_not_kept() {
     let mut ui = Ui::open(&first());
     ui.click("comment");

@@ -589,7 +589,11 @@ impl State {
         {
             self.comment.clear();
         }
-        self.keep_comment();
+        // The box may have been cleared on the way here. What was typed is kept as it is typed, an
+        // emptied box too, so an empty one says nothing now.
+        if !self.comment.text.is_empty() {
+            self.keep_comment();
+        }
         self.history.draft = key.clone();
         self.history.written = self.draft(&key).unwrap_or_default();
         self.comment = TextEdit::new(self.history.written.clone());
