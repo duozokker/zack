@@ -220,7 +220,14 @@ def tree():
             for name in sorted(os.listdir(path)):
                 look(path / name)
         elif stat.S_ISREG(meta.st_mode) and path.name not in CACHES:
-            found[str(path)] = f"{meta.st_mode & 0o777:o} {hashlib.sha256(path.read_bytes()).hexdigest()[:16]}"
+            try:
+                content = path.read_bytes()
+            except PermissionError:
+                if not WINDOWS:
+                    raise
+                # There, nobody else reads a file that a program has locked.
+                content = b"locked"
+            found[str(path)] = f"{meta.st_mode & 0o777:o} {hashlib.sha256(content).hexdigest()[:16]}"
 
     for place in PLACES:
         look(place)
