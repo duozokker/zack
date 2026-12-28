@@ -227,7 +227,7 @@ struct Fake {
     /// Token, part of the address, status and code of requests that are refused. The codes `EMPTY`
     /// and `PAGE` stand for a refusal without JSON, as a proxy sends it.
     denied: Vec<Denied>,
-    /// Refused as well, from the next write on that is taken.
+    /// Refuse these requests after the next write attempt, even if its reply is opaque.
     then_denied: Vec<Denied>,
     /// Answers to every pull, if there are any: the first without a cursor, number n for cursor "n".
     /// Status 0 hangs up instead.
@@ -479,11 +479,13 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
             f.title = t.into();
         }
         f.rev += 1;
-        let more = std::mem::take(&mut f.then_denied);
-        f.denied.extend(more);
         let op = line.strip_prefix("POST /api/v1/op/").unwrap();
         (200, f.receipt(op, &input, actor))
     };
+    if head.contains_key("idempotency-key") {
+        let more = std::mem::take(&mut f.then_denied);
+        f.denied.extend(more);
+    }
     f.seen.push(Seen {
         line,
         head,
@@ -1571,20 +1573,25 @@ fn a_refusal_without_json_closes_the_window_too() {
             device.sign_in(&origin, "new-token");
             round_now(&mut ui);
         } else {
-            if matches!(path, UPDATE | KEY_SET) {
-                // An opaque write response alone cannot establish a refusal.
-                deny(&fake, SYNC, status, body);
-            }
             deny(&fake, path, status, body);
             if path == SYNC {
                 round_now(&mut ui);
             } else {
+                // A stream hint can trigger a pull before the worker takes the write.
+                // Only the pull after the opaque write reply should close the window.
+                let denied = ("old-token".into(), SYNC, status, body);
+                fake.lock().unwrap().then_denied.push(denied);
                 write_to(&mut ui, path);
             }
         }
         wait(&mut ui, "the lock", |s| s.locked.is_some());
         let why = match path {
-            KEY_SET | UPDATE => SIGNED_OUT.into(),
+            KEY_SET | UPDATE => {
+                let lines = asked(&fake, "old-token");
+                let mut after = lines.iter().skip_while(|line| !line.contains(path));
+                assert!(after.any(|line| line.contains(SYNC)), "{path}: {lines:?}");
+                SIGNED_OUT.into()
+            }
             // A round of its own may have been faster than ours.
             _ => ui.state.locked.clone().unwrap(),
         };
@@ -1725,8 +1732,18 @@ fn a_forbidden_write_waits_while_nobody_says_whose_login_it_is() {
     assert!(ui.state.locked.is_none());
     assert_eq!(kept(&device), (1, 0));
 
+    // The app tries again by itself. A refusal of the write that has not led to its question about
+    // the login yet would get the good answer, and then count for the write alone.
+    wait(&mut ui, "no refusal on its way", |_| {
+        let mut f = fake.lock().unwrap();
+        let last = |path| f.seen.iter().rposition(|s| s.line.contains(path));
+        let answered = last(WHOAMI) > last(UPDATE);
+        if answered {
+            f.denied.clear();
+        }
+        answered
+    });
     // Confirmed again and allowed, it goes out.
-    fake.lock().unwrap().denied.clear();
     round_now(&mut ui);
     wait(&mut ui, "an empty queue", |s| s.queued == 0);
     assert_eq!(fake.lock().unwrap().title, "Mine");
