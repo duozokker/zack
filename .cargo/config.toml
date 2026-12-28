@@ -1,0 +1,5 @@
+# Only for what cargo itself starts: `cargo test` and `cargo run`. Everything Zack asks outside this
+# machine is HTTPS, so with a dead proxy no test or trial run reaches a real server by accident.
+# To reach one on purpose: HTTPS_PROXY= cargo run ...
+[env]
+HTTPS_PROXY = "http://127.0.0.1:9"

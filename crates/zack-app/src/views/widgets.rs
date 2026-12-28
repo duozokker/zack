@@ -583,6 +583,8 @@ pub fn issue_chip(s: &State, id: &str, title: bool) -> El {
 /// Border, focus halo and padding around a text input.
 pub fn field(t: &Tokens, input: El, focused: bool) -> El {
     let e = row()
+        // A click beside the text goes into the text too.
+        .role("textbox")
         .min_h(36.0)
         .pl(12.0)
         .pr(8.0)

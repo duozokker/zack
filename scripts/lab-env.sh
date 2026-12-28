@@ -333,7 +333,8 @@ def connect(lab, who):
     status, _, body = lab.form(link[1], csrf=hidden(page, "csrf"), action="approve")
     if status != 303 or child.wait(timeout=30):
         raise Fail(f"zack connect: HTTP {status}\n{out.read_text()}")
-    if "MCP server answers" not in out.read_text():
+    # One line for each client, once its MCP server has answered.
+    if not re.search(r"Claude Code +connected\n", out.read_text()):
         raise Fail(f"zack connect: {out.read_text()}")
     wrapper = lab.dir / f"work-{who}/zack"
     env = " ".join(f'{k}="{v}"' for k, v in lab.cli_env(who).items() if k != "PATH")

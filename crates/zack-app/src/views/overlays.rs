@@ -6,7 +6,7 @@ use crate::icons;
 use crate::model::*;
 use crate::state::*;
 use crate::theme::{Accent, Theme, Tokens};
-use rune::{Align, El, ScrollSpec, Side as Edge, col, el, row, secret_input, text_input};
+use rune::{Align, El, ScrollSpec, Side as Edge, col, el, row, text_input};
 
 const KEYS: [(&str, &[(&str, &str)]); 4] = [
     (
@@ -116,7 +116,6 @@ fn sheet(s: &State, size: (f32, f32), ov: &Overlay) -> Option<El> {
         Overlay::Props(x) => props::sheet(s, size, x),
         Overlay::Plan(x) => plan::sheet(s, x),
         Overlay::NewProject => new_project(s, size),
-        Overlay::AddKey { col } => add_key(s, size, col),
         Overlay::Keys => shortcuts(s, size),
         Overlay::Connect => connect(s, size),
         Overlay::Conflict(p) => conflict(s, size, p),
@@ -748,22 +747,7 @@ fn question(s: &State, size: (f32, f32), issue: &str) -> El {
     dialog(s, size, "Needs you", 560.0, col().child(body).child(bar))
 }
 
-/// One line for a terminal, with its Copy button.
-fn command(t: &Tokens, line: String, copy: Act) -> El {
-    row()
-        .h(36.0)
-        .pl(12.0)
-        .pr(4.0)
-        .gap(8.0)
-        .items_center()
-        .radius(8.0)
-        .fill(t.recess)
-        .border(1.0, t.line)
-        .child(cut(line, MONO, t.ink).grow(1.0))
-        .child(button(t, Kind::Quiet, Some(&icons::COPY), "Copy", "", copy))
-}
-
-/// From the sample data to a real workspace. The CLI signs in, the next start finds its profile.
+/// For people whose workspace is not on the usual server.
 fn connect(s: &State, size: (f32, f32)) -> El {
     let t = &s.t;
     let server = text_input(&s.server, BODY.lh(20.0))
@@ -773,140 +757,38 @@ fn connect(s: &State, size: (f32, f32)) -> El {
         .color(t.ink)
         .autofocus()
         .on_edit(|s: &mut State| &mut s.server)
-        .on_submit(on(Act::CopyConnect));
+        .on_submit(on(Act::SignIn));
     let body = col()
         .px(20.0)
         .pt(18.0)
         .pb(16.0)
         .gap(8.0)
-        .child(txt("Connect a workspace", SECTION, t.ink).role("heading"))
-        .child(para(
-            "This is sample data. To see your own workspace, run this in a terminal and approve it in the browser.",
-            BODY,
-            t.ink2,
+        .child(txt("Use another server", SECTION, t.ink).role("heading"))
+        .child(para("Your team can tell you its address.", BODY, t.ink2))
+        .child(field(t, server, s.server.focused));
+    let bar = foot(s)
+        .child(button(
+            t,
+            Kind::Quiet,
+            None,
+            "Cancel",
+            "",
+            Act::CloseOverlay,
         ))
-        .child(field(t, server, s.server.focused))
-        .child(command(t, s.connect_command(), Act::CopyConnect).key("connect-command"))
-        .child(para(
-            "Then open Zack again. It finds your workspace by itself.",
-            META,
-            t.ink3,
-        ));
-    let bar = foot(s).child(button(t, Kind::Quiet, None, "Close", "", Act::CloseOverlay));
-    dialog(
-        s,
-        size,
-        "Connect a workspace",
-        520.0,
-        col().child(body).child(bar),
-    )
-}
-
-/// The value goes from the field to the vault. It is never shown, logged or kept.
-fn add_key(s: &State, size: (f32, f32), now: &str) -> El {
-    let t = &s.t;
-    let parts =
-        s.db.vault
-            .iter()
-            .map(|c| {
-                (
-                    None,
-                    c.name.clone(),
-                    c.name == now,
-                    Act::KeyCollection(c.name.clone()),
-                )
-            })
-            .collect();
-    let more = crate::state::capture::key_rows(s)
-        .into_iter()
-        .map(|r| button(t, Kind::Quiet, None, &r.name, "", r.act).key(r.id));
-    let cols = row()
-        .py(4.0)
-        .child(segment(t, "Collection", parts))
-        .children(more);
-    let command = command(t, s.key_command(), Act::CopyCommand);
-    let state = if s.bound {
-        "Verified device"
-    } else {
-        "Device not verified"
-    };
-    let top = row()
-        .gap(5.0)
-        .mb(4.0)
-        .items_center()
-        .child(txt("Add key", SECTION, t.ink).role("heading"))
-        .child(gap())
-        .child(ic(
-            if s.bound { &icons::LOCK } else { &icons::OFF },
-            12.0,
-            t.ink3,
-        ))
-        .child(txt(state, META, t.ink3));
-    let mut body = col().px(20.0).pt(18.0).pb(16.0).gap(8.0).child(top);
-    if s.bound {
-        let name = text_input(&s.key_name, MONO.lh(20.0))
-            .key("key-name")
-            .label("Name")
-            .placeholder("Name, for example MAIL_API_KEY", t.ink3)
-            .color(t.ink)
-            .autofocus()
-            .on_edit(|s: &mut State| &mut s.key_name)
-            .on_submit(|_: &mut State, tx| {
-                tx.instant();
-                tx.focus("key-value", false);
-            });
-        let value = secret_input(&s.key_value, BODY)
-            .key("key-value")
-            .label("Value")
-            .placeholder("Value", t.ink3)
-            .color(t.ink)
-            .on_secret_edit(|s: &mut State| &mut s.key_value)
-            .on_submit(on(Act::SaveKey));
-        body = body
-            .child(field(t, name, s.key_name.focused))
-            .child(field(t, value, false))
-            .child(cols)
-            .children(capture::collection(s))
-            .child(para(
-                "Goes straight to the vault, signed by this device. Nobody can read it back here, agents ask you first.",
-                META,
-                t.ink3,
-            ))
-            .child(txt("Or type the value in a terminal:", META, t.ink3).mt(8.0));
-    } else {
-        body = body
-            .child(para(
-                "This window may not send key values. Run this in a connected terminal, it asks for the value there.",
-                BODY,
-                t.ink2,
-            ))
-            .child(cols)
-            .children(capture::collection(s));
-    }
-    let mut bar = foot(s).child(button(
-        t,
-        Kind::Quiet,
-        None,
-        if s.bound { "Cancel" } else { "Close" },
-        "",
-        Act::CloseOverlay,
-    ));
-    if s.bound {
-        bar = bar.child(button(
+        .child(button(
             t,
             Kind::Primary,
             None,
-            "Save key",
+            "Sign in",
             "ret",
-            Act::SaveKey,
+            Act::SignIn,
         ));
-    }
     dialog(
         s,
         size,
-        "Add key",
-        440.0,
-        col().child(body.child(command)).child(bar),
+        "Use another server",
+        420.0,
+        col().child(body).child(bar),
     )
 }
 

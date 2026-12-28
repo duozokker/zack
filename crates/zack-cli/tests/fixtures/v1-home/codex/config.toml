@@ -1,0 +1,16 @@
+model = "gpt-5.6" # the big one
+model_reasoning_effort = "high"
+
+[features]
+hooks = true
+
+[mcp_servers.linear]
+url = "https://mcp.linear.app/mcp"
+
+# zack connect: MCP
+[mcp_servers.zack]
+command = "/home/ada/.nvm/versions/node/v22.11.0/bin/node"
+args = ["/home/ada/.nvm/versions/node/v22.11.0/bin/zack", "mcp", "--code", "--profile", "default"]
+
+[projects."/home/ada/work/shop"]
+trust_level = "trusted"

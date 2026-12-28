@@ -1,0 +1,1 @@
+{"mcpServers": {"figma": {"url": "https://mcp.figma.com/mcp"}, "zack": {"command": "/home/ada/.nvm/versions/node/v22.11.0/bin/node", "args": ["/home/ada/.nvm/versions/node/v22.11.0/bin/zack", "mcp", "--code", "--profile", "default"]}}}
