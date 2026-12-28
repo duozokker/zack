@@ -201,7 +201,7 @@ Ease-out `cubic-bezier(.23, 1, .32, 1)`; in Rune a tween, or `motion::SNAP` for 
 | Page width | wiki 680, project page 824, tables 1080 |
 | Page tree | 220 |
 | Inspector | 480, over the list, full panel height |
-| Palette | 600 wide, 14% from the top, input 48, results 36, list max 420 |
+| Palette | 600 wide, 14% from the top, input 48, results 36, with a sentence below 54, list max 430 |
 | Peek and new issue | 560 wide, 14% from the top, max 72% high |
 | Menu | 200 to 300 wide, rows 32 |
 | Theme popover | 320 wide, above the dock |
@@ -296,7 +296,11 @@ Inspector: ID and PR, title, properties, **Handoff Stand** (Done, Next, Needs, F
 **Agents & Vault.** Agents: one box with Copy connect prompt, then the table. After copying, the button turns secondary and the text says what happens next; the agent appears on its own. Code works once, for 10 minutes. State words: Working, Waiting, Handing off, Idle. Vault: active access with time left, Extend to machine, Revoke; below it the collections. Granting, extending, revoking a key, removing an agent and adding a key have no Undo, because the server cannot take them back (`docs/ARCHITECTURE.md`). Revoke and removing an agent ask once in place.
 *Add key* opens a sheet: name, value, collection. The value goes from this device straight to the vault, signed with the device's Ed25519 installation proof, and is cleared when the sheet closes. It is never shown again. The same sheet shows `zack keys set payments/STRIPE_KEY` with Copy. If the app is not bound to a device, the sheet has only the command.
 
-**`⌘K`.** Empty: what waits for you, then commands. Typed: issues, commands, projects, pages, agents, and "New issue" last. If the text starts a command, commands come first.
+**`⌘K`.** Empty: the actions of what is open or selected under its name, then used last (5), places, commands. Typed: everything on this device, commands, contacts, projects, issues, pages, views, facts, agents, a group that has the word only inside another word later, then "New issue". The exact number wins, then the beginning of a word, then what was used recently. What only the server finds joins below as "In the text", with the sentence and the match in it. Rows on screen never move until the next letter, so `Enter` runs the row that was read. Offline one gray line says "Only what is on this device". Submenus open in the same window, `Backspace` on the empty field goes back.
+
+**Right-click** shows the same rows with the same keys in the same order. On one of several selected issues it is about all of them, "4 issues" stands above. Beside the selection it is about that row alone.
+
+**`?`** lists the keys of those rows, this screen first. There is no second list to keep up to date.
 
 **`Shift+V`.** Four theme tiles drawn from the real tokens, five swatches. Applies at once, stays per device. First start follows the system: light or Obsidian Dark, Steel.
 

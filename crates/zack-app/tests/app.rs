@@ -853,7 +853,7 @@ fn c_creates_an_issue_and_n_a_contact() {
     ui.0.frame(1.0 / 60.0);
     let all = ui.0.elements();
     let said = |x: &str| all.iter().any(|e| e.text.as_deref() == Some(x));
-    assert!(said("Add a contact, on Contacts") && said("New issue"));
+    assert!(said("Add contact") && said("New issue"));
 }
 
 #[test]
