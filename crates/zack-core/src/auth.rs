@@ -2,7 +2,7 @@
 
 use crate::access::{
     Cursor, Get, Viewer, concealed, db, json, object, page_size, redact, scope_tx, total, unjson,
-    visible,
+    veil_filter, visible,
 };
 use crate::sync::{Audience, Frame};
 use crate::{Call, Output, Principal, Tx, issue_visible};
@@ -554,6 +554,11 @@ async fn replayed(
             }
             json(&contact)
         }
+        Input::ViewSave(_) => {
+            let mut view: View = unjson(result)?;
+            veil_filter(tx, viewer, &mut view.filter).await?;
+            json(&view)
+        }
         Input::IssueTransition(_) => {
             let mut issue: Issue = unjson(result)?;
             hide_parent(tx, viewer, &mut issue).await?;
@@ -589,7 +594,6 @@ async fn replayed(
         | Input::MilestoneSave(_)
         | Input::CycleSave(_)
         | Input::LabelSave(_)
-        | Input::ViewSave(_)
         | Input::ConnectorSave(_)
         | Input::KeyCollection(_)
         | Input::KeySet(_)

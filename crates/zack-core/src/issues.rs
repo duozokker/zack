@@ -2,8 +2,8 @@
 
 use crate::access::{
     Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, cited, concealed, db, json,
-    now, object, page_size, person, redact, resolve, taken, total, unjson, visible, wire, withheld,
-    wrong,
+    now, object, page_size, person, redact, resolve, taken, total, unjson, veil, veil_filter,
+    visible, wire, withheld, wrong,
 };
 use crate::access::{Why, because};
 use crate::backlinks::{Around, refresh};
@@ -594,9 +594,14 @@ const LIST: &str = concat!(
 pub async fn issue_list(
     tx: &mut Tx<'_>,
     call: Call<'_>,
-    input: IssueListInput,
+    mut input: IssueListInput,
 ) -> Result<IssueListOutput, ErrorCode> {
     let viewer = Viewer::load(tx, call.auth).await?;
+    // An archived issue or a draft may have a parent that is hidden by now. To filter by that one finds
+    // as little as to filter by an id that nothing has.
+    if let Some(filter) = &mut input.filter {
+        veil_filter(tx, &viewer, filter).await?;
+    }
     let limit = page_size(input.limit)?;
     let saved = match input.view {
         Some(id) => Some(
@@ -1020,12 +1025,12 @@ async fn settle(
         let private = [&old.issue, &i]
             .iter()
             .any(|i| i.scope == Some(Scope::Private));
-        let (ws, known) = (viewer.workspace, Some(private.then_some(old.owner)));
-        let from = neighbor(tx, ws, &old.issue, None).await?;
-        let was = neighbor(tx, ws, &old.issue, known).await?;
+        let (ws, owner) = (viewer.workspace, private.then_some(old.owner));
+        let from = predecessor(tx, ws, &old.issue).await?;
+        let was = neighbor(tx, ws, &old.issue, owner).await?;
         place(tx, viewer, &mut i, behind).await?;
-        if neighbor(tx, ws, &i, None).await? != from {
-            let is = neighbor(tx, ws, &i, known).await?;
+        if predecessor(tx, ws, &i).await? != from {
+            let is = neighbor(tx, ws, &i, owner).await?;
             let named = if was == is { (None, None) } else { (was, is) };
             moved = Some(Moved { from, named });
         }
@@ -1087,17 +1092,31 @@ pub async fn question(tx: &mut Tx<'_>, workspace: Id, issue: Id) -> Result<Optio
     .map_err(db)
 }
 
-/// The issue right before this one in the list. With `known` only one that everybody who reads this
-/// issue may hear of: a shared one, or one of the person whose private issue this is.
+/// The issue right before this one in the line of the whole workspace, which is what `place` works on.
+/// One that no list shows there today, because it is archived or has another priority, can be the
+/// neighbor in one tomorrow. So this is where an undo goes back to.
+async fn predecessor(tx: &mut Tx<'_>, workspace: Id, i: &Issue) -> Result<Option<Id>, ErrorCode> {
+    sqlx::query_scalar(
+        "SELECT id FROM issues WHERE workspace_id=$1 AND id<>$2 AND position<$3 ORDER BY position DESC,number DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(i.id)
+    .bind(i.position)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db)
+}
+/// The issue right before this one in the list, for the history that others read. Everybody who reads
+/// this issue may hear of it: it is shared, or it belongs to the person whose private issue this is.
 async fn neighbor(
     tx: &mut Tx<'_>,
     workspace: Id,
     i: &Issue,
-    known: Option<Option<Id>>,
+    owner: Option<Id>,
 ) -> Result<Option<Id>, ErrorCode> {
     sqlx::query_scalar(concat!(
         "SELECT i.id FROM issues i WHERE i.workspace_id=$1 AND i.id<>$2 AND i.priority=$3 AND i.position<$4 AND i.archived_at IS NULL
-           AND ($6 OR i.scope='workspace' OR ",
+           AND (i.scope='workspace' OR ",
         human_of!("i.workspace_id", "i.creator_id"),
         "=$5) ORDER BY i.position DESC,i.number DESC LIMIT 1"
     ))
@@ -1105,8 +1124,7 @@ async fn neighbor(
     .bind(i.id)
     .bind(wire(&i.priority.unwrap_or(Priority::None)))
     .bind(i.position)
-    .bind(known.flatten())
-    .bind(known.is_none())
+    .bind(owner)
     .fetch_optional(&mut **tx)
     .await
     .map_err(db)
@@ -2536,9 +2554,7 @@ pub(crate) async fn redact_proposal(
         _ => [None, None],
     };
     for id in named.into_iter().flatten() {
-        if withheld(tx, viewer, "issue", *id).await? {
-            *id = Id::nil();
-        }
+        veil(tx, viewer, "issue", id).await?;
     }
     Ok(())
 }

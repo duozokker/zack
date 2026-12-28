@@ -91,19 +91,20 @@ pub(crate) async fn sweep(tx: &mut Tx<'_>, workspace: Id, time: Time) -> Result<
         let q = crate::requests::asked(tx, workspace, id).await?;
         let owner = q.to.is_some_and(|to| owners.contains(&to));
         let yes = q.choice.as_deref() == Some(ARCHIVE.0);
-        // Nothing happens while the owner thinks about it. A no gives all of them two more weeks.
-        if q.open && owner || !q.open && !yes && q.at > since {
+        // Nothing happens while the owner thinks about it. A no gives all of them two more weeks. From
+        // somebody who is no owner any more nothing counts, neither a word nor silence.
+        if owner && (q.open || !yes && q.at > since) {
             return Ok(done);
         }
-        refused = !q.open && !yes;
+        refused = owner && !q.open && !yes;
         if q.open {
             crate::requests::unask(tx, workspace, id).await?;
             done.closed = 1;
         } else if yes {
-            done.settled = true;
             agreed = owner.then_some(q.names);
         }
         if !refused {
+            done.settled = true;
             set_question(tx, workspace, None).await?;
         }
     }

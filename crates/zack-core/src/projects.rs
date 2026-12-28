@@ -2,7 +2,7 @@
 
 use crate::access::{
     Cursor, Get, Viewer, Why, accountable, because, cited, db, json, object, page_size, person,
-    total, wire, wrong,
+    total, veil_filter, wire, withheld, wrong,
 };
 use crate::backlinks::Around;
 use crate::issues::{Draft, propose};
@@ -259,10 +259,15 @@ pub(crate) async fn views(
     viewer: &Viewer,
     ids: &[Id],
 ) -> Result<Vec<View>, ErrorCode> {
-    seen_views(tx, viewer, ids, false).await
+    let mut found = seen_views(tx, viewer, ids, false).await?;
+    for view in &mut found {
+        veil_filter(tx, viewer, &mut view.filter).await?;
+    }
+    Ok(found)
 }
-/// With `archived` also those that were put away.
-async fn seen_views(
+/// The same as they are stored, for a write. What they filter by may be hidden from the viewer. With
+/// `archived` also those that were put away.
+pub(crate) async fn seen_views(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
     ids: &[Id],
@@ -754,7 +759,7 @@ pub async fn label_save(
 pub async fn view_save(
     tx: &mut Tx<'_>,
     call: Call<'_>,
-    input: ViewSaveInput,
+    mut input: ViewSaveInput,
 ) -> Result<ViewSaveOutput, ErrorCode> {
     let viewer = Viewer::load(tx, call.auth).await?;
     let taken: bool = sqlx::query_scalar(
@@ -789,6 +794,34 @@ pub async fn view_save(
             }
         }
     }
+    let held = before.as_ref().and_then(|b| b.filter.parent);
+    // Whoever cannot see it sends back that something is there, and that stays.
+    if input.filter.parent.is_some_and(|p| p.is_nil()) {
+        input.filter.parent = Some(held.ok_or(NotFound)?);
+    }
+    let shared = input.visibility == Scope::Workspace;
+    let published = shared
+        && before
+            .as_ref()
+            .is_none_or(|b| b.visibility == Scope::Private);
+    if let Some(parent) = input.filter.parent
+        && (published || held != Some(parent))
+    {
+        if withheld(tx, &viewer, "issue", parent).await? {
+            return Err(NotFound);
+        }
+        let private: bool = sqlx::query_scalar(
+            "SELECT scope='private' FROM issues WHERE workspace_id=$1 AND id=$2",
+        )
+        .bind(viewer.workspace)
+        .bind(parent)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(db)?;
+        if shared && private {
+            return Err(wrong("parent"));
+        }
+    }
     let row = sqlx::query(
         "INSERT INTO saved_views(workspace_id,id,owner_id,name,filter,layout,visibility) VALUES($1,$2,$3,$4,$5,$6,$7)
          ON CONFLICT(workspace_id,id) DO UPDATE SET name=excluded.name,filter=excluded.filter,layout=excluded.layout,
@@ -806,7 +839,7 @@ pub async fn view_save(
     .fetch_one(&mut **tx)
     .await
     .map_err(db)?;
-    let saved = view(&row)?;
+    let mut saved = view(&row)?;
     if before
         .as_ref()
         .is_some_and(|b| b.visibility != saved.visibility)
@@ -835,5 +868,6 @@ pub async fn view_save(
         },
     )
     .await?;
+    veil_filter(tx, &viewer, &mut saved.filter).await?;
     Ok(saved)
 }

@@ -105,11 +105,21 @@ impl World {
         }
     }
     async fn call(&self, who: Principal, op: &str, input: Value) -> Result<Value, ErrorCode> {
+        self.send(who, op, input, id()).await
+    }
+    /// The same key again asks for the answer of the first time.
+    async fn send(
+        &self,
+        who: Principal,
+        op: &str,
+        input: Value,
+        key: String,
+    ) -> Result<Value, ErrorCode> {
         let known = operation(op).unwrap();
         let input = known.parse(input.to_string().as_bytes(), who.private)?;
         let envelope = Envelope {
             input,
-            idempotency_key: (known.kind != Kind::Read).then(id),
+            idempotency_key: (known.kind != Kind::Read).then_some(key),
         };
         let deadline = Instant::now() + Duration::from_secs(60);
         match self.core.dispatch(who, envelope, deadline).await? {
@@ -1168,6 +1178,163 @@ async fn a_parent_that_turned_private_is_named_nowhere() {
     }
 }
 
+/// A shared view may filter by an issue that turns private later. The view stays, and to everybody else
+/// it filters by something they cannot see.
+#[tokio::test]
+async fn a_shared_view_names_no_hidden_parent() {
+    let w = World::new().await;
+    let helper = w.actor("bob-agent", Some(w.bob.actor)).await;
+    let parent = w.issue(json!({"title":"Plan"})).await;
+    w.issue(json!({"title":"Step"})).await;
+    let secret = s(&parent["id"]);
+    let nil = Id::nil().to_string();
+    let view = json!({"id":id()});
+    let save = |view: &Value, rev: &str, name: &str, parent: &str, visibility: &str| {
+        json!({"id":view["id"],"expected":rev,"name":name,"filter":{"parent":parent},
+            "layout":"list","visibility":visibility})
+    };
+    let first = save(&view, "0", "Steps", secret, "workspace");
+    w.ok(w.ada, "view.save", first).await;
+    let renamed = save(&view, "1", "All steps", secret, "workspace");
+    let key = id();
+    let answer = w.send(w.bob, "view.save", renamed.clone(), key.clone());
+    assert_eq!(answer.await.unwrap()["filter"]["parent"], secret);
+    let mut clients = vec![];
+    for who in [w.ada, w.bob, helper] {
+        clients.push(Client::load(&w, who).await);
+    }
+
+    let now = w.get(&parent).await;
+    w.patch(&now, json!({"scope":"private"})).await.unwrap();
+    // Once from a fresh start, and once from the commit after it.
+    for name in ["All steps", "Every step"] {
+        if name != "All steps" {
+            let again = save(&view, "2", name, secret, "workspace");
+            w.ok(w.ada, "view.save", again).await;
+        }
+        for client in &mut clients {
+            client.follow(&w).await;
+            let row = client.data("saved_view", &view["id"]);
+            let history = json!({"subject":format!("saved_view:{}", s(&view["id"]))});
+            let history = w.ok(client.who, "event.list", history).await;
+            let hers = client.who.actor == w.ada.actor;
+            let told = if hers { secret } else { &nil };
+            assert_eq!(row["name"], name);
+            assert_eq!(row["filter"]["parent"], *told, "{row}");
+            assert!(history.to_string().contains(told), "{history}");
+            assert!(hers || !history.to_string().contains(secret), "{history}");
+        }
+    }
+    let answer = w.send(w.bob, "view.save", renamed, key).await.unwrap();
+    assert_eq!(answer["filter"]["parent"], *nil, "{answer}");
+    // It finds nothing, not everything.
+    let found = json!({"view":view["id"]});
+    for who in [w.bob, helper] {
+        assert_eq!(
+            w.ok(who, "issue.list", found.clone()).await["total_count"],
+            0
+        );
+    }
+
+    // What he cannot see stays as it is when he sends back what he got, and when he takes that back.
+    let his = save(&view, "3", "Bobs steps", &nil, "workspace");
+    let his = w.ok(w.bob, "view.save", his).await;
+    assert_eq!(his["filter"]["parent"], *nil, "{his}");
+    let edit = w.event("saved_view", &view).await;
+    w.undo(w.bob, &edit).await.unwrap();
+    clients[0].follow(&w).await;
+    let row = clients[0].data("saved_view", &view["id"]);
+    assert_eq!(row["filter"]["parent"], secret, "{row}");
+    assert_eq!(row["name"], "Every step");
+
+    // Nobody shares a view of something private, and to him it is as if it were not there.
+    let own = json!({"id":id()});
+    let shared = save(&own, "0", "Mine", secret, "workspace");
+    assert_eq!(w.err(w.ada, "view.save", shared).await, InvalidInput);
+    let private = save(&own, "0", "Mine", secret, "private");
+    w.ok(w.ada, "view.save", private).await;
+    let published = save(&own, "1", "Mine", secret, "workspace");
+    assert_eq!(w.err(w.ada, "view.save", published).await, InvalidInput);
+    for guess in [secret, &id(), &nil] {
+        let guess = save(&json!({"id":id()}), "0", "Guess", guess, "private");
+        assert_eq!(w.err(w.bob, "view.save", guess).await, NotFound);
+    }
+}
+
+/// An archived issue and a draft can still name a parent that turned private. Whoever knows its id does
+/// not find out with a filter that they belong to it.
+#[tokio::test]
+async fn a_filter_finds_nothing_under_a_hidden_parent() {
+    let w = World::new().await;
+    let helper = w.actor("bob-agent", Some(w.bob.actor)).await;
+    let parent = w.issue(json!({"title":"Plan"})).await;
+    let away = json!({"title":"Away","parent":parent["id"]});
+    let away = w.issue(away).await;
+    w.patch(&away, json!({"archived":true})).await.unwrap();
+    let draft = json!({"title":"Draft","parent":parent["id"],"assignee":helper.actor});
+    let draft = json!({"id":id(),"fields":draft,"mode":"commit"});
+    let draft = w.ok(w.ada, "issue.create", draft).await;
+    assert_eq!(draft["type"], "proposal", "{draft}");
+    let lists = [
+        json!({"archived":true,"filter":{"parent":parent["id"]}}),
+        json!({"filter":{"parent":parent["id"],"include_drafts":true}}),
+    ];
+    let count = async |who: Principal| {
+        let mut found = vec![];
+        for list in &lists {
+            let page = w.ok(who, "issue.list", list.clone()).await;
+            assert_eq!(page["total_count"], page["items"].as_array().unwrap().len());
+            found.push(page["total_count"].as_u64().unwrap());
+        }
+        found
+    };
+    assert_eq!(count(w.bob).await, [1, 1]);
+    let now = w.get(&parent).await;
+    w.patch(&now, json!({"scope":"private"})).await.unwrap();
+    assert_eq!(count(w.bob).await, [0, 0]);
+    assert_eq!(count(helper).await, [0, 0]);
+    assert_eq!(count(w.ada).await, [1, 1]);
+}
+
+/// All issues stand in one line. What is archived or has another priority today can be a neighbor in the
+/// same list tomorrow, so an undo counts those as well.
+#[tokio::test]
+async fn an_undone_move_is_right_beside_what_the_list_did_not_show() {
+    let mut orders = vec![];
+    for (q, then) in [
+        ("high", json!({"archived":false})),
+        ("urgent", json!({"priority":"high"})),
+    ] {
+        let w = World::new().await;
+        w.issue(json!({"title":"P","priority":"high"})).await;
+        let q = w.issue(json!({"title":"Q","priority":q})).await;
+        let r = w.issue(json!({"title":"R","priority":"high"})).await;
+        let q = if then.get("archived").is_some() {
+            w.patch(&q, json!({"archived":true})).await.unwrap()
+        } else {
+            q
+        };
+        let r = w.patch(&r, json!({"first":true})).await.unwrap();
+        let moved = w.event("issue", &r).await;
+        w.patch(&q, then).await.unwrap();
+        w.undo(w.ada, &moved).await.unwrap();
+        orders.push(line(&w).await);
+    }
+    // One step changes the priority and the place. The undo takes back both.
+    let w = World::new().await;
+    w.issue(json!({"title":"B"})).await;
+    let a = w.issue(json!({"title":"A","priority":"urgent"})).await;
+    let both = json!({"priority":"none","first":true});
+    let a = w.patch(&a, both).await.unwrap();
+    assert_eq!(line(&w).await, "AB");
+    w.undo(w.ada, &w.event("issue", &a).await).await.unwrap();
+    let a = w.get(&a).await;
+    assert_eq!(a["priority"], "urgent");
+    w.patch(&a, json!({"priority":"none"})).await.unwrap();
+    orders.push(line(&w).await);
+    assert_eq!(orders, ["PQR", "PQR", "BA"]);
+}
+
 #[tokio::test]
 async fn a_thousand_moves_to_the_same_spot() {
     // With others behind that spot, and with nobody.
@@ -1639,6 +1806,14 @@ async fn a_yes_counts_once_for_the_projects_it_named() {
     assert_ne!(question(&w).await.0, asked);
 }
 
+async fn bob_takes_over(w: &World) {
+    w.sql(&format!(
+        "UPDATE actors SET role=CASE WHEN id='{}' THEN 'owner' ELSE 'member' END WHERE workspace_id=$1",
+        w.bob.actor
+    ))
+    .await;
+}
+
 /// Bob takes over from Ada while a question is open, or after her answer.
 #[tokio::test]
 async fn only_somebody_who_is_an_owner_now_archives_most_projects() {
@@ -1655,11 +1830,7 @@ async fn only_somebody_who_is_an_owner_now_archives_most_projects() {
             w.ok(w.ada, "request.answer", say(&hers, "Archive them"))
                 .await;
         }
-        w.sql(&format!(
-            "UPDATE actors SET role=CASE WHEN id='{}' THEN 'owner' ELSE 'member' END WHERE workspace_id=$1",
-            w.bob.actor
-        ))
-        .await;
+        bob_takes_over(&w).await;
         assert_eq!(w.sweep().await, 0);
         let (his, to) = question(&w).await;
         assert_eq!(to, w.bob.actor);
@@ -1679,6 +1850,52 @@ async fn only_somebody_who_is_an_owner_now_archives_most_projects() {
             .await;
         assert_eq!(w.sweep().await, 3);
     }
+}
+
+/// Ada says no or nothing, and Bob is the owner by the time it counts. He was never asked.
+#[tokio::test]
+async fn a_no_counts_only_from_somebody_who_is_an_owner_now() {
+    let mut asked = vec![];
+    for (answer, before) in [
+        ("Keep them", false),
+        ("Keep them", true),
+        ("Neither", false),
+        ("", false),
+    ] {
+        let w = World::new().await;
+        for _ in 0..3 {
+            w.project(json!({})).await;
+        }
+        w.age(TWO_WEEKS + 1).await;
+        w.sweep().await;
+        let (hers, _) = question(&w).await;
+        if before {
+            bob_takes_over(&w).await;
+        }
+        if answer.is_empty() {
+            w.sql("UPDATE requests SET deadline=now()-interval '1 minute' WHERE workspace_id=$1")
+                .await;
+        } else {
+            w.ok(w.ada, "request.answer", say(&hers, answer)).await;
+        }
+        if !before {
+            bob_takes_over(&w).await;
+        }
+        assert_eq!(w.sweep().await, 0);
+        let approvals = w.signals("request").await;
+        let approvals = approvals.iter().filter(|s| s["kind"] == "approval");
+        let to: Vec<_> = approvals.map(|s| s["to"][0].clone()).collect();
+        asked.push(to == [json!(w.ada.actor), json!(w.bob.actor)]);
+        if asked.last() == Some(&true) {
+            // His own no holds, and is asked for once.
+            let (his, _) = question(&w).await;
+            w.ok(w.bob, "request.answer", say(&his, "Keep them")).await;
+            assert_eq!(w.sweep().await, 0);
+            let all = w.signals("request").await;
+            assert_eq!(all.iter().filter(|s| s["kind"] == "approval").count(), 2);
+        }
+    }
+    assert_eq!(asked, [true; 4]);
 }
 
 #[tokio::test]
@@ -2110,6 +2327,36 @@ async fn an_archive_is_taken_back_only_while_nothing_happened_since() {
     assert_eq!(w.undo(w.ada, &back).await, Err(StaleRevision));
     w.patch(&child, json!({"parent":null})).await.unwrap();
     w.undo(w.ada, &back).await.unwrap();
+}
+
+/// A sub-issue can also come by coming back, by hand or by an undo.
+#[tokio::test]
+async fn a_restored_sub_issue_holds_its_restored_parent() {
+    let w = World::new().await;
+    let mut held = vec![];
+    for by_undo in [false, true] {
+        let parent = w.issue(json!({"title":"Plan"})).await;
+        let child = w.issue(json!({"title":"Step","parent":parent["id"]})).await;
+        let child = w.patch(&child, json!({"archived":true})).await.unwrap();
+        let gone = w.event("issue", &child).await;
+        let parent = w.patch(&parent, json!({"archived":true})).await.unwrap();
+        let parent = w.patch(&parent, json!({"archived":false})).await.unwrap();
+        let back = w.event("issue", &parent).await;
+        if by_undo {
+            w.undo(w.ada, &gone).await.unwrap();
+        } else {
+            w.patch(&child, json!({"archived":false})).await.unwrap();
+        }
+        let refused = w.undo(w.ada, &back).await == Err(StaleRevision);
+        held.push(refused);
+        if refused {
+            // Without it nothing is in the way any more.
+            let child = w.get(&child).await;
+            w.patch(&child, json!({"archived":true})).await.unwrap();
+            w.undo(w.ada, &back).await.unwrap();
+        }
+    }
+    assert_eq!(held, [true, true]);
 }
 
 /// A relation between a shared and a private issue is known to one person, whichever end goes.

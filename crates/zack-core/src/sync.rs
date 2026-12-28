@@ -5,7 +5,7 @@
 
 use crate::access::{
     Cursor, Viewer, accountable, canonical, concealed, concealed_among, db, json, object,
-    provenance, redact, resolve_many, unjson, visible, visible_facts, withheld,
+    provenance, redact, resolve_many, unjson, veil_filter, visible, visible_facts, withheld,
 };
 use crate::backlinks::{self, Around};
 use crate::{Call, Output, Tx, human_of, issue_visible};
@@ -1937,6 +1937,7 @@ async fn versioned(
     let mut data = decode_replica_data(&kind, version.data)?;
     match &mut data {
         PublicDto::View(_) if withheld(tx, viewer, &kind, id).await? => return Ok(None),
+        PublicDto::View(v) => veil_filter(tx, viewer, &mut v.filter).await?,
         // These are never archived, and who takes part in them changes.
         PublicDto::Collection(_) | PublicDto::Proposal(_) | PublicDto::Request(_)
             if !visible(tx, viewer, &kind, id).await? =>

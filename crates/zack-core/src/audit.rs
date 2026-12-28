@@ -1,7 +1,8 @@
 //! What happened in the workspace, for those who may know, and taking it back.
 
 use crate::access::{
-    Cursor, Get, Viewer, cited, concealed, db, json, object, page_size, resolve, unjson, withheld,
+    Cursor, Get, Viewer, cited, concealed, db, json, object, page_size, resolve, unjson,
+    veil_filter, withheld,
 };
 use crate::backlinks::Around;
 use crate::sync::{Audience, Frame, after, before, bump_epoch};
@@ -64,6 +65,16 @@ async fn shown(tx: &mut Tx<'_>, viewer: &Viewer, row: &PgRow) -> Result<Event, E
                     {
                         *behind = None;
                     }
+                }
+            }
+            ("saved_view", "filter") => {
+                for filter in [&mut change.before, &mut change.after]
+                    .into_iter()
+                    .flatten()
+                {
+                    let mut seen = unjson(filter.clone())?;
+                    veil_filter(tx, viewer, &mut seen).await?;
+                    *filter = json(&seen)?;
                 }
             }
             _ => {}
@@ -396,8 +407,8 @@ async fn later(
     .map_err(db)
 }
 
-/// Whether an issue came under this one since. It says so in its own history only, and it would be left
-/// with a parent that nobody can open.
+/// Whether an issue came under this one since, or came back under it. It says so in its own history
+/// only, and it would be left with a parent that nobody can open.
 async fn adopted(
     tx: &mut Tx<'_>,
     workspace: Id,
@@ -407,7 +418,8 @@ async fn adopted(
     sqlx::query_scalar(
         "SELECT EXISTS(SELECT FROM issues i WHERE i.workspace_id=$1 AND i.parent_id=$2 AND i.archived_at IS NULL
            AND EXISTS(SELECT FROM audit_events e WHERE e.workspace_id=$1 AND e.subjects @> ARRAY['issue:'||i.id] AND e.sync_seq>$3
-             AND e.safe_changes @> jsonb_build_array(jsonb_build_object('field','parent','after',$2))))",
+             AND (e.safe_changes @> jsonb_build_array(jsonb_build_object('field','parent','after',$2))
+               OR e.safe_changes @> '[{\"field\":\"archived\",\"before\":true}]')))",
     )
     .bind(workspace)
     .bind(parent)
@@ -581,7 +593,7 @@ async fn undo_save(
             Audience::workspace(),
         ),
         "saved_view" => {
-            let view = projects::views(tx, viewer, &[id]).await?.pop();
+            let view = projects::seen_views(tx, viewer, &[id], false).await?.pop();
             let audience = match &view {
                 Some(v) if v.visibility == Scope::Private => {
                     Audience::private(viewer.owner, v.owner)

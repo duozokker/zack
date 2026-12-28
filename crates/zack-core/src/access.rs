@@ -752,6 +752,47 @@ pub(crate) async fn withheld(
 ) -> Result<bool, ErrorCode> {
     Ok(standing(tx, viewer, kind, id).await? == Standing::Hidden)
 }
+/// For a field that has to keep a value: an id that this viewer may not know about becomes the nil id.
+/// It says that something is there and not what, and no record has it, so it finds nothing.
+pub(crate) async fn veil(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    kind: &str,
+    id: &mut Id,
+) -> Result<(), ErrorCode> {
+    if withheld(tx, viewer, kind, *id).await? {
+        *id = Id::nil();
+    }
+    Ok(())
+}
+/// A filter as this viewer may read it. Every field is named, so a new one does not compile until
+/// somebody decided whether it can point at something private. The others that hold an id point at
+/// people, projects, labels, milestones and cycles, and those are there for everybody.
+pub(crate) async fn veil_filter(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    filter: &mut Filter,
+) -> Result<(), ErrorCode> {
+    let Filter {
+        parent,
+        project: _,
+        assignee: _,
+        assignee_kind: _,
+        include_drafts: _,
+        labels: _,
+        status: _,
+        priority: _,
+        milestone: _,
+        cycle: _,
+        scope: _,
+        side: _,
+        ready: _,
+    } = filter;
+    match parent {
+        Some(parent) => veil(tx, viewer, "issue", parent).await,
+        None => Ok(()),
+    }
+}
 
 /// Whether a text somewhere rests on this record, on what belongs to it or on a fact taken from it.
 /// Such a text goes and comes back with its source, and no revision tells a replica.
