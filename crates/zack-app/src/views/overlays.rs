@@ -567,7 +567,11 @@ fn conflict(s: &State, size: (f32, f32), p: &crate::store::Pending) -> El {
                 "issue.update" => "Change project".into(),
                 "issue.relate" => "Link issues".into(),
                 "event.undo" => "Undo a change".into(),
-                "view.save" => "Save view".into(),
+                "milestone.save" | "cycle.save" | "label.save" | "view.save" => format!(
+                    "Save {} “{}”",
+                    p.op.trim_end_matches(".save"),
+                    p.input["name"].as_str().unwrap_or_default()
+                ),
                 "proposal.resolve" => "Resolve proposal".into(),
                 "request.answer" => "Answer request".into(),
                 "key.grant" => "Review access request".into(),
@@ -576,7 +580,7 @@ fn conflict(s: &State, size: (f32, f32), p: &crate::store::Pending) -> El {
                 _ => "Retry unsaved change".into(),
             };
             body = body
-                .child(para("Workspace restored", BODY, t.ink3))
+                .child(para("Your change", BODY, t.ink3))
                 .child(para(action, SECTION, t.ink));
             if let Some(i) =
                 s.db.issues

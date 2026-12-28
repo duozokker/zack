@@ -335,6 +335,103 @@ async fn c_kill_while_a_request_hangs() {
     );
 }
 
+/// A question to the server may hang as long as it likes. What the person does meanwhile goes to the
+/// disk and to the server.
+#[tokio::test]
+async fn kill_while_a_question_hangs() {
+    let stack = Stack::new().await;
+    for name in ["Alpha", "Beta"] {
+        stack.issue(name).await;
+    }
+    let (login, rules) = intercept(&stack).await;
+    let home = Temp::new();
+    let file = home.0.join("db");
+    let mut ui = window(&login, &file);
+    until(&mut ui, "snapshot", |s| s.db.issue("Z-2").is_some()).await;
+    until(&mut ui, "in sync", |s| !s.offline && s.queued == 0).await;
+    let question = Arc::new(Notify::new());
+    rules.lock().unwrap().pause = Some(("/op/fact.list", question.clone()));
+    let page = json!({"page": zack_proto::Id::new_v4()});
+    let asked = ui.state.ask("fact.list", page);
+    until(&mut ui, "no answer", |_| rules.lock().unwrap().waiting == 1).await;
+
+    let quick = Duration::from_secs(5);
+    edit_title(&mut ui, "Z-1", "Sent meanwhile");
+    let sent = until(&mut ui, "sent", |s| {
+        let i = s.db.issue("Z-1").unwrap();
+        s.queued == 0 && i.title == "Sent meanwhile" && i.remote.as_ref().unwrap().rev == "2"
+    });
+    tokio::time::timeout(quick, sent)
+        .await
+        .expect("a question must not delay an edit");
+    assert!(ui.state.answer(asked).is_none());
+
+    // Now the edit has no answer either, and the app is gone.
+    let update = Arc::new(Notify::new());
+    rules.lock().unwrap().hold_updates = Some(update.clone());
+    edit_title(&mut ui, "Z-2", "On disk");
+    let stored = until(&mut ui, "on disk", |_| {
+        let left = store::unsent(&file).unwrap();
+        left.iter().any(|p| p.input["patch"]["title"] == "On disk")
+    });
+    tokio::time::timeout(quick, stored)
+        .await
+        .expect("a question must not delay SQLite");
+    drop(ui);
+    {
+        let mut r = rules.lock().unwrap();
+        (r.pause, r.hold_updates) = (None, None);
+    }
+    let mut ui = window(&login, &file);
+    until(&mut ui, "after the restart", |s| {
+        let i = s.db.issue("Z-2");
+        s.queued == 0
+            && i.is_some_and(|i| {
+                i.title == "On disk" && i.remote.as_ref().is_some_and(|r| r.rev == "2")
+            })
+    })
+    .await;
+    assert_eq!(
+        stack.op("issue.get", json!({"ref":"Z-2"})).await["title"],
+        "On disk"
+    );
+    question.notify_waiters();
+    update.notify_waiters();
+}
+
+/// The round that an Undo falls into fails. The screen shows the Undo anyway.
+#[tokio::test]
+async fn an_undo_shows_although_the_round_fails() {
+    let stack = Stack::new().await;
+    stack.issue("Alpha").await;
+    let (login, rules) = intercept(&stack).await;
+    let home = Temp::new();
+    let file = home.0.join("db");
+    let mut ui = window(&login, &file);
+    until(&mut ui, "snapshot", |s| s.db.issue("Z-1").is_some()).await;
+    until(&mut ui, "in sync", |s| !s.offline && s.queued == 0).await;
+    let gate = Arc::new(Notify::new());
+    rules.lock().unwrap().pause = Some(("/sync", gate.clone()));
+    wake(&mut ui);
+    until(&mut ui, "a pull", |_| rules.lock().unwrap().waiting > 0).await;
+    edit_title(&mut ui, "Z-1", "Never mind");
+    ui.state.apply(Act::Undo { sure: true });
+    until(&mut ui, "cancelled", |s| {
+        let toast = s.toast.as_ref();
+        toast.is_some_and(|t| t.text == "Unsent changes cancelled")
+    })
+    .await;
+    rules.lock().unwrap().block = Some("/sync");
+    gate.notify_waiters();
+    let shown = until(&mut ui, "undone", |s| {
+        s.db.issue("Z-1").unwrap().title == "Alpha"
+    });
+    tokio::time::timeout(Duration::from_secs(5), shown)
+        .await
+        .expect("an Undo must not wait for the network");
+    assert!(ui.state.offline);
+}
+
 #[tokio::test]
 async fn d_new_issue_with_a_link() {
     let stack = Stack::new().await;

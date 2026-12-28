@@ -1,5 +1,5 @@
 use super::*;
-use crate::state::{Act, State};
+use crate::state::{Act, Overlay, State};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -789,7 +789,7 @@ fn a_cleartext_server_gets_no_request() {
         client(),
         store,
         out,
-        Box::new(|| {}),
+        Arc::new(|| {}),
         chan::unbounded_channel().1,
         Arc::new(Notify::new()),
     );
@@ -2970,6 +2970,110 @@ fn a_whole_save_keeps_what_the_person_left_alone() {
     );
     // Null means empty, and the wire leaves an empty field out.
     assert!(second.input.get("target_date").is_none());
+}
+
+/// A refused edit without a word of the person in it is still theirs. A restart asks about each one.
+#[test]
+fn a_restart_asks_about_every_refused_edit() {
+    let (url, _fake) = serve();
+    let device = Device::new(&url);
+    let mut ui = window(&device);
+    wait(&mut ui, "the workspace", |s| !s.db.issues.is_empty());
+    drop(ui);
+
+    let whole = json!({"id": P1, "expected": "1", "name": "Mine"});
+    let edits = [
+        ("project.save", whole.clone()),
+        ("milestone.save", whole.clone()),
+        ("cycle.save", whole.clone()),
+        ("label.save", whole.clone()),
+        ("view.save", whole),
+        (
+            "issue.transition",
+            json!({"id": I1, "expected": "4", "status": "done"}),
+        ),
+        (
+            "issue.relate",
+            json!({"id": I1, "expected": "4", "to": I2, "relation": "blocks"}),
+        ),
+        ("event.undo", json!({"event_id": I9})),
+    ];
+    let mut store = Store::open(Some(&device.0.join("replica.sqlite3"))).unwrap();
+    for (op, input) in &edits {
+        let p = Pending {
+            key: (*op).into(),
+            op: (*op).into(),
+            input: input.clone(),
+            base_rev: "1".into(),
+        };
+        store.push(&p).unwrap();
+        let refused = json!({"code": "stale_revision", "current_rev": "2"});
+        store.conflict(&p, &refused).unwrap();
+    }
+    drop(store);
+
+    let mut ui = window(&device);
+    for (n, (op, _)) in edits.iter().enumerate() {
+        wait(
+            &mut ui,
+            op,
+            |s| matches!(&s.ov, Some(Overlay::Conflict(p)) if p.key == *op),
+        );
+        let words = words(&mut ui);
+        assert!(words.iter().any(|w| w == "Retry"), "{op}: {words:?}");
+        if *op == "cycle.save" {
+            assert!(words.iter().any(|w| w == "Save cycle “Mine”"), "{words:?}");
+        }
+        // The last ones are left without an answer.
+        if n < 5 {
+            ui.update(|s, tx| s.run(Act::CloseOverlay, tx));
+        } else {
+            break;
+        }
+    }
+    // The line is in order: with the text, the answers are on the disk.
+    ui.state.keep_draft("last", "x");
+    let end = Instant::now() + Wait::from_secs(10);
+    let store = Store::open(Some(&device.0.join("replica.sqlite3"))).unwrap();
+    while store.drafts().unwrap().is_empty() {
+        assert!(Instant::now() < end, "the answers are not on the disk");
+        std::thread::sleep(Wait::from_millis(5));
+    }
+    drop(ui);
+    let left: Vec<String> = store
+        .conflicts()
+        .unwrap()
+        .into_iter()
+        .map(|c| c.0)
+        .collect();
+    assert_eq!(left, ["issue.transition", "issue.relate", "event.undo"]);
+    let mut ui = window(&device);
+    wait(
+        &mut ui,
+        "the first one without an answer",
+        |s| matches!(&s.ov, Some(Overlay::Conflict(p)) if p.key == "issue.transition"),
+    );
+}
+
+#[test]
+fn two_refused_edits_do_not_hide_each_other() {
+    let (url, fake) = serve();
+    let device = Device::new(&url);
+    let mut ui = window(&device);
+    wait(&mut ui, "the workspace", |s| !s.db.issues.is_empty());
+    let denied = ("old-token".into(), "/issue.transition", 422, "invalid");
+    fake.lock().unwrap().denied.push(denied);
+    let live = ui.state.live.as_mut().unwrap();
+    let mut send = |id: &str, rev: &str| {
+        let input = json!({"id": id, "expected": rev, "status": "done"});
+        live.send("issue.transition", rev.into(), input)
+    };
+    let (first, second) = (send(I1, "4"), send(I2, "2"));
+    wait(&mut ui, "both", |s| {
+        let toast = s.toast.as_ref().map(|t| &t.act);
+        toast == Some(&crate::state::ToastAct::Retry(first.clone()))
+            && matches!(&s.ov, Some(Overlay::Conflict(p)) if p.key == second)
+    });
 }
 
 #[test]

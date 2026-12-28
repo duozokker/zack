@@ -549,9 +549,6 @@ fn list(s: &mut State, k: &K, shift: bool, tx: &mut Tx) -> bool {
         }
         K::Enter => go(s, Act::Open(cur)),
         K::Char("x" | "X") => go(s, Act::Pick(cur)),
-        K::Char("s" | "S") => go(s, Act::PropMenu(Prop::Status, cur)),
-        K::Char("p" | "P") => go(s, Act::PropMenu(Prop::Priority, cur)),
-        K::Char("a" | "A") => go(s, Act::PropMenu(Prop::Who, cur)),
         K::Char("f" | "F") if s.can_filter() => go(s, Act::FilterMenu),
         K::Char("v" | "V") if s.screen != Screen::Projects => go(s, Act::Board(!s.board)),
         _ => false,

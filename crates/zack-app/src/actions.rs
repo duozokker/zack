@@ -131,6 +131,7 @@ fn today(s: &State, on: &On) -> Vec<Row> {
         ..row(id, name, 1, Act::IssueMenu(p, ids.clone()))
     };
     out.extend([
+        choose("issue.status", "Status…", Prop::Status, Some("s")),
         choose("issue.priority", "Priority…", Prop::Priority, Some("p")),
         choose("issue.assign", "Assign to…", Prop::Who, Some("a")),
         choose("issue.move", "Move to project…", Prop::Project, None),
