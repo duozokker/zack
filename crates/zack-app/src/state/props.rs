@@ -4,14 +4,17 @@
 //! [`State::choices`] reads its rows from the workspace on every draw, so a tick shows at once and
 //! nothing in it can be out of date.
 use super::*;
-use crate::actions::{On, Row};
+use crate::actions::{self, On, Row};
 use chrono::{Datelike, Days, NaiveDate};
 use rune::{Key, KeyEvent};
+use std::sync::LazyLock;
 use zack_proto::when;
 
 /// A question the window can ask.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
+    /// Everything that can be done to the issues: right-click, and "More" in the bar.
+    Menu,
     /// Everything the issue does not have yet.
     More,
     Status,
@@ -40,6 +43,8 @@ pub enum Link {
 #[derive(Clone, Debug)]
 pub enum Do {
     Open(Kind, Vec<String>),
+    /// The menu, where the pointer is.
+    Menu(Vec<String>, [f32; 2]),
     /// The row of the open window with this `id`.
     Run(String),
     Status(Vec<String>, Stored),
@@ -106,6 +111,7 @@ impl Sheet {
     }
     pub fn title(&self) -> &'static str {
         match self.kind {
+            Kind::Menu => "Actions",
             Kind::More => "Add",
             Kind::Status => "Status",
             Kind::Priority => "Priority",
@@ -163,6 +169,9 @@ pub struct Choice {
     pub off: bool,
     /// A line above.
     pub line: bool,
+    /// The key that does the same, in Rune's spelling.
+    pub keys: Option<&'static str>,
+    pub danger: bool,
     pub act: Act,
 }
 impl From<Do> for Act {
@@ -185,6 +194,8 @@ impl Choice {
             has: Has::None,
             off: false,
             line: false,
+            keys: None,
+            danger: false,
             act: act.into(),
         }
     }
@@ -250,6 +261,26 @@ const WARN: i32 = 3;
 /// More issues than this do not help anybody to choose. Typing finds the rest.
 const SHOWN: usize = 50;
 
+/// Every row has an `id` of its own, and so has every value inside it. Nobody looks through more.
+const VALUES: usize = 200;
+fn value_id(row: &str, n: usize) -> Option<&'static str> {
+    static IDS: LazyLock<Vec<(&str, Vec<String>)>> = LazyLock::new(|| {
+        let rows = [
+            "issue.priority",
+            "issue.assign",
+            "issue.move",
+            "issue.labels",
+            "issue.due",
+            "issue.milestone",
+            "issue.cycle",
+        ];
+        let ids = |r: &str| (0..VALUES).map(|n| format!("{r}.{n}")).collect();
+        rows.map(|r| (r, ids(r))).into()
+    });
+    let (_, ids) = IDS.iter().find(|x| x.0 == row)?;
+    ids.get(n).map(String::as_str)
+}
+
 /// "Z-12", or "3 issues".
 pub fn what(ids: &[String]) -> String {
     match ids {
@@ -279,7 +310,7 @@ pub fn key(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     let mut go = |s: &mut State, id: &str| {
         s.pointer = false;
         tx.instant();
-        s.run(Act::Props(Do::Run(id.into())), tx);
+        pick(s, id, tx);
         true
     };
     match &e.key {
@@ -313,6 +344,12 @@ pub fn key(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
             }
             true
         }
+        // The same letters as outside of it.
+        Key::Text(t) if x.kind == Kind::Menu => {
+            let t = t.to_lowercase();
+            let row = list.iter().find(|c| !c.off && c.keys == Some(&*t));
+            row.is_none_or(|c| go(s, &c.id))
+        }
         Key::Text(t) if !typing => {
             let n = t.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
             if let Some(c) = n.filter(|n| *n < 9).and_then(|n| list.get(n)) {
@@ -325,159 +362,31 @@ pub fn key(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
+/// Runs the row of the open window with this `id`.
+pub fn pick(s: &mut State, id: &str, tx: &mut Tx) {
+    // What the menu has from other parts, a link to copy for example, needs the window for itself.
+    let other = match &s.ov {
+        Some(Overlay::Props(x)) if x.kind == Kind::Menu => {
+            let mut all = s.choices(x).into_iter();
+            all.find(|c| c.id == id && !c.off && !matches!(c.act, Act::Props(_)))
+        }
+        _ => None,
+    };
+    let act = match other {
+        Some(c) => {
+            s.ov = None;
+            c.act
+        }
+        None => Act::Props(Do::Run(id.into())),
+    };
+    s.run(act, tx);
+}
+
 /// The rows for right-click, Cmd K and keys.
 pub fn rows(s: &State, on: &On) -> Vec<Row> {
     let On::Issues(ids) = on else { return vec![] };
-    let list = s.settable(ids);
-    if list.is_empty() {
-        return vec![];
-    }
-    let ids: Vec<String> = list.iter().map(|i| i.id.clone()).collect();
-    let row = |id, name: &str, words, group, act| Row {
-        id,
-        name: name.into(),
-        words,
-        keys: None,
-        group,
-        danger: false,
-        act: Act::Props(act),
-        more: vec![],
-    };
-    let ask = |kind| Do::Open(kind, ids.clone());
-    let mut out = vec![
-        Row {
-            keys: Some("s"),
-            more: s
-                .statuses(&ids)
-                .into_iter()
-                .filter(|(_, why)| why.is_none())
-                .map(|(to, _)| {
-                    let id = match to {
-                        Stored::InProgress => "issue.status.working",
-                        Stored::Todo => "issue.status.todo",
-                        Stored::InReview => "issue.status.review",
-                        Stored::Backlog | Stored::Triage => "issue.status.backlog",
-                        Stored::Done => "issue.status.done",
-                        Stored::Canceled => "issue.status.canceled",
-                    };
-                    let words: &[&str] = match to {
-                        Stored::InProgress => &["start", "in progress", "in arbeit"],
-                        Stored::InReview => &["review", "prüfen"],
-                        Stored::Done => &["close", "finish", "erledigt", "fertig"],
-                        Stored::Canceled => &["cancel", "abbrechen"],
-                        _ => &[],
-                    };
-                    row(id, word(to), words, 1, Do::Status(ids.clone(), to))
-                })
-                .collect(),
-            ..row("issue.status", "Status", &["state"], 1, ask(Kind::Status))
-        },
-        Row {
-            keys: Some("l"),
-            ..row("issue.labels", "Labels…", &["tag"], 1, ask(Kind::Labels))
-        },
-        Row {
-            keys: Some("d"),
-            ..row(
-                "issue.due",
-                "Due date…",
-                &["deadline", "fällig", "datum", "termin"],
-                1,
-                ask(Kind::Due),
-            )
-        },
-    ];
-    if !s.milestones(&ids).is_empty() {
-        let act = ask(Kind::Milestone);
-        out.push(row(
-            "issue.milestone",
-            "Milestone…",
-            &["meilenstein"],
-            1,
-            act,
-        ));
-    }
-    if !s.cycles(&ids).is_empty() {
-        out.push(row(
-            "issue.cycle",
-            "Cycle…",
-            &["sprint", "zyklus"],
-            1,
-            ask(Kind::Cycle),
-        ));
-    }
-    if s.expiring(&ids) {
-        let act = Do::Keep(ids.clone());
-        out.push(row(
-            "issue.keep",
-            "Keep 7 days",
-            &["renew", "behalten"],
-            1,
-            act,
-        ));
-    }
-    if list.iter().all(|i| s.owns(i)) {
-        let all = list.iter().all(|i| i.private);
-        out.push(row(
-            "issue.private",
-            if all {
-                "Share with everyone"
-            } else {
-                "Make private"
-            },
-            &["private", "privat", "visible", "sichtbar"],
-            1,
-            Do::Private(ids.clone(), !all),
-        ));
-    }
-    if let [id] = &ids[..] {
-        let act = Do::Adding(id.clone());
-        out.push(row(
-            "issue.sub",
-            "Add sub-issue",
-            &["child", "unteraufgabe"],
-            2,
-            act,
-        ));
-    }
-    if s.may_link(&ids, &Kind::Parent).next().is_some() {
-        out.push(row(
-            "issue.parent",
-            "Make sub-issue of…",
-            &["parent"],
-            2,
-            ask(Kind::Parent),
-        ));
-    }
-    if list.iter().all(|i| !i.parent.is_empty()) {
-        out.push(row(
-            "issue.unparent",
-            "Remove from parent",
-            &[],
-            2,
-            Do::Parent(ids.clone(), String::new()),
-        ));
-    }
-    for (id, name, words, kind) in [
-        (
-            "issue.blocked_by",
-            "Blocked by…",
-            &["waits for", "blockiert"][..],
-            Kind::BlockedBy,
-        ),
-        ("issue.blocks", "Blocks…", &["blockiert"][..], Kind::Blocks),
-        (
-            "issue.duplicate",
-            "Duplicate of…",
-            &["same", "doppelt"][..],
-            Kind::Duplicate,
-        ),
-    ] {
-        if s.may_link(&ids, &kind).next().is_some() {
-            out.push(row(id, name, words, 2, ask(kind)));
-        }
-    }
-    out
+    let all = s.offers(ids).into_iter();
+    all.filter(|x| x.1.is_none()).map(|x| x.0).collect()
 }
 
 impl State {
@@ -665,11 +574,239 @@ impl State {
         }))
     }
 
+    /// Everything that can be done to the properties of these issues, and why not if it does not fit
+    /// all of them. Keys, menus and Cmd K have this one list.
+    fn offers(&self, ids: &[String]) -> Vec<(Row, Option<String>)> {
+        let list = self.settable(ids);
+        if list.is_empty() {
+            return vec![];
+        }
+        let one = list.len() == 1;
+        let ids: Vec<String> = list.iter().map(|i| i.id.clone()).collect();
+        type Words = &'static [&'static str];
+        let row = |id, name: &str, words: Words, group, act| Row {
+            id,
+            name: name.into(),
+            words,
+            keys: None,
+            group,
+            danger: false,
+            act: Act::Props(act),
+            more: vec![],
+        };
+        let ask = |kind| Do::Open(kind, ids.clone());
+        // With its values inside, so that "urgent" and "tomorrow" are found as well.
+        let choose = |id, name: &str, words: Words, keys, kind: Kind| {
+            let all = self.values(&kind, &ids, "").into_iter();
+            let all = all.filter(|c| !c.off && (c.has != Has::All || kind == Kind::Labels));
+            let more = all.enumerate().filter_map(|(n, c)| {
+                Some(Row {
+                    name: match c.has {
+                        Has::All => format!("Remove {}", c.text),
+                        _ => c.text,
+                    },
+                    act: c.act,
+                    ..row(value_id(id, n)?, "", &[], 1, ask(kind.clone()))
+                })
+            });
+            Row {
+                keys,
+                more: more.collect(),
+                ..row(id, name, words, 1, ask(kind.clone()))
+            }
+        };
+        let mut out = vec![];
+        let mut add = |r: Row, why: Option<&str>| out.push((r, why.map(String::from)));
+
+        let status = Row {
+            keys: Some("s"),
+            more: self
+                .statuses(&ids)
+                .into_iter()
+                .filter(|(_, why)| why.is_none())
+                .map(|(to, _)| {
+                    let id = match to {
+                        Stored::InProgress => "issue.status.working",
+                        Stored::Todo => "issue.status.todo",
+                        Stored::InReview => "issue.status.review",
+                        Stored::Backlog | Stored::Triage => "issue.status.backlog",
+                        Stored::Done => "issue.status.done",
+                        Stored::Canceled => "issue.status.canceled",
+                    };
+                    let words: &[&str] = match to {
+                        Stored::InProgress => &["start", "in progress", "in arbeit"],
+                        Stored::InReview => &["review", "prüfen"],
+                        Stored::Done => &["close", "finish", "erledigt", "fertig"],
+                        Stored::Canceled => &["cancel", "abbrechen"],
+                        _ => &[],
+                    };
+                    row(id, word(to), words, 1, Do::Status(ids.clone(), to))
+                })
+                .collect(),
+            ..row("issue.status", "Status", &["state"], 1, ask(Kind::Status))
+        };
+        add(status, None);
+        let words = &["priorität"];
+        let r = choose(
+            "issue.priority",
+            "Priority",
+            words,
+            Some("p"),
+            Kind::Priority,
+        );
+        add(r, None);
+        let words = &["owner", "person", "zuweisen"];
+        let r = choose("issue.assign", "Assign to", words, Some("a"), Kind::Who);
+        add(r, None);
+        let words = &["projekt", "verschieben"];
+        let r = choose("issue.move", "Move to project", words, None, Kind::Project);
+        let why = r.more.is_empty().then_some("There is no other project");
+        add(r, why);
+        let mut r = choose("issue.labels", "Labels", &["tag"], Some("l"), Kind::Labels);
+        let name = "Find or create a label…";
+        let find = row("issue.labels.find", name, &[], 1, ask(Kind::Labels));
+        r.more.push(find);
+        add(r, None);
+        let words = &["deadline", "fällig", "datum", "termin"];
+        let mut r = choose("issue.due", "Due date", words, Some("d"), Kind::Due);
+        r.more
+            .push(row("issue.due.day", "Another day…", &[], 1, ask(Kind::Due)));
+        add(r, None);
+
+        let project = self.common(&ids);
+        let words = &["meilenstein"];
+        let r = choose("issue.milestone", "Milestone", words, None, Kind::Milestone);
+        let why = match project {
+            None => Some("They are in different projects"),
+            Some("") => Some("Needs a project first"),
+            _ if self.milestones(&ids).is_empty() => Some("The project has no milestones"),
+            _ => None,
+        };
+        add(r, why);
+        let words = &["sprint", "zyklus"];
+        let r = choose("issue.cycle", "Cycle", words, None, Kind::Cycle);
+        let why = self
+            .cycles(&ids)
+            .is_empty()
+            .then_some("No cycle is planned");
+        add(r, why);
+        if self.expiring(&ids) {
+            let act = Do::Keep(ids.clone());
+            let words = &["renew", "behalten"];
+            add(row("issue.keep", "Keep 7 days", words, 1, act), None);
+        }
+        let all = list.iter().all(|i| i.private);
+        let name = if all {
+            "Share with everyone"
+        } else {
+            "Make private"
+        };
+        let words = &["private", "privat", "visible", "sichtbar"];
+        let act = Do::Private(ids.clone(), !all);
+        let why = match list.iter().all(|i| self.owns(i)) {
+            true => self.not_private(&ids, !all),
+            false => Some("Only who created it can change that".into()),
+        };
+        add(row("issue.private", name, words, 1, act), why.as_deref());
+
+        let words = &["child", "unteraufgabe"];
+        let act = Do::Adding(ids[0].clone());
+        let why = (!one).then_some("Only for one issue at a time");
+        add(row("issue.sub", "Add sub-issue", words, 2, act), why);
+        let none = |kind: &Kind| self.may_link(&ids, kind).next().is_none();
+        let nothing = "No issue fits";
+        let why = match project {
+            None => Some("They are in different projects"),
+            _ => none(&Kind::Parent).then_some(nothing),
+        };
+        let act = ask(Kind::Parent);
+        let name = "Make sub-issue of…";
+        add(row("issue.parent", name, &["parent"], 2, act), why);
+        if list.iter().all(|i| !i.parent.is_empty()) {
+            let act = Do::Parent(ids.clone(), String::new());
+            let name = "Remove from parent";
+            add(row("issue.unparent", name, &[], 2, act), None);
+        }
+        let words = &["waits for", "blockiert"];
+        let why = none(&Kind::BlockedBy).then_some(nothing);
+        let act = ask(Kind::BlockedBy);
+        add(row("issue.blocked_by", "Blocked by…", words, 2, act), why);
+        let why = none(&Kind::Blocks).then_some(nothing);
+        let act = ask(Kind::Blocks);
+        add(row("issue.blocks", "Blocks…", &["blockiert"], 2, act), why);
+        let why = match list.iter().any(|i| !i.duplicate.is_empty()) {
+            true if one => Some("Is a duplicate already"),
+            true => Some("One of them is a duplicate already"),
+            false => none(&Kind::Duplicate).then_some(nothing),
+        };
+        let words = &["same", "doppelt"];
+        let act = ask(Kind::Duplicate);
+        add(row("issue.duplicate", "Duplicate of…", words, 2, act), why);
+        out
+    }
+    /// The menu: every row there is for these issues, and gray in its place what does not fit all.
+    fn menu_of(&self, ids: &[String]) -> Vec<Choice> {
+        let on = On::Issues(ids.to_vec());
+        let all = actions::rows(self, &on).into_iter();
+        let mut rows: Vec<(Row, Option<String>)> = all.map(|r| (r, None)).collect();
+        let mut before: Option<(&str, u8)> = None;
+        for (r, why) in self.offers(ids) {
+            let (id, group) = (r.id, r.group);
+            if why.is_some() {
+                let last = before.filter(|b| b.1 == group);
+                let last = last.and_then(|b| rows.iter().position(|x| x.0.id == b.0));
+                let at = match last {
+                    Some(n) => n + 1,
+                    None => rows.partition_point(|x| x.0.group < group),
+                };
+                rows.insert(at, (r, why));
+            }
+            before = Some((id, group));
+        }
+        let mut group = None;
+        rows.into_iter()
+            .map(|(r, why)| {
+                let line = group.is_some_and(|g| g != r.group);
+                group = Some(r.group);
+                let c = Choice {
+                    line,
+                    keys: r.keys,
+                    danger: r.danger,
+                    ..Choice::new(r.id, Mark::None, r.name, r.act)
+                };
+                match why {
+                    Some(why) => c.off(why),
+                    None => c,
+                }
+            })
+            .collect()
+    }
+
     /// The rows of the window.
     pub fn choices(&self, x: &Sheet) -> Vec<Choice> {
-        let ids = &x.ids;
-        let list = self.settable(ids);
         let find = self.props.find.text.trim();
+        let mut out = self.values(&x.kind, &x.ids, find);
+        if x.kind == Kind::Labels
+            && find.is_empty()
+            && let Some(name) = self.draft(&self.words_of("label", &x.ids))
+            && !self.taken(&name, "")
+        {
+            // Typed before and not created. It is one press away, and in nobody's way.
+            out.push(Self::new_choice(&x.ids, &name).line());
+        }
+        out
+    }
+    fn new_choice(ids: &[String], name: &str) -> Choice {
+        let act = Do::NewLabel(ids.to_vec(), name.into());
+        let text = format!("New label “{name}”");
+        Choice::new("new", Mark::Icon("plus"), text, act)
+    }
+    /// What can be chosen for one property. `find` is what somebody typed to find it.
+    fn values(&self, kind: &Kind, ids: &[String], find: &str) -> Vec<Choice> {
+        if *kind == Kind::Menu {
+            return self.menu_of(ids);
+        }
+        let list = self.settable(ids);
         let low = find.to_lowercase();
         let count =
             |f: &dyn Fn(&Issue) -> bool| holds(list.iter().filter(|i| f(i)).count(), list.len());
@@ -677,13 +814,14 @@ impl State {
         if list.is_empty() {
             return vec![];
         }
-        match &x.kind {
+        match kind {
+            Kind::Menu => vec![],
             Kind::More => self.unset(ids, &list),
             Kind::Status => self
                 .statuses(ids)
                 .into_iter()
                 .map(|(to, why)| {
-                    let act = Do::Status(ids.clone(), to);
+                    let act = Do::Status(ids.to_vec(), to);
                     let mut c = Choice::new(to.wire(), Mark::Status(to), word(to), act)
                         .on(all(&|i| same(i.stored, to)));
                     c.line = to == Stored::Canceled;
@@ -696,7 +834,7 @@ impl State {
             Kind::Priority => (0..5u8)
                 .rev()
                 .map(|p| {
-                    let act = Act::Priority(ids.clone(), p);
+                    let act = Act::Priority(ids.to_vec(), p);
                     Choice::new(p.to_string(), Mark::Prio(p), PRIORITY[p as usize], act)
                         .on(all(&|i| i.prio == p))
                 })
@@ -710,7 +848,7 @@ impl State {
                     .filter(|w| w.human || self.db.agent(&w.id).is_some());
                 let mut out: Vec<Choice> = people
                     .map(|w| {
-                        let act = Act::Assign(ids.clone(), w.id.clone());
+                        let act = Act::Assign(ids.to_vec(), w.id.clone());
                         let c = Choice::new(&w.id, Mark::Badge(w.id.clone()), &w.name, act)
                             .on(all(&|i| i.who == w.id));
                         if private && !self.db.is_mine(&w.id) {
@@ -721,7 +859,7 @@ impl State {
                     })
                     .collect();
                 if list.iter().any(|i| !i.who.is_empty()) {
-                    let act = Do::Unassign(ids.clone());
+                    let act = Do::Unassign(ids.to_vec());
                     out.push(Choice::new("", Mark::Badge(String::new()), "Nobody", act).line());
                 }
                 out
@@ -731,13 +869,13 @@ impl State {
                     .db
                     .active()
                     .map(|p| {
-                        let act = Act::Move(ids.clone(), p.id.clone());
+                        let act = Act::Move(ids.to_vec(), p.id.clone());
                         Choice::new(&p.id, Mark::Bead(p.bead), &p.name, act)
                             .on(all(&|i| i.project == p.id))
                     })
                     .collect();
                 if list.iter().any(|i| !i.project.is_empty()) {
-                    let act = Act::Move(ids.clone(), String::new());
+                    let act = Act::Move(ids.to_vec(), String::new());
                     out.push(Choice::new("", Mark::None, "No project", act).line());
                 }
                 out
@@ -755,14 +893,12 @@ impl State {
                             &l.id,
                             Mark::Tick,
                             &l.name,
-                            Do::Label(ids.clone(), l.name.clone()),
+                            Do::Label(ids.to_vec(), l.name.clone()),
                         )
                     })
                     .collect();
                 if !find.is_empty() && !self.taken(find, "") {
-                    let act = Do::NewLabel(ids.clone(), find.into());
-                    let text = format!("New label “{find}”");
-                    out.push(Choice::new("new", Mark::Icon("plus"), text, act));
+                    out.push(Self::new_choice(ids, find));
                 }
                 out
             }
@@ -789,14 +925,14 @@ impl State {
                     .milestones(ids)
                     .into_iter()
                     .map(|m| {
-                        let act = Do::Milestone(ids.clone(), m.id.clone());
+                        let act = Do::Milestone(ids.to_vec(), m.id.clone());
                         Choice::new(&m.id, Mark::Icon("milestone"), &m.name, act)
                             .note(&m.date)
                             .on(all(&|i| i.milestone == m.id))
                     })
                     .collect();
                 if list.iter().any(|i| !i.milestone.is_empty()) {
-                    let act = Do::Milestone(ids.clone(), String::new());
+                    let act = Do::Milestone(ids.to_vec(), String::new());
                     out.push(Choice::new("", Mark::None, "No milestone", act).line());
                 }
                 out
@@ -806,20 +942,20 @@ impl State {
                     .cycles(ids)
                     .into_iter()
                     .map(|c| {
-                        let act = Do::Cycle(ids.clone(), c.id.clone());
+                        let act = Do::Cycle(ids.to_vec(), c.id.clone());
                         Choice::new(&c.id, Mark::Icon("cycle"), &c.name, act)
                             .note(&c.dates)
                             .on(all(&|i| i.cycle == c.id))
                     })
                     .collect();
                 if list.iter().any(|i| !i.cycle.is_empty()) {
-                    let act = Do::Cycle(ids.clone(), String::new());
+                    let act = Do::Cycle(ids.to_vec(), String::new());
                     out.push(Choice::new("", Mark::None, "No cycle", act).line());
                 }
                 out
             }
             Kind::Private => {
-                let act = Do::Private(ids.clone(), false);
+                let act = Do::Private(ids.to_vec(), false);
                 let c = Choice::new("share", Mark::Icon("users"), "Share with everyone", act);
                 vec![match self.not_private(ids, false) {
                     Some(why) => c.off(why),
@@ -828,7 +964,7 @@ impl State {
             }
             kind => {
                 let act = |to: &Issue| {
-                    let (from, to) = (ids.clone(), vec![to.id.clone()]);
+                    let (from, to) = (ids.to_vec(), vec![to.id.clone()]);
                     match kind {
                         Kind::Parent => Do::Parent(from, to[0].clone()),
                         Kind::BlockedBy => Do::Relate {
@@ -985,11 +1121,53 @@ impl State {
             .map(|c| c.id.clone())
     }
 
+    // ── Half typed ─────────────────────────────────────────────────────────
+
+    /// Where unfinished words are kept: under the first issue they are for, by the `id` that stays.
+    fn words_of(&self, what: &str, ids: &[String]) -> String {
+        let first = ids.first().map_or("", String::as_str);
+        let i = self.db.issue(first).and_then(|i| i.remote.as_ref());
+        format!("{what}/{}", i.map_or(first, |r| &r.id))
+    }
+    /// The title of a sub-issue somebody began under `id` and did not add.
+    pub fn begun(&self, id: &str) -> Option<String> {
+        self.draft(&self.words_of("sub", &[id.to_string()]))
+    }
+    /// With every letter, because any press may lead away from the field.
+    pub fn keep_begun(&mut self) {
+        let Some(id) = self.props.adding.clone() else {
+            return;
+        };
+        let text = self.props.sub.text.clone();
+        let text = if text.trim().is_empty() { "" } else { &*text };
+        self.keep_draft(&self.words_of("sub", &[id]), text);
+    }
+    /// The name of a label nobody has yet. Text that finds one was only a search.
+    pub fn keep_label(&mut self) {
+        let Some(Overlay::Props(x)) = &self.ov else {
+            return;
+        };
+        if x.kind != Kind::Labels {
+            return;
+        }
+        let key = self.words_of("label", &x.ids);
+        let text = self.props.find.text.trim().to_string();
+        let low = text.to_lowercase();
+        let mut all = self.db.labels.iter();
+        let found = all.any(|l| l.name.to_lowercase().contains(&low));
+        self.keep_draft(&key, if found { "" } else { &text });
+    }
+
     // ── Writing ────────────────────────────────────────────────────────────
 
     pub(super) fn props(&mut self, act: Do) {
         match act {
             Do::Open(kind, ids) => self.open_sheet(kind, ids),
+            Do::Menu(ids, [x, y]) => {
+                self.ov = None;
+                self.open_sheet(Kind::Menu, ids);
+                self.props.at = Some([x, y, 0.0, 0.0]);
+            }
             Do::Run(id) => self.run_choice(&id),
             Do::Status(ids, to) => self.write_status(ids, to),
             Do::Unassign(ids) => {
@@ -1049,7 +1227,7 @@ impl State {
                     self.apply(Act::Open(id.clone()));
                 }
                 if self.props.adding.as_ref() != Some(&id) {
-                    self.props.sub.clear();
+                    self.props.sub = TextEdit::new(self.begun(&id).unwrap_or_default());
                 }
                 self.props.adding = Some(id);
                 self.focus = Some("sub-title");
@@ -1065,19 +1243,42 @@ impl State {
     }
 
     /// Status, priority, person and project open here too, from wherever they are asked for.
-    pub(super) fn props_menu(&mut self, p: Prop, ids: &[String], _anchor: &str) -> bool {
+    pub(super) fn props_menu(&mut self, p: Prop, ids: Vec<String>) {
         let kind = match p {
             Prop::Status => Kind::Status,
             Prop::Priority => Kind::Priority,
             Prop::Who => Kind::Who,
             Prop::Project => Kind::Project,
-            _ => return false,
+            // Those of a project.
+            Prop::Lead | Prop::Target => return,
         };
-        self.open_sheet(kind, ids.to_vec());
-        true
+        if !ids.is_empty() {
+            self.open_sheet(kind, ids);
+        }
+    }
+    /// After news: a window stays open only for issues that are still there.
+    pub(super) fn props_tidy(&mut self) {
+        let Some(Overlay::Props(x)) = &mut self.ov else {
+            return;
+        };
+        let menu = x.kind == Kind::Menu;
+        let db = &self.db;
+        let here = |id: &String| db.issue(id).is_some_and(|i| menu || !i.draft);
+        x.ids.retain(here);
+        if x.ids.is_empty() {
+            self.ov = None;
+            self.say(
+                "Menu closed. What it was for is no longer here.",
+                ToastAct::None,
+            );
+        }
     }
     fn open_sheet(&mut self, kind: Kind, ids: Vec<String>) {
-        let ids = self.those(ids, |_| true);
+        // The menu of a draft has its yes and its no.
+        let ids = match kind {
+            Kind::Menu => ids,
+            _ => self.those(ids, |_| true),
+        };
         if ids.is_empty() {
             return self.say("Approve the draft first", ToastAct::None);
         }
@@ -1133,6 +1334,9 @@ impl State {
                 Kind::Priority => "bulk-Priority",
                 Kind::Who => "bulk-Who",
                 Kind::Project => "bulk-Project",
+                Kind::Labels => "bulk-issue.labels",
+                Kind::Due => "bulk-issue.due",
+                Kind::Menu => "bulk-more",
                 _ => "capsule",
             }
             .into();
@@ -1287,10 +1491,7 @@ impl State {
 
     /// The labels of an issue as the server wants them: all of them, by `id`.
     fn label_patch(&self, names: impl Iterator<Item = String>) -> Value {
-        let id = |n: String| {
-            let label = self.db.labels.iter().find(|l| l.name == n);
-            label.map(|l| l.id.clone())
-        };
+        let id = |n: String| self.db.label_ids.get(&n);
         json!({"labels": names.filter_map(id).collect::<Vec<_>>()})
     }
     fn set_label(&mut self, ids: Vec<String>, name: &str) {
@@ -1380,6 +1581,7 @@ impl State {
             self.send("issue.update", remote, json!({ "patch": patch }));
         }
         self.props.find.clear();
+        self.keep_draft(&self.words_of("label", &ids), "");
         if let Some(Overlay::Props(x)) = &mut self.ov {
             x.sel = Some(id);
         }
@@ -1634,7 +1836,9 @@ impl State {
         }
         let input = json!({"id": key, "mode": zack_proto::Mode::Commit, "fields": fields});
         self.send("issue.create", None, input);
+        // It is in the list and on its way, so the field is for the next one.
         self.props.sub.clear();
+        self.keep_draft(&self.words_of("sub", &[id.to_string()]), "");
         self.focus = Some("sub-title");
     }
 }

@@ -1,12 +1,14 @@
 //! Properties in the inspector, and the window that changes them.
 use super::inspector::{line, section};
 use super::overlays::{close, grow};
+use super::palette::keycaps;
 use super::widgets::*;
 use crate::icons;
 use crate::model::*;
 use crate::state::props::{self, Choice, Do, Has, Kind, Link, Mark, Sheet};
 use crate::state::{Act, Overlay, State};
-use rune::{Align, Color, El, Icon, ScrollSpec, Side as Edge, col, el, row, text_input};
+use rune::{Align, Color, El, Icon, ScrollSpec, Side as Edge, Tx, col, el, row, text_input};
+use zack_proto::when;
 
 /// Three quarters full: done, except for somebody's look at it.
 static RING_REVIEW: Icon = Icon {
@@ -222,7 +224,8 @@ pub fn subs(s: &State, i: &Issue) -> Option<El> {
 fn children(s: &State, i: &Issue) -> Option<El> {
     let t = &s.t;
     let adding = s.props.adding.as_ref() == Some(&i.id);
-    if i.subs.is_empty() && !adding {
+    let begun = s.begun(&i.id).filter(|_| !i.draft);
+    if i.subs.is_empty() && !adding && begun.is_none() {
         return None;
     }
     let mut subs: Vec<&Issue> = i.subs.iter().filter_map(|x| s.db.issue(x)).collect();
@@ -256,6 +259,7 @@ fn children(s: &State, i: &Issue) -> Option<El> {
             .placeholder("Title, Enter adds it", t.ink3)
             .color(t.ink)
             .on_edit(|s: &mut State| &mut s.props.sub)
+            .on_input_change(|s: &mut State, _| s.keep_begun())
             .on_submit(move |s: &mut State, tx| {
                 tx.instant();
                 s.run(Act::Props(Do::AddSub(add.clone())), tx);
@@ -281,9 +285,18 @@ fn children(s: &State, i: &Issue) -> Option<El> {
             .radius(6.0)
             .hover_fill(t.hover)
             .child(ic(&icons::PLUS, 14.0, t.ink3))
-            .child(txt("Add sub-issue", BODY, t.ink3))
-            .role("button")
-            .label("Add sub-issue");
+            .role("button");
+        // A title somebody began here waits where it was typed.
+        let e = match begun {
+            Some(title) => e
+                .label(format!("Go on with {title}, not added yet"))
+                .child(cut(title, BODY, t.ink2))
+                .child(gap())
+                .child(txt("Not added yet", META, t.ink3)),
+            None => e
+                .label("Add sub-issue")
+                .child(txt("Add sub-issue", BODY, t.ink3)),
+        };
         focusable(e.on_press(on(Act::Props(Do::Adding(id)))), t)
     });
     Some(e)
@@ -359,13 +372,32 @@ fn relations(s: &State, i: &Issue) -> Option<El> {
 const ROWS: f32 = 332.0;
 /// And without one: enough for everything the `+` can offer.
 const ALL: f32 = 460.0;
+/// The menu in full. In a low window it scrolls.
+const MENU: f32 = 720.0;
+
+/// Right-click on `e`, and Shift F10 or the menu key on it: everything that can be done to `ids`.
+pub fn menu(e: El, ids: impl Fn(&State) -> Vec<String> + 'static) -> El {
+    e.on_secondary_press(move |s: &mut State, at, tx: &mut Tx| {
+        s.pointer = !tx.by_keys();
+        let ids = ids(s);
+        s.run(Act::Props(Do::Menu(ids, [at.x, at.y])), tx);
+    })
+}
 
 /// A list to choose from under the thing it changes, with a field when typing helps.
 pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
     let t = &s.t;
     let list = s.choices(x);
     let chosen = s.chosen(x, &list);
-    let many = (x.ids.len() > 1).then(|| txt(props::what(&x.ids), num(META), t.ink3));
+    let menu = x.kind == Kind::Menu;
+    // The selection and the open issue can be two different ones, so it says which it is for.
+    let whom = props::what(&x.ids);
+    let (title, whom) = match x.kind {
+        Kind::Menu => (whom.as_str(), None),
+        // A label is the same for all issues.
+        Kind::Rename(_) => (x.title(), None),
+        _ => (x.title(), Some(txt(&whom, num(META), t.ink3))),
+    };
     let typing = x.field();
     // A window with a field keeps its width while the rows change with every letter.
     let wide: f32 = match x.kind {
@@ -382,6 +414,7 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
             .autofocus()
             .on_edit(|s: &mut State| &mut s.props.find)
             .on_input_change(|s: &mut State, _| {
+                s.keep_label();
                 // The best hit is the one Enter takes.
                 if let Some(Overlay::Props(x)) = &mut s.ov {
                     x.sel = None;
@@ -395,7 +428,7 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
                 .items_center()
                 .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
                 .child(input.grow(1.0).min_w(0.0))
-                .children(many),
+                .children(whom),
         );
     } else {
         e = e.child(
@@ -404,8 +437,8 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
                 .pt(10.0)
                 .pb(2.0)
                 .gap(8.0)
-                .child(cut(x.title(), META, t.ink3).grow(1.0))
-                .children(many),
+                .child(cut(title, META, t.ink3).grow(1.0))
+                .children(whom),
         );
     }
     let rows = if list.is_empty() {
@@ -419,7 +452,7 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
                 let line = c
                     .line
                     .then(|| hair(t.line).my(4.0).key(format!("above-{}", c.id)));
-                let digit = (typing.is_none() && n < 10).then_some(n);
+                let digit = (typing.is_none() && !menu && n < 10).then_some(n);
                 line.into_iter().chain([choice(s, x, c, sel, digit)])
             })
             .collect()
@@ -428,30 +461,41 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
         col()
             .key("choices")
             .padding(4.0)
-            .max_h(if typing.is_some() { ROWS } else { ALL })
+            .max_h(match x.kind {
+                Kind::Menu => MENU.min(size.1 - 80.0),
+                _ if typing.is_some() => ROWS,
+                _ => ALL,
+            })
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .children(rows),
     );
     let anchor = x.anchor.clone();
     // The buttons of a selection sit inside its bar, and the bar is raised too.
-    let gap = match anchor.starts_with("bulk-") {
-        true => 12.0,
-        false => 4.0,
+    let gap = match anchor.as_str() {
+        // As high as the bar itself.
+        "bulk-more" => 4.0,
+        a if a.starts_with("bulk-") => 12.0,
+        _ => 4.0,
     };
     let e = overlay(t, e)
         .raise()
         .role("menu")
-        .label(x.title())
+        .label(format!("{}, {}", x.title(), props::what(&x.ids)))
         .modal_tx(true, close)
         .on_layout_tx(move |s: &mut State, [x, y, ..], tx| {
             if s.props.top.is_none() {
                 s.props.top = Some([x, y]);
             }
             if s.props.at.is_none() {
-                tx.read_layout(anchor.clone(), |s: &mut State, at, _| {
-                    // Opened by a key from something that is not in sight.
-                    s.props.at = Some(at.unwrap_or([300.0, 120.0, 280.0, 0.0]));
+                tx.read_layout(anchor.clone(), |s: &mut State, at, tx| {
+                    s.props.at = at;
+                    if at.is_none() {
+                        // A key opened it, and the bar has no button for that or no room for it.
+                        tx.read_layout("capsule", |s: &mut State, at, _| {
+                            s.props.at = Some(at.unwrap_or([300.0, 120.0, 280.0, 0.0]));
+                        });
+                    }
                 });
             }
         });
@@ -470,8 +514,12 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
 
 /// Says what to do when there is nothing to choose.
 fn nothing(s: &State, x: &Sheet) -> &'static str {
-    let typed = !s.props.find.text.trim().is_empty();
+    let text = s.props.find.text.trim();
+    let typed = !text.is_empty();
+    // Read as if it were long ago, a day that is over is a day too.
+    let long_ago = chrono::NaiveDate::from_ymd_opt(2000, 1, 1).unwrap_or_default();
     match x.kind {
+        Kind::Due if when::find(text, long_ago).is_some() => "That day is over",
         Kind::Due => "No day in that. Try friday or 9 jan",
         Kind::Labels => "No labels yet. Type a name to create one",
         Kind::Rename(_) => "Type the new name",
@@ -482,7 +530,11 @@ fn nothing(s: &State, x: &Sheet) -> &'static str {
 
 fn choice(s: &State, x: &Sheet, c: &Choice, sel: bool, digit: Option<usize>) -> El {
     let t = &s.t;
-    let ink = if c.off { t.ink3 } else { t.ink };
+    let ink = match c.off {
+        true => t.ink3,
+        false if c.danger => t.needs.ink,
+        false => t.ink,
+    };
     let mark = match &c.mark {
         Mark::None => None,
         Mark::Icon(name) => Some(ic(icon_of(name), 16.0, t.ink3)),
@@ -505,7 +557,7 @@ fn choice(s: &State, x: &Sheet, c: &Choice, sel: bool, digit: Option<usize>) -> 
     };
     let mark = mark.map(|m| if c.off { m.opacity(0.5) } else { m });
     // A reason is a sentence. It stands below, or it would leave no room for the name.
-    let below = c.off && matches!(x.kind, Kind::More | Kind::Private);
+    let below = c.off && matches!(x.kind, Kind::Menu | Kind::More | Kind::Private);
     let mut e = row().px(8.0).gap(10.0).items_center().radius(6.0);
     e = if below { e.py(6.0) } else { e.h(32.0) };
     e = match (c.off, sel) {
@@ -526,6 +578,8 @@ fn choice(s: &State, x: &Sheet, c: &Choice, sel: bool, digit: Option<usize>) -> 
     };
     if c.has == Has::All && c.mark != Mark::Tick {
         e = e.child(ic(&icons::CHECK, 14.0, t.ink3));
+    } else if let Some(keys) = c.keys.filter(|_| !c.off) {
+        e = e.child(row().gap(4.0).children(keycaps(t, keys)));
     } else if let Some(n) = digit.filter(|_| !c.off) {
         e = e.child(txt(n.to_string(), num(KEY), t.ink3));
     }
@@ -567,7 +621,14 @@ fn choice(s: &State, x: &Sheet, c: &Choice, sel: bool, digit: Option<usize>) -> 
     if c.off {
         e.disabled(true)
     } else {
-        e.on_press(on(Act::Props(Do::Run(c.id.clone()))))
+        let id = c.id.clone();
+        e.on_press(move |s: &mut State, tx: &mut Tx| {
+            s.pointer = !tx.by_keys();
+            if tx.by_keys() {
+                tx.instant();
+            }
+            props::pick(s, &id, tx);
+        })
     }
 }
 /// Some of the issues have it: the same box with a dash.

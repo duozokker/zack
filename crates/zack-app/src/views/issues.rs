@@ -1,9 +1,9 @@
 //! All Issues and My Issues: list, board, filters, selection.
 use super::lists;
 use super::widgets::*;
-use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
+use crate::state::props::{self, Do};
 use crate::state::{Act, Prop, Screen, State};
 use crate::theme::Tokens;
 use rune::{Cx, El, col, el, row};
@@ -253,6 +253,8 @@ fn open(id: String) -> impl Fn(&mut State, &mut rune::Tx) + 'static {
     }
 }
 
+/// More labels than this are a number in the list. The issue itself shows all of them.
+const LABELS: usize = 3;
 pub fn issue_row(s: &State, i: &Issue) -> El {
     let t = &s.t;
     let (cur, sel) = (s.cur == i.id, s.sel.contains(&i.id));
@@ -299,7 +301,8 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
                 .items_center()
                 .child(number(t, i, META, t.ink3)),
         )
-        .child(cut(&i.title, style, ink));
+        // However long the labels are, the title is what the row is about.
+        .child(cut(&i.title, style, ink).min_w_frac(0.4));
     if i.draft {
         e = e.child(txt(format!("by {}", s.db.name(&i.who)), META, t.ink3));
     }
@@ -307,7 +310,22 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
     if i.draft {
         e = e.child(approve(s, i));
     } else {
-        e = e.children(i.labels.iter().map(|l| tag(t, l)));
+        let more = i.labels.len().saturating_sub(LABELS);
+        let few = i.labels.iter().take(LABELS);
+        // They give way before the title does.
+        e = e.children(few.map(|l| {
+            row()
+                .h(20.0)
+                .px(6.0)
+                .min_w(24.0)
+                .max_w(160.0)
+                .shrink()
+                .items_center()
+                .radius(4.0)
+                .border(1.0, t.line)
+                .child(cut(l, META, t.ink3))
+        }));
+        e = e.children((more > 0).then(|| txt(format!("+{more}"), num(META), t.ink3)));
     }
     if let Some((n, st)) = i.pr {
         e = e.child(pr_chip(t, n, st, false));
@@ -502,12 +520,12 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
 
 /// What a right-click on a row is about: the whole selection, when the row is part of it.
 fn menu(e: El, id: String) -> El {
-    actions::menu(e, move |s| {
-        On::Issues(if s.sel.contains(&id) {
+    super::props::menu(e, move |s| {
+        if s.sel.contains(&id) {
             s.sel.iter().cloned().collect()
         } else {
             vec![id.clone()]
-        })
+        }
     })
 }
 
@@ -517,6 +535,8 @@ fn capsule(s: &State) -> El {
     let b = |l: &str, p: Prop| {
         button(t, Kind::Quiet, None, l, "", Act::BulkMenu(p)).key(format!("bulk-{p:?}"))
     };
+    let ids = s.sel.iter().cloned().collect();
+    let more = Act::Props(Do::Open(props::Kind::Menu, ids));
     let bar = row()
         .key("capsule")
         .h(44.0)
@@ -531,6 +551,14 @@ fn capsule(s: &State) -> El {
         .child(b("Assign", Prop::Who))
         .child(b("Priority", Prop::Priority))
         .child(b("Project", Prop::Project))
+        // As high as the bar, so that the menu stands above it.
+        .child(
+            row()
+                .key("bulk-more")
+                .h(44.0)
+                .items_center()
+                .child(icon_button(t, &icons::MORE, "More", more)),
+        )
         .child(icon_button(
             t,
             &icons::X,

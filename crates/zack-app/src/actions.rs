@@ -1,9 +1,7 @@
 //! Every action exists once, as a [`Row`]. Right-click, Cmd K and one key read the same rows.
 //!
 //! Each part writes its rows in its own `state/<part>.rs`. This file only puts them together.
-use crate::state::{
-    Act, Prop, Screen, State, capture, history, lists, palette, plan, proposals, props,
-};
+use crate::state::{Act, Screen, State, capture, history, lists, palette, plan, proposals, props};
 use rune::El;
 
 /// What an action is about. The strings are the `id` of the thing in [`crate::model::Db`].
@@ -129,24 +127,6 @@ fn today(s: &State, on: &On) -> Vec<Row> {
             });
         }
     }
-    // A draft only waits for a yes or a no.
-    let ids: Vec<String> = found
-        .iter()
-        .filter(|i| !i.draft)
-        .map(|i| i.id.clone())
-        .collect();
-    if ids.is_empty() {
-        return out;
-    }
-    let choose = |id, name, p, keys| Row {
-        keys,
-        ..row(id, name, 1, Act::IssueMenu(p, ids.clone()))
-    };
-    out.extend([
-        choose("issue.priority", "Priority…", Prop::Priority, Some("p")),
-        choose("issue.assign", "Assign to…", Prop::Who, Some("a")),
-        choose("issue.move", "Move to project…", Prop::Project, None),
-    ]);
     out
 }
 

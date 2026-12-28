@@ -260,3 +260,99 @@ async fn a_new_name_leaves_the_label_its_colour() {
     })
     .await;
 }
+
+/// Five picked issues, two of them with the value already. One undo brings all of them back, and
+/// nothing is said to have failed.
+#[tokio::test]
+async fn an_undo_does_not_stumble_over_what_was_right_already() {
+    let stack = Stack::new().await;
+    let home = Temp::new();
+    let names = ["One", "Two", "Three", "Four", "Five"];
+    shop(&stack, &names).await;
+    let mut ui = window(&stack, &home).await;
+    until(&mut ui, "five issues", async |s| s.db.issues.len() == 5).await;
+    let all = ids(&["Z-1", "Z-2", "Z-3", "Z-4", "Z-5"]);
+    let as_before = "priority=(ARRAY['urgent','high','high','medium','medium'])[i.number]::text";
+    for (id, prio) in all.iter().zip([4, 3, 3, 2, 2]) {
+        ui.state.apply(Act::Priority(vec![id.clone()], prio));
+    }
+    until(&mut ui, "five priorities", async |_| {
+        count(&stack, as_before).await == 5
+    })
+    .await;
+    settled(&stack, &mut ui, "the start").await;
+
+    ui.state.apply(Act::Priority(all.clone(), 2));
+    until(&mut ui, "all medium", async |_| {
+        count(&stack, "priority='medium'").await == 5
+    })
+    .await;
+    settled(&stack, &mut ui, "all medium").await;
+    ui.state.apply(Act::Undo { sure: true });
+    until(&mut ui, "all as before", async |s| {
+        let said = s.toast.as_ref().map_or("", |t| t.text.as_str());
+        assert!(!said.starts_with("Could not undo"), "{said}");
+        count(&stack, as_before).await == 5
+    })
+    .await;
+    settled(&stack, &mut ui, "the undo").await;
+    let said = ui.state.toast.as_ref().map(|t| t.text.clone());
+    assert!(said.is_none_or(|t| !t.starts_with("Could not undo")));
+}
+
+/// Half a title is on this device before anybody pressed Enter.
+#[tokio::test]
+async fn half_a_title_is_still_there_after_a_restart() {
+    let stack = Stack::new().await;
+    let home = Temp::new();
+    shop(&stack, &["One", "Two"]).await;
+    let (key, tokens) = stack.desktop().await;
+    let login = zack_app::sync::Login {
+        origin: stack.origin.clone(),
+        token: text(&tokens["access_token"]).into(),
+        key: Some(key),
+        profile: None,
+    };
+    let file = home.0.join("replica.sqlite3");
+    let start = || {
+        let handle = zack_app::sync::start(login.clone(), Some(file.clone()), || {}).unwrap();
+        let env = rune::Env::new(true, 1.);
+        let mut ui = Window::new(
+            State::live(handle),
+            zack_app::views::view,
+            (1440., 900.),
+            env,
+        );
+        ui.hooks.on_key_capture = Some(zack_app::keys::capture);
+        ui
+    };
+    let draw = |ui: &mut Window| (0..3).for_each(|_| ui.frame(1. / 60.));
+    let mut ui = start();
+    until(&mut ui, "two issues", async |s| s.db.issues.len() == 2).await;
+    ui.update(|s, tx| s.run(Act::Props(Do::Adding("Z-1".into())), tx));
+    draw(&mut ui);
+    for c in "Half".chars() {
+        let key = rune::Key::Text(c.into());
+        let mods = rune::Mods::default();
+        ui.key(rune::KeyEvent { key, mods });
+        draw(&mut ui);
+    }
+    assert_eq!(ui.state.begun("Z-1").as_deref(), Some("Half"));
+    drop(ui);
+
+    let mut ui = start();
+    until(&mut ui, "the half title", async |s| {
+        s.db.issues.len() == 2 && s.begun("Z-1").is_some()
+    })
+    .await;
+    assert_eq!(ui.state.begun("Z-1").as_deref(), Some("Half"));
+    assert_eq!(ui.state.begun("Z-2"), None);
+    ui.state.apply(Act::Props(Do::Adding("Z-1".into())));
+    assert_eq!(ui.state.props.sub.text, "Half");
+    ui.state.apply(Act::Props(Do::AddSub("Z-1".into())));
+    until(&mut ui, "the sub-issue", async |s| {
+        s.queued == 0 && count(&stack, "parent_id IS NOT NULL AND title='Half'").await == 1
+    })
+    .await;
+    assert_eq!(ui.state.begun("Z-1"), None);
+}
