@@ -300,6 +300,7 @@ fn a_comment_that_was_sent_is_not_kept() {
     ui.click("comment");
     ui.keys("done");
     ui.send();
+    ui.draw();
     ui.run(Act::Close);
     ui.run(Act::Open(first()));
     assert_eq!(ui.state().comment.text, "");
