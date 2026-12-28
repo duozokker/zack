@@ -95,8 +95,7 @@ async fn serve() -> Result<(), String> {
         .map_err(|error| format!("migration failed: {error}"))?;
     vault::check_root(&pool, &root, workspace).await?;
     pool.close().await;
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(24)
+    let pool = zack_server::pool::runtime()
         .connect(&url)
         .await
         .map_err(|_| "database unavailable")?;
