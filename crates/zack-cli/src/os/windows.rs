@@ -13,6 +13,7 @@ use tokio::{
 };
 
 mod channel;
+mod click;
 mod clients;
 pub(crate) mod files;
 mod process;
@@ -23,6 +24,7 @@ mod terminal;
 pub use channel::{
     Line, Listener, accept, answers, bind, connect, finish, listener_at, same_user, unbind,
 };
+pub use click::double_click;
 pub use clients::{WRAPPERS, lived, machine_id, program_in};
 pub use files::{canonicalize, identity};
 pub use process::{

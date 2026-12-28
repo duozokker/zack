@@ -6,7 +6,7 @@ use std::{
     fs,
     io::{self, Read, Write},
     path::Path,
-    os::windows::io::AsRawHandle,
+    os::windows::{io::AsRawHandle, process::CommandExt},
     process::{Command, exit},
     sync::atomic::{AtomicBool, Ordering},
     thread::sleep,
@@ -67,6 +67,11 @@ fn main() {
     if let Ok(part) = fs::read_to_string(part) {
         let part: Vec<&str> = part.lines().collect();
         match part[0] {
+            "app" => {
+                let exe = env::current_exe().unwrap();
+                fs::write(exe.with_extension("started"), "").unwrap();
+                wait(5000);
+            }
             "hook" => hook(part[1], part.get(2).unwrap_or(&"")),
             "claude" => claude(part[1], part[2], &args),
             other => panic!("{other}"),
@@ -101,10 +106,25 @@ fn main() {
             fs::write(&args[1], text).unwrap();
         }
         "type" => type_to(&args[1], &args[2..]),
+        "alone" => without_a_console(&args[1..]),
+        "loud" => {
+            let mut child = Command::new(env::current_exe().unwrap());
+            let mut child = child.arg("run").spawn().unwrap();
+            wait(1500);
+            child.kill().unwrap();
+        }
         "run" => wait(300_000),
         "end" => {}
         other => panic!("{other}"),
     }
+}
+/// Runs a program that has no console and gives none to what it starts. So every program for the
+/// console that nobody told to be quiet opens a window.
+fn without_a_console(program: &[String]) {
+    const DETACHED_PROCESS: u32 = 8;
+    let mut command = Command::new(&program[0]);
+    command.args(&program[1..]).creation_flags(DETACHED_PROCESS);
+    exit(command.status().unwrap().code().unwrap());
 }
 /// Runs a program in this console, types this once nothing is shown any more, and says what the
 /// console shows at the end.

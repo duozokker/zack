@@ -33,11 +33,12 @@ jobs:
       - run: cargo test --locked -p zack-cli --lib --no-fail-fast
       - run: cargo test --locked -p zack-cli --test cli_flows --no-fail-fast
         if: ${{ !cancelled() }}
+      - run: cargo test --locked -p zack-cli --test way_out --no-fail-fast
+        if: ${{ !cancelled() }}
       # The other lint job never sees the files for Windows.
       - run: cargo clippy --locked -p zack-cli --all-targets -- -D warnings
         if: ${{ !cancelled() }}
-      # A person without an administrator, who signs in three times.
-      - name: What a login starts
+      - name: What a person sees
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
@@ -45,9 +46,18 @@ jobs:
           New-Item -ItemType Directory programs | Out-Null
           Copy-Item $tests programs\cli_flows.exe
           Copy-Item target\debug\zack.exe programs
-          scripts/windows-cli/login.ps1 programs
+          rustc --edition 2024 -o programs\stand_in.exe crates\zack-cli\tests\common\stand_in.rs
+          rustc --edition 2024 -C link-args="/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup" -o programs\app.exe crates\zack-cli\tests\common\stand_in.rs
+          scripts/windows-cli/look.ps1 (Resolve-Path programs) C:\probe\look
+      # A person without an administrator, who signs in three times.
+      - name: What a login starts
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: scripts/windows-cli/login.ps1 programs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-login
-          path: C:\probe\out
+          path: |
+            C:\probe\out
+            C:\probe\look

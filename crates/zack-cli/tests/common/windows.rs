@@ -2,14 +2,17 @@
 //! and read with `icacls`, so nothing here believes the code that it tests.
 use std::{
     fs, io,
-    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    os::windows::{
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+        process::CommandExt,
+    },
     path::{Path, PathBuf},
     process::{Command, Stdio},
     ptr::null,
     sync::OnceLock,
 };
 use windows_sys::Win32::System::{
-    Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent},
+    Console::{CTRL_BREAK_EVENT, GenerateConsoleCtrlEvent, GetConsoleProcessList},
     JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
@@ -24,6 +27,8 @@ pub const CLOSE_FILE: &str = "icacls";
 pub const ENDED: &str = "exit code: ";
 /// The system itself.
 pub const FIRST: u32 = 4;
+pub const LISTENERS: [&str; 1] = ["zack/listener-test-0a1b2c3d.txt"];
+pub const KEPT: &str = "being used by another process";
 pub const HOME: &str = "USERPROFILE";
 
 const EVERYBODY: &str = "*S-1-1-0";
@@ -34,7 +39,7 @@ fn system(program: &str) -> PathBuf {
     Path::new(&root).join("System32").join(program)
 }
 fn run(command: &mut Command) -> String {
-    let output = command.output().unwrap();
+    let output = command.creation_flags(CREATE_NO_WINDOW).output().unwrap();
     let said = String::from_utf8_lossy(&output.stdout).into_owned();
     let why = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{command:?}: {said}{why}");
@@ -130,13 +135,23 @@ pub fn chmod(path: &Path, mode: u32) {
 }
 pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
     use std::os::windows::fs::{symlink_dir, symlink_file};
-    let (target, link) = (target.as_ref(), link.as_ref());
+    // It has to have the strokes of this system.
+    let target: PathBuf = target.as_ref().components().collect();
+    let link = link.as_ref();
     // A link knows what it leads to.
-    let folder = link.parent().unwrap().join(target).is_dir();
+    let folder = link.parent().unwrap().join(&target).is_dir();
     match folder {
         true => symlink_dir(target, link),
         false => symlink_file(target, link),
     }
+}
+/// Somebody reads it and lets nobody remove it.
+pub fn keep(file: &Path) -> OwnedHandle {
+    use std::os::windows::fs::OpenOptionsExt;
+    let others_read = 1;
+    let mut open = fs::File::options();
+    let file = open.read(true).share_mode(others_read).open(file);
+    file.unwrap().into()
 }
 pub fn unlink_folder(link: &Path) {
     fs::remove_dir(link).unwrap();
@@ -145,9 +160,13 @@ pub fn path_with(bin: &Path) -> String {
     let system = system("");
     format!("{};{}", bin.display(), system.display())
 }
-/// A program that shares its console hears of a key only in a group of its own.
+/// A program that shares its console hears of a key only in a group of its own. Without a console
+/// to share it gets one that nobody sees, like the listener at sign-in.
 pub fn prepare(command: &mut tokio::process::Command) {
-    command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    // SAFETY: there is room for the one number.
+    let shared = unsafe { GetConsoleProcessList(&mut 0, 1) } != 0;
+    let quiet = if shared { 0 } else { CREATE_NO_WINDOW };
+    command.creation_flags(CREATE_NEW_PROCESS_GROUP | quiet);
 }
 
 pub async fn terminate(pid: u32) {
@@ -157,10 +176,13 @@ pub async fn terminate(pid: u32) {
 }
 pub fn running() -> tokio::process::Child {
     let mut command = tokio::process::Command::new(stand_in());
-    command.arg("run").kill_on_drop(true).spawn().unwrap()
+    command.arg("run").creation_flags(CREATE_NO_WINDOW);
+    command.kill_on_drop(true).spawn().unwrap()
 }
 pub fn ending() -> std::process::Child {
-    Command::new(stand_in()).arg("end").spawn().unwrap()
+    let mut command = Command::new(stand_in());
+    command.arg("end").creation_flags(CREATE_NO_WINDOW);
+    command.spawn().unwrap()
 }
 /// Runs a command the way Codex runs its servers: in a job that nobody can leave, and that ends
 /// everything in it at the end.
@@ -211,10 +233,13 @@ pub fn pipe() -> (Stdio, tokio::fs::File, ()) {
 }
 pub async fn fill(_: ()) {}
 
-/// `stand_in.rs`, built once for all tests of this run.
+/// `stand_in.rs`, built once for all tests of this run, or before them.
 fn stand_in() -> &'static Path {
     static BUILT: OnceLock<PathBuf> = OnceLock::new();
     BUILT.get_or_init(|| {
+        if let Some(there) = std::env::var_os("STAND_IN") {
+            return there.into();
+        }
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/common/stand_in.rs");
         let to = Path::new(env!("CARGO_TARGET_TMPDIR"));
         let to = to.join(format!("stand-in-{}.exe", std::process::id()));

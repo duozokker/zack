@@ -4,6 +4,8 @@
 #[cfg(unix)]
 #[path = "common/script.rs"]
 mod script;
+// `way_out` needs some more of it.
+#[allow(dead_code)]
 #[cfg_attr(unix, path = "common/unix.rs")]
 #[cfg_attr(windows, path = "common/windows.rs")]
 mod system;
@@ -518,6 +520,16 @@ fn what_belongs_to_another_account_is_refused() {
         let error = Dir::open(Path::new("/")).unwrap().own_child("etc").err();
         assert!(error.unwrap().to_string().contains("another account"));
     }
+}
+#[cfg(windows)]
+#[test]
+fn what_belongs_to_another_account_is_refused() {
+    use zack_cli::dir::Access;
+    let system = std::env::var_os("SYSTEMROOT").unwrap();
+    let system = Dir::open(Path::new(&system)).unwrap();
+    // Everybody can read this one.
+    let error = system.private_file("win.ini", Access::Read).unwrap_err();
+    assert!(error.to_string().contains(CLOSE_FILE), "{error}");
 }
 
 /// The rights of a mode, one after the other. Windows has no groups of files, and what stands for
@@ -4170,7 +4182,7 @@ async fn a_person_who_exists_only_for_this_is_connected() {
     connect::install_listener(&bench.store, PROFILE, &exe, &homes)
         .await
         .unwrap();
-    until("the listener", || os::answers(&bench.store.socket(PROFILE))).await;
+    listening(&bench.store.socket(PROFILE)).await;
 }
 /// A name with a space, an umlaut and signs that mean something to a shell, below more letters than
 /// Windows once allowed for a whole path.

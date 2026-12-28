@@ -1,24 +1,31 @@
 //! What `zack disconnect` leaves behind: the person's files as if Zack had never been there. It
 //! takes away only what Zack put there, and says what it could not take away.
-#![cfg(unix)]
 #![allow(clippy::disallowed_methods)]
+// Both run `install.sh`. Windows has a setup program and `install.ps1`, which have their own tests.
+#[cfg(unix)]
 mod home;
+#[cfg(unix)]
 mod install;
+#[cfg(unix)]
 #[path = "../common/script.rs"]
 mod script;
+#[allow(dead_code)]
+#[cfg_attr(unix, path = "../common/unix.rs")]
+#[cfg_attr(windows, path = "../common/windows.rs")]
+mod system;
 use serde_json::{Value, json};
 use std::{
     fs,
-    os::unix::fs::{DirBuilderExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::{Command, Output},
 };
+use system::{EXE, chmod, mode, symlink};
 use zack_cli::{
     adapters::{self, Homes, Launch, Outcome},
-    dir::{Accounts, Dir},
+    dir::Dir,
     document,
     door::{Edit, Form, Rules, Spot, edit_file, put},
-    jsonc, legacy,
+    jsonc, legacy, os,
     profile::{Profile, Store},
     proof::ProofKey,
     receipt::{Receipt, What},
@@ -35,7 +42,7 @@ struct Home(PathBuf);
 impl Home {
     fn new() -> Self {
         let path = std::env::temp_dir().join(format!("zo{:08x}", rand::random::<u32>()));
-        fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
+        system::private_folder(&path);
         Self(path)
     }
     fn at(&self, name: &str) -> PathBuf {
@@ -62,7 +69,7 @@ impl Home {
     /// The part of `zack connect` that touches files. Every client has to be connected.
     fn connect(&self, code: bool) {
         let (homes, store) = (self.homes(), self.store());
-        let launch = Launch::new(Path::new("/opt/zack/bin/zack"), PROFILE, code).unwrap();
+        let launch = Launch::new(Path::new(EXE), PROFILE, code).unwrap();
         let receipt = Receipt::of(&store).unwrap();
         let reports = adapters::install_clients(&homes, &receipt, &launch);
         assert!(reports.iter().all(|r| r.ok()), "{reports:?}");
@@ -73,12 +80,16 @@ impl Home {
     fn disconnect(&self) -> (bool, String) {
         let output = self.zack(&["disconnect"]);
         let text = [output.stdout, output.stderr].concat();
-        (output.status.success(), String::from_utf8(text).unwrap())
+        let text = String::from_utf8(text).unwrap();
+        (output.status.success(), slashes(&text))
     }
     fn zack(&self, args: &[&str]) -> Output {
+        // Without this one Windows has no network.
+        let system = std::env::var_os("SYSTEMROOT").map(|root| ("SYSTEMROOT", root));
         Command::new(env!("CARGO_BIN_EXE_zack"))
             .args(args)
             .env_clear()
+            .envs(system)
             .env("ZACK_TEST_HOME", &self.0)
             .env("ZACK_HOME", self.root())
             .output()
@@ -113,11 +124,12 @@ fn sign_in(store: &Store, origin: &str) {
     };
     store.save(&profile).unwrap();
 }
-fn chmod(path: &Path, mode: u32) {
-    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
-}
-fn mode(path: &Path) -> u32 {
-    fs::metadata(path).unwrap().permissions().mode() & 0o7777
+/// Every path with the strokes that the tests write, also one inside of JSON.
+fn slashes(text: &str) -> String {
+    match cfg!(windows) {
+        true => text.replace("\\\\", "/").replace('\\', "/"),
+        false => text.into(),
+    }
 }
 
 #[test]
@@ -141,7 +153,7 @@ fn what_the_person_added_behind_the_entry_stays_whole() {
         "Copies of your files from before Zack stay in {}",
         copies.display()
     );
-    assert!(said.contains(&line), "{said}");
+    assert!(said.contains(&slashes(&line)), "{said}");
     let copy = |name: &str| fs::read_to_string(copies.join(name)).unwrap();
     assert_eq!(copy("config.toml"), "model = \"o3\"");
     assert_eq!(copy("config.yaml"), "name: bot");
@@ -256,7 +268,7 @@ fn a_file_behind_a_link_changes_there_and_the_link_stays() {
             for (file, (place, target)) in files.iter().zip(&links) {
                 assert_eq!(fs::read_link(home.at(file)).unwrap(), *target, "{file}");
                 let text = fs::read_to_string(place).unwrap();
-                assert!(text.contains("/opt/zack/bin/zack"), "{file}: {text}");
+                assert!(slashes(&text).contains(&slashes(EXE)), "{file}: {text}");
                 assert_eq!(text.contains("--code"), again, "{file}: {text}");
             }
             let (gone, said) = home.disconnect();
@@ -275,6 +287,7 @@ fn a_file_behind_a_link_changes_there_and_the_link_stays() {
 #[test]
 fn an_empty_file_goes_only_where_zack_made_it() {
     let folders = CLIENTS.map(|f| Path::new(f).parent().unwrap());
+    let rights = |at: &Path| mode(&os::canonicalize(at).unwrap());
     for case in ["untouched", "moved", "back", "linked", "own", "folder"] {
         for again in [false, true] {
             let what = format!("{case}, connected again: {again}");
@@ -292,7 +305,7 @@ fn an_empty_file_goes_only_where_zack_made_it() {
                 "Zack makes one for each client but Gemini CLI"
             );
             fs::create_dir_all(home.at("dot")).unwrap();
-            let mut links = vec![];
+            let (mut links, mut others) = (vec![], 0);
             for (n, file) in files.iter().enumerate() {
                 let (at, empty) = (home.at(file), home.at(&format!("dot/{n}")));
                 match case {
@@ -304,6 +317,7 @@ fn an_empty_file_goes_only_where_zack_made_it() {
                         fs::remove_file(&at).unwrap();
                         fs::write(&empty, "").unwrap();
                         chmod(&empty, 0o640);
+                        others = rights(&empty);
                         symlink(&empty, &at).unwrap();
                         links.push((at, empty));
                     }
@@ -311,6 +325,7 @@ fn an_empty_file_goes_only_where_zack_made_it() {
                         fs::remove_file(&at).unwrap();
                         fs::write(&at, "").unwrap();
                         chmod(&at, 0o640);
+                        others = rights(&at);
                     }
                     _ => {}
                 }
@@ -353,7 +368,9 @@ fn an_empty_file_goes_only_where_zack_made_it() {
                     assert_eq!(fs::read(&at).unwrap(), b"", "{what}: {file}");
                 }
                 if matches!(case, "linked" | "own") {
-                    assert_eq!(mode(&at), 0o640, "{what}: {file}");
+                    // Somebody else may read it, and that stays.
+                    assert_eq!(rights(&at), others, "{what}: {file}");
+                    assert_ne!(others, 0o600);
                 }
             }
             for (link, target) in links {
@@ -532,7 +549,7 @@ fn a_link_that_leads_nowhere_stays_and_is_named() {
         symlink(target, home.at(CURSOR)).unwrap();
 
         let (homes, store) = (home.homes(), home.store());
-        let launch = Launch::new(Path::new("/opt/zack/bin/zack"), PROFILE, false).unwrap();
+        let launch = Launch::new(Path::new(EXE), PROFILE, false).unwrap();
         {
             let receipt = Receipt::of(&store).unwrap();
             let reports = adapters::install_clients(&homes, &receipt, &launch);
@@ -575,8 +592,8 @@ fn an_entry_that_the_person_wrote_is_never_ours() {
         home.write(mine, &text);
         home.connect(false);
         home.connect(false);
-        let list = home.read("zack/receipt.json");
-        assert!(!list.contains(mine), "{list}");
+        let list = slashes(&home.read("zack/receipt.json"));
+        assert!(!list.contains(mine) && list.contains(first), "{list}");
         let (gone, said) = home.disconnect();
         assert!(!gone && said.contains(mine), "{said}");
         assert!(said.contains("still starts Zack"), "{said}");
@@ -620,13 +637,10 @@ fn no_form_of_a_file_hides_an_entry_without_a_list() {
         }
     }
 }
-/// The folder of the service cannot be changed for a while.
+/// The file of the listener cannot go for a while.
 #[test]
 fn a_listener_that_cannot_go_yet_goes_with_the_next_try() {
-    for file in [
-        ".config/systemd/user/zack-test-0a1b2c3d.service",
-        "Library/LaunchAgents/io.github.duozokker.zack.listener.test-0a1b2c3d.plist",
-    ] {
+    for file in system::LISTENERS {
         for profile in [true, false] {
             let home = Home::new();
             home.write(CURSOR, "{}");
@@ -642,17 +656,16 @@ fn a_listener_that_cannot_go_yet_goes_with_the_next_try() {
             if !profile {
                 fs::remove_dir_all(home.root().join("profiles").join(PROFILE)).unwrap();
             }
-            let dir = home.at(file).parent().unwrap().to_owned();
-            chmod(&dir, 0o555);
+            let kept = system::keep(&home.at(file));
             for _ in 0..2 {
                 let (gone, said) = home.disconnect();
                 assert!(!gone && said.contains(file), "{said}");
-                assert!(said.contains("Permission denied"), "{said}");
+                assert!(said.contains(system::KEPT), "{said}");
                 assert!(!said.contains("not as Zack left it"), "{said}");
                 assert_eq!(home.read(file), "starts zack");
                 assert_eq!(home.read(CURSOR), "{}");
             }
-            chmod(&dir, 0o755);
+            drop(kept);
             let (gone, said) = home.disconnect();
             assert!(gone, "{said}");
             assert!(!home.at(file).exists() && !home.root().exists(), "{said}");
@@ -688,13 +701,7 @@ fn entries_without_a_list_are_named_and_not_touched() {
 fn a_changed_listener_stays() {
     let home = Home::new();
     sign_in(&home.store(), "http://127.0.0.1:1");
-    let unit = ".config/systemd/user/zack-test-0a1b2c3d.service";
-    let agent = "Library/LaunchAgents/io.github.duozokker.zack.listener.test-0a1b2c3d.plist";
-    let file = if cfg!(target_os = "macos") {
-        agent
-    } else {
-        unit
-    };
+    let file = system::LISTENERS[usize::from(cfg!(target_os = "macos"))];
     let install = || home.zack(&["daemon", "--install-service"]);
     assert!(install().status.success() && install().status.success());
     let changed = home.read(file) + "# my change\n";
@@ -723,7 +730,7 @@ fn a_changed_block_goes_and_the_file_is_kept_beside() {
     let receipt = Receipt::of(&store).unwrap();
     let cleaned = legacy::clean(&home.homes(), &receipt);
     assert_eq!(cleaned.len(), 1, "{cleaned:?}");
-    let place = fs::canonicalize(&file).unwrap();
+    let place = os::canonicalize(&file).unwrap();
     let copy = format!("{}.zack-old.2", place.display());
     assert!(cleaned[0].kept[0].contains(&copy), "{cleaned:?}");
     assert_eq!(home.read(".codex/AGENTS.md"), "head\nfoot\n");
@@ -803,9 +810,9 @@ fn the_lists_of_the_first_release_still_count() {
     let cursor = home.write(CURSOR, "{\"theme\":1}");
     home.write(".claude/settings.json", "{}");
     home.connect(false);
-    let launch = json!({"command":"/opt/zack/bin/zack","args":["mcp","--profile",PROFILE]});
+    let launch = json!({"command":EXE,"args":["mcp","--profile",PROFILE]});
     let real = |name: &str| {
-        let path = fs::canonicalize(home.at(name)).unwrap();
+        let path = os::canonicalize(&home.at(name)).unwrap();
         path.to_str().unwrap().to_owned()
     };
     let skill = real(".claude/skills/zack/SKILL.md");
@@ -996,7 +1003,7 @@ fn a_file_that_was_invalid_before_stays_byte_for_byte() {
         home.write(file, text);
     }
     let store = home.store();
-    let launch = Launch::new(Path::new("/opt/zack/bin/zack"), PROFILE, false).unwrap();
+    let launch = Launch::new(Path::new(EXE), PROFILE, false).unwrap();
     let receipt = Receipt::of(&store).unwrap();
     let reports = adapters::install_clients(&home.homes(), &receipt, &launch);
     for (file, text) in broken {
@@ -1032,7 +1039,9 @@ fn an_emptied_file_is_done_and_stays_empty() {
     }
 }
 
-/// The person's own group can write to the home, which is how some systems set it up.
+/// The person's own group can write to the home, which is how some systems set it up. Windows has no
+/// such group.
+#[cfg(unix)]
 #[test]
 fn a_home_open_to_its_own_group_is_accepted_as_it_is() {
     let home = Home::new();
@@ -1048,7 +1057,7 @@ fn a_home_open_to_its_own_group_is_accepted_as_it_is() {
     };
     let meta = fs::metadata(&person).unwrap();
     use std::os::unix::fs::MetadataExt;
-    if !Accounts::here().only(meta.uid(), meta.gid()) {
+    if !zack_cli::dir::Accounts::here().only(meta.uid(), meta.gid()) {
         // For example a Mac, where every account has the group staff.
         assert!(zack(&["prime"]).contains("chmod go-w"));
         return;

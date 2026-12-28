@@ -18,9 +18,16 @@ pub const CLOSE_FOLDER: &str = "chmod go-w";
 pub const CLOSE_FILE: &str = "chmod 600";
 /// How std says that a program ended with a number.
 pub const ENDED: &str = "exit status: ";
-/// What a program that nobody asked anything of has for a home.
 /// The first process of all, which runs as long as the system.
 pub const FIRST: u32 = 1;
+/// The files that start the listener of `test-0a1b2c3d`, on Linux and on a Mac.
+pub const LISTENERS: [&str; 2] = [
+    ".config/systemd/user/zack-test-0a1b2c3d.service",
+    "Library/LaunchAgents/io.github.duozokker.zack.listener.test-0a1b2c3d.plist",
+];
+/// Why a file cannot go that `keep` holds.
+pub const KEPT: &str = "Permission denied";
+/// What a program that nobody asked anything of has for a home.
 pub const HOME: &str = "HOME";
 
 pub fn private_folder(path: &Path) {
@@ -34,6 +41,18 @@ pub fn chmod(path: &Path, mode: u32) {
 }
 pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
     std::os::unix::fs::symlink(target, link)
+}
+/// Nobody can take this file away until the end of what this returns.
+pub fn keep(file: &Path) -> impl Drop + use<> {
+    struct Kept(PathBuf);
+    impl Drop for Kept {
+        fn drop(&mut self) {
+            chmod(&self.0, 0o755);
+        }
+    }
+    let dir = file.parent().unwrap().to_owned();
+    chmod(&dir, 0o555);
+    Kept(dir)
 }
 /// Takes a link to a folder away again.
 pub fn unlink_folder(link: &Path) {
