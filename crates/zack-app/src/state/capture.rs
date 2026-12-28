@@ -5,6 +5,8 @@ use crate::actions::{On, Row};
 /// Fields of the New issue and New project dialogs.
 #[derive(Clone, Debug)]
 pub struct Draft {
+    /// The refused issue this one is made from. It goes once this one is on disk.
+    pub(super) replaces: Option<String>,
     pub title: TextEdit,
     pub desc: TextEdit,
     pub project: String,
@@ -16,6 +18,7 @@ pub struct Draft {
 
 pub(super) fn draft() -> Draft {
     Draft {
+        replaces: None,
         title: TextEdit::default(),
         desc: TextEdit::default(),
         project: String::new(),
