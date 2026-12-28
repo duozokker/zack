@@ -65,7 +65,8 @@ fn keys(s: &mut State, e: &KeyEvent, window: bool, tx: &mut Tx) -> bool {
             None => {
                 let filled = !s.capture.text.text.trim().is_empty();
                 run(s, Do::Save, tx);
-                if window && filled && s.capture.text.text.is_empty() {
+                // The evidence is asked for in the main window. The words stay until then.
+                if window && filled && (s.capture.text.text.is_empty() || s.waits_for_proof()) {
                     tx.close_window();
                 }
             }
@@ -97,16 +98,17 @@ fn line(s: &State, window: bool) -> El {
         .on_edit(|s: &mut State| &mut s.capture.text)
         .on_key_preview(move |s: &mut State, e: &KeyEvent, tx: &mut Tx| keys(s, e, window, tx));
     let places = s.places();
+    let to = s.destination();
     let name = places
         .iter()
-        .find(|p| p.0 == l.place)
+        .find(|p| p.0 == to)
         .map_or("Private", |p| &p.1)
         .to_string();
     let mut under = row().mt(10.0).gap(6.0).items_center().child(chip(
         s,
         "capture-place",
         format!("Goes to {name}"),
-        mark(s, &l.place),
+        mark(s, &to),
         &name,
         Do::Places(l.list.is_none()),
     ));
@@ -159,7 +161,7 @@ fn line(s: &State, window: bool) -> El {
                 .child(mark(s, &place))
                 .child(txt(name.clone(), MEDIUM, t.ink))
                 .child(gap())
-                .children((place == l.place).then(|| ic(&icons::CHECK, 14.0, t.ink2)));
+                .children((place == to).then(|| ic(&icons::CHECK, 14.0, t.ink2)));
             let e = if n == at { e.fill(t.hover) } else { e };
             e.role("option")
                 .label(name)

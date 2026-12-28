@@ -356,6 +356,7 @@ pub struct State {
     pub evidence: TextEdit,
     awaiting_proof: Vec<(String, String, Value, Option<sync::Seen>)>,
     refused_proof: Option<String>,
+    proving: Option<capture::Form>,
     pub draft: Draft,
     refused_drafts: Vec<Draft>,
     conflicts: VecDeque<Pending>,
@@ -457,6 +458,7 @@ impl State {
             evidence: TextEdit::default(),
             awaiting_proof: vec![],
             refused_proof: None,
+            proving: None,
             draft: capture::draft(),
             refused_drafts: vec![],
             conflicts: VecDeque::new(),
@@ -657,8 +659,12 @@ impl State {
             if self.awaiting_proof.is_empty() {
                 // A proposal cannot change the underlying object before review.
                 self.undo(true);
-                self.source_ref.clear();
-                self.evidence.clear();
+                let held = (op == "issue.create")
+                    .then(|| self.draft.proof.take())
+                    .flatten();
+                let (source, note) = held.unwrap_or_default();
+                self.source_ref = TextEdit::new(source);
+                self.evidence = TextEdit::new(note);
             }
             if op == "issue.create" {
                 input["mode"] = json!(zack_proto::Mode::Draft);
@@ -1590,7 +1596,11 @@ impl State {
                         } else {
                             self.conflicts.push_back(write);
                         }
-                    } else if write.input.get("evidence").is_some() && self.ov.is_none() {
+                    } else if write.input.get("evidence").is_some()
+                        && self.ov.is_none()
+                        // Where nobody knows who may see it, the dialog asks first.
+                        && (write.op != "issue.create" || !capture::unsaid(&write.input["fields"]))
+                    {
                         if write.op == "issue.create" {
                             self.draft = self.refused_issue(&write.input["fields"]);
                         }
@@ -1609,6 +1619,7 @@ impl State {
                         self.say(text, ToastAct::None);
                     } else if write.op == "issue.create" {
                         let mut d = self.refused_issue(&write.input["fields"]);
+                        d.proof = capture::proof(&write.input);
                         d.replaces = Some(write.key);
                         if self.ov.is_none() {
                             self.draft = d;
@@ -2428,6 +2439,7 @@ impl State {
                 }
                 self.ov = None;
                 self.toast = None;
+                self.proof_sent();
             }
             Act::CloseOverlay => {
                 self.question.clear();
@@ -2454,12 +2466,7 @@ impl State {
                             .iter()
                             .any(|(op, ..)| op == "issue.create");
                         self.awaiting_proof.clear();
-                        if create {
-                            self.draft.replaces = self.refused_proof.take();
-                        } else {
-                            self.refused_proof = None;
-                        }
-                        create.then_some(Overlay::NewIssue)
+                        self.proof_dropped(create)
                     }
                     Some(Overlay::Menu(m)) => m.back.map(|b| *b),
                     _ => None,

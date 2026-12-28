@@ -32,7 +32,10 @@ pub struct Draft {
     pub due: Option<NaiveDate>,
     /// Words of the title that stay words, because their chip was closed.
     pub plain: String,
+    /// Ids, so that a label renamed or not yet here is not lost. The demo has no ids: names.
     pub labels: Vec<String>,
+    /// Source and note of a refused write, so that its evidence is not typed twice.
+    pub(super) proof: Option<(String, String)>,
 }
 
 pub(super) fn draft() -> Draft {
@@ -50,7 +53,31 @@ pub(super) fn draft() -> Draft {
         due: None,
         plain: String::new(),
         labels: vec![],
+        proof: None,
     }
+}
+
+/// Where the create that waits for its evidence was written. That form stays as it is until the
+/// evidence is sent.
+pub(super) enum Form {
+    Dialog,
+    /// The dialog stays open for the next one.
+    More,
+    /// The one line, with what it said.
+    Line(String),
+}
+
+/// Whether the fields of a create do not say who may see it.
+pub(super) fn unsaid(fields: &Value) -> bool {
+    !matches!(fields["scope"].as_str(), Some("private" | "workspace"))
+}
+
+/// The source and note a write carried.
+pub(super) fn proof(input: &Value) -> Option<(String, String)> {
+    let said = |name: &str| input["evidence"][name].as_str().unwrap_or_default().into();
+    input
+        .get("evidence")
+        .map(|_| (said("source_ref"), said("note")))
 }
 
 /// The day a line names, unless its words were made plain text again or nothing but them is there.
@@ -169,7 +196,8 @@ impl State {
                 }
             }
             Do::Places(open) => {
-                let at = self.places().iter().position(|p| p.0 == self.capture.place);
+                let to = self.destination();
+                let at = self.places().iter().position(|p| p.0 == to);
                 self.capture.list = open.then(|| at.unwrap_or(0));
             }
             Do::Step(by) => {
@@ -222,24 +250,20 @@ impl State {
             ),
             Do::LabelMenu => self.label_menu(),
             Do::Label(name) => {
+                let key = self.label_key(&name);
                 let had = self.draft.labels.len();
-                self.draft.labels.retain(|l| *l != name);
+                self.draft.labels.retain(|l| *l != key);
                 if self.draft.labels.len() == had {
-                    self.draft.labels.push(name);
+                    self.draft.labels.push(key);
                 }
             }
             Do::CreateMore => {
-                let again = self.draft.clone();
                 if self.create_from_dialog() {
-                    self.draft = Draft {
-                        replaces: None,
-                        title: TextEdit::default(),
-                        desc: TextEdit::default(),
-                        due: None,
-                        plain: String::new(),
-                        ..again
-                    };
-                    self.ov = Some(Overlay::NewIssue);
+                    if self.waits_for_proof() {
+                        self.proving = Some(Form::More);
+                    } else {
+                        self.next_issue();
+                    }
                 }
             }
         }
@@ -268,11 +292,17 @@ impl State {
             self.capture.plain = self.draft(PLAIN).unwrap_or_default();
         }
         let place = self.draft(PLACE).unwrap_or_default();
+        self.capture.place = place;
         // A project that is gone must not turn a private thought into a shared one.
-        self.capture.place = match self.db.project(&place) {
-            Some(_) => place,
-            None => String::new(),
-        };
+        self.capture.place = self.destination();
+    }
+    /// The project the line goes to: the chosen one while it runs, else none, which is Private.
+    /// What the chip says and what is saved both come from here.
+    pub fn destination(&self) -> String {
+        self.db
+            .active()
+            .find(|p| p.id == self.capture.place)
+            .map_or_else(String::new, |p| p.id.clone())
     }
     /// The places a line can go: Private first, then every running project.
     pub fn places(&self) -> Vec<(String, String)> {
@@ -287,7 +317,8 @@ impl State {
     /// False if there is nothing to save.
     fn save_line(&mut self) -> bool {
         // Signed out there is nowhere to save to, so the words stay.
-        if self.welcome.is_some() {
+        // One at a time: the line that waits for its evidence is still on screen.
+        if self.welcome.is_some() || self.waits_for_proof() {
             return false;
         }
         let found = self.line_day();
@@ -296,14 +327,9 @@ impl State {
         if title.is_empty() {
             return false;
         }
-        let place = self.capture.place.clone();
-        let project = if self.db.project(&place).is_some() {
-            place
-        } else {
-            String::new()
-        };
+        let project = self.destination();
         // A refused draft that waits in the dialog is not what this line replaces.
-        let held = self.draft.replaces.take();
+        let held = (self.draft.replaces.take(), self.draft.proof.take());
         self.add_issue(New {
             title,
             body: String::new(),
@@ -314,13 +340,60 @@ impl State {
             due: found.map(|f| f.day),
             labels: vec![],
         });
-        self.draft.replaces = held;
+        (self.draft.replaces, self.draft.proof) = held;
+        if self.waits_for_proof() {
+            self.proving = Some(Form::Line(self.capture.text.text.clone()));
+            return false;
+        }
+        self.clear_line();
+        true
+    }
+    fn clear_line(&mut self) {
         self.capture.text.clear();
         self.capture.plain.clear();
         self.capture.list = None;
         self.keep_draft(LINE, "");
         self.keep_draft(PLAIN, "");
-        true
+    }
+
+    // ── Evidence ───────────────────────────────────────────────────────────
+
+    /// An agent's write stands in front of the person, not yet sent.
+    pub fn waits_for_proof(&self) -> bool {
+        !self.awaiting_proof.is_empty()
+    }
+    /// The evidence went out, so the form it came from can make room.
+    pub(super) fn proof_sent(&mut self) {
+        match self.proving.take() {
+            Some(Form::More) => self.next_issue(),
+            // Unless something else was typed in the small window meanwhile.
+            Some(Form::Line(said)) if said == self.capture.text.text => self.clear_line(),
+            _ => {}
+        }
+    }
+    /// No evidence after all: back to the form as it was. `create`: an issue was waiting.
+    pub(super) fn proof_dropped(&mut self, create: bool) -> Option<Overlay> {
+        let form = self.proving.take();
+        if !create || matches!(form, Some(Form::Line(_))) {
+            self.refused_proof = None;
+            return create.then_some(Overlay::Capture);
+        }
+        self.draft.replaces = self.refused_proof.take();
+        self.draft.proof = Some((self.source_ref.text.clone(), self.evidence.text.clone()));
+        Some(Overlay::NewIssue)
+    }
+    /// The same choices, no words.
+    fn next_issue(&mut self) {
+        self.draft = Draft {
+            replaces: None,
+            title: TextEdit::default(),
+            desc: TextEdit::default(),
+            due: None,
+            plain: String::new(),
+            proof: None,
+            ..self.draft.clone()
+        };
+        self.ov = Some(Overlay::NewIssue);
     }
 
     // ── The dialog ─────────────────────────────────────────────────────────
@@ -384,6 +457,9 @@ impl State {
             labels: d.labels,
         });
         self.cur = id;
+        if self.waits_for_proof() {
+            self.proving = Some(Form::Dialog);
+        }
         true
     }
     fn visible(&mut self, private: bool) {
@@ -424,7 +500,11 @@ impl State {
             side: self.side,
             private: n.private,
             due,
-            labels: n.labels.clone(),
+            labels: n
+                .labels
+                .iter()
+                .filter_map(|key| self.label_of(key))
+                .collect(),
             ..Issue::new(&id, &n.title, Stored::Todo)
         };
         let msg = if self.live.is_some() {
@@ -433,11 +513,7 @@ impl State {
             format!("{id} created")
         };
         self.change(msg, |db| db.issues.insert(0, issue));
-        let labels: Vec<&String> = n
-            .labels
-            .iter()
-            .filter_map(|l| self.db.label_ids.get(l))
-            .collect();
+        let labels = &n.labels;
         let mut fields = json!({
             "title": n.title, "body": n.body, "project": self.project_id(&n.project),
             "priority": n.prio.map(|p| PRIORITY_WIRE[p as usize]),
@@ -482,6 +558,21 @@ impl State {
         ];
         self.menu("Due", "new-day", items);
     }
+    fn label_key(&self, name: &str) -> String {
+        let id = self.db.label_ids.get(name);
+        id.map_or_else(|| name.into(), Clone::clone)
+    }
+    /// The name of a chosen label, if this device knows it.
+    fn label_of(&self, key: &str) -> Option<String> {
+        let by_id = self.db.label_ids.iter().find(|(_, id)| *id == key);
+        by_id
+            .map(|(name, _)| name.clone())
+            .or_else(|| self.label_names().into_iter().find(|n| n == key))
+    }
+    /// What the dialog calls a chosen label.
+    pub fn label_text(&self, key: &str) -> String {
+        self.label_of(key).unwrap_or_else(|| "Unknown label".into())
+    }
     /// Every label there is, by name.
     pub fn label_names(&self) -> Vec<String> {
         if self.db.labels.is_empty() {
@@ -490,23 +581,33 @@ impl State {
         self.db.labels.iter().map(|l| l.name.clone()).collect()
     }
     fn label_menu(&mut self) {
-        let items = self
+        let item = |text: String, value: String, on| MenuItem {
+            glyph: Glyph::None,
+            on,
+            act: Act::Capture(Do::Label(value)),
+            text,
+        };
+        let mut items: Vec<MenuItem> = self
             .label_names()
             .into_iter()
-            .map(|name| MenuItem {
-                glyph: Glyph::None,
-                on: self.draft.labels.contains(&name),
-                act: Act::Capture(Do::Label(name.clone())),
-                text: name,
+            .map(|name| {
+                let on = self.draft.labels.contains(&self.label_key(&name));
+                item(name.clone(), name, on)
             })
             .collect();
+        // A chosen one this device does not know can still be taken off.
+        let unknown = self.draft.labels.iter();
+        items.extend(
+            unknown
+                .filter(|key| self.label_of(key).is_none())
+                .map(|key| item(self.label_text(key), key.clone(), true)),
+        );
         self.menu("Labels", "new-labels", items);
     }
     /// The draft a refused `issue.create` came from: all of it, not only its words. A field that
     /// is missing never gives it a wider audience.
     pub fn refused_issue(&self, fields: &Value) -> Draft {
         let text = |name: &str| TextEdit::new(fields[name].as_str().unwrap_or_default());
-        let scope = fields["scope"].as_str();
         let mut d = Draft {
             title: text("title"),
             desc: text("body"),
@@ -532,19 +633,14 @@ impl State {
                 .find(|p| p.remote.as_ref().is_some_and(|r| fields["project"] == r.id))
                 .map(|p| p.id.clone())
                 .unwrap_or_default(),
-            private: scope != Some("workspace"),
-            ask: !matches!(scope, Some("private" | "workspace")),
+            private: fields["scope"].as_str() != Some("workspace"),
+            ask: unsaid(fields),
             due: fields["due_on"].as_str().and_then(|s| s.parse().ok()),
-            labels: self
-                .db
-                .label_ids
-                .iter()
-                .filter(|(_, id)| {
-                    fields["labels"]
-                        .as_array()
-                        .is_some_and(|l| l.iter().any(|x| x == id.as_str()))
-                })
-                .map(|(name, _)| name.clone())
+            labels: fields["labels"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|id| id.as_str().map(Into::into))
                 .collect(),
             ..draft()
         };
@@ -559,3 +655,6 @@ impl State {
         d
     }
 }
+
+#[cfg(test)]
+mod tests;

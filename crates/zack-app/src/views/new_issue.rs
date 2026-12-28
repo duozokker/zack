@@ -162,7 +162,8 @@ fn labels(s: &State) -> Option<El> {
     if s.label_names().is_empty() {
         return None;
     }
-    let chosen = s.draft.labels.join(", ");
+    let names = s.draft.labels.iter().map(|key| s.label_text(key));
+    let chosen = names.collect::<Vec<_>>().join(", ");
     let (label, ink) = if chosen.is_empty() {
         ("Labels".to_string(), t.ink3)
     } else {
