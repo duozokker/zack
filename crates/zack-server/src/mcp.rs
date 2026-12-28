@@ -595,23 +595,15 @@ impl Named {
         tx: &mut Tx<'_>,
         viewer: &Viewer,
     ) -> Result<Option<Vec<(String, Id)>>, ErrorCode> {
-        let mut found = BTreeSet::new();
-        let rows = self.rows.iter().map(|r| (r, true));
-        for (reference, quoted) in rows.chain(self.others.iter().map(|r| (r, false))) {
-            match access::resolve(tx, viewer, reference).await {
-                Ok(source) => {
-                    found.insert(source);
-                }
-                Err(ErrorCode::NotFound) => {
-                    let content = matches!(reference, Ref::Object { kind, .. }
-                        if kind == "issue" || kind == "page");
-                    if quoted && content {
-                        return Ok(None);
-                    }
-                }
-                Err(code) => return Err(code),
-            }
+        let references = self.rows.union(&self.others).cloned().collect();
+        let resolved = access::resolve_many(tx, viewer, &references).await?;
+        if self.rows.iter().any(|r| {
+            matches!(r, Ref::Object {kind,..} if kind=="issue" || kind=="page")
+                && !resolved.contains_key(r)
+        }) {
+            return Ok(None);
         }
+        let found: BTreeSet<_> = resolved.into_values().collect();
         Ok(Some(found.into_iter().collect()))
     }
 }
@@ -625,12 +617,18 @@ async fn viewer(app: &App, caller: &Caller) -> Result<(Tx<'static>, Viewer), Err
 /// Whether the caller may still read everything a stored result quotes.
 async fn readable(app: &App, caller: &Caller, offload: &Offload) -> Result<bool, ErrorCode> {
     let (mut tx, viewer) = viewer(app, caller).await?;
-    for (kind, id) in &offload.sources {
-        if !access::visible(&mut tx, &viewer, kind, *id).await? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    let references = offload
+        .sources
+        .iter()
+        .map(|(kind, id)| Ref::Object {
+            kind: kind.clone(),
+            id: *id,
+        })
+        .collect();
+    Ok(access::resolve_many(&mut tx, &viewer, &references)
+        .await?
+        .len()
+        == references.len())
 }
 async fn store(app: &App, peer: &Peer, answer: &Answer) -> Result<Id, ApiError> {
     let (mut tx, viewer) = viewer(app, &peer.caller).await?;
@@ -911,7 +909,17 @@ async fn grouped(
     let deadline = Deadline::now() + DEADLINE;
     let id = api::object_id(raw.as_bytes());
     let wanted = rights::outline(&input);
-    match api::run(app, caller, op, input, args.idempotency_key, deadline, true).await {
+    match api::run(
+        app,
+        caller,
+        op,
+        input,
+        args.idempotency_key,
+        deadline,
+        api::Source::Mcp,
+    )
+    .await
+    {
         Ok(reply) => Ok(Answer {
             value: entry(reply)?,
             ops: vec![op.name],
@@ -966,7 +974,7 @@ async fn execute(app: &Arc<App>, caller: &Caller, arguments: &str) -> Result<Ans
     for (n, (op, input)) in parsed.into_iter().enumerate() {
         let (app, caller) = (app.clone(), caller.clone());
         running.spawn(async move {
-            let reply = api::run(&app, &caller, op, input, None, deadline, true).await;
+            let reply = api::run(&app, &caller, op, input, None, deadline, api::Source::Mcp).await;
             (n, reply.and_then(entry))
         });
     }

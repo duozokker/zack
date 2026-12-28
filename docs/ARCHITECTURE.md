@@ -20,7 +20,7 @@ Use `dispatch(Principal, Envelope, Deadline)` with a server-created principal. D
 
 ## Physical inventory
 
-**43 application tables** in Postgres: 40 core domain tables and 3 v1-compat tables (`api_tokens`, `removed_logins`, `files`). This excludes sqlx migration metadata, extension internals, indexes, views, temporary staging and the separate local SQLite cache. Keep one ordered SQL chain under workspace `migrations/`. Run `sqlx::migrate::Migrator` from disk under the migration lock before readiness. Bundle the directory alongside the server. Local target `127.0.0.1:54517` uses pgvector (extension `vector` 1.0.0), `pg_trgm` 1.6 and built-in `tsvector`. Check extension versions at startup. No embedding key is required.
+Postgres has **46 application tables** including 40 core domain tables, 3 derived indexes and 3 v1-compat tables (`api_tokens`, `removed_logins`, `files`). This excludes sqlx migration metadata, extension internals, indexes, views, temporary staging and the separate local SQLite cache. Keep one ordered SQL chain under workspace `migrations/`. Run `sqlx::migrate::Migrator` from disk under the migration lock before readiness. Bundle the directory alongside the server. Local target `127.0.0.1:54517` uses pgvector (extension `vector` 1.0.0), `pg_trgm` 1.6 and built-in `tsvector`. Check extension versions at startup. No embedding key is required.
 
 All tenant rows have workspace_id, globally random UUID id and created_at unless a composite key below subsumes id. Mutable domain objects have rev starting at 1, updated_at and optional archived_at. Common fields and matching [wire fields](API_CONTRACT.md) are implicit below. Use composite tenant foreign keys, unique constraints scoped to workspace, timestamptz, bigint counters and checked text enums. Use transaction-local principal settings with forced RLS and a non-owner runtime role. Separate administrative migration credentials.
 
@@ -69,6 +69,11 @@ All tenant rows have workspace_id, globally random UUID id and created_at unless
 | 41 | api_tokens | v1 `zk_` tokens: actor_id, name, prefix unique, token_hash, app_session, last_used_at, revoked_at |
 | 42 | removed_logins | primary key(workspace_id,email), removed_at |
 | 43 | files | v1 uploads: name, mime, size, data, owner_only, created_by, deleted_at |
+| 44 | link_mentions | Source kind, ID and possible target name, including unresolved links. The Markdown parser verifies candidates. |
+| 45 | search_sources | Source kind, ID, revision and indexed revision. A partial index finds objects missing a current document. |
+| 46 | search_postings | Document ID and distinct lexeme or trigram. Workspace and term lead the lookup index. |
+
+The three derived tables store lookup keys without timestamps. Triggers keep them current within the source transaction. They have the same forced tenant isolation as the source tables. Matching keys confer no permission to read an object.
 
 ## Commit, visibility and sync
 
@@ -183,7 +188,7 @@ Each accepted Markdown save checks rev, writes an immutable page_versions snapsh
 
 Fact validity is half-open `[valid_from,valid_until)` with null end unbounded. Reject empty intervals. Keep original fact text immutable. A versioned supersedes reference must identify a visible unsuperseded fact on the same page. Lock it, require a strictly later start within its interval, set its end to the new start, point superseded_by to the new row and insert the successor atomically. No automatic contradiction resolution. As-of reads filter the interval, including historical predecessors. History lists every version. A fact does not rewrite compiled truth.
 
-Retrieval operates on authorized, current documents and time-valid facts. Index source revisions transactionally and clear stale embeddings. For each channel select up to 100 candidates with stable reference as the final tie break.
+Retrieval operates on authorized, current documents and time-valid facts. Plain text queries use indexed equality on lexemes and trigrams to narrow the candidates under row security. The union includes unindexed revisions. Syntax with operators and vector searches use the general retrieval path. Both paths apply visibility, project, time and kind filters before ranking. Index source revisions transactionally and clear stale embeddings. For each channel select up to 100 candidates with stable reference as the final tie break.
 
 1. Use a simple-config tsvector and websearch_to_tsquery, ordered by ts_rank_cd descending.
 2. Use pg_trgm similarity on normalized title and text, descending, with positive matches only.

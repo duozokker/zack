@@ -325,6 +325,26 @@ fn s(v: &Value) -> &str {
     v.as_str().unwrap_or_else(|| panic!("not a string: {v}"))
 }
 
+#[tokio::test]
+async fn activity_counts_only_the_page_and_one_visible_successor() {
+    let w = World::new().await;
+    for name in ["first", "second", "third"] {
+        w.issue(w.ada, name).await;
+    }
+    w.issue_with(w.ada, json!({"title":"hidden","scope":"private"}))
+        .await;
+    let mut input = json!({"limit":1});
+    let mut ids = std::collections::HashSet::new();
+    for count in [2, 2, 1] {
+        let page = w.ok(w.bob, "event.list", input.clone()).await;
+        assert_eq!(page["total_count"], count);
+        assert_eq!(page["items"].as_array().unwrap().len(), 1);
+        assert!(ids.insert(page["items"][0]["id"].clone()));
+        input["cursor"] = page["cursor"].clone();
+    }
+    assert!(input["cursor"].is_null());
+}
+
 // ---- Issues ----
 
 #[tokio::test]
@@ -1608,6 +1628,48 @@ async fn delta(w: &World, who: Principal, from: &Replica) -> Result<Replica, Err
             return Ok(to);
         }
     }
+}
+
+#[tokio::test]
+async fn overlapping_first_pages_do_not_evict_one_another() {
+    let w = World::new().await;
+    w.issue(w.ada, "One").await;
+    let start = || sync::sync_page(&w.core.pool, w.ada, Seq::ZERO, None, Some(1), None);
+    // The per-connection cap is two snapshots. Eight concurrent retries must
+    // all get usable cursors without increasing the amount of retained data.
+    let pages = tokio::join!(
+        start(),
+        start(),
+        start(),
+        start(),
+        start(),
+        start(),
+        start(),
+        start()
+    );
+    for first in [
+        pages.0, pages.1, pages.2, pages.3, pages.4, pages.5, pages.6, pages.7,
+    ] {
+        let first = first.unwrap();
+        assert_eq!(first.restores, Some(Seq::ZERO));
+        let cursor = first.cursor.unwrap();
+        let second = sync::sync_page(&w.core.pool, w.ada, Seq::ZERO, None, Some(1), Some(&cursor))
+            .await
+            .unwrap();
+        assert_eq!(first.high_water, second.high_water);
+    }
+    let page = start().await.unwrap();
+    let delta = sync::sync_page(
+        &w.core.pool,
+        w.ada,
+        page.high_water,
+        Some(page.epoch),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(delta.restores, Some(Seq::ZERO));
 }
 
 #[tokio::test]

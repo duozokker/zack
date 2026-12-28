@@ -4,7 +4,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use sqlx::{Row, postgres::PgRow};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use zack_proto::{ErrorCode::*, *};
 
 /// A connection scope with which a human lets one agent installation read their private records.
@@ -83,9 +83,11 @@ pub async fn now(tx: &mut Tx<'_>) -> Result<Time, ErrorCode> {
         .map_err(db)
 }
 
+// JIT cost estimates for recursive permissions include the entire workspace.
+// Compiling those plans on every call costs more than reading the block.
 pub async fn scope_tx(tx: &mut Tx<'_>, workspace: Id, actor: Option<Id>) -> Result<(), ErrorCode> {
     sqlx::query(
-        "SELECT set_config('zack.workspace_id',$1,true),set_config('zack.actor_id',$2,true)",
+        "SELECT set_config('zack.workspace_id',$1,true),set_config('zack.actor_id',$2,true),set_config('jit','off',true)",
     )
     .bind(workspace.to_string())
     .bind(actor.map(|a| a.to_string()).unwrap_or_default())
@@ -96,7 +98,7 @@ pub async fn scope_tx(tx: &mut Tx<'_>, workspace: Id, actor: Option<Id>) -> Resu
 }
 
 /// The live caller, reloaded in every transaction so a revocation takes effect at once.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Viewer {
     pub workspace: Id,
     pub actor: Id,
@@ -313,88 +315,130 @@ pub async fn visible(
     kind: &str,
     id: Id,
 ) -> Result<bool, ErrorCode> {
+    Ok(!visible_ids(tx, viewer, kind, &[id]).await?.is_empty())
+}
+
+/// Resolve repeated references once, checking all canonical IDs of each kind together.
+pub async fn resolve_many(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    references: &BTreeSet<Ref>,
+) -> Result<BTreeMap<Ref, (String, Id)>, ErrorCode> {
+    let mut groups = BTreeMap::<String, Vec<(Ref, Id)>>::new();
+    for reference in references {
+        match canonical(tx, viewer, reference).await {
+            Ok((kind, id)) => groups
+                .entry(kind)
+                .or_default()
+                .push((reference.clone(), id)),
+            Err(NotFound) => (),
+            Err(e) => return Err(e),
+        }
+    }
+    let mut resolved = BTreeMap::new();
+    for (kind, group) in groups {
+        let ids: Vec<_> = group.iter().map(|(_, id)| *id).collect();
+        let open: HashSet<_> = visible_ids(tx, viewer, &kind, &ids)
+            .await?
+            .into_iter()
+            .collect();
+        for (reference, id) in group {
+            if open.contains(&id) {
+                resolved.insert(reference, (kind.clone(), id));
+            }
+        }
+    }
+    Ok(resolved)
+}
+
+async fn visible_ids(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    kind: &str,
+    ids: &[Id],
+) -> Result<Vec<Id>, ErrorCode> {
     let sql: &str = match kind {
         "issue" => concat!(
-            "SELECT EXISTS(SELECT FROM issues i WHERE i.workspace_id=$1 AND i.id=$5 AND i.archived_at IS NULL AND ",
+            "SELECT EXISTS(SELECT FROM issues i WHERE i.workspace_id=$1 AND i.id=candidate.id AND i.archived_at IS NULL AND ",
             issue_visible!(),
             ")"
         ),
         "comment" => concat!(
             "SELECT EXISTS(SELECT FROM comments c JOIN issues i ON i.workspace_id=c.workspace_id AND i.id=c.issue_id
-              WHERE c.workspace_id=$1 AND c.id=$5 AND c.archived_at IS NULL AND i.archived_at IS NULL AND ",
+              WHERE c.workspace_id=$1 AND c.id=candidate.id AND c.archived_at IS NULL AND i.archived_at IS NULL AND ",
             issue_visible!(),
             ")"
         ),
         "issue_relation" => concat!(
             "SELECT count(*)=2 FROM issue_relations r JOIN issues i ON i.workspace_id=r.workspace_id AND i.id IN (r.from_id,r.to_id)
-              WHERE r.workspace_id=$1 AND r.id=$5 AND i.archived_at IS NULL AND ",
+              WHERE r.workspace_id=$1 AND r.id=candidate.id AND i.archived_at IS NULL AND ",
             issue_visible!()
         ),
         "page" => concat!(
-            "SELECT EXISTS(SELECT FROM pages p WHERE p.workspace_id=$1 AND p.id=$5 AND p.archived_at IS NULL AND ",
+            "SELECT EXISTS(SELECT FROM pages p WHERE p.workspace_id=$1 AND p.id=candidate.id AND p.archived_at IS NULL AND ",
             page_visible!(),
             ")"
         ),
         "fact" | "memory_fact" => {
-            return Ok(!visible_facts(tx, viewer, &[id]).await?.is_empty());
+            return visible_facts(tx, viewer, ids).await;
         }
         "saved_view" | "view" => {
-            "SELECT EXISTS(SELECT FROM saved_views WHERE workspace_id=$1 AND id=$5 AND archived_at IS NULL
+            "SELECT EXISTS(SELECT FROM saved_views WHERE workspace_id=$1 AND id=candidate.id AND archived_at IS NULL
               AND (visibility='workspace' OR owner_id=$2 OR ($4 AND owner_id=$3)))"
         }
         "proposal" => concat!(
-            "SELECT EXISTS(SELECT FROM proposals p WHERE p.workspace_id=$1 AND p.id=$5
+            "SELECT EXISTS(SELECT FROM proposals p WHERE p.workspace_id=$1 AND p.id=candidate.id
               AND ($2 IN (p.author_id,p.reviewer_id) OR ($4 AND $3 IN (p.reviewer_id,",
             human_of!("p.workspace_id", "p.author_id"),
             "))))"
         ),
         "request" => concat!(
-            "SELECT EXISTS(SELECT FROM requests r WHERE r.workspace_id=$1 AND r.id=$5 AND r.archived_at IS NULL AND ",
+            "SELECT EXISTS(SELECT FROM requests r WHERE r.workspace_id=$1 AND r.id=candidate.id AND r.archived_at IS NULL AND ",
             request_visible!(),
             ")"
         ),
         "key_collection" | "collection" => {
-            "SELECT EXISTS(SELECT FROM key_collections WHERE workspace_id=$1 AND id=$5 AND archived_at IS NULL
+            "SELECT EXISTS(SELECT FROM key_collections WHERE workspace_id=$1 AND id=candidate.id AND archived_at IS NULL
               AND $2=ANY(owner_id||visible_to||writers||approvers))"
         }
         "key_batch" | "batch" => {
-            return Box::pin(visible(tx, viewer, "request", id)).await;
+            return Box::pin(visible_ids(tx, viewer, "request", ids)).await;
         }
         "key_lease" | "lease" => {
             "SELECT EXISTS(SELECT FROM key_leases l JOIN requests r ON r.workspace_id=l.workspace_id AND r.id=l.batch_id
-              WHERE l.workspace_id=$1 AND l.id=$5 AND $2 IN (l.target_actor_id,r.requester_id,r.target_id))"
+              WHERE l.workspace_id=$1 AND l.id=candidate.id AND $2 IN (l.target_actor_id,r.requester_id,r.target_id))"
         }
-        "actor" => "SELECT EXISTS(SELECT FROM actors WHERE workspace_id=$1 AND id=$5)",
+        "actor" => "SELECT EXISTS(SELECT FROM actors WHERE workspace_id=$1 AND id=candidate.id)",
         "project" => {
-            "SELECT EXISTS(SELECT FROM projects WHERE workspace_id=$1 AND id=$5)"
+            "SELECT EXISTS(SELECT FROM projects WHERE workspace_id=$1 AND id=candidate.id)"
         }
         "milestone" => {
-            "SELECT EXISTS(SELECT FROM milestones WHERE workspace_id=$1 AND id=$5 AND archived_at IS NULL)"
+            "SELECT EXISTS(SELECT FROM milestones WHERE workspace_id=$1 AND id=candidate.id AND archived_at IS NULL)"
         }
         "cycle" => {
-            "SELECT EXISTS(SELECT FROM cycles WHERE workspace_id=$1 AND id=$5 AND archived_at IS NULL)"
+            "SELECT EXISTS(SELECT FROM cycles WHERE workspace_id=$1 AND id=candidate.id AND archived_at IS NULL)"
         }
         "label" => {
-            "SELECT EXISTS(SELECT FROM labels WHERE workspace_id=$1 AND id=$5 AND archived_at IS NULL)"
+            "SELECT EXISTS(SELECT FROM labels WHERE workspace_id=$1 AND id=candidate.id AND archived_at IS NULL)"
         }
         "connector" => {
-            "SELECT EXISTS(SELECT FROM connectors WHERE workspace_id=$1 AND id=$5 AND archived_at IS NULL)"
+            "SELECT EXISTS(SELECT FROM connectors WHERE workspace_id=$1 AND id=candidate.id AND archived_at IS NULL)"
         }
         "agent_session" => {
-            "SELECT EXISTS(SELECT FROM agent_sessions WHERE workspace_id=$1 AND id=$5)"
+            "SELECT EXISTS(SELECT FROM agent_sessions WHERE workspace_id=$1 AND id=candidate.id)"
         }
-        _ => return Ok(false),
+        _ => return Ok(vec![]),
     };
     // Unused parameters need a type, so every statement sees all five.
     sqlx::query_scalar(&format!(
-        "WITH _ AS (SELECT $2::uuid,$3::uuid,$4::boolean) {sql}"
+        "WITH _ AS (SELECT $2::uuid,$3::uuid,$4::boolean) SELECT candidate.id FROM unnest($5::uuid[]) candidate(id) WHERE ({sql})"
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
     .bind(viewer.owner)
     .bind(viewer.delegated)
-    .bind(id)
-    .fetch_one(&mut **tx)
+    .bind(ids)
+    .fetch_all(&mut **tx)
     .await
     .map_err(db)
 }
@@ -417,17 +461,21 @@ pub(crate) async fn visible_facts(
            UNION SELECT c.root,f.id,f.page_id,f.scope,f.owner_id,split_part(f.source_ref,':',1),f.source_ref FROM chain c
              JOIN memory_facts f ON f.workspace_id=$1
               AND f.id=CASE WHEN c.kind IN ('fact','memory_fact') THEN split_part(c.source,':',2)::uuid END
-         ) SELECT root FROM chain c GROUP BY root HAVING NOT bool_or(
+         ), refs AS MATERIALIZED (
+           SELECT *,CASE WHEN kind IN ('page','issue','comment') THEN split_part(source,':',2)::uuid END AS target FROM chain
+         )
+         SELECT root FROM refs c
+         LEFT JOIN comments m ON c.kind='comment' AND m.workspace_id=$1 AND m.id=c.target
+         LEFT JOIN issues i ON i.workspace_id=$1 AND i.id=CASE WHEN c.kind='issue' THEN c.target ELSE m.issue_id END
+         GROUP BY root HAVING NOT bool_or(
              c.scope='private' AND NOT ($4 AND c.owner_id IN ($2,$3))
              OR EXISTS(SELECT FROM pages p WHERE p.workspace_id=$1
-                  AND p.id IN (c.page_id,CASE WHEN c.kind='page' THEN split_part(c.source,':',2)::uuid END) AND NOT ",
+                  AND p.id IN (c.page_id,CASE WHEN c.kind='page' THEN c.target END) AND NOT ",
         page_visible!(),
-        ") OR EXISTS(SELECT FROM issues i WHERE i.workspace_id=$1 AND i.id=CASE c.kind
-                  WHEN 'issue' THEN split_part(c.source,':',2)::uuid
-                  WHEN 'comment' THEN (SELECT m.issue_id FROM comments m WHERE m.workspace_id=$1
-                    AND m.id=split_part(c.source,':',2)::uuid) END AND NOT ",
+        ") OR (i.id IS NOT NULL AND NOT ",
         issue_visible!(),
-        ")) ORDER BY root"
+        ")",
+        ") ORDER BY root"
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
