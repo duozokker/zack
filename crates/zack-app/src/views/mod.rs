@@ -357,7 +357,7 @@ fn sidebar(s: &State) -> El {
                 .checked(active)
                 .on_press(on(Act::OpenProject(p.id.clone())));
             let to = lists::Place::Project(p.id.clone());
-            e = e.child(lists::place(focusable(k, t), to));
+            e = e.child(lists::place(s, focusable(k, t), to));
         }
     }
     e = e

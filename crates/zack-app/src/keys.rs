@@ -82,6 +82,10 @@ fn row_key(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     s.pointer = false;
     tx.instant();
     s.run(act, tx);
+    // The row may stand somewhere else now.
+    if s.is_list() {
+        tx.scroll_into_view(format!("row-{}", s.cur));
+    }
     true
 }
 

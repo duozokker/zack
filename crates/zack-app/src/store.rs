@@ -185,6 +185,15 @@ pub(crate) fn whole(op: &str) -> Option<Whole> {
                 ("end", false),
             ],
         ),
+        "view.save" => (
+            "saved_view",
+            &[
+                ("name", false),
+                ("filter", false),
+                ("layout", false),
+                ("visibility", false),
+            ],
+        ),
         "label.save" => ("label", &[("name", false), ("color", false)]),
         "page.save" => (
             "page",

@@ -314,6 +314,8 @@ pub struct Project {
     pub archived: bool,
     /// Stepped aside by itself, because nothing happened in it.
     pub quiet: bool,
+    /// The day it did, "Dec 12". Empty for any other project.
+    pub quiet_since: String,
     pub remote: Option<Remote>,
 }
 impl Project {
@@ -336,6 +338,7 @@ impl Project {
             start: String::new(),
             archived: false,
             quiet: false,
+            quiet_since: String::new(),
             remote: None,
         }
     }
@@ -501,6 +504,8 @@ impl PartialEq for Stamp {
 pub struct SavedView {
     pub id: String,
     pub private: bool,
+    /// You made it, so you say who sees it.
+    pub mine: bool,
     pub remote: Option<Remote>,
     pub board: bool,
     pub name: String,
