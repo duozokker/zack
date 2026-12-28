@@ -552,9 +552,12 @@ fn a_submenu_opens_in_the_same_window_and_backspace_goes_back() {
     for _ in 0..n {
         ui.key(Key::Down);
     }
+    let before = ui.s().t.theme;
     ui.key(Key::Enter);
+    // `sel` panics when the window is closed.
     let path: Vec<_> = ui.s().palette_path().collect();
     assert_eq!((path, ui.sel()), (vec!["Theme"], 0));
+    assert_eq!(ui.s().t.theme, before, "a submenu runs nothing by itself");
     assert_eq!(names(ui.s()).len(), 4);
     ui.keys("bl");
     assert_eq!(names(ui.s()), ["True Black"]);
@@ -603,6 +606,14 @@ fn focus_returns_to_where_it_was() {
     ui.keys("tence");
     let item = ui.s().item.clone().unwrap();
     assert_eq!(ui.s().reply[&item].text, "Half a sentence");
+    // Also after a row that changed something.
+    ui.open();
+    ui.keys("hide sidebar");
+    ui.key(Key::Enter);
+    ui.0.frame(1.0 / 60.0);
+    assert!(ui.s().mini);
+    ui.keys(" more");
+    assert_eq!(ui.s().reply[&item].text, "Half a sentence more");
 }
 
 #[test]
