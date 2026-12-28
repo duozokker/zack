@@ -517,15 +517,25 @@ class DayHarness:
         }
         _write(claude_dir / ".claude.json", json.dumps(claude_json, indent=2) + "\n", 0o600)
         claude_settings = {
+            "skipDangerousModePermissionPrompt": True,
             "permissions": {
                 "allow": [
+                    "mcp__zack",
                     "mcp__zack__*",
                     "mcp__zack__zack_request",
                     "mcp__zack__zack_workspace",
                     "mcp__zack__execute",
                     "mcp__zack__apply",
                 ]
-            }
+            },
+            "env": {
+                "ANTHROPIC_BASE_URL": self.model.base_url(name, "claude"),
+                "ANTHROPIC_API_KEY": FAKE_ANTHROPIC_KEY,
+                "ENABLE_TOOL_SEARCH": "false",
+                "DISABLE_AUTOUPDATER": "1",
+                "DISABLE_TELEMETRY": "1",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+            },
         }
         _write(claude_dir / "settings.json", json.dumps(claude_settings, indent=2) + "\n", 0o600)
 
@@ -572,13 +582,7 @@ class DayHarness:
             "TERM": "xterm-256color",
             "LANG": "C.UTF-8",
             "NO_COLOR": "1",
-            "ANTHROPIC_BASE_URL": self.model.base_url(name, "claude"),
-            "ANTHROPIC_API_KEY": FAKE_ANTHROPIC_KEY,
             "OPENAI_API_KEY": FAKE_OPENAI_KEY,
-            "ENABLE_TOOL_SEARCH": "false",
-            "DISABLE_AUTOUPDATER": "1",
-            "DISABLE_TELEMETRY": "1",
-            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
             "OPENCODE_DISABLE_AUTOUPDATE": "1",
             "OPENCODE_DISABLE_MODELS_FETCH": "1",
             "OPENCODE_PASSWORD": "daytest-local",
@@ -752,9 +756,16 @@ class DayHarness:
         else:
             url = f"/requests/{req_id}"
         if url:
-            st, _, raw = self.owner_browser("GET", url)
-            html_status = st
-            html_text = raw.decode("utf-8", "replace")
+            cur_url = url
+            for _ in range(4):
+                st, hdrs, raw = self.owner_browser("GET", cur_url)
+                html_status = st
+                html_text = raw.decode("utf-8", "replace")
+                if st in (301, 302, 303, 307, 308) and hdrs.get("location"):
+                    loc = hdrs["location"]
+                    cur_url = loc if loc.startswith("/") else urllib.parse.urlsplit(loc).path
+                    continue
+                break
 
         dir_res = self.owner_op("directory", {"actor": actor_id})
         dir_sessions: list[dict[str, Any]] = []
