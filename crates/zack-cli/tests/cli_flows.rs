@@ -2433,6 +2433,8 @@ async fn connect_runs_the_whole_device_flow_and_reuses_the_profile() {
     .unwrap();
 
     let start = mock.to("/oauth/device/code")[0].form();
+    // The page names the computer that asks.
+    assert!(!start["host"].is_empty());
     let polls = mock.to("/oauth/token");
     assert_eq!(polls.len(), 4);
     assert_eq!(

@@ -2,7 +2,7 @@
 //! can never drift apart.
 use crate::model::*;
 use crate::signin::{self, Step};
-use crate::store::{Legacy, Pending};
+use crate::store::{self, Legacy, Pending};
 use crate::theme::{Accent, Bead, Theme, Tokens};
 use crate::{demo, icons, sync};
 use rune::{Icon, TextEdit, Tx};
@@ -880,8 +880,7 @@ impl State {
     /// Ask the server something. Only read operations, never queued. Look for the answer with
     /// [`State::answer`] while drawing, and keep only the newest token: the answers to the last
     /// [`ASKED`] questions are kept, later ones push out the oldest.
-    #[allow(dead_code)] // the parts call it
-    pub(crate) fn ask(&mut self, op: &str, input: Value) -> Token {
+    pub fn ask(&mut self, op: &str, input: Value) -> Token {
         self.ids += 1;
         let token = Token(self.ids);
         while self.replies.len() >= ASKED
@@ -899,8 +898,7 @@ impl State {
         token
     }
     /// `None` as long as the answer is on its way.
-    #[allow(dead_code)] // the parts call it
-    pub(crate) fn answer(&self, t: Token) -> Option<&Result<Value, String>> {
+    pub fn answer(&self, t: Token) -> Option<&Result<Value, String>> {
         self.replies.get(&t)?.as_ref()
     }
     /// Keep typed text on this device until it is sent, also over a restart. An empty text forgets it.
@@ -1547,12 +1545,20 @@ impl State {
                 } => {
                     let undo = (write.op == "event.undo").then(|| write.clone());
                     self.forget_write(&write.key);
+                    // The toast has room for one of them. That one stays until it is answered.
+                    let taken = self
+                        .toast
+                        .as_ref()
+                        .is_some_and(|t| matches!(t.act, ToastAct::Retry(_)));
                     if write.op != "issue.create"
                         && write.op != "issue.comment"
                         && (stale || write.input.get("evidence").is_none() || self.ov.is_some())
-                        && (restored || write.draft_text().is_some())
+                        && (restored
+                            || taken
+                            || write.draft_text().is_some()
+                            || store::whole(&write.op).is_some())
                     {
-                        if !stale {
+                        if !stale && !taken {
                             self.say(text, ToastAct::None);
                         }
                         self.conflicts.push_back(write);
@@ -2632,6 +2638,7 @@ impl State {
             .iter()
             .filter_map(|i| Some((self.db.issue(i)?.parent.clone(), i.clone())))
             .collect();
+        let product = p.as_ref().is_some_and(|p| p.product);
         // Say what it lost on the way.
         let lost = |f: &dyn Fn(&Issue) -> bool| {
             ids.iter()
@@ -2642,6 +2649,7 @@ impl State {
             ("milestone", lost(&|i| !i.milestone.is_empty())),
             ("cycle", lost(&|i| bound.contains(&i.cycle))),
             ("parent", lost(&|i| !i.parent.is_empty())),
+            ("side", lost(&|i| !product && i.sided)),
         ]
         .into_iter()
         .filter_map(|(name, gone)| gone.then_some(name))
@@ -2663,7 +2671,6 @@ impl State {
             }
             verb += &format!("{last} cleared");
         }
-        let product = p.is_some_and(|p| p.product);
         let project = self.project_id(to);
         self.patch_each(
             &ids,

@@ -255,6 +255,30 @@ fn open(id: String) -> impl Fn(&mut State, &mut rune::Tx) + 'static {
 
 /// More labels than this are a number in the list. The issue itself shows all of them.
 const LABELS: usize = 3;
+
+/// The left edge of a row, up to its status and as high as the row, picks it and never opens it.
+/// The box in it shows only when it is `shown`. The edge is always there and keeps its key, so a
+/// press that arrives together with the pointer ends on what it began on.
+fn pick_edge(s: &State, i: &Issue, shown: bool) -> El {
+    let (t, sel) = (&s.t, s.sel.contains(&i.id));
+    let e = row()
+        .key(format!("pick-{}", i.id))
+        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+        .w(32.0)
+        .pl(8.0)
+        .radius(6.0)
+        .items_center()
+        .children(shown.then(|| checkbox(t, sel).key(format!("box-{}", i.id))))
+        .role("checkbox")
+        .checked(sel)
+        .label(format!("Select {}", i.number()))
+        .on_press(on(Act::Pick(i.id.clone())));
+    if shown {
+        focusable(e, t)
+    } else {
+        e.focusable(false)
+    }
+}
 pub fn issue_row(s: &State, i: &Issue) -> El {
     let t = &s.t;
     let (cur, sel) = (s.cur == i.id, s.sel.contains(&i.id));
@@ -271,29 +295,14 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
     } else if cur {
         e = e.fill(t.cursor);
     }
-    // Every row reserves the checkbox, so nothing moves when it appears.
-    let mut pick = el().size(14.0, 14.0);
-    if sel || cur || !s.sel.is_empty() {
-        pick = focusable(
-            pick.child(checkbox(t, sel))
-                .role("checkbox")
-                .checked(sel)
-                .label(format!("Select {}", i.number()))
-                .on_press(on(Act::Pick(i.id.clone()))),
-            t,
-        );
-    }
-    if cur {
-        // Keyboard focus. The fill alone is too faint on some themes.
-        e = e.child(tick(t));
-    }
     let (style, ink) = if done {
         (BODY, t.ink3)
     } else {
         (MEDIUM, t.ink)
     };
     e = e
-        .child(pick)
+        // Every row reserves the checkbox, so nothing moves when it appears.
+        .child(el().size(14.0, 14.0))
         .child(issue_ring(t, i))
         .child(
             row()
@@ -350,6 +359,12 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
                 .pin(Some(0.0), Some(4.0), Some(0.0), Some(4.0))
                 .radius(6.0),
         );
+    }
+    e = e.child(pick_edge(s, i, sel || cur || !s.sel.is_empty()));
+    if cur {
+        // Keyboard focus. The fill alone is too faint on some themes. Last and with a key, so the
+        // rest of the row keeps its place and its identity.
+        e = e.child(tick(t).key("tick"));
     }
     let e = e
         .key(format!("row-{}", i.id))

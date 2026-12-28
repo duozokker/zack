@@ -761,12 +761,13 @@ fn a_menu_out_of_cmd_k_is_on_the_screen_and_picks_with_a_key() {
         assert_eq!(items(ui.s())[0].id, "issue.move", "{place}");
         ui.key(Key::Enter);
         ui.0.frame(0.2);
-        let Some(Overlay::Menu(m)) = &ui.s().ov else {
+        let Some(Overlay::Props(m)) = &ui.s().ov else {
             panic!("{place}: no menu");
         };
-        let last = m.items.len() - 1;
-        assert_eq!(m.items[last].text, "No project");
-        let (x, y) = ui.0.find(&format!("menu-{last}")).expect(place);
+        let rows = ui.s().choices(m);
+        let last = rows.len() - 1;
+        assert_eq!(rows[last].text, "No project");
+        let (x, y) = ui.0.find("choice-").expect(place);
         assert!(
             (0.0..1440.0).contains(&x) && (0.0..900.0).contains(&y),
             "{place}: the menu stands at {x}, {y}"
