@@ -18,7 +18,7 @@ use serde_json::Value;
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 use zack_core::{
     Deadline, Envelope, Output,
-    access::wrong_field,
+    access::{Viewer, Why, why, wrong_field},
     audit,
     rights::{self, Outline},
 };
@@ -262,9 +262,10 @@ async fn ops(State(app): AppRef, request: Request) -> Result<Response, Problem> 
 
 /// Names the offending field without repeating any submitted value.
 pub(crate) fn explain(op: &Operation, body: &[u8]) -> ApiError {
-    let sent: BTreeSet<String> = serde_json::from_slice::<serde_json::Value>(body)
-        .ok()
-        .and_then(|v| Some(v.as_object()?.keys().cloned().collect()))
+    let value: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    let sent: BTreeSet<String> = value
+        .as_object()
+        .map(|v| v.keys().cloned().collect())
         .unwrap_or_default();
     let schema = op.spec().input_schema;
     let known = schema.get("properties").and_then(|p| p.as_object());
@@ -281,20 +282,44 @@ pub(crate) fn explain(op: &Operation, body: &[u8]) -> ApiError {
             .filter(plain)
             .find(|name| !known.contains_key(*name))
     });
-    let detail = match (missing, unknown) {
-        (Some(name), _) => format!("{} needs the field {name}.", op.name),
-        (None, Some(name)) => format!("{} has no field {name}.", op.name),
+    let odd = misfit(&value).filter(|_| missing.is_none() && unknown.is_none());
+    let detail = match (missing, unknown, odd) {
+        (Some(name), ..) => format!("{} needs the field {name}.", op.name),
+        (_, Some(name), _) => format!("{} has no field {name}.", op.name),
+        (.., Some(name)) => format!("{} does not accept this value for {name}.", op.name),
         _ => format!(
             "A field of {} has the wrong type, value or a duplicate.",
             op.name
         ),
     };
     let mut error = problem(ErrorCode::InvalidInput, Some(detail));
-    error.next_step = format!(
-        "Read ops with name {} and correct the named field.",
-        op.name
-    );
+    let named = missing.is_some() || unknown.is_some() || odd.is_some();
+    let step = if named {
+        "correct the named field"
+    } else {
+        "check every field"
+    };
+    error.next_step = format!("Read ops with name {} and {step}.", op.name);
     error
+}
+/// The text of a write that is empty or too long, by the limits that all operations share.
+fn misfit(sent: &serde_json::Value) -> Option<&'static str> {
+    let long = |v: &serde_json::Value, max| v.as_str().is_some_and(|t| t.chars().count() > max);
+    let blank = |v: &serde_json::Value| v.as_str().is_some_and(|t| t.trim().is_empty());
+    for part in [sent, &sent["fields"], &sent["patch"]] {
+        let short = ["title", "name", "slug", "color"];
+        if let Some(name) = short
+            .into_iter()
+            .find(|n| blank(&part[*n]) || long(&part[*n], 180))
+        {
+            return Some(name);
+        }
+        if long(&part["body"], 4000) {
+            return Some("body");
+        }
+    }
+    let note = &sent["evidence"]["note"];
+    (blank(note) || long(note, 4000)).then_some("evidence")
 }
 /// Core only reports the code. The revision is readable for whoever got this
 /// far, because a hidden object answers not_found instead.
@@ -308,19 +333,28 @@ pub(crate) async fn failure(
 ) -> ApiError {
     let mut error = problem(code, None);
     if code == ErrorCode::InvalidInput {
-        (error.message, error.next_step) = match wrong_field() {
-            Some(field) => (
+        (error.message, error.next_step) = match why() {
+            Some(Why::Children(field)) => (
+                format!("This issue has sub-issues, so its {field} cannot change alone."),
+                format!(
+                    "Change the {field} of the sub-issues first, or take them out of this issue."
+                ),
+            ),
+            Some(Why::Field(field)) => (
                 format!("{} does not accept this value for {field}.", op.name),
                 format!("Correct {field} and send the write again."),
             ),
-            None => (
+            _ => (
                 error.message,
                 format!("Read ops with name {} and check every field.", op.name),
             ),
         };
     }
+    if code == ErrorCode::InvalidTransition {
+        repeated(app, caller, wanted, &mut error).await;
+    }
     if !caller.human {
-        refused(app, caller, op, code, wanted, &mut error).await;
+        refused(app, op, code, &mut error);
     }
     let personal = matches!(
         op.name,
@@ -350,6 +384,8 @@ pub(crate) async fn failure(
         error.message = stuck(app, caller, id).await.into();
     }
     let told = match (op.name, code) {
+        // The switch decides before any rule about the record does.
+        _ if why() == Some(Why::Switch) => None,
         ("contact.save", ErrorCode::Forbidden) if !caller.is_person() => Some((
             "An agent changes only contacts of its own person and ones without an owner, and only whoever added a contact decides who sees it.",
             "Leave a note on the contact with note.save.",
@@ -426,9 +462,13 @@ async fn outdated(app: &App, caller: &Caller, proposal: Option<Id>) -> bool {
     let Ok(mut tx) = app.scoped(p.workspace, p.actor).await else {
         return false;
     };
-    rights::outdated(&mut tx, p.workspace, id)
-        .await
-        .unwrap_or(false)
+    let viewer = Viewer::load(&mut tx, p).await;
+    match viewer {
+        Ok(viewer) => rights::outdated(&mut tx, &viewer, id)
+            .await
+            .unwrap_or(false),
+        Err(_) => false,
+    }
 }
 /// Why an undo is refused, and what still works. The app shows this sentence as it is.
 async fn stuck(app: &App, caller: &Caller, event: Option<Id>) -> &'static str {
@@ -450,29 +490,31 @@ async fn stuck(app: &App, caller: &Caller, event: Option<Id>) -> &'static str {
         _ => "The message is out, so this cannot be undone.",
     }
 }
+/// Who suggests the same twice hears of the first one.
+async fn repeated(app: &App, caller: &Caller, wanted: Option<&Outline>, error: &mut ApiError) {
+    let p = caller.principal;
+    let Some(wanted) = wanted else { return };
+    let Ok(mut tx) = app.scoped(p.workspace, p.actor).await else {
+        return;
+    };
+    if let Ok(Some(first)) = rights::twin(&mut tx, p, wanted).await {
+        error.message = format!("You already suggested this. Proposal {first} is still open.");
+        error.next_step = format!("Wait for the decision on proposal {first}.");
+    }
+}
 /// What an agent has to do instead, where the bare code would leave it guessing.
-async fn refused(
-    app: &App,
-    caller: &Caller,
-    op: &Operation,
-    code: ErrorCode,
-    wanted: Option<&Outline>,
-    error: &mut ApiError,
-) {
+fn refused(app: &App, op: &Operation, code: ErrorCode, error: &mut ApiError) {
+    if code == ErrorCode::Forbidden && why() == Some(Why::Switch) {
+        error.message =
+            "Your person turned on “Require my approval” for you, and this cannot wait for one."
+                .into();
+        error.next_step = format!(
+            "Ask them to do it, or to change the switch at {}/agents.",
+            app.core.public_origin
+        );
+        return;
+    }
     let (message, next) = match (code, op.name) {
-        (ErrorCode::InvalidTransition, _) => {
-            let p = caller.principal;
-            let Some(wanted) = wanted else { return };
-            let Ok(mut tx) = app.scoped(p.workspace, p.actor).await else {
-                return;
-            };
-            let Ok(Some(first)) = rights::twin(&mut tx, p, wanted).await else {
-                return;
-            };
-            error.message = format!("You already suggested this. Proposal {first} is still open.");
-            error.next_step = format!("Wait for the decision on proposal {first}.");
-            return;
-        }
         // A wrong field was named already. What is missing here is something a person can judge by.
         (ErrorCode::InvalidInput, _) if wrong_field() != Some("evidence") => return,
         (ErrorCode::InvalidInput, "issue.transition") => (
@@ -484,8 +526,8 @@ async fn refused(
             "Send evidence with a note for that person and a source_ref you can read.",
         ),
         (ErrorCode::Forbidden, "issue.transition") => (
-            "This agent may not make that move. It finishes only what is assigned to it, while its owner allows that.",
-            "Comment with the result, or hand the work to whoever holds the issue.",
+            "An agent hands in and finishes only what is assigned to it. What was handed in for review is finished by a person.",
+            "Take the issue first: issue.update with yourself as the assignee. Otherwise comment with the result.",
         ),
         _ => return,
     };

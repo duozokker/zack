@@ -47,18 +47,24 @@ async fn list(
         let now = match (creates, finishes) {
             (true, true) => "Creates and finishes issues",
             (true, false) => "Creates issues · You finish",
-            (false, true) => "You approve new issues · It finishes",
-            (false, false) => "You approve new issues · You finish",
+            (false, true) => "Suggests its changes to you · Finishes its own issues",
+            (false, false) => "Suggests its changes to you · You finish",
         };
-        let (action, label) = if creates && finishes {
-            ("ask", "Require my approval")
-        } else {
-            ("alone", "Allow creating and finishing")
+        let button = |action: &str, label: &str| {
+            format!("<button name=\"action\" value=\"{action}\">{label}</button>")
         };
+        // From a state in between both ways are open, the tighter one as well.
+        let mut ways = String::new();
+        if creates || finishes {
+            ways += &button("ask", "Require my approval");
+        }
+        if !(creates && finishes) {
+            ways += &button("alone", "Allow creating and finishing");
+        }
         // One short form for each, so a hundred of them stay below the page limit.
         let _ = write!(
             rows,
-            "<li><form class=\"bar\" method=\"post\"><p><b>{}</b><small>{now}</small></p><input type=\"hidden\" name=\"csrf\" value=\"{token}\"><input type=\"hidden\" name=\"agent\" value=\"{}\"><button name=\"action\" value=\"{action}\">{label}</button></form></li>",
+            "<li><form class=\"bar\" method=\"post\"><p><b>{}</b><small>{now}</small></p><input type=\"hidden\" name=\"csrf\" value=\"{token}\"><input type=\"hidden\" name=\"agent\" value=\"{}\">{ways}</form></li>",
             cut(agent.get("name"), 80),
             agent.get::<Id, _>("id")
         );
@@ -75,7 +81,7 @@ async fn list(
     };
     let main = format!(
         "<div class=\"bar\"><p><a href=\"/\">← Back to home</a></p></div>
-<section class=\"card\">{}<h1>Your agents</h1><p>An allowed agent creates issues and finishes the ones assigned to it, with proof. You can undo that, or reopen the issue once Slack has told somebody about it. Otherwise it suggests each new issue to you, and you finish the work.</p>{rows}{more}</section>",
+<section class=\"card\">{}<h1>Your agents</h1><p>An allowed agent creates issues, changes what is yours or its own, and finishes what is assigned to it, with proof. You can undo that, or reopen the issue once Slack has told somebody about it.</p><p>If you require your approval, it only comments, asks, starts its own issues and hands them in for review. It suggests every other change to you, or leaves it to you.</p>{rows}{more}</section>",
         note(message)
     );
     Ok(layout(status, "Your agents", " class=\"wide\"", &main))
@@ -100,6 +106,12 @@ pub(super) async fn save(State(app): AppRef, request: Request) -> Response {
         };
         let p = caller.principal;
         let mut tx = app.scoped(p.workspace, p.actor).await?;
+        // Workspace first, the lock order every write uses.
+        sqlx::query("SELECT id FROM workspaces WHERE id=$1 FOR UPDATE")
+            .bind(p.workspace)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
         let changed = sqlx::query(
             "UPDATE actors SET policy=policy-'commit'-'complete'||$4,rev=rev+1,updated_at=clock_timestamp()
              WHERE workspace_id=$1 AND id=$2 AND owner_id=$3 AND kind='agent' AND enabled AND archived_at IS NULL",

@@ -7,7 +7,7 @@ use crate::{demo, icons, sync};
 use rune::{Icon, SecretInput, TextEdit, Tx};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
-use zack_proto::{KeyName, Secret};
+use zack_proto::{KeyName, Secret, card::Card};
 
 pub mod contacts;
 use contacts::{ContactAct, Contacts};
@@ -232,6 +232,14 @@ pub struct Draft {
     pub target: String,
 }
 
+const SUGGESTED: &str = "Approve or reject this suggestion.";
+/// How far the question for a proof has come.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Looked {
+    Asked,
+    Failed,
+    At(Option<Proof>),
+}
 pub const ACCESS: [u16; 5] = [15, 30, 60, 480, 1440];
 pub fn access_label(min: u16) -> String {
     if min < 60 {
@@ -314,6 +322,8 @@ pub struct State {
     pub contacts: Contacts,
 
     pub reply: HashMap<String, TextEdit>,
+    /// The suggestion that is shown in full, and what it said then.
+    full: Option<(String, Card)>,
     pub comment: TextEdit,
     pub query: TextEdit,
     // The title, body and revision shown when editing began travel together.
@@ -325,6 +335,8 @@ pub struct State {
     pub source_ref: TextEdit,
     pub evidence: TextEdit,
     awaiting_proof: Vec<(String, String, Value)>,
+    /// What stands behind the open issue, at this version of it.
+    pub proof: Option<(Remote, Looked)>,
     pub draft: Draft,
     refused_drafts: Vec<Draft>,
     conflicts: VecDeque<Pending>,
@@ -427,6 +439,7 @@ impl State {
             drop_on: None,
             contacts: Contacts::default(),
             reply: HashMap::new(),
+            full: None,
             comment: TextEdit::default(),
             query: TextEdit::default(),
             inspector_base: None,
@@ -437,6 +450,7 @@ impl State {
             source_ref: TextEdit::default(),
             evidence: TextEdit::default(),
             awaiting_proof: vec![],
+            proof: None,
             draft: draft(),
             refused_drafts: vec![],
             conflicts: VecDeque::new(),
@@ -615,9 +629,15 @@ impl State {
             self.say(msg, ToastAct::Undo);
         }
     }
-    /// Security effects are no undo steps. They are written into every older undo state too, so undoing
-    /// something else can never bring a grant back or take a revocation away.
+    /// Security effects are no undo steps.
     fn secure(&mut self, f: impl Fn(&mut Db)) {
+        self.finally(f);
+        self.guard = true;
+        self.sure = None;
+    }
+    /// A change that cannot be undone. It is written into every older undo state too, so undoing
+    /// something else can never bring a grant back or take a revocation away.
+    fn finally(&mut self, f: impl Fn(&mut Db)) {
         for db in self
             .undo
             .iter_mut()
@@ -627,8 +647,6 @@ impl State {
             f(db);
             db.derive();
         }
-        self.guard = true;
-        self.sure = None;
     }
     /// Queue the matching server operation. Does nothing in the demo.
     fn send(&mut self, op: &str, remote: Option<Remote>, mut input: Value) {
@@ -639,8 +657,11 @@ impl State {
             input["expected"] = json!(r.rev);
             base = r.rev;
         }
-        if (matches!(op, "issue.create" | "issue.update" | "page.save")
-            || (op == "issue.transition" && input["status"] == "done"))
+        if (matches!(
+            op,
+            "issue.create" | "issue.update" | "page.save" | "project.save" | "label.save"
+        ) || (op == "issue.transition"
+            && matches!(input["status"].as_str(), Some("done" | "canceled"))))
             && self.db.person(&self.db.me).is_some_and(|p| !p.human)
         {
             if self.awaiting_proof.is_empty() {
@@ -662,7 +683,9 @@ impl State {
         } else {
             live.send(op, base, input)
         };
+        // The answer to a suggestion belongs to no undo step.
         if !self.guard
+            && op != "proposal.resolve"
             && let Some(step) = self.undo.last_mut()
         {
             step.2.push(key);
@@ -697,11 +720,17 @@ impl State {
         let Some(ask) = self.ask(id).cloned() else {
             return;
         };
+        if text.is_some() && ask.kind == AskKind::Proposal {
+            return self.say(SUGGESTED, ToastAct::None);
+        }
         if self.live.is_some()
             && text.is_some()
             && matches!(ask.kind, AskKind::Handoff | AskKind::Keys)
         {
             return self.say("Choose a decision on this request.", ToastAct::None);
+        }
+        if text.is_none() && ask.kind == AskKind::Proposal {
+            return self.resolve(&ask, choice);
         }
         let min = self.access_of(&ask);
         let ticked = ask.keys.iter().any(|k| k.on);
@@ -750,6 +779,45 @@ impl State {
         self.reply.remove(id);
     }
 
+    /// Answers a suggestion by what the pressed option does. The server keeps no undo for either
+    /// answer, so none is offered.
+    fn resolve(&mut self, ask: &Ask, choice: usize) {
+        let (told, did, decision) = match ask.opts.get(choice).map(|o| o.does) {
+            Some(Does::Approve) => ("Approved", "You approved it.", "approve"),
+            Some(Does::Reject) => ("Rejected", "You rejected it.", "reject"),
+            Some(Does::ShowAll) => {
+                self.full = ask.suggested.clone().map(|s| (ask.id.clone(), s.card));
+                return self.unfold();
+            }
+            Some(Does::Open | Does::Answer) | None => return,
+        };
+        let next = self.next_item(&ask.id);
+        self.kept = None;
+        // The record itself changes only once the server has accepted the answer.
+        self.finally(|db| {
+            db.issues.retain(|i| i.id != format!("draft-{}", ask.id));
+            settle(db, ask, did.into(), Receipt::None);
+        });
+        self.say(told, ToastAct::None);
+        self.send(
+            "proposal.resolve",
+            ask.remote.clone(),
+            json!({"decision": decision}),
+        );
+        self.item = next;
+        self.reply.remove(&ask.id);
+    }
+    /// Puts the suggestion that was asked for in full on screen again, as long as it says the same.
+    fn unfold(&mut self) {
+        let Some((id, card)) = &self.full else { return };
+        for a in self.db.inbox.iter_mut().filter(|a| a.id == *id) {
+            if let Some(s) = a.suggested.as_mut().filter(|s| s.card == *card) {
+                s.full = true;
+                a.opts = s.options();
+            }
+        }
+    }
+
     fn send_answer(&mut self, ask: &Ask, choice: usize, text: Option<&str>, min: u16) {
         if ask.kind == AskKind::Review {
             let Some(issue) = self.remote(&ask.issue) else {
@@ -793,6 +861,8 @@ impl State {
             (_, AskKind::Single | AskKind::Review, c) => {
                 json!({"type": "answer", "text": ask.opts[c].label})
             }
+            // `resolve` answers these.
+            (_, AskKind::Proposal, _) => return,
         };
         self.send(
             "request.answer",
@@ -1007,6 +1077,22 @@ impl State {
         let (t, d, _) = self.inspector_base.clone().unwrap_or_default();
         self.title_edit = TextEdit::new(t);
         self.desc_edit = TextEdit::new(d);
+        self.look();
+    }
+    /// Asks for what stands behind the open issue, once for each of its versions.
+    fn look(&mut self) {
+        use Stored::{Canceled, Done, InReview};
+        let open = self.open.as_deref().and_then(|id| self.db.issue(id));
+        let ended = open.filter(|i| matches!(i.stored, InReview | Done | Canceled));
+        let want = ended.and_then(|i| i.remote.clone());
+        if self.proof.as_ref().map(|p| &p.0) == want.as_ref() {
+            return;
+        }
+        self.proof = None;
+        if let (Some(live), Some(r)) = (&mut self.live, want) {
+            live.look(r.id.clone());
+            self.proof = Some((r, Looked::Asked));
+        }
     }
 
     fn commit_block(&mut self) {
@@ -1192,6 +1278,7 @@ impl State {
             self.inspector_base.take(),
         );
         self.db = db;
+        self.unfold();
         let known = |id: &String| {
             self.db.inbox.iter().any(|a| a.id == *id) || self.db.quiet.iter().any(|q| q.id == *id)
         };
@@ -1235,6 +1322,14 @@ impl State {
         }
     }
 
+    /// Where an option leads that opens a suggestion on the server's own page.
+    pub fn page_of(&self, id: &str, choice: usize) -> Option<String> {
+        let ask = self.ask(id)?;
+        let opens = ask.opts.get(choice)?.does == Does::Open;
+        let page = &ask.suggested.as_ref().filter(|_| opens)?.page;
+        Some(format!("{}{page}", self.live.as_ref()?.origin))
+    }
+
     // ── Actions ────────────────────────────────────────────────────────────
 
     /// Run an action and arm its timers.
@@ -1255,8 +1350,13 @@ impl State {
         if let Act::CopyPrompt = act {
             tx.copy(self.connect_prompt());
         }
-        if let Act::OpenUrl(u) = &act
-            && let Err(e) = tx.open_url(u)
+        let page = match &act {
+            Act::OpenUrl(u) => Some(u.clone()),
+            Act::Choose(id, n) => self.page_of(id, *n),
+            _ => None,
+        };
+        if let Some(u) = page
+            && let Err(e) = tx.open_url(&u)
         {
             tracing::warn!("link not opened: {e:?}");
         }
@@ -1345,7 +1445,11 @@ impl State {
                 sync::News::VaultUnavailable(v) => self.vault_unavailable = v,
                 sync::News::Locked(text) => self.lock(text),
                 sync::News::Link { offline, queued } => {
-                    (self.offline, self.queued) = (offline, queued)
+                    (self.offline, self.queued) = (offline, queued);
+                    if !offline && matches!(self.proof, Some((_, Looked::Failed))) {
+                        self.proof = None;
+                        self.look();
+                    }
                 }
                 sync::News::Rejected { write, text, stale } => {
                     self.undo.retain_mut(|step| {
@@ -1430,6 +1534,11 @@ impl State {
                     }
                 }
                 sync::News::Say(text) => self.say(text, ToastAct::None),
+                sync::News::Proof(id, found) => {
+                    if let Some((_, p)) = self.proof.as_mut().filter(|(r, _)| r.id == id) {
+                        *p = found.map_or(Looked::Failed, Looked::At);
+                    }
+                }
             }
         }
         self.offer_conflict();
@@ -1685,6 +1794,11 @@ impl State {
                     ToastAct::None,
                 );
             }
+            Act::SnoozeMenu(id) | Act::Snooze(id, _) | Act::Dismiss(id)
+                if self.ask(&id).is_some_and(|a| a.kind == AskKind::Proposal) =>
+            {
+                self.say(SUGGESTED, ToastAct::None);
+            }
             Act::SnoozeMenu(id) => {
                 let item = |t: &str, z| MenuItem {
                     glyph: Glyph::None,
@@ -1741,6 +1855,7 @@ impl State {
                             json!({"reason":"Closed without an answer"}),
                         ),
                         AskKind::Keys => self.send_answer(&a, 1, None, self.access_of(&a)),
+                        AskKind::Proposal => {}
                         AskKind::Handoff => self.send(
                             "request.answer",
                             a.remote,
@@ -1907,6 +2022,7 @@ impl State {
                     key: String::new(),
                     collection: String::new(),
                     opts: vec![],
+                    suggested: None,
                     keys: vec![],
                     remote: None,
                     target: None,
@@ -1932,7 +2048,18 @@ impl State {
             Act::Discard(id) => {
                 let remote = self.remote(&id);
                 self.open = None;
-                self.change("Draft discarded", |db| db.issues.retain(|i| i.id != id));
+                let drop = |db: &mut Db| {
+                    db.inbox.retain(|a| format!("draft-{}", a.id) != id);
+                    db.issues.retain(|i| i.id != id);
+                };
+                if self.live.is_some() {
+                    // The server keeps no undo for a rejection.
+                    self.kept = None;
+                    self.finally(drop);
+                    self.say("Draft discarded", ToastAct::None);
+                } else {
+                    self.change("Draft discarded", drop);
+                }
                 self.repair();
                 self.send("proposal.resolve", remote, json!({"decision": "reject"}));
             }
@@ -2354,12 +2481,16 @@ impl State {
                         None
                     }
                     Some(Overlay::Evidence) => {
-                        let create = self
-                            .awaiting_proof
-                            .iter()
-                            .any(|(op, _, _)| op == "issue.create");
+                        // Back to the form that was filled in, if there was one.
+                        let form = self.awaiting_proof.iter().find_map(|(op, base, _)| {
+                            match (op.as_str(), base.as_str()) {
+                                ("issue.create", _) => Some(Overlay::NewIssue),
+                                ("project.save", "0") => Some(Overlay::NewProject),
+                                _ => None,
+                            }
+                        });
                         self.awaiting_proof.clear();
-                        create.then_some(Overlay::NewIssue)
+                        form
                     }
                     Some(Overlay::Menu(m)) => m.back.map(|b| *b),
                     _ => None,
@@ -2572,16 +2703,21 @@ impl State {
         if !self.db.issue(id).is_some_and(|i| i.draft) {
             return;
         }
-        let remote = self.remote(id);
+        // A row shows the title only. The card shows what somebody says yes to.
+        if self.live.is_some() {
+            let card = id.strip_prefix("draft-").filter(|c| self.ask(c).is_some());
+            let Some(card) = card.map(str::to_owned) else {
+                return self.say("Somebody else decides about this one.", ToastAct::None);
+            };
+            self.open = None;
+            self.apply(Act::Go(Screen::Inbox));
+            return self.apply(Act::Item(card));
+        }
         self.seq += 1;
         let new = format!("Z-{}", self.seq);
         let me = self.db.me.clone();
-        let msg = if self.live.is_some() {
-            "Approval requested".into()
-        } else {
-            format!("Approved as {new}")
-        };
-        self.change(msg, |db| {
+        self.change(format!("Approved as {new}"), |db| {
+            db.inbox.retain(|a| format!("draft-{}", a.id) != id);
             if let Some(i) = db.issue_mut(id) {
                 i.id = new.clone();
                 i.draft = false;
@@ -2597,7 +2733,6 @@ impl State {
         if self.sel.remove(id) {
             self.sel.insert(new);
         }
-        self.send("proposal.resolve", remote, json!({"decision": "approve"}));
     }
 
     fn create_project(&mut self) {
@@ -2644,7 +2779,9 @@ impl State {
             input["target_date"] = json!(date.to_string());
         }
         self.send("project.save", None, input);
-        if self.ptab != PTab::Roadmap || self.proj.is_some() {
+        // Behind the evidence form it does not exist yet.
+        let made = self.db.project(&id).is_some();
+        if made && (self.ptab != PTab::Roadmap || self.proj.is_some()) {
             self.apply(Act::OpenProject(id));
         }
     }
@@ -3194,6 +3331,8 @@ fn answer(
                     stand = Some(Box::new(|s| s.needs.clear()));
                 }
             }
+            // Answered in `State::resolve`.
+            (AskKind::Proposal, _) => return String::new(),
             (AskKind::Multi | AskKind::Review, _) => {
                 let on: Vec<&str> = a
                     .opts
@@ -3235,9 +3374,14 @@ fn answer(
         }
         log(i, me, &note);
     }
+    let receipt = if grant { Receipt::Key } else { Receipt::Undo };
+    settle(db, a, result, receipt);
+    msg
+}
+/// Moves an answered question to the handled ones.
+fn settle(db: &mut Db, a: &Ask, text: String, receipt: Receipt) {
     db.inbox.retain(|x| x.id != a.id);
     db.snoozed.retain(|x| x.id != a.id);
-    let receipt = if grant { Receipt::Key } else { Receipt::Undo };
     db.quiet.insert(
         0,
         Quiet {
@@ -3246,9 +3390,8 @@ fn answer(
             from: a.from.clone(),
             at: "now".into(),
             q: a.q.clone(),
-            text: result,
+            text,
             receipt,
         },
     );
-    msg
 }

@@ -198,6 +198,396 @@ fn queued_writes_lie_over_the_replica() {
     assert!(db.issues.iter().any(|i| i.title == "Fresh"));
 }
 
+/// An open suggestion of the agent for the person of this replica.
+fn suggested(op: &str, input: Value) -> Row {
+    let data = json!({"id": R1, "rev": "7", "kind": "suggestion", "state": "pending", "author": A1,
+        "reviewer": U1, "op": op, "input": input, "expires_at": "2099-01-01T00:00:00Z",
+        "evidence": {"note": "Seen in the audit", "source_ref": "Z-44"}});
+    row("proposal", R1, "7", data)
+}
+fn asks_among(more: Vec<Row>) -> Vec<Ask> {
+    let mut rows = rows();
+    rows.retain(|r| r.kind != "request");
+    rows.push(row("label", G1, "2", json!({"id": G1, "name": "money"})));
+    rows.extend(more);
+    project(rows, today(), Some(U1.parse().unwrap())).inbox
+}
+fn asks(more: Row) -> Vec<Ask> {
+    asks_among(vec![more])
+}
+/// The card as it is on screen, one text for each field.
+fn lines(a: &Ask) -> Vec<String> {
+    let x = a.suggested.as_ref().unwrap();
+    let line = |l: zack_proto::card::Line| match l.before {
+        Some(b) => format!("{}: {b} → {}", l.field, l.after),
+        None => format!("{}: {}", l.field, l.after),
+    };
+    x.card.shown(x.full).into_iter().map(line).collect()
+}
+fn offered(a: &Ask) -> Vec<Does> {
+    a.opts.iter().map(|o| o.does).collect()
+}
+/// Why the card offers no approval.
+fn never(a: &Ask) -> String {
+    match a.suggested.as_ref().unwrap().offer() {
+        zack_proto::card::Offer::Never(why) => why,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn every_kind_of_suggestion_is_a_card_with_what_changes() {
+    let project = json!({"id": P1, "expected": "1", "slug": "checkout", "name": "Cart", "tier": "produkt",
+        "health": "at_risk", "archived": false, "target_date": "2027-01-30"});
+    let page = json!({"id": G1, "expected": "0", "slug": "fees", "title": "Fees", "markdown": "One.",
+        "purpose": "knowledge", "scope": "workspace"});
+    let cases = [
+        (
+            "issue.create",
+            json!({"id": I9, "mode": "draft", "fields": {"title": "New one", "assignee": A1}}),
+            "Create the issue “New one”?",
+            "Assignee: codex-hetzner",
+        ),
+        (
+            "issue.update",
+            json!({"id": I1, "expected": "4", "patch": {"assignee": U1}}),
+            "Change “Verify webhooks”?",
+            "Assignee: codex-hetzner → Leo",
+        ),
+        (
+            "issue.transition",
+            json!({"id": I1, "expected": "4", "status": "canceled"}),
+            "Cancel “Verify webhooks”?",
+            "Status: in_progress → canceled",
+        ),
+        // Leaving the lead out would clear it.
+        (
+            "project.save",
+            project,
+            "Save the project “Cart”?",
+            "Lead: Leo → empty",
+        ),
+        (
+            "label.save",
+            json!({"id": G1, "expected": "2", "name": "cash", "color": "#aa0000"}),
+            "Save the label “cash”?",
+            "Name: money → cash",
+        ),
+        ("page.save", page, "Publish the page “Fees”?", "Text: One."),
+    ];
+    assert_eq!(cases.len(), 6, "one case for each operation that can wait");
+    for (op, input, q, line) in cases {
+        let mine = asks(suggested(op, input.clone()));
+        let a = &mine[0];
+        assert_eq!(
+            (a.kind, a.q.as_str(), a.from.as_str()),
+            (AskKind::Proposal, q, "codex-hetzner")
+        );
+        let shown = lines(a);
+        assert_eq!(shown[0], "Reason: Seen in the audit");
+        assert!(shown.iter().any(|l| l == line), "{op}: {shown:?}");
+        assert_eq!(offered(a), [Does::Approve, Does::Reject]);
+        assert_eq!(a.remote.as_ref().unwrap().rev, "7");
+        let changed = |field: &str, value: Value| {
+            let mut r = suggested(op, input.clone());
+            r.data[field] = value;
+            asks(r)
+        };
+        // Somebody else decides, it is decided, or its time is over.
+        assert!(changed("reviewer", json!(A1)).is_empty());
+        assert!(changed("state", json!("accepted")).is_empty());
+        assert!(changed("expires_at", json!("2026-01-01T00:00:00Z")).is_empty());
+        // A newer server may know a field that this app does not.
+        let mut newer = input.clone();
+        match op {
+            "issue.create" => newer["fields"]["budget"] = json!(5),
+            "issue.update" => newer["patch"]["budget"] = json!(5),
+            _ => newer["budget"] = json!(5),
+        }
+        let mine = asks(suggested(op, newer));
+        assert_eq!(offered(&mine[0]), [Does::Reject, Does::Open], "{op}");
+        assert!(never(&mine[0]).contains("budget"), "{op}");
+        // Nobody approves what was made for an older version, or what they cannot see.
+        if !matches!(input["expected"].as_str(), None | Some("0")) {
+            let mut moved_on = input.clone();
+            moved_on["expected"] = json!("1000");
+            let mut gone = input.clone();
+            gone["id"] = json!(I9);
+            for (input, why) in [(moved_on, "older version"), (gone, "not available to you")] {
+                let mine = asks(suggested(op, input));
+                assert_eq!(offered(&mine[0]), [Does::Reject], "{op}");
+                assert!(never(&mine[0]).contains(why), "{op}");
+            }
+        }
+    }
+    // No text can pass for another line of the card, or hide something.
+    let mut sly = suggested(
+        "issue.update",
+        json!({"id": I1, "expected": "4", "patch": {"title": "Pay\u{202e}out"}}),
+    );
+    sly.data["evidence"]["note"] = json!("Typo\nStatus: todo → done");
+    assert_eq!(
+        lines(&asks(sly).remove(0)),
+        [
+            "Reason: Typo↵\nStatus: todo → done",
+            "Title: Verify webhooks → Pay\\u{202e}out"
+        ]
+    );
+}
+
+/// The two cards that applied more than they showed.
+#[test]
+fn a_card_shows_every_change_that_approving_it_makes() {
+    let widgets = |id: &str, slug: &str| {
+        let data = json!({"id": id, "rev": "1", "archived": false, "slug": slug, "name": "Widgets",
+            "health": "unknown", "tier": "firma"});
+        row("project", id, "1", data)
+    };
+    let issue = |body: &str| {
+        let data = json!({"id": I9, "rev": "1", "creator": U1, "updated_at": AT, "number": 50, "title": "Old",
+            "status": "todo", "priority": "none", "project": S1, "body": body});
+        row("issue", I9, "1", data)
+    };
+    let change = |body: &str, patch: Value| {
+        let input = json!({"id": I9, "expected": "1", "patch": patch});
+        let more = vec![
+            widgets(S1, "widgets"),
+            widgets(Q1, "widgets-archive"),
+            issue(body),
+            suggested("issue.update", input),
+        ];
+        asks_among(more).remove(0)
+    };
+    let a = change("", json!({"title": "New", "project": Q1}));
+    assert_eq!(
+        lines(&a)[1..],
+        [
+            "Title: Old → New",
+            "Project: Widgets (widgets) → Widgets (widgets-archive)"
+        ]
+    );
+    assert_eq!(offered(&a), [Does::Approve, Does::Reject]);
+    // The last line leaves the block it stood in.
+    let a = change(
+        "if paid:\n    ship()\n    notify()",
+        json!({"body": "if paid:\n    ship()\nnotify()"}),
+    );
+    assert_eq!(
+        lines(&a)[1..],
+        ["Description: if paid:↵\n␣␣␣␣ship()↵\n␣␣␣␣notify() → if paid:↵\n␣␣␣␣ship()↵\nnotify()"]
+    );
+}
+
+fn deciding(op: &str, input: Value) -> State {
+    let mut rows = rows();
+    rows.push(suggested(op, input));
+    let db = project(rows, today(), Some(U1.parse().unwrap()));
+    State::new(db, crate::theme::Theme::Dark, crate::theme::Accent::Steel)
+}
+
+#[test]
+fn a_long_change_is_approved_from_the_full_view_only() {
+    let text = format!("{}Never ask.", "Ask Mara. ".repeat(100));
+    let input = json!({"id": I1, "expected": "4", "patch": {"body": text}});
+    let mut s = deciding("issue.update", input.clone());
+    let seen = |s: &State| s.ask(R1).map(|a| (offered(a), lines(a).concat()));
+    let (offer, shown) = seen(&s).unwrap();
+    assert_eq!(offer, [Does::ShowAll, Does::Reject]);
+    assert!(!shown.contains("Never ask."));
+    s.apply(Act::Choose(R1.into(), 0));
+    let (offer, shown) = seen(&s).unwrap();
+    assert_eq!(offer, [Does::Approve, Does::Reject]);
+    assert!(shown.contains("Never ask."));
+    // News from the server leaves it open, unless it now says something else.
+    s.replace_db(deciding("issue.update", input.clone()).db);
+    assert_eq!(seen(&s).unwrap().0, [Does::Approve, Does::Reject]);
+    let mut other = input;
+    other["patch"]["title"] = json!("And a new title");
+    s.replace_db(deciding("issue.update", other).db);
+    assert_eq!(seen(&s).unwrap().0, [Does::ShowAll, Does::Reject]);
+
+    let input = json!({"id": I1, "expected": "4", "patch": {"body": "x".repeat(200_001)}});
+    let s = deciding("issue.update", input);
+    let a = s.ask(R1).unwrap();
+    assert_eq!(offered(a), [Does::Reject, Does::Open]);
+    assert!(never(a).contains("too large"));
+}
+
+#[test]
+fn a_suggestion_is_approved_or_rejected_and_nothing_else() {
+    let input = json!({"id": I1, "expected": "4", "status": "canceled"});
+    let mut s = deciding("issue.transition", input);
+    let open = |s: &State| s.db.inbox.iter().any(|a| a.id == R1);
+    s.reply.insert(R1.into(), rune::TextEdit::new("Later"));
+    for act in [
+        Act::Dismiss(R1.into()),
+        Act::SnoozeMenu(R1.into()),
+        Act::Snooze(R1.into(), Snooze::Hour),
+        Act::Reply(R1.into()),
+    ] {
+        s.toast = None;
+        s.apply(act.clone());
+        assert!(open(&s) && s.ov.is_none(), "{act:?}");
+        assert!(toasted(&s, "Approve or reject"), "{act:?}");
+    }
+    s.apply(Act::Choose(R1.into(), 0));
+    assert!(!open(&s));
+    // The issue waits for the server.
+    assert_eq!(s.db.issue("Z-42").unwrap().stored, Stored::InProgress);
+}
+
+/// The label is for the reader. What an option does is written beside it, in any language.
+#[test]
+fn an_option_does_what_it_is_for_whatever_it_says() {
+    let input = json!({"id": I1, "expected": "4", "status": "canceled"});
+    let mut late = input.clone();
+    late["expected"] = json!("1");
+    for (input, choice, label, decision) in [
+        (&input, 0, "Freigeben", "approve"),
+        (&input, 1, "Approve", "reject"),
+        (&late, 0, "Approve", "reject"),
+    ] {
+        let (origin, fake) = serve();
+        let device = Device::new(&origin);
+        let me = U1.parse::<uuid::Uuid>().unwrap().as_u128();
+        device.sign_in_as(&origin, "old-token", [1, me, 3]);
+        {
+            let mut f = fake.lock().unwrap();
+            f.who.insert("old-token".into(), [1, me, 3]);
+            f.more = vec![suggested("issue.transition", input.clone())];
+        }
+        let mut s = device.open();
+        let mut rest = VecDeque::new();
+        let mut db = None;
+        until(s.live.as_mut().unwrap(), &mut rest, |n| {
+            if let News::Db(d) = n {
+                db = d.inbox.iter().any(|a| a.id == R1).then(|| d.clone());
+            }
+            db.is_some()
+        });
+        s.replace_db(*db.unwrap());
+        let ask = s.db.inbox.iter_mut().find(|a| a.id == R1).unwrap();
+        ask.opts[choice].label = label.into();
+        s.apply(Act::Choose(R1.into(), choice));
+        // The server keeps no undo for either answer, so none is offered.
+        let (told, did) = match decision {
+            "approve" => ("Approved", "You approved it."),
+            _ => ("Rejected", "You rejected it."),
+        };
+        let toast = s.toast.as_ref().unwrap();
+        assert_eq!(
+            (toast.text.as_str(), &toast.act),
+            (told, &crate::state::ToastAct::None)
+        );
+        let past = &s.db.quiet[0];
+        assert_eq!((past.text.as_str(), past.receipt), (did, Receipt::None));
+        assert!(!s.can_undo());
+        let sent = || {
+            let f = fake.lock().unwrap();
+            let mut all = f.seen.iter();
+            all.find(|x| x.line.ends_with("/proposal.resolve"))
+                .map(|x| x.body.clone())
+        };
+        let end = Instant::now() + Wait::from_secs(10);
+        while sent().is_none() && Instant::now() < end {
+            std::thread::sleep(Wait::from_millis(5));
+        }
+        assert_eq!(sent().unwrap()["decision"], decision, "{label}");
+    }
+}
+
+/// What the app has no words for is one press away on the server's own page.
+#[test]
+fn a_newer_change_opens_in_the_browser() {
+    let (origin, _fake) = serve();
+    let device = Device::new(&origin);
+    let mut s = device.open();
+    let input = json!({"id": I1, "expected": "4", "patch": {"budget": 5}});
+    s.replace_db(deciding("issue.update", input).db);
+    assert_eq!(
+        s.page_of(R1, 1),
+        Some(format!("{origin}/approve/{R1}")),
+        "{:?}",
+        s.ask(R1)
+    );
+    assert_eq!(s.page_of(R1, 0), None);
+}
+
+/// No write that became a card may be called saved.
+#[test]
+fn every_operation_that_can_wait_is_recognized() {
+    let ops = [
+        "issue.create",
+        "issue.update",
+        "issue.transition",
+        "page.save",
+        "project.save",
+        "label.save",
+    ];
+    for op in ops {
+        assert!(staged(op, &json!({"id": R1, "recipient": U1})), "{op}");
+        assert!(
+            staged(op, &json!({"type": "proposal", "value": {}})),
+            "{op}"
+        );
+        assert!(!staged(op, &json!({"id": I1, "rev": "5"})), "{op}");
+    }
+    assert!(!staged("request.ask", &json!({"id": Q1, "recipient": U1})));
+}
+
+/// The same through the whole worker: each of the six answers says that somebody decides first.
+#[test]
+fn every_answer_that_waits_is_told_as_sent_for_review() {
+    let (origin, fake) = serve();
+    fake.lock().unwrap().asks = true;
+    let device = Device::new(&origin);
+    let mut s = device.open();
+    let mut rest = VecDeque::new();
+    until(s.live.as_mut().unwrap(), &mut rest, |n| {
+        titled(n, "Verify webhooks")
+    });
+    let page =
+        json!({"id": I9, "expected": "0", "slug": "fees", "title": "Fees", "markdown": "One."});
+    for (op, mut input) in [
+        (
+            "issue.create",
+            json!({"id": I9, "mode": "draft", "fields": {"title": "New"}}),
+        ),
+        (
+            "issue.update",
+            json!({"id": I1, "expected": "4", "patch": {"title": "New"}}),
+        ),
+        (
+            "issue.transition",
+            json!({"id": I1, "expected": "4", "status": "done"}),
+        ),
+        (
+            "project.save",
+            json!({"id": P1, "expected": "1", "health": "off_track"}),
+        ),
+        (
+            "label.save",
+            json!({"id": G1, "expected": "2", "name": "cash", "color": "#aa0000"}),
+        ),
+        ("page.save", page),
+    ] {
+        input["evidence"] = json!({"note": "Seen", "source_ref": "Z-44"});
+        let base = input["expected"].as_str().unwrap_or("0").to_owned();
+        let live = s.live.as_mut().unwrap();
+        live.send(op, base, input);
+        let mut said = String::new();
+        until(live, &mut rest, |n| match n {
+            News::Say(x) => {
+                said.clone_from(x);
+                true
+            }
+            News::Rejected { text, .. } => panic!("{op}: {text}"),
+            _ => false,
+        });
+        assert_eq!(said, "Sent for review", "{op}");
+    }
+}
+
 // ── Against a server ───────────────────────────────────────────────────────
 
 struct Seen {
@@ -216,6 +606,8 @@ struct Fake {
     refuse: bool,
     /// Answer writes with 503, so they stay queued.
     down: bool,
+    /// Answer every write with a card that waits for somebody.
+    asks: bool,
     /// Answer nobody.
     gone: bool,
     /// Pulls bring nothing new.
@@ -365,6 +757,13 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
         (200, json!({"data": data, "seq": f.rev.to_string()}))
     } else if f.down {
         (503, json!({"error": {"code": "unavailable"}}))
+    } else if f.asks {
+        f.rev += 1;
+        let card = json!({"id": R1, "rev": "1", "kind": "proposal", "recipient": U1});
+        (
+            202,
+            json!({"data": card, "event_id": I9, "seq": f.rev.to_string()}),
+        )
     } else if f.refuse {
         f.refuse = false;
         (
@@ -2540,7 +2939,8 @@ fn review(waiting: u32) -> Value {
     "changes": [
         change("status", json!("done")),
         change("stand", json!({"goal": "Safe webhooks", "done": "Built it", "next": "Look at it", "where": "branch webhooks"})),
-        change("proof", json!({"by": "agent", "note": "All checks pass", "source_ref": format!("comment:{I9}")})),
+        change("proof", json!({"by": "agent", "note": "All checks pass", "source_ref": format!("comment:{I9}"),
+            "cites": "a comment by Codex: All green"})),
         change("pr", json!({"url": "https://github.com/acme/shop/pull/7", "number": 7, "state": "open"})),
     ]})
 }
@@ -2582,7 +2982,11 @@ fn finished_work_is_the_first_card_and_says_whose_word_its_proof_is() {
     assert_eq!(
         facts,
         [
-            ("Proof", "All checks pass", "Only the agent says so."),
+            (
+                "Proof",
+                "All checks pass",
+                "Only the agent says so, citing a comment by Codex: All green."
+            ),
             ("Where", "branch webhooks", ""),
             ("Pull request", "#7, open", pr),
         ]

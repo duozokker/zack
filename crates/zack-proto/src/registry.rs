@@ -222,6 +222,8 @@ impl Input {
             IssueTransition(v) => v.evidence.as_ref(),
             IssueComment(v) => v.evidence.as_ref(),
             PageSave(v) => v.evidence.as_ref(),
+            ProjectSave(v) => v.evidence.as_ref(),
+            LabelSave(v) => v.evidence.as_ref(),
             RequestDeliver(v) => Some(&v.evidence),
             _ => None,
         };

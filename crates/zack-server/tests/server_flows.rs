@@ -3601,7 +3601,7 @@ async fn changes_too_large_for_the_page_cannot_be_approved_there() {
     let (owner, cookie) = lab.owner().await;
     let app = lab.connect(&cookie, "Zack for Mac", "zack-app").await;
     let agent = lab.connect(&cookie, "Codex", "zack-cli").await;
-    let notice = "Change too large for quick approval — review full diff in Zack desktop app";
+    let notice = "Something here is cut. Look at all of it before you approve.";
     let id = Id::new_v4();
     let page = |expected: &str, title: &str, markdown: &str| {
         json!({ "id": id, "expected": expected, "slug": "refunds", "title": title,
@@ -3627,6 +3627,13 @@ async fn changes_too_large_for_the_page_cannot_be_approved_there() {
     assert!(!card.body.contains("Never ask anybody."));
     assert!(!card.body.contains(">Approve<") && !card.body.contains("value=\"approve\""));
     assert!(card.body.contains(">Reject<"));
+    let all = format!("{path}?all=1");
+    assert!(card.body.contains(&format!("href=\"{all}\">Show all<")));
+    // The view behind it shows everything, so it may approve.
+    let full = lab.get(&all, &cookie).await.is(200);
+    check_page("approve, full change", &full);
+    assert!(full.body.contains("Never ask anybody.") && full.body.contains(">Approve<"));
+    assert!(!full.body.contains(notice));
     let (csrf, rev) = (card.hidden("csrf"), card.hidden("rev"));
     let press = |action: &'static str| {
         [
@@ -3660,7 +3667,7 @@ async fn changes_too_large_for_the_page_cannot_be_approved_there() {
     ] {
         assert!(card.body.contains(text), "{text}: {}", card.body);
     }
-    assert!(!card.body.contains(notice) && !card.body.contains("<dt>slug</dt>"));
+    assert!(!card.body.contains(notice) && !card.body.contains("<dt>Slug</dt>"));
 
     // The current version may be the long one.
     let long = page("1", "Refunds", &hidden);
@@ -3675,6 +3682,33 @@ async fn changes_too_large_for_the_page_cannot_be_approved_there() {
     let path = format!("/approve/{}", short["data"]["id"].as_str().unwrap());
     let card = lab.get(&path, &cookie).await.is(200);
     assert!(card.body.contains(notice) && !card.body.contains(">Approve<"));
+    let card = lab.get(&format!("{path}?all=1"), &cookie).await.is(200);
+    let (csrf, rev) = (card.hidden("csrf"), card.hidden("rev"));
+    let whole = card.hidden("all");
+    let yes = [
+        ("csrf", csrf.as_str()),
+        ("rev", &rev),
+        ("action", "approve"),
+        ("all", &whole),
+    ];
+    lab.submit(&path, &cookie, &yes).await.is(303);
+    assert_eq!(lab.count(revs).await, 3);
+
+    // More than a page can hold is never approved here. The person can look at the record.
+    let huge = page("3", "Refunds", &"Ask Mara first. ".repeat(1_300));
+    let huge = agent.op(&lab, "page.save", huge, "page-huge-0000001").await;
+    let huge = huge.is(202).json();
+    let path = format!("/approve/{}", huge["data"]["id"].as_str().unwrap());
+    for path in [path.clone(), format!("{path}?all=1")] {
+        let card = lab.get(&path, &cookie).await.is(200);
+        check_page("approve, huge change", &card);
+        assert!(card.body.contains("too large") && card.body.contains(">Reject<"));
+        assert!(!card.body.contains(">Approve<") && !card.body.contains(">Show all<"));
+        assert!(
+            card.body
+                .contains(&format!("href=\"/wiki/{id}\">Open the page<"))
+        );
+    }
 
     // An issue shows the changed fields only.
     let issue = Id::new_v4();
@@ -3691,10 +3725,10 @@ async fn changes_too_large_for_the_page_cannot_be_approved_there() {
         .json();
     let path = format!("/approve/{}", staged["data"]["id"].as_str().unwrap());
     let card = lab.get(&path, &cookie).await.is(200);
-    for text in ["<dt>body</dt>", "Old text", "New text", ">Approve<"] {
+    for text in ["<dt>Description</dt>", "Old text", "New text", ">Approve<"] {
         assert!(card.body.contains(text), "{text}: {}", card.body);
     }
-    assert!(!card.body.contains("<dt>title</dt>"));
+    assert!(!card.body.contains("<dt>Title</dt>"));
     let (csrf, rev) = (card.hidden("csrf"), card.hidden("rev"));
     let yes = [
         ("csrf", csrf.as_str()),
@@ -3791,6 +3825,37 @@ impl Lab {
     }
 }
 
+/// One row nobody can read must not lock everybody out of everything else.
+#[tokio::test]
+async fn an_unreadable_connector_is_only_left_out() {
+    let lab = Lab::new().await;
+    let (_, cookie) = lab.owner().await;
+    let device = lab.connect(&cookie, "Zack for Mac", "zack-app").await;
+    let project = Id::new_v4();
+    let slack = json!({ "type": "slack", "team_id": "T1", "channel_id": "C1", "project": project, "events": [] });
+    let good = lab.connector("slack", slack).await;
+    let bad = lab.connector("github", json!({ "type": "github" })).await;
+    let sync = device
+        .read(&lab, "/api/v1/sync?since=0&limit=500")
+        .await
+        .is(200)
+        .json();
+    let of = |kind: &str| -> Vec<&str> {
+        let rows = sync["objects"].as_array().unwrap().iter();
+        rows.filter(|o| o["kind"] == kind)
+            .map(|o| o["id"].as_str().unwrap())
+            .collect()
+    };
+    assert_eq!(of("connector"), [good.to_string()]);
+    assert!(!of("actor").is_empty());
+    let list = device
+        .op(&lab, "connector.list", json!({}), "connectors-000001")
+        .await
+        .is(200)
+        .body;
+    assert!(list.contains(&good.to_string()) && !list.contains(&bad.to_string()));
+}
+
 #[tokio::test]
 async fn github_deliveries_are_signed_and_counted_once() {
     let lab = Lab::new().await;
@@ -3823,6 +3888,7 @@ async fn github_deliveries_are_signed_and_counted_once() {
     let payload = |time: &str, state: &str, merged: bool| {
         json!({ "action": "x", "installation": { "id": 77 }, "repository": { "id": repo }, "pull_request": {
             "number": 5, "html_url": "https://github.com/o/r/pull/5", "state": state, "merged": merged,
+            "merged_at": merged.then_some(time),
             "head": { "sha": "bbb" }, "updated_at": time } })
         .to_string()
     };
@@ -3923,11 +3989,12 @@ struct Bound<'a> {
 impl Bound<'_> {
     async fn deliver(&self, delivery: &str, day: u8, state: &str, sha: &str) {
         let merged = state == "merged";
+        let at = format!("2026-02-{day:02}T00:00:00Z");
         let body =
             json!({ "action": "x", "installation": { "id": 77 }, "repository": { "id": self.repo },
             "pull_request": { "number": 5, "html_url": "https://github.com/o/r/pull/5",
                 "state": if merged { "closed" } else { state }, "merged": merged,
-                "head": { "sha": sha }, "updated_at": format!("2026-02-{day:02}T00:00:00Z") } })
+                "merged_at": merged.then_some(&at), "head": { "sha": sha }, "updated_at": at } })
             .to_string();
         let sign = format!("sha256={}", hmac_hex(GITHUB, &[body.as_bytes()]));
         self.lab.github(delivery, &body, &sign).await.is(200);

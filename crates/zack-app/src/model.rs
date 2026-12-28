@@ -1,6 +1,7 @@
 //! The normalized workspace the views read. Both the demo data and the live replica become a [`Db`].
 use crate::theme::Bead;
 use std::collections::{HashMap, HashSet};
+use zack_proto::card::{Base, Card, Offer};
 
 /// The six states a person sees. Derived, never stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -316,6 +317,69 @@ pub enum AskKind {
     Multi,
     /// Finished work to accept or send back.
     Review,
+    /// A change that somebody suggests. It is approved or rejected, never answered in words.
+    Proposal,
+}
+/// What pressing an option does. The label is only what it says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Does {
+    /// Answers with this option. What that means depends on the kind of the question.
+    Answer,
+    Approve,
+    Reject,
+    /// Shows a change in full. Only then it can be approved.
+    ShowAll,
+    /// Shows it on the server's own page, which knows fields that this version does not.
+    Open,
+}
+
+/// A suggested change, how much of it is on screen, and what may be done about it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Suggested {
+    pub card: Card,
+    pub full: bool,
+    /// Its page on the server.
+    pub page: String,
+}
+/// How much text the full view draws.
+const ROOM: usize = 200_000;
+impl Suggested {
+    pub fn new(card: Card, page: String) -> Self {
+        Self {
+            card,
+            full: false,
+            page,
+        }
+    }
+    pub fn offer(&self) -> Offer {
+        self.card.offer(self.full, ROOM)
+    }
+    pub fn options(&self) -> Vec<Opt> {
+        let option = |label: &str, does| Opt {
+            label: label.into(),
+            note: String::new(),
+            on: false,
+            does,
+        };
+        let reject = option("Reject", Does::Reject);
+        match self.offer() {
+            Offer::Approve => vec![option("Approve", Does::Approve), reject],
+            Offer::ShowAll => vec![option("Show all", Does::ShowAll), reject],
+            Offer::Never(_) if self.card.base == Base::Same => {
+                vec![reject, option("Open in the browser", Does::Open)]
+            }
+            Offer::Never(_) => vec![reject],
+        }
+    }
+}
+
+/// What stands behind a finished or canceled issue, and whose word it is, as the server judges it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Proof {
+    pub note: String,
+    pub quote: String,
+    pub by: String,
+    pub source: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -323,6 +387,7 @@ pub struct Opt {
     pub label: String,
     pub note: String,
     pub on: bool,
+    pub does: Does,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -346,6 +411,8 @@ pub struct Ask {
     pub key: String,
     pub collection: String,
     pub opts: Vec<Opt>,
+    /// Only for a suggestion.
+    pub suggested: Option<Suggested>,
     pub keys: Vec<KeyAsk>,
     /// Facts of finished work: name, value, and whose word it is or where it leads.
     pub facts: Vec<(&'static str, String, String)>,

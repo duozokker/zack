@@ -4,7 +4,9 @@ use super::*;
 use sqlx::postgres::PgRow;
 use zack_core::access::{open_sql, standing_sql};
 use zack_core::{issue_acceptor, rights};
-use zack_proto::{Fact, FactListInput, IssueTransitionInput, List, Page, Status, VouchedBy};
+use zack_proto::{
+    Fact, FactListInput, IssueTransitionInput, List, Page, Status, Vouched, VouchedBy,
+};
 
 /// Rows per list on the front page.
 const ROWS: i64 = 20;
@@ -363,7 +365,8 @@ async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode
                   CASE p.op WHEN 'issue.create' THEN p.frozen_input->'fields'->>'title'
                     WHEN 'page.save' THEN p.frozen_input->>'title'
                     WHEN 'project.save' THEN p.frozen_input->>'name'
-                    WHEN 'label.save' THEN p.frozen_input->>'name' END,NULL
+                    WHEN 'label.save' THEN p.frozen_input->>'name'
+                    WHEN 'issue.transition' THEN p.frozen_input->>'status' END,NULL
            FROM proposals p
            JOIN actors who ON who.workspace_id=p.workspace_id AND who.id=p.author_id
            LEFT JOIN issues i ON i.workspace_id=p.workspace_id AND i.id=p.target_id AND p.op IN ('issue.update','issue.transition') AND {known}
@@ -400,7 +403,7 @@ async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode
             "takeover" => ("Takeover", title),
             "approval" => ("Approval", APPROVAL_QUESTION.into()),
             "review" => ("Finished work", title),
-            op => ("Proposal", proposal_question(op, &title)),
+            op => ("Proposal", proposal_question(op, &title, Some(&title))),
         };
         let number = row.get::<Option<i64>, _>("number");
         // Accepting work happens in the app. The page of the issue shows it.
@@ -559,50 +562,6 @@ async fn reopen(
         Err(code) => Err(code),
     }
 }
-/// What a proof points to, in words, and where to read it.
-async fn source(
-    tx: &mut Tx<'_>,
-    workspace: Id,
-    cited: &Ref,
-) -> Result<(String, Option<String>), ErrorCode> {
-    let (kind, id, number, slug) = match cited {
-        Ref::Issue(n) => ("issue", None, Some(i64::from(*n)), None),
-        Ref::Wiki(slug) => ("page", None, None, Some(slug.as_str())),
-        Ref::Object { kind, id } => (kind.as_str(), Some(*id), None, None),
-    };
-    let row: Option<(String, Option<String>)> = match kind {
-        "issue" => sqlx::query_as(
-            "SELECT 'Z-'||number||' '||title,'/issues/'||id FROM issues WHERE workspace_id=$1 AND (id=$2 OR number=$3)",
-        )
-        .bind(workspace)
-        .bind(id)
-        .bind(number),
-        "comment" => sqlx::query_as(
-            "SELECT 'Comment by '||a.name||' on Z-'||i.number||': '||c.body,'/issues/'||i.id FROM comments c
-             JOIN issues i ON i.workspace_id=c.workspace_id AND i.id=c.issue_id
-             JOIN actors a ON a.workspace_id=c.workspace_id AND a.id=c.author_id WHERE c.workspace_id=$1 AND c.id=$2",
-        )
-        .bind(workspace)
-        .bind(id),
-        "fact" | "memory_fact" => sqlx::query_as(
-            "SELECT 'Fact: '||text,NULL FROM memory_facts WHERE workspace_id=$1 AND id=$2",
-        )
-        .bind(workspace)
-        .bind(id),
-        "page" => sqlx::query_as(
-            "SELECT 'Page: '||title,'/wiki/'||slug FROM pages WHERE workspace_id=$1 AND (id=$2 OR slug=$3)
-             ORDER BY archived_at NULLS FIRST LIMIT 1",
-        )
-        .bind(workspace)
-        .bind(id)
-        .bind(slug),
-        _ => return Ok((cited.to_string(), None)),
-    }
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(db)?;
-    Ok(row.unwrap_or_else(|| (cited.to_string(), None)))
-}
 pub(super) async fn wiki_post(
     State(app): AppRef,
     Path(slug): Path<String>,
@@ -653,11 +612,14 @@ fn unread(code: ErrorCode) -> Response {
         code => failed(code),
     }
 }
-fn whose(by: VouchedBy) -> &'static str {
-    match by {
-        VouchedBy::PullRequest => "The pull request was merged",
-        VouchedBy::Person => "A person",
-        VouchedBy::Agent => "Only the agent itself",
+/// Whose word a proof is, and what they cite. An agent stays an agent, whoever it cites.
+fn whose(proof: &Vouched, name: Option<&str>) -> String {
+    let cites = proof.cites.as_deref().map(|c| format!(", citing {c}"));
+    match (proof.by, name) {
+        (VouchedBy::PullRequest, _) => "The pull request was merged".into(),
+        (_, Some(name)) => format!("{name}{}", cites.unwrap_or_default()),
+        (VouchedBy::Person, None) => "A person".into(),
+        (VouchedBy::Agent, None) => "An agent".into(),
     }
 }
 const CUT: &str = "<p class=\"fine\">This is not all of it. Open it in the Zack app.</p>";
@@ -704,10 +666,13 @@ async fn issue_page(
     .map_err(db)?;
     // It is none if this person may not read what it rests on.
     let proof = rights::vouched(&mut tx, &viewer, id).await?;
-    let cited = match &proof {
-        Some(proof) => Some(source(&mut tx, viewer.workspace, &proof.source_ref).await?),
-        None => None,
-    };
+    let (mut cited, mut who) = (None, None);
+    if let Some(proof) = &proof {
+        cited = rights::cited(&mut tx, &viewer, Some(id), &proof.source_ref).await?;
+        if let Some(actor) = proof.who {
+            who = Some(actor_name(&mut tx, viewer.workspace, actor).await?);
+        }
+    }
     drop(tx);
 
     let number: i64 = issue.get("number");
@@ -739,12 +704,12 @@ async fn issue_page(
     if let Some(proof) = proof {
         let canceled = issue.get::<&str, _>("status") == "canceled";
         fact(if canceled { "Reason" } else { "Proof" }, &proof.note);
-        fact("Whose word", whose(proof.by));
+        fact("Whose word", &whose(&proof, who.as_deref()));
         fact("Quote", proof.quote.as_deref().unwrap_or_default());
     }
-    if let Some((text, link)) = cited {
-        let text = cut(&text, 200);
-        facts.push(&match link {
+    if let Some(source) = cited {
+        let text = cut(&source.text, 200);
+        facts.push(&match source.path {
             Some(link) => format!(
                 "<dt>Source</dt><dd><a href=\"{}\">{text}</a></dd>",
                 esc(&link)

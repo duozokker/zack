@@ -3,7 +3,9 @@ use super::widgets::*;
 use crate::icons;
 use crate::model::*;
 use crate::state::{ACCESS, Act, State, access_label};
+use crate::theme::Tokens;
 use rune::{El, TextEdit, col, el, row, text_input};
+use zack_proto::card::Offer;
 
 /// Below this a line of the card no longer holds a label and its note side by side.
 const TIGHT: f32 = 490.0;
@@ -197,6 +199,7 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
         AskKind::Handoff => "hands over",
         AskKind::Keys => "asks for keys",
         AskKind::Review => "finished",
+        AskKind::Proposal => "suggests",
         _ => "asks",
     };
     let ago = match a.at.as_str() {
@@ -225,9 +228,11 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
                 .role("heading"),
         );
     let review = a.kind == AskKind::Review;
-    if !review {
-        body = body.child(para(whole(s, &a.cx), CONTEXT, t.ink2));
-    }
+    body = match &a.suggested {
+        Some(x) => body.child(changes(t, x)),
+        None if review => body,
+        None => body.child(para(whole(s, &a.cx), CONTEXT, t.ink2)),
+    };
     body = match a.kind {
         AskKind::Handoff => body
             .child(route(s, a))
@@ -237,7 +242,7 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
             .child(keys(s, a))
             .child(access(s, a, true, tight))
             .child(options(s, a, tight)),
-        AskKind::Single => body.child(options(s, a, tight)),
+        AskKind::Single | AskKind::Proposal => body.child(options(s, a, tight)),
         AskKind::Review => body.child(facts(s, a, tight)).child(options(s, a, tight)),
         AskKind::Multi => body.child(ticks(s, a, tight)).child(confirm(s, a)),
     };
@@ -264,6 +269,10 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
             tx.blur();
         });
     let focused = edit.focused;
+    let card = |body: El| surface(s).role("article").label("Decision").child(body);
+    if a.kind == AskKind::Proposal {
+        return sheen(t, card(body));
+    }
     let mut answer =
         field(t, input, focused).child(cap(t, Cap::T(if focused { "Enter" } else { "R" }), false));
     if review {
@@ -308,14 +317,43 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
     if let Some(i) = s.db.issue(&a.issue).filter(|i| !i.blocks.is_empty()) {
         foot = foot.child(txt(format!("Unblocks {}", i.blocks.join(", ")), META, t.ink3).pr(10.0));
     }
-    sheen(
-        t,
-        surface(s)
-            .child(body)
-            .child(foot)
-            .role("article")
-            .label("Decision"),
-    )
+    sheen(t, card(body).child(foot))
+}
+
+/// Every change with what it replaces, each on its own, so no text can pass for another field. Then
+/// why it cannot be approved here, if that is so.
+fn changes(t: &Tokens, x: &Suggested) -> El {
+    let short = |s: &str| s.chars().count() <= 24 && !s.contains('\n');
+    let shown = x.card.shown(x.full);
+    let more = x.card.lines.len() - shown.len();
+    let mut e = col().gap(10.0).mt(8.0);
+    for l in shown {
+        let name = txt(l.field, META, t.ink3);
+        let arrow = || ic(&icons::RIGHT, 12.0, t.ink3);
+        let after = |a: &str| para(a, CONTEXT, t.ink);
+        let value = match &l.before {
+            None => after(&l.after),
+            Some(b) if short(b) && short(&l.after) => row()
+                .gap(8.0)
+                .items_center()
+                .child(txt(b, CONTEXT, t.ink3))
+                .child(arrow())
+                .child(txt(&l.after, CONTEXT, t.ink)),
+            Some(b) => col()
+                .gap(4.0)
+                .child(para(b, CONTEXT, t.ink3))
+                .child(arrow())
+                .child(after(&l.after)),
+        };
+        e = e.child(col().child(name).child(value));
+    }
+    if more > 0 {
+        e = e.child(txt(format!("{more} more fields"), META, t.ink3));
+    }
+    match x.offer() {
+        Offer::Never(why) => e.child(para(why, CONTEXT, t.ink2)),
+        _ => e,
+    }
 }
 
 /// From → to, with the machines.

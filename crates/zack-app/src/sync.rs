@@ -16,6 +16,8 @@ use std::sync::mpsc;
 use tokio::sync::{mpsc as chan, watch};
 use zack_proto::{Id, KeyName, KeySetInput, Rev, Secret, Seq};
 
+mod suggestion;
+
 /// Worker to UI.
 pub enum News {
     Db(Box<Db>),
@@ -30,6 +32,8 @@ pub enum News {
         text: String,
     },
     Say(String),
+    /// What stands behind the issue with this id. None if it could not be asked for.
+    Proof(String, Option<Option<Proof>>),
     /// The credentials are not those of this workspace identity. Nothing of it may stay on screen.
     Locked(String),
 }
@@ -41,6 +45,8 @@ enum Cmd {
     Retry(String, String),
     Keep(String, bool),
     Undo(Vec<String>),
+    /// The proof of an issue is not part of the replica.
+    Look(String),
 }
 
 /// The UI's end of the worker.
@@ -124,6 +130,10 @@ impl Handle {
     }
     pub fn vault(&mut self, open: bool) {
         self.submit(Cmd::Vault(open));
+    }
+    /// Answered by [`News::Proof`].
+    pub fn look(&mut self, issue: String) {
+        self.submit(Cmd::Look(issue));
     }
     pub fn undo(&mut self, keys: Vec<String>) {
         self.submit(Cmd::Undo(keys));
@@ -949,6 +959,10 @@ impl Worker {
                 };
                 return self.tell(News::Say(msg.into()));
             }
+            Cmd::Look(issue) => {
+                let found = self.proof(&issue).await;
+                return self.tell(News::Proof(issue, found));
+            }
             Cmd::Retry(key, new_key) => self.store.retry(&key, &new_key),
             Cmd::Keep(key, kept) => self.store.keep(&key, kept),
         };
@@ -990,9 +1004,7 @@ impl Worker {
                             "No undo available. Check the original change.".into(),
                         ));
                     }
-                    if matches!(p.op.as_str(), "issue.create" | "issue.update" | "page.save")
-                        && (v["data"]["type"] == "proposal" || v["data"].get("recipient").is_some())
-                    {
+                    if staged(&p.op, &v["data"]) {
                         self.tell(News::Say("Sent for review".into()));
                     } else if p.input.get("evidence").is_some() {
                         self.tell(News::Say("Saved".into()));
@@ -1034,6 +1046,11 @@ impl Worker {
                         _ if p.op == "event.undo" => {
                             "Could not undo. Check the latest changes.".to_string()
                         }
+                        // It names the next step for this suggestion.
+                        _ if p.op == "proposal.resolve" => {
+                            let part = |k: &str| e[k].as_str().unwrap_or_default().to_owned();
+                            format!("{} {}", part("message"), part("next_step"))
+                        }
                         Some("stale_revision") => {
                             "Someone changed this first, your edit was taken back.".to_string()
                         }
@@ -1064,6 +1081,14 @@ impl Worker {
             }
         }
         Ok(())
+    }
+
+    async fn proof(&self, issue: &str) -> Option<Option<Proof>> {
+        let body = json!({"ref": format!("issue:{issue}"), "limit": 1});
+        let body = body.to_string().into_bytes();
+        let reply = self.login.post(&self.http, "issue.get", None, body).await;
+        let rows = self.store.rows().ok()?;
+        Some(suggestion::proof(&rows, &reply.ok()?["data"]["proof"]))
     }
 
     async fn live_leases(&self) -> Res<HashMap<String, Value>> {
@@ -1564,6 +1589,11 @@ fn escape(s: &str) -> String {
             _ => format!("%{b:02X}"),
         })
         .collect()
+}
+/// The write became a suggestion that somebody has to accept. Nothing is saved yet.
+fn staged(op: &str, data: &Value) -> bool {
+    serde_json::from_value::<zack_proto::ProposalOp>(json!(op)).is_ok()
+        && (data["type"] == "proposal" || data.get("recipient").is_some())
 }
 /// The new revision of `id` anywhere in a reply.
 fn find_rev(v: &Value, id: &str) -> Option<String> {
@@ -2211,6 +2241,7 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
             label,
             note: note.into(),
             on: false,
+            does: Does::Answer,
         };
         let access = card["changes"]
             .as_array()
@@ -2299,12 +2330,18 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
                 .and_then(|n| u16::try_from(n).ok()),
             collection: s(&b["domain"]),
             opts,
+            suggested: None,
             keys,
             facts: vec![],
             remote: remote(r),
             target: card.get("target").filter(|t| t.is_object()).cloned(),
         };
         asks.push((s(&d["deadline"]), ask, snoozed));
+    }
+    for r in all("proposal") {
+        if let Some(ask) = suggestion::card(r, &by, actor, person) {
+            asks.push((s(&r.data["expires_at"]), ask, false));
+        }
     }
     for r in all(CARD).filter(|r| r.data["kind"] == "review") {
         // A local move out of review counts at once.
@@ -2502,16 +2539,15 @@ fn finished(card: &Value, i: &Issue, person: &impl Fn(&Value) -> String) -> Ask 
     facts.push(match proof["note"].as_str() {
         Some(note) => {
             let quote = proof["quote"].as_str().map(|q| format!(" “{q}”"));
+            // An agent that cites a person is still an agent. What it cites stands beside its word.
+            let cites = proof["cites"].as_str().map(zack_proto::card::drawn);
+            let cites = cites.map(|c| format!(", citing {c}")).unwrap_or_default();
             let by = match proof["by"].as_str() {
-                Some("pull_request") => "GitHub reported the pull request as merged.",
-                Some("person") => "A person says so.",
-                _ => "Only the agent says so.",
+                Some("pull_request") => "GitHub reported the pull request as merged.".into(),
+                Some("person") => format!("A person says so{cites}."),
+                _ => format!("Only the agent says so{cites}."),
             };
-            (
-                "Proof",
-                format!("{note}{}", quote.unwrap_or_default()),
-                by.into(),
-            )
+            ("Proof", format!("{note}{}", quote.unwrap_or_default()), by)
         }
         None => ("Proof", "None was given.".into(), String::new()),
     });
@@ -2541,7 +2577,9 @@ fn finished(card: &Value, i: &Issue, person: &impl Fn(&Value) -> String) -> Ask 
             label: "Accept".into(),
             note: format!("Closes {}", i.id),
             on: false,
+            does: Does::Answer,
         }],
+        suggested: None,
         keys: vec![],
         facts,
         minutes: None,

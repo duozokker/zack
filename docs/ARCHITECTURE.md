@@ -63,7 +63,7 @@ All tenant rows have workspace_id, globally random UUID id and created_at unless
 | 35 | one_use_secrets | request_id unique, recipient_connection_id, same envelope fields as secret_versions, expires_at, consumed_at |
 | 36 | connectors | provider, external account ID, typed config, private credential handle, enabled |
 | 37 | connector_deliveries | unique(connector_id,delivery_id), body_digest, received_at, attempts, state, safe payload |
-| 38 | pr_links | unique(connector_id,repo_id,pr_number,issue_id), state, head_sha, provider_updated_at |
+| 38 | pr_links | unique(connector_id,repo_id,pr_number,issue_id), state, head_sha, provider_updated_at, merged_at |
 | 39 | notification_outbox | unique(event_id,connector_id,destination), safe template args, available_at, claim_until, attempts, status, provider_receipt |
 | 40 | migration_map | unique(source_instance,source_table,source_id), target_ref, digest, imported_at |
 | 41 | api_tokens | v1 `zk_` tokens: actor_id, name, prefix unique, token_hash, app_session, last_used_at, revoked_at |

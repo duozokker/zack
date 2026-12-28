@@ -26,6 +26,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use sqlx::Row;
 use std::{
+    collections::BTreeSet,
     fmt::Write,
     sync::{Arc, LazyLock},
 };
@@ -33,7 +34,9 @@ use zack_core::access::{Viewer, open_sql, redact, standing_sql};
 use zack_core::{Deadline, Output, Tx, projects, rights};
 use zack_proto::{
     ErrorCode, Id, Input, IssueGetInput, KeyGrantInput, Minutes, PageGetInput, Proof,
-    ProposalResolveInput, Ref, Reply, RequestAnswerInput, Rev, Review, Target, Time, operation,
+    ProposalResolveInput, Ref, Reply, RequestAnswerInput, Rev, Review, Target, Time,
+    card::{self, Base, Card, Named, Offer},
+    operation,
 };
 
 /// Every page stays strictly below this many uncompressed UTF-8 bytes.
@@ -100,11 +103,6 @@ pub(crate) fn esc(text: &str) -> String {
         }
     }
     out
-}
-/// Characters that `esc` leaves out or replaces.
-fn unprintable(c: char) -> bool {
-    c.is_control() && !matches!(c, '\n' | '\r' | '\t')
-        || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 /// Escaped and cut, so no stored text can push a page over its limit.
 fn cut(text: &str, max: usize) -> String {
@@ -221,6 +219,8 @@ struct Form {
     minutes: Option<u16>,
     answer: String,
     agent: Option<Id>,
+    /// Sent by the full view of a change only.
+    all: Option<String>,
 }
 
 /// The signed-in person. Agents and API tokens have no business on these pages.
@@ -680,54 +680,32 @@ struct Decision {
     target: Option<Target>,
     options: Vec<String>,
     recommended: Option<String>,
-    changes: Vec<(String, String, String)>,
-    /// A change to something this person cannot read, or that is gone.
-    unseen: bool,
-    /// Suggested for a version that is gone.
-    outdated: bool,
+    /// Where the record itself is shown on the web, and what it is called there.
+    record: Option<(String, &'static str)>,
+    /// What changes, and whether this card may approve it.
+    card: Card,
     expires: Option<Time>,
 }
-/// What the card shows of each value, of the list, and of all values together.
-const VALUE: usize = 600;
-const FIELDS: usize = 20;
-const VALUES: usize = 20_000;
-const TOO_LARGE: &str =
-    "Change too large for quick approval — review full diff in Zack desktop app";
-const OUTDATED: &str = "This was suggested for an older version, so it cannot be approved any more. Reject it and ask for a fresh suggestion.";
-const UNSEEN: &str =
-    "The current version is not available to you, so this cannot be approved here.";
+/// How much text of a change one page can draw.
+const ROOM: usize = 20_000;
 
 impl Decision {
-    /// The changes that fit on the card, escaped, and whether that is all of them in
-    /// full. Nobody approves a change from a card that shows only a part of it.
-    fn shown(&self) -> (Vec<[String; 3]>, bool) {
-        let mut left = VALUES;
-        let mut whole = !self.unseen;
-        let mut rows = vec![];
-        for (name, before, after) in &self.changes {
-            let row = [cut(name, 40), cut(before, VALUE), cut(after, VALUE)];
-            let size: usize = row.iter().map(String::len).sum();
-            if rows.len() == FIELDS || size > left {
-                whole = false;
-                break;
-            }
-            left -= size;
-            whole &= name.chars().count() <= 40
-                && [before, after]
+    /// The words of a change are escaped before they are counted, as they are when drawn.
+    fn offer(&self, full: bool) -> Offer {
+        match self.card.offer(full, ROOM) {
+            Offer::Approve | Offer::ShowAll
+                if self
+                    .card
+                    .lines
                     .iter()
-                    .all(|v| v.chars().count() <= VALUE && !v.contains(unprintable));
-            rows.push(row);
-        }
-        (rows, whole)
-    }
-    /// Why this card may not offer an approval.
-    fn blocked(&self) -> Option<&'static str> {
-        if self.outdated {
-            Some(OUTDATED)
-        } else if self.unseen {
-            Some(UNSEEN)
-        } else {
-            (!self.shown().1).then_some(TOO_LARGE)
+                    .flat_map(|l| [&l.field, &l.after].into_iter().chain(&l.before))
+                    .map(|t| esc(t).len())
+                    .sum::<usize>()
+                    > ROOM =>
+            {
+                Offer::Never(card::TOO_LARGE.into())
+            }
+            offer => offer,
         }
     }
     fn open(&self) -> bool {
@@ -757,15 +735,6 @@ impl Decision {
         }
     }
 }
-fn line(value: &Value) -> String {
-    match value {
-        Value::Null => "empty".into(),
-        Value::String(s) if s.is_empty() => "empty".into(),
-        Value::Array(items) if items.is_empty() => "empty".into(),
-        Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
-}
 // The inbox lists a decision under the question its card asks.
 const APPROVAL_QUESTION: &str = "Approve this change?";
 fn release_question(receiver: &str) -> String {
@@ -775,11 +744,14 @@ fn key_question(receiver: &str, keys: usize) -> String {
     let noun = if keys == 1 { "key" } else { "keys" };
     format!("Give {receiver} {keys} {noun}?")
 }
-fn proposal_question(op: &str, title: &str) -> String {
+fn proposal_question(op: &str, title: &str, status: Option<&str>) -> String {
     match op {
         "issue.create" => format!("Create the issue “{title}”?"),
         "issue.update" => "Change this issue?".into(),
-        "issue.transition" => "Cancel this issue?".into(),
+        "issue.transition" => match status {
+            Some("canceled") | None => "Cancel this issue?".into(),
+            Some(status) => format!("Move this issue to {}?", status.replace('_', " ")),
+        },
         "project.save" => format!("Save the project “{title}”?"),
         "label.save" => format!("Save the label “{title}”?"),
         _ => format!("Publish the page “{title}”?"),
@@ -881,9 +853,8 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         target: None,
         options: vec![],
         recommended: field("recommended"),
-        changes: vec![],
-        unseen: false,
-        outdated: false,
+        record: None,
+        card: Card::new(Base::Same),
         expires: row.get("deadline"),
     };
     if found.withheld {
@@ -974,11 +945,10 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         Kind::Approval => {
             found.question = APPROVAL_QUESTION.into();
             for change in body["changes"].as_array().into_iter().flatten() {
-                found.changes.push((
-                    line(&change["field"]),
-                    line(&change["before"]),
-                    line(&change["after"]),
-                ));
+                let field = change["field"].as_str().unwrap_or("Change");
+                found
+                    .card
+                    .change(field, &change["before"], &change["after"]);
             }
         }
         Kind::Key => {
@@ -1041,10 +1011,11 @@ async fn fetch(app: &App, caller: &Caller, input: Input) -> Result<Value, ErrorC
 }
 /// What a proposal would write, and the record it would change.
 struct Draft {
-    fields: Value,
+    op: String,
+    input: Value,
+    evidence: Option<Proof>,
     target: Current,
-    /// These records are saved whole, so what the proposal leaves out is cleared.
-    replaces: &'static [&'static str],
+    outdated: bool,
 }
 enum Current {
     /// The proposal creates the record.
@@ -1061,38 +1032,72 @@ async fn compare(
     found: &mut Decision,
     draft: Draft,
 ) -> Result<(), ErrorCode> {
-    let mut current = Value::Null;
-    let update = !matches!(draft.target, Current::None) && found.open();
-    match draft.target {
-        Current::Read(input) if update => match fetch(app, caller, input).await {
-            Ok(value) => current = value,
-            Err(ErrorCode::NotFound) => found.unseen = true,
+    let replaces = !matches!(draft.target, Current::None) && found.open();
+    let current = match draft.target {
+        Current::Read(input) if replaces => match fetch(app, caller, input).await {
+            Ok(value) => Some(value),
+            Err(ErrorCode::NotFound) => None,
             Err(code) => return Err(code),
         },
-        Current::Found(Some(value)) => current = value,
-        Current::Found(None) => found.unseen = update,
-        _ => {}
+        Current::Found(value) => value,
+        _ => None,
+    };
+    let base = match &current {
+        None if replaces => Base::Unseen,
+        _ if draft.outdated => Base::Moved,
+        _ => Base::Same,
+    };
+    let current = current.as_ref().filter(|_| replaces);
+    let ids = card::ids(&draft.op, &draft.input, current);
+    let names = names(app, caller, ids).await?;
+    let mut card = card::suggestion(&draft.op, &draft.input, current, base, &names);
+    if let Some(proof) = draft.evidence {
+        card.note("Reason", &proof.note);
+        card.note("Quote", proof.quote.as_deref().unwrap_or_default());
     }
-    let update = update && !found.unseen;
-    let mut after = draft.fields;
-    for name in draft.replaces.iter().filter(|_| update) {
-        if after.get(name).is_none() {
-            after[*name] = Value::Null;
-        }
-    }
-    for (name, after) in after.as_object().into_iter().flatten() {
-        if matches!(name.as_str(), "id" | "expected" | "evidence") {
-            continue;
-        }
-        let (before, after) = (line(&current[name]), line(after));
-        // `renew_backlog` is an instruction and has no current value.
-        if !update || name == "renew_backlog" {
-            found.changes.push((name.clone(), String::new(), after));
-        } else if before != after {
-            found.changes.push((name.clone(), before, after));
-        }
-    }
+    found.card = card;
     Ok(())
+}
+/// What these ids are called, as far as this person may know, and everything that shares a name
+/// with one of them.
+async fn names(app: &App, caller: &Caller, ids: BTreeSet<String>) -> Result<Vec<Named>, ErrorCode> {
+    let ids: Vec<Id> = ids.iter().filter_map(|id| id.parse().ok()).collect();
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let (workspace, me) = (caller.principal.workspace, caller.principal.actor);
+    let mut tx = app.scoped(workspace, me).await?;
+    let viewer = Viewer::load(&mut tx, caller.principal).await?;
+    let rows = sqlx::query(&format!(
+        "WITH named AS (
+           SELECT 'actor' AS kind,id,name,handle FROM actors WHERE workspace_id=$1
+           UNION ALL SELECT 'project',id,name,slug FROM projects WHERE workspace_id=$1
+           UNION ALL SELECT 'label',id,name,'' FROM labels WHERE workspace_id=$1
+           UNION ALL SELECT 'milestone',m.id,m.name,p.slug FROM milestones m
+             JOIN projects p ON p.workspace_id=$1 AND p.id=m.project_id WHERE m.workspace_id=$1
+           UNION ALL SELECT 'cycle',c.id,c.name,p.slug FROM cycles c
+             JOIN projects p ON p.workspace_id=$1 AND p.id=c.project_id WHERE c.workspace_id=$1
+           UNION ALL SELECT 'issue',i.id,'Z-'||i.number||' '||i.title,'' FROM issues i
+             WHERE i.workspace_id=$1 AND i.id=ANY($5) AND {open})
+         SELECT n.kind,n.id,n.name,n.handle FROM named n WHERE EXISTS
+           (SELECT 1 FROM named x WHERE x.kind=n.kind AND x.id=ANY($5) AND lower(x.name)=lower(n.name))",
+        open = open_sql("'issue'", "i.id")
+    ))
+    .bind(workspace)
+    .bind(viewer.actor)
+    .bind(viewer.owner)
+    .bind(viewer.delegated)
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(db)?;
+    let named = |r: &sqlx::postgres::PgRow| Named {
+        kind: r.get("kind"),
+        id: r.get::<Id, _>("id").to_string(),
+        name: r.get("name"),
+        handle: r.get("handle"),
+    };
+    Ok(rows.iter().map(named).collect())
 }
 async fn proposal(
     tx: &mut Tx<'_>,
@@ -1120,7 +1125,6 @@ async fn proposal(
     };
     let title = fields["title"].as_str().or(fields["name"].as_str());
     let title = title.unwrap_or_default().to_owned();
-    let mut context = vec![];
     // Core decides about the reason as it does for every other reader of the proposal.
     let evidence: Option<Value> = row.get("evidence");
     let mut evidence: Option<Proof> = evidence
@@ -1128,9 +1132,6 @@ async fn proposal(
         .transpose()
         .map_err(|_| ErrorCode::Unavailable)?;
     redact(tx, viewer, &mut evidence).await?;
-    if let Some(proof) = evidence {
-        context.push(format!("Reason given: {}", proof.note));
-    }
     let issue = if matches!(op, "issue.update" | "issue.transition") {
         visible_issue(tx, viewer, row.get("target_id")).await?
     } else {
@@ -1140,6 +1141,7 @@ async fn proposal(
         kind: kind.into(),
         id: row.get("target_id"),
     };
+    let target_id: Id = row.get("target_id");
     let exists = row.get::<i64, _>("base_rev") != 0;
     let target = match op {
         "issue.create" => Current::None,
@@ -1161,15 +1163,12 @@ async fn proposal(
         }))),
     };
     let draft = Draft {
-        fields: fields.clone(),
+        op: op.into(),
+        input: input.clone(),
+        evidence,
         target,
-        replaces: match op {
-            "page.save" => &["project"],
-            "project.save" => &["side", "goal", "lead_id", "start_date", "target_date"],
-            _ => &[],
-        },
+        outdated: rights::outdated(tx, viewer, id).await?,
     };
-    let outdated = rights::outdated(tx, viewer.workspace, id).await?;
     let found = Decision {
         id,
         kind: Kind::Proposal,
@@ -1177,8 +1176,8 @@ async fn proposal(
         rev: row.get("rev"),
         state: row.get("state"),
         due: row.get("due"),
-        question: proposal_question(op, &title),
-        context,
+        question: proposal_question(op, &title, input["status"].as_str()),
+        context: vec![],
         requester: row.get("author"),
         receiver: None,
         machine: None,
@@ -1188,9 +1187,12 @@ async fn proposal(
         target: None,
         options: vec![],
         recommended: None,
-        changes: vec![],
-        unseen: false,
-        outdated,
+        record: match op {
+            "issue.update" | "issue.transition" => Some((format!("/issues/{target_id}"), "issue")),
+            "page.save" if exists => Some((format!("/wiki/{target_id}"), "page")),
+            _ => None,
+        },
+        card: Card::new(Base::Same),
         expires: row.get("expires_at"),
     };
     Ok(Some((found, draft)))
@@ -1212,7 +1214,15 @@ fn withheld(status: u16) -> Response {
         "You cannot read that issue, so this request is not shown and cannot be decided here. Nothing was changed.",
     )
 }
-fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&str>) -> Response {
+/// `full` is the view behind "Show all".
+fn card(
+    app: &App,
+    caller: &Caller,
+    d: &Decision,
+    full: bool,
+    status: u16,
+    message: Option<&str>,
+) -> Response {
     if d.withheld {
         return withheld(status);
     }
@@ -1281,20 +1291,23 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
             let _ = write!(rows, "<dt>{label}</dt><dd>{}</dd>", cut(text, 300));
         }
     }
-    let shown = d.shown().0;
-    for [name, before, after] in &shown {
-        let _ = write!(rows, "<dt>{name}</dt><dd>");
-        if !before.is_empty() {
-            let _ = write!(rows, "<span class=\"fine\">{before} becomes</span> ");
-        }
-        let _ = write!(rows, "{after}</dd>");
-    }
-    if d.changes.len() > shown.len() {
+    let offer = d.offer(full);
+    let full = full && offer == Offer::Approve;
+    let shown = d.card.shown(full);
+    for line in &shown {
         let _ = write!(
             rows,
-            "<dt>More</dt><dd>{} further fields. Open the app to see all.</dd>",
-            d.changes.len() - shown.len()
+            "<dt>{}</dt><dd class=\"exact\">",
+            cut(&line.field, 80)
         );
+        if let Some(before) = &line.before {
+            let _ = write!(rows, "<span class=\"fine\">{} becomes</span> ", esc(before));
+        }
+        let _ = write!(rows, "{}</dd>", esc(&line.after));
+    }
+    if d.card.lines.len() > shown.len() {
+        let more = d.card.lines.len() - shown.len();
+        let _ = write!(rows, "<dt>More</dt><dd>{more} further fields</dd>");
     }
     if let (true, Some(expires)) = (d.open(), d.expires) {
         let _ = write!(
@@ -1317,6 +1330,9 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
         d.rev
     );
     out.push_str(&form);
+    if full {
+        out.push_str("<input type=\"hidden\" name=\"all\" value=\"1\">");
+    }
     if !d.keys.is_empty() {
         // The vault accepts only the requested time for a key card. A release
         // of work may choose another one.
@@ -1381,19 +1397,35 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
             out.push_str(&button("", "answer", "Send answer"));
         }
         _ => {
-            match d.blocked() {
-                Some(reason) => {
-                    let _ = write!(out, "<p role=\"status\">{reason}</p>");
+            match &offer {
+                Offer::Approve => out.push_str(&button("p", "approve", "Approve")),
+                Offer::ShowAll => {
+                    let _ = write!(
+                        out,
+                        "<p role=\"status\">{SHOW_ALL}</p><a class=\"b p\" href=\"{path}?all=1\">Show all</a>"
+                    );
                 }
-                None => out.push_str(&button("p", "approve", "Approve")),
+                Offer::Never(why) => {
+                    let app = if why == card::TOO_LARGE {
+                        " The Zack app has room for more."
+                    } else {
+                        ""
+                    };
+                    let _ = write!(out, "<p role=\"status\">{}{app}</p>", esc(why));
+                }
             }
             out.push_str(&button("", "reject", "Reject"));
+            let there = d.record.as_ref().filter(|_| d.card.base != Base::Unseen);
+            if let (Offer::Never(_), Some((path, what))) = (&offer, there) {
+                let _ = write!(out, "<a class=\"b\" href=\"{path}\">Open the {what}</a>");
+            }
         }
     }
     let _ = write!(out, "{}</form>", signed_in_as(caller));
     page(status, "Decision", &out)
 }
 
+const SHOW_ALL: &str = "Something here is cut. Look at all of it before you approve.";
 const APPROVE_INTRO: &str = "<h1>Sign in to decide</h1><p>Somebody is waiting for your decision. Details appear after you sign in.</p>";
 
 async fn approve(State(app): AppRef, Path(id): Path<String>, request: Request) -> Response {
@@ -1401,6 +1433,7 @@ async fn approve(State(app): AppRef, Path(id): Path<String>, request: Request) -
     let run = async {
         let id: Id = id.parse().map_err(|_| ErrorCode::NotFound)?;
         let path = format!("/approve/{id}");
+        let full = parts.uri.query() == Some("all=1");
         let Some(caller) = person(&app, &parts).await? else {
             return Ok(SignIn {
                 path: &path,
@@ -1415,7 +1448,7 @@ async fn approve(State(app): AppRef, Path(id): Path<String>, request: Request) -
         let found = decision(&app, &caller, id)
             .await?
             .ok_or(ErrorCode::NotFound)?;
-        Ok(card(&app, &caller, &found, 200, None))
+        Ok(card(&app, &caller, &found, full, 200, None))
     };
     run.await.unwrap_or_else(failed)
 }
@@ -1511,7 +1544,9 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
         if current.withheld {
             return Ok(withheld(403));
         }
-        let again = |status, message| Ok(card(&app, &caller, &current, status, Some(message)));
+        let full = form.all.is_some();
+        let again =
+            |status, message| Ok(card(&app, &caller, &current, full, status, Some(message)));
         if !valid {
             return again(
                 403,
@@ -1527,8 +1562,14 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
         if !current.open() {
             return again(410, "This is already closed. Your tap changed nothing.");
         }
-        if let Some(reason) = current.blocked().filter(|_| form.action == "approve") {
-            return again(if current.outdated { 409 } else { 413 }, reason);
+        // A hand-made form does not get around the missing button.
+        if form.action == "approve" {
+            let moved = current.card.base == Base::Moved;
+            match current.offer(full) {
+                Offer::Approve => {}
+                Offer::ShowAll => return again(413, SHOW_ALL),
+                Offer::Never(why) => return again(if moved { 409 } else { 413 }, &why),
+            }
         }
         let input = match command(&current, &form) {
             Ok(Some(input)) => input,
@@ -1587,6 +1628,7 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
                     &app,
                     &caller,
                     &latest,
+                    full,
                     code.http_status(),
                     Some(message),
                 ))
@@ -1757,9 +1799,8 @@ mod tests {
             target: None,
             options: vec!["Yes".into()],
             recommended: None,
-            changes: vec![],
-            unseen: false,
-            outdated: false,
+            record: None,
+            card: Card::new(Base::Same),
             expires: None,
         };
         let press = |d: &Decision, action: &str, minutes| {
@@ -1788,23 +1829,15 @@ mod tests {
         // Without a target there is nothing to grant.
         assert!(matches!(press(&d, "approve", None), Ok(None)));
 
-        // Only a change that is shown in full can be approved.
-        d.kind = Kind::Proposal;
-        let change = |n: usize, after: &str| vec![("body".into(), "a".into(), after.into()); n];
-        for (n, after, open) in [
-            (1, "x".repeat(VALUE), true),
-            (1, "x".repeat(VALUE + 1), false),
-            (1, "safe \u{202E}lave".into(), false),
-            (FIELDS, "x".into(), true),
-            (FIELDS + 1, "x".into(), false),
-            (FIELDS, "<".repeat(VALUE), false),
-        ] {
-            d.changes = change(n, &after);
-            assert_eq!(d.blocked().is_none(), open, "{n} of {}", after.len());
-        }
-        d.changes = change(1, "x");
-        d.unseen = true;
-        assert_eq!(d.blocked(), Some(UNSEEN));
+        // The page counts what it has to draw, so an escaped text needs more room.
+        d.card
+            .change("Text", &Value::Null, &"<".repeat(ROOM / 3).into());
+        assert_eq!(d.offer(true), Offer::Never(card::TOO_LARGE.into()));
+        d.card = Card::new(Base::Same);
+        d.card
+            .change("Text", &Value::Null, &"x".repeat(ROOM / 3).into());
+        assert_eq!(d.offer(false), Offer::ShowAll);
+        assert_eq!(d.offer(true), Offer::Approve);
     }
     #[test]
     fn downloads_match_the_release_workflow() {

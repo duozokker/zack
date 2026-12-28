@@ -424,7 +424,8 @@ async fn an_answer_stays_on_the_issue_and_no_more_public_than_the_question() {
     assert_eq!(said[0]["body"], "> Round up\n> or down?\n\nRound down");
     assert_eq!(said[0]["author"], w.ada.actor.to_string());
 
-    // Only the answer is the person's word, not what the agent put into the question.
+    // An agent that cites the answer is still the one who says so. The comment stands beside it, with
+    // the question marked as a quote.
     let vouched = async |quote: &str| {
         let evidence = json!({"note":"Decided","quote":quote,
             "source_ref":format!("comment:{}", s(&said[0]["id"]))});
@@ -433,12 +434,19 @@ async fn an_answer_stays_on_the_issue_and_no_more_public_than_the_question() {
         w.moved(w.ada_agent, &shared, "in_review", Some(evidence))
             .await
             .unwrap();
-        let by = w.get(w.ada, &of(&shared)).await["proof"]["by"].clone();
+        let proof = w.get(w.ada, &of(&shared)).await["proof"].clone();
         w.to(w.ada, &shared, "todo").await;
-        by
+        proof
     };
-    assert_eq!(vouched("Round down").await, "person");
-    assert_eq!(vouched("Round up").await, "agent");
+    for quote in ["Round down", "Round up"] {
+        let proof = vouched(quote).await;
+        assert_eq!(proof["by"], "agent");
+        let cites = s(&proof["cites"]);
+        assert!(
+            cites.ends_with(": > Round up\n> or down?\n\nRound down"),
+            "{cites}"
+        );
+    }
 
     // A private issue keeps its answer to itself.
     let secret = json!({"title":"Secret","scope":"private"});

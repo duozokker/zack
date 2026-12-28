@@ -1150,15 +1150,22 @@ pub struct Comment {
 pub enum VouchedBy {
     /// GitHub reported the linked pull request as merged.
     PullRequest,
-    /// A person moved the issue, or said it in a comment or an answer on it.
+    /// A person moved the issue to where it is.
     Person,
-    /// Nothing but what the agent says.
+    /// An agent did, whatever it cites.
     Agent,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Vouched {
     pub by: VouchedBy,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Id")]
+    pub who: Option<Id>,
     pub note: String,
     pub source_ref: Ref,
     #[serde(
@@ -1168,6 +1175,13 @@ pub struct Vouched {
     )]
     #[schemars(with = "String")]
     pub quote: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "String")]
+    pub cites: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -2246,8 +2260,8 @@ pub struct List<T> {
     pub cursor: Option<String>,
     pub total_count: u32,
 }
-/// What every frozen input has in common. The operation that the proposal names describes the rest,
-/// so the schema lists this shape once instead of each input in full.
+// What every frozen input has in common. The operation that the proposal names describes the rest,
+// so the schema lists this shape once instead of each input in full.
 #[derive(JsonSchema)]
 #[allow(dead_code)]
 struct Frozen {
@@ -2259,8 +2273,9 @@ struct Frozen {
 pub enum TypedInput {
     IssueCreate(IssueCreateInput),
     IssueUpdate(IssueUpdateInput),
-    PageSave(PageSaveInput),
     #[schemars(with = "Frozen")]
+    PageSave(PageSaveInput),
+    #[schemars(skip)]
     IssueTransition(IssueTransitionInput),
     #[schemars(skip)]
     ProjectSave(ProjectSaveInput),

@@ -22,7 +22,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json as object};
 use sqlx::Row;
 use std::{sync::Arc, time::Duration};
-use zack_core::{Call, Core, Principal, Tx, auth::Write, issues, sync as frames};
+use zack_core::{
+    Call, Core, Principal, Tx, access::Viewer, auth::Write, issues, rights, sync as frames,
+};
 use zack_proto::{ErrorCode, Hint, Id, Input, IssueTransitionInput, Proof, Ref, Rev, Status, Time};
 
 pub fn routes() -> Router<Arc<App>> {
@@ -145,6 +147,7 @@ struct PullRequest {
     state: String,
     #[serde(default)]
     merged: bool,
+    merged_at: Option<Time>,
     head: Head,
     updated_at: Time,
 }
@@ -699,11 +702,17 @@ async fn transition(
         core,
         auth: principal,
         idempotency_key: Some(key),
+        waits: false,
     };
     let digest = match zack_core::auth::prepare_write(tx, call, &input, key).await? {
         Write::Replay(_) => return Ok(None),
         Write::Fresh(digest) => digest,
     };
+    // The same gate as for every write of whoever linked this. A card for a merge helps nobody, so
+    // a move that has to wait is one that this actor may not make.
+    let viewer = Viewer::load(tx, principal).await?;
+    let waits = rights::gate(tx, &viewer, &input).await?;
+    let call = Call { waits, ..call };
     let Input::IssueTransition(input) = input else {
         return Err(ErrorCode::Unavailable);
     };
@@ -806,15 +815,17 @@ async fn update_links(
     .await
     .map_err(db)?;
     sqlx::query(
-        "UPDATE pr_links SET provider_updated_at=$5
+        // When it was merged, however late this delivery is. A link can be younger than the merge.
+        "UPDATE pr_links SET provider_updated_at=greatest(provider_updated_at,$5),merged_at=coalesce(merged_at,$6)
          WHERE workspace_id=$1 AND connector_id=$2 AND repo_id=$3 AND pr_number=$4 AND archived_at IS NULL
-           AND provider_updated_at<$5",
+           AND (provider_updated_at<$5 OR merged_at IS NULL AND $6 IS NOT NULL)",
     )
     .bind(workspace)
     .bind(connector)
     .bind(repository.to_string())
     .bind(i64::from(pull.number))
     .bind(pull.updated_at)
+    .bind(pull.merged_at.filter(|_| pull.merged))
     .execute(&mut **tx)
     .await
     .map_err(db)?;
@@ -1305,6 +1316,7 @@ async fn apply_answer(app: &App, ws: Id, delivery: Id) -> Result<Response, Probl
         core: &app.core,
         auth: principal,
         idempotency_key: nonce.strip_prefix("action:"),
+        waits: false,
     };
     let input = RequestAnswerInput {
         id,

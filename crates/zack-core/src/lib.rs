@@ -52,6 +52,9 @@ pub struct Call<'a> {
     pub core: &'a Core,
     pub auth: Principal,
     pub idempotency_key: Option<&'a str>,
+    /// The owner of this agent wants to approve the write, so it becomes a suggestion. Only
+    /// [`rights::gate`] decides that.
+    pub waits: bool,
 }
 
 pub struct Envelope {
@@ -182,6 +185,7 @@ impl Core {
                 core: self,
                 auth: p,
                 idempotency_key: envelope.idempotency_key.as_deref(),
+                waits: false,
             };
             let output = self.route(&mut tx, call, envelope.input).await?;
             tx.commit().await.map_err(access::db)?;
@@ -259,6 +263,7 @@ impl Core {
                 core: self,
                 auth: p,
                 idempotency_key: Some(outer_key),
+                waits: false,
             };
             auth::prepare_batch(&mut tx, call, outer_key, &items).await?;
         }
@@ -306,12 +311,13 @@ impl Core {
         key: String,
         restored: bool,
     ) -> Result<Done, ErrorCode> {
-        access::no_field_yet();
+        access::because(None);
         let op = input.name();
-        let call = Call {
+        let mut call = Call {
             core: self,
             auth: p,
             idempotency_key: Some(&key),
+            waits: false,
         };
         let digest = match auth::prepare_write(tx, call, &input, &key).await? {
             auth::Write::Replay(output) => {
@@ -327,6 +333,9 @@ impl Core {
             auth::Write::Fresh(_) if restored => return Err(ErrorCode::CursorExpired),
             auth::Write::Fresh(digest) => digest,
         };
+        // Before anything of the operation runs. A retry of what was already done got its answer above.
+        let viewer = access::Viewer::load(tx, p).await?;
+        call.waits = rights::gate(tx, &viewer, &input).await?;
         // One open suggestion of a kind is enough. A second one would only be another card.
         let wanted = rights::outline(&input);
         let twin = match &wanted {
@@ -345,6 +354,11 @@ impl Core {
         };
         if twin.is_some() && waits(&output) {
             return Err(ErrorCode::InvalidTransition);
+        }
+        // The operation had to make a card of it. If it did not, nothing happens at all.
+        if call.waits && !waits(&output) && !rights::own_step(&viewer, op, &output) {
+            access::because(access::Why::Switch);
+            return Err(ErrorCode::Forbidden);
         }
         if sync::progress(tx, p.workspace).await? == start {
             sync::after(tx, p, seen, &output).await?;

@@ -543,6 +543,7 @@ async fn measure_completion_at_200k() {
                 core: &l.app.core,
                 auth: l.b,
                 idempotency_key: None,
+                waits: false,
             },
             input,
         )

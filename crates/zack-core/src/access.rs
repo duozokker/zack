@@ -26,23 +26,38 @@ pub fn db(error: sqlx::Error) -> ErrorCode {
     }
 }
 
-tokio::task_local! {
-    /// The field a refused write has to correct. A code alone cannot say it.
-    static WRONG: std::cell::Cell<Option<&'static str>>;
+/// Why a write was refused, where the code alone cannot say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// This field has to be corrected.
+    Field(&'static str),
+    /// The value is fine, but the sub-issues of the record stand against this field.
+    Children(&'static str),
+    /// The owner of the agent wants to approve what it does.
+    Switch,
 }
-/// Runs one request, so that its refusal can be explained with [`wrong_field`].
+tokio::task_local! {
+    static WHY: std::cell::Cell<Option<Why>>;
+}
+/// Runs one request, so that its refusal can be explained with [`why`].
 pub async fn explained<T>(request: impl Future<Output = T>) -> T {
-    WRONG.scope(Default::default(), request).await
+    WHY.scope(Default::default(), request).await
+}
+pub fn why() -> Option<Why> {
+    WHY.try_with(|w| w.get()).ok().flatten()
 }
 pub fn wrong_field() -> Option<&'static str> {
-    WRONG.try_with(|w| w.get()).ok().flatten()
+    match why()? {
+        Why::Field(name) | Why::Children(name) => Some(name),
+        Why::Switch => None,
+    }
 }
-pub(crate) fn no_field_yet() {
-    let _ = WRONG.try_with(|w| w.set(None));
+pub(crate) fn because(why: impl Into<Option<Why>>) {
+    let _ = WHY.try_with(|w| w.set(why.into()));
 }
 /// This field is why the input is refused.
 pub(crate) fn wrong(field: &'static str) -> ErrorCode {
-    let _ = WRONG.try_with(|w| w.set(Some(field)));
+    because(Why::Field(field));
     InvalidInput
 }
 
@@ -186,6 +201,16 @@ impl Viewer {
     /// What an agent does alone unless its owner said no.
     pub fn allowed(&self, policies: &[&str]) -> bool {
         self.human || crate::rights::allows(&self.policy, policies)
+    }
+    /// This person, looking at the same moment.
+    pub fn as_person(&self, person: Id) -> Self {
+        Self {
+            actor: person,
+            owner: person,
+            human: true,
+            delegated: true,
+            ..self.clone()
+        }
     }
 
     /// The human whose private records are readable. Nil owns nothing.

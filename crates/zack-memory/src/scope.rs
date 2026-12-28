@@ -118,7 +118,12 @@ const OWN: &str = concat!(
         WHERE _c.workspace_id=$1 AND _c.id={id})
     WHEN 'request' THEN (SELECT greatest(coalesce((SELECT ",
     made_level!("_i"),
-    " FROM issues _i WHERE _i.workspace_id=$1 AND _i.id=_r.issue_id),0),(_r.archived_at IS NOT NULL)::int)
+    " FROM issues _i WHERE _i.workspace_id=$1 AND _i.id=_r.issue_id),0),(_r.archived_at IS NOT NULL)::int,
+        CASE WHEN _r.issue_id IS NULL AND NOT EXISTS(SELECT FROM actors _a WHERE _a.workspace_id=$1
+            AND ((_a.id={actor} OR {reader} IN (_a.id,_a.owner_id)) AND (_a.id IN (_r.requester_id,_r.target_id,_r.claimed_by)
+                OR _a.id=(SELECT _b.target_actor_id FROM key_batches _b WHERE _b.workspace_id=$1 AND _b.id=_r.id))
+              OR _a.id={actor} AND _r.state='open' AND _r.target_id IS NULL AND _r.body->>'capability'=ANY(_a.capabilities)))
+          THEN 2 ELSE 0 END)
         FROM requests _r WHERE _r.workspace_id=$1 AND _r.id={id})
     WHEN 'contact' THEN (SELECT ",
     made_level!("_k"),
@@ -157,8 +162,10 @@ const OWN: &str = concat!(
 /// it is as open as the worst link of its chain. Projects and people hold nothing private, and
 /// archiving only marks them, so those stay 0.
 ///
+/// A request on an issue is as open as that issue. Without one it stays between those who take part.
+///
 /// `reader` is the human whose private records the caller reads, null or nil for nobody. `actor`
-/// only matters for saved views, which an agent can own itself.
+/// only matters for saved views and requests, where an agent can take part itself.
 ///
 /// Whoever shows a text, a quote or a reference wants 0. An entry of the history is about something
 /// that may be gone, so it only asks for less than 2.

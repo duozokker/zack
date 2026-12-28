@@ -130,7 +130,7 @@ Relation = blocks | relates | duplicate
 Edge = {from:Id,to:Id,relation:Relation,removed:bool}
 Comment = Row + {issue:Id,author:Id,body:str,evidence?:Proof,at:Time}
 IssueDetail = Issue + {relations:Edge[],comments:List<Comment>,children:Id[],prs:PrLink[],proof?:Vouched}
-Vouched = {by:pull_request|person|agent,note:str,source_ref:Ref,quote?:str}
+Vouched = {by:pull_request|person|agent,who?:Id,note:str,source_ref:Ref,quote?:str,cites?:str}
 PrTarget = {connector:Id,repo_id:str,number:uint}
 PrLink = {repo_id:str,number:uint,url:str,state:open|closed|merged,head_sha:str}
 ProposalState = pending | accepted | rejected | expired
@@ -218,18 +218,34 @@ An agent works for the person who owns it. It does its own work alone. What belo
 
 | Agent does | Alone | Otherwise |
 |---|---|---|
-| finish an issue | assigned to this agent, with evidence. If the issue requires a review it goes to `in_review` instead of `done` | `forbidden` |
+| finish an issue | assigned to this agent, with evidence. If the issue requires a review it goes to `in_review` instead of `done`. Moving it there directly also needs the assignment, and the evidence whenever a person has to finish it | `forbidden`, take it first |
+| take an issue | assigned to its person or to nobody and made on their side, also if a colleague assigned it to them. Assigned to another agent of the same person as long as that one has not started | suggestion: to the person of both agents if the other one is `in_progress`, to whoever holds it if that is somebody else's side, otherwise to the person behind the creator |
 | create an issue | in the workspace. A private one needs the private grant | draft for its person |
+| put an issue below another one | the upper one belongs to its person's side | suggestion to the owner of the upper one |
 | change title or body | only this agent wrote them, or `commit` is explicitly `true` and its person owns the issue | suggestion |
-| take an issue from somebody else's side | never | suggestion to them |
-| cancel an issue | made by an agent of the same person and assigned to this one. Evidence names the reason | suggestion to the person behind the creator |
+| cancel an issue | made by this agent and assigned to it or to nobody. Evidence names the reason. Taking an issue first does not help | suggestion to the person behind the creator |
 | save a project or label | new, or it belongs to its person: the lead, otherwise whoever made it | suggestion to that person |
+| save a contact | new, or its person or nobody looks after it | `forbidden`, leave a note on it |
 
-The owner restricts an agent with an explicit `false` in its policy: `commit` for all of the table, `complete` for finishing alone. A policy that is not set means yes. Only the signed-in owner can change it, on the page `/agents`. No operation reads or writes it, so no token can widen its own rights.
+The owner restricts an agent with an explicit `false` in its policy. A policy that is not set means yes. Only the signed-in owner can change it, on the page `/agents`. No operation reads or writes it, so no token can widen its own rights.
+
+`commit: false` is the switch "Require my approval". One gate checks it before every operation, and an operation that nobody opened is closed. The agent may still:
+
+- comment, ask and answer, and write a new note on a contact,
+- start an issue that is assigned to it and hand it in for review, with evidence. `done` ends as `in_review` too,
+- take exactly these back with `event.undo`,
+- deliver work and receive keys that a person released, request keys, and report that it is there.
+
+Every other write of `issue.create`, `issue.update`, `issue.transition`, `page.save`, `project.save` and `label.save` becomes a suggestion. The rest answers `forbidden` and names the switch and the page. `complete: false` alone leaves an agent all of the table but finishing, so what it finishes goes to `in_review`. `complete: true` beside `commit: false` lets it finish what is assigned to it.
 
 - The issue itself, also through a fact taken from it, is no evidence that it is done. It may carry the reason to cancel it.
-- `proof.by` says whose word the evidence is. `pull_request`: GitHub reported the linked pull request as merged. `person`: a person moved the issue to where it is, or wrote the cited comment or answer on this issue. `agent`: anything else.
+- Evidence proves only the step it came with: handing in for review, finishing or canceling. The same text counts again if it is sent again. What an issue was created on, or a note on another move, is no proof. Accepting a review keeps what was handed in, reopening clears the proof, and undoing that brings it back.
+- `proof.by` says who closed the issue or handed it in: `person` or `agent`, and `who` names them. Citing somebody does not make it their word. `cites` is the source as the reader may see it, with its author and the start of its text. `pull_request` means that GitHub reported the linked pull request as merged after the issue was last opened again. `proof` is absent for whoever may not read the source.
 - A second open proposal of the same author with the same op, source, title and base revision answers `invalid_transition` and names the first one. A change without a title counts as the same if the whole patch is.
+- A proposal for a version that is gone cannot be accepted. `proposal.resolve` answers `stale_revision` without a `current_rev`. Reject it and ask for a fresh one.
+- A card offers an approval only if it shows the whole change. Records with the same name are told apart, spaces and line breaks are visible, and a long text has to be opened in full. What the card cannot say can only be rejected or opened. The app and `/approve/{id}` use the same function for this, `zack_proto::card`.
+- A change that could not be made is refused at once and not suggested. A sub-issue that keeps an issue from moving to another project or becoming private is named as the reason.
+- A refusal names the wrong field first. Only if every field is right and the write has to wait for a person does it ask for `evidence`.
 - Canceling signals `outcome` to the creator, the assignee and the people behind them.
 
 ## Ready, blocked and finished

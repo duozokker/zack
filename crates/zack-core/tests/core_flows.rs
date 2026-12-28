@@ -456,9 +456,19 @@ async fn issues_are_created_changed_and_moved() {
         json!({"complete":false}),
         json!({"complete":false,"commit":true}),
     ] {
+        // Then finishing means handing in, and a person has the last word.
         w.policy(w.bob_agent, no.clone()).await;
+        let other = w.issue(w.bob, "Handed in").await;
+        let assign =
+            json!({"id":other["id"],"expected":"1","patch":{"assignee":w.bob_agent.actor}});
+        w.ok(w.bob, "issue.update", assign).await;
+        let mut done = close("2");
+        done["id"] = other["id"].clone();
+        let done = w.ok(w.bob_agent, "issue.transition", done).await;
+        assert_eq!(done["status"], "in_review", "{no}");
+        let again = json!({"id":other["id"],"expected":"3","status":"done","evidence":proven});
         assert_eq!(
-            w.err(w.bob_agent, "issue.transition", close("4")).await,
+            w.err(w.bob_agent, "issue.transition", again).await,
             Forbidden,
             "{no}"
         );

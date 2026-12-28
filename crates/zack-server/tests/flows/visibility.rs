@@ -86,6 +86,8 @@ struct Cell {
     project: Id,
     /// A shared issue with a comment that quotes the record.
     board: Id,
+    /// A shared issue that was finished on the strength of the record.
+    ended: Id,
     /// Bob's page with a fact that rests on the record.
     page: Id,
     proposal: Option<String>,
@@ -118,6 +120,7 @@ impl Cell {
         let (word, quote) = (format!("rec{tag}"), format!("say{tag}"));
         let above = format!("top{tag}");
         let (id, project, board, own) = (Id::new_v4(), Id::new_v4(), Id::new_v4(), Id::new_v4());
+        let ended = Id::new_v4();
         let scope = if fate == Archived {
             "private"
         } else {
@@ -191,6 +194,7 @@ impl Cell {
             made,
             project,
             board,
+            ended,
             page: own,
             proposal: None,
             writes: vec![],
@@ -199,6 +203,7 @@ impl Cell {
         };
         let proof = json!({"note":cell.quote,"source_ref":format!("{kind}:{id}")});
         let said = json!({"id":Id::new_v4(),"issue":board,"body":"Look","evidence":proof});
+        let end = json!({"id":ended,"expected":"1","status":"done","evidence":proof});
         bob.save(lab, "page.save", page(own, "0", "Bob's", "workspace"))
             .await;
         if fate == Archived {
@@ -209,6 +214,9 @@ impl Cell {
             )
             .await;
             ada.save(lab, "issue.comment", said).await;
+            let input = issue(ended, project, "Ended", "", scope);
+            ada.save(lab, "issue.create", input).await;
+            ada.save(lab, "issue.transition", end).await;
             return cell;
         }
         bob.save(
@@ -225,6 +233,10 @@ impl Cell {
         }
         cell.writes
             .push(("issue.comment", said, Id::new_v4().to_string()));
+        let input = issue(ended, project, "Ended", "", scope);
+        bob.save(lab, "issue.create", input).await;
+        cell.writes
+            .push(("issue.transition", end, Id::new_v4().to_string()));
         // Only what the graph knows can be the source of a fact or of an edge.
         if !matches!(kind, "contact_note" | "request") {
             let fact = json!({"id":Id::new_v4(),"page":own,"kind":"decision","text":cell.quote,
@@ -312,6 +324,7 @@ impl Cell {
                 json!({"ref":format!("issue:{}", self.board)}),
                 json!({"ref":format!("issue:{}", self.id)}),
                 json!({"ref":format!("issue:{}", self.root.1)}),
+                json!({"ref":format!("issue:{}", self.ended)}),
             ],
             "page.get" => vec![
                 json!({ "ref": own }),
@@ -347,6 +360,7 @@ impl Cell {
             format!("/issues/{}", self.board),
             format!("/issues/{}", self.id),
             format!("/issues/{}", self.root.1),
+            format!("/issues/{}", self.ended),
             format!("/wiki/p-{}", self.page),
             format!("/wiki/p-{}", self.id),
             format!("/wiki/p-{}", self.root.1),
@@ -408,9 +422,11 @@ impl Cell {
             "private"
         };
         if self.fate == Archived {
-            let rev = self.rev(lab, "issues", self.board).await;
-            let input = json!({"id":self.board,"expected":rev,"patch":{"scope":scope}});
-            ada.save(lab, "issue.update", input).await;
+            for shared in [self.board, self.ended] {
+                let rev = self.rev(lab, "issues", shared).await;
+                let input = json!({"id":shared,"expected":rev,"patch":{"scope":scope}});
+                ada.save(lab, "issue.update", input).await;
+            }
         }
         let gone = self.fate == Undone && id == self.id;
         match kind {
@@ -480,6 +496,8 @@ async fn no_way_out_tells_what_is_hidden() {
                 let before = cell.ways_out(&lab, &bob).await;
                 let mut told = vec![
                     "issue.get 0",
+                    "issue.get 3",
+                    "web /issues/",
                     "event.list 0",
                     "sync /api/v1/sync?since=0",
                     "mcp issue.get",
@@ -503,6 +521,16 @@ async fn no_way_out_tells_what_is_hidden() {
                 for way in told {
                     let tells = |(w, body): &(String, String)| {
                         w.starts_with(way) && body.contains(&cell.quote)
+                    };
+                    assert!(before.iter().any(tells), "{kind} {fate:?}: {way}");
+                }
+                // A proof shows the text it cites beside whoever cites it.
+                for way in [
+                    "issue.get 3".to_owned(),
+                    format!("web /issues/{}", cell.ended),
+                ] {
+                    let tells = |(w, body): &(String, String)| {
+                        *w == way && body.contains(&cell.quote) && body.contains(&cell.word)
                     };
                     assert!(before.iter().any(tells), "{kind} {fate:?}: {way}");
                 }
@@ -564,4 +592,110 @@ async fn no_way_out_tells_what_is_hidden() {
         }
     }
     assert!(leaks.is_empty(), "\n{}", leaks.join("\n"));
+}
+
+/// Everything that shows a finished issue to this side.
+async fn of_issue(lab: &Lab, side: &Side, id: Id) -> Vec<(&'static str, String)> {
+    let input = json!({"ref":format!("issue:{id}")});
+    let key = Id::new_v4().to_string();
+    let args = json!({"op":"issue.get","input":input});
+    let (told, _) = side.agent.tool_full(lab, "/mcp", "zack_issue", args).await;
+    let mut out = vec![("their agent", told.to_string())];
+    for (way, device) in [("app", &side.app), ("agent, REST", &side.agent)] {
+        let res = device.op(lab, "issue.get", input.clone(), &key).await;
+        out.push((way, res.is(200).body));
+    }
+    for (way, path) in [("page", format!("/issues/{id}")), ("home", "/".to_owned())] {
+        out.push((way, lab.get(&path, &side.cookie).await.is(200).body));
+    }
+    out
+}
+
+/// A name can mean one page for one reader and another for the next, and a question that hangs on no
+/// issue is only for those who take part in it. A proof that cites them says to each reader no more
+/// than the source itself would.
+#[tokio::test]
+async fn a_proof_tells_each_reader_what_its_source_tells_them() {
+    let lab = Lab::new().await;
+    let ada = Side::new(&lab, "ada", "owner").await;
+    let bob = Side::new(&lab, "bob", "member").await;
+    let cara = Side::new(&lab, "cara", "member").await;
+    let project = Id::new_v4();
+    let input = json!({"id":project,"expected":"0","name":"P","slug":"p","tier":"firma","health":"unknown","archived":false});
+    ada.save(&lab, "project.save", input).await;
+    let named = |title: &str, scope: &str| {
+        let mut page = page(Id::new_v4(), "0", title, scope);
+        page["slug"] = json!("roadmap");
+        page
+    };
+    bob.save(&lab, "page.save", named("Bobs own plans", "private"))
+        .await;
+    let shared = ada.save(&lab, "page.save", named("Plans for all", "workspace"));
+    let shared = shared.await;
+
+    // Ada's agent finishes on the strength of the shared page.
+    let ended = Id::new_v4();
+    let mut task = issue(ended, project, "Announce it", "", "workspace");
+    task["fields"]["assignee"] = json!(ada.agent.id("actor_id"));
+    ada.save(&lab, "issue.create", task).await;
+    let proof = json!({"note":"As planned there","source_ref":"wiki:roadmap"});
+    let done = json!({"id":ended,"expected":"1","status":"done","evidence":proof});
+    let key = Id::new_v4().to_string();
+    let res = ada.agent.op(&lab, "issue.transition", done, &key).await;
+    res.is(200);
+    for side in [&ada, &cara] {
+        for (way, body) in of_issue(&lab, side, ended).await {
+            let told = body.contains("Plans for all") && body.contains("As planned there");
+            assert!(told || way == "home", "{way}: {body}");
+            assert!(!body.contains("Bobs own plans"), "{way}: {body}");
+        }
+    }
+    let undo = json!({ "event_id": shared["event_id"] });
+    ada.save(&lab, "event.undo", undo).await;
+    for side in [&ada, &cara] {
+        for (way, body) in of_issue(&lab, side, ended).await {
+            for word in ["Bobs own plans", "Plans for all", "As planned there"] {
+                assert!(!body.contains(word), "{way} tells {word}: {body}");
+            }
+        }
+    }
+
+    // The agent asks its person something that is on no issue.
+    let asked = Id::new_v4();
+    let input = json!({"id":asked,"to":ada.app.id("actor_id"),"question":"Cut the payroll?",
+        "deadline":Utc::now()+TimeDelta::hours(1)});
+    let key = Id::new_v4().to_string();
+    let res = ada.agent.op(&lab, "request.ask", input, &key).await;
+    res.is(200);
+    let proof = json!({"note":"She agreed","source_ref":format!("request:{asked}"),"quote":"Cut the payroll?"});
+    // Everybody would read that on a shared issue, so it is no evidence there.
+    let open = Id::new_v4();
+    let mut task = issue(open, project, "Shared", "", "workspace");
+    task["fields"]["assignee"] = json!(ada.agent.id("actor_id"));
+    ada.save(&lab, "issue.create", task).await;
+    let done = |id: Id| json!({"id":id,"expected":"1","status":"done","evidence":proof});
+    let key = Id::new_v4().to_string();
+    let res = ada
+        .agent
+        .op(&lab, "issue.transition", done(open), &key)
+        .await;
+    assert_eq!(res.is(400).json()["error"]["code"], "invalid_input");
+    // On an issue of her own it is. Sharing that issue later does not share the question.
+    let own = Id::new_v4();
+    let input = issue(own, project, "For later", "", "private");
+    ada.save(&lab, "issue.create", input).await;
+    ada.save(&lab, "issue.transition", done(own)).await;
+    let share = json!({"id":own,"expected":"2","patch":{"scope":"workspace"}});
+    ada.save(&lab, "issue.update", share).await;
+    for (way, body) in of_issue(&lab, &ada, own).await {
+        let told = body.contains("Cut the payroll?") && body.contains("She agreed");
+        assert!(told || way == "home", "{way}: {body}");
+    }
+    for side in [&bob, &cara] {
+        for (way, body) in of_issue(&lab, side, own).await {
+            for word in ["Cut the payroll?", "She agreed", &asked.to_string()] {
+                assert!(!body.contains(word), "{way} tells {word}: {body}");
+            }
+        }
+    }
 }
