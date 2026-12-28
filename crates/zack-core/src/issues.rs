@@ -1251,7 +1251,7 @@ async fn record(
         bump_epoch(tx, call.auth.workspace).await?;
     }
     let mut frame = Frame::default();
-    let event = frame.event(op, vec![subject.clone()], changes, true, audience);
+    let event = frame.event(op, vec![subject.clone()], changes, true, audience.clone());
     let was = before.is_some_and(|b| b.issue.archived.is_some());
     if after.issue.archived.is_some() {
         frame.remove("issue", after.issue.id, after.issue.rev, audience.clone());
