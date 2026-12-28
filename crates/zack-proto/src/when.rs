@@ -103,98 +103,91 @@ enum Rule {
     EndOfMonth,
 }
 
+/// Whether `list`, words parted by spaces, holds `word`.
+fn among(word: &str, list: &str) -> bool {
+    list.split_whitespace().any(|w| w == word)
+}
+
 /// Longer phrases stand before the shorter ones they contain.
-const PHRASES: [(&str, Rule); 29] = [
-    ("day after tomorrow", Rule::In(2)),
-    ("end of the next week", Rule::EndOfNextWeek),
-    ("end of next week", Rule::EndOfNextWeek),
-    ("ende der nächsten woche", Rule::EndOfNextWeek),
-    ("ende der naechsten woche", Rule::EndOfNextWeek),
-    ("ende nächster woche", Rule::EndOfNextWeek),
-    ("ende naechster woche", Rule::EndOfNextWeek),
-    ("ende kommender woche", Rule::EndOfNextWeek),
-    ("end of the week", Rule::EndOfWeek),
-    ("end of week", Rule::EndOfWeek),
-    ("ende der woche", Rule::EndOfWeek),
-    ("end of the month", Rule::EndOfMonth),
-    ("end of month", Rule::EndOfMonth),
-    ("ende des monats", Rule::EndOfMonth),
-    ("monatsende", Rule::EndOfMonth),
-    ("next week", Rule::NextWeek),
-    ("nächste woche", Rule::NextWeek),
-    ("naechste woche", Rule::NextWeek),
-    ("nächsten woche", Rule::NextWeek),
-    ("nächster woche", Rule::NextWeek),
-    ("naechster woche", Rule::NextWeek),
-    ("kommende woche", Rule::NextWeek),
-    ("kommender woche", Rule::NextWeek),
-    ("today", Rule::In(0)),
-    ("heute", Rule::In(0)),
+const PHRASES: [(&str, Rule); 8] = [
+    ("day after tomorrow|übermorgen|uebermorgen", Rule::In(2)),
+    (
+        "end of the next week|end of next week|ende der nächsten woche|ende der naechsten woche|\
+         ende nächster woche|ende naechster woche|ende kommender woche",
+        Rule::EndOfNextWeek,
+    ),
+    (
+        "end of the week|end of week|ende der woche",
+        Rule::EndOfWeek,
+    ),
+    (
+        "end of the month|end of month|ende des monats|monatsende",
+        Rule::EndOfMonth,
+    ),
+    (
+        "next week|nächste woche|naechste woche|nächsten woche|nächster woche|naechster woche|\
+         kommende woche|kommender woche",
+        Rule::NextWeek,
+    ),
+    ("today|heute", Rule::In(0)),
     ("tomorrow", Rule::In(1)),
     ("morgen", Rule::In(1)),
-    ("übermorgen", Rule::In(2)),
-    ("uebermorgen", Rule::In(2)),
 ];
 
 /// Words that make "friday" one of them: "next friday", "nächsten Freitag".
-const NEXT: [&str; 10] = [
-    "next",
-    "nächsten",
-    "naechsten",
-    "nächster",
-    "naechster",
-    "nächste",
-    "kommenden",
-    "kommender",
-    "this",
-    "diesen",
-];
+const NEXT: &str =
+    "next nächsten naechsten nächster naechster nächste kommenden kommender this diesen";
 
 fn weekday(word: &str) -> Option<Weekday> {
     use Weekday::*;
-    Some(match word {
-        "monday" | "montag" => Mon,
-        "tuesday" | "dienstag" => Tue,
-        "wednesday" | "mittwoch" => Wed,
-        "thursday" | "donnerstag" => Thu,
-        "friday" | "freitag" => Fri,
-        "saturday" | "samstag" | "sonnabend" => Sat,
-        "sunday" | "sonntag" => Sun,
-        _ => return None,
-    })
+    [
+        (Mon, "monday montag"),
+        (Tue, "tuesday dienstag"),
+        (Wed, "wednesday mittwoch"),
+        (Thu, "thursday donnerstag"),
+        (Fri, "friday freitag"),
+        (Sat, "saturday samstag sonnabend"),
+        (Sun, "sunday sonntag"),
+    ]
+    .into_iter()
+    .find_map(|(day, names)| among(word, names).then_some(day))
 }
 
 /// "sat" and "sun" are words, so a short weekday needs a word before it that asks for a day.
 fn short_weekday(word: &str) -> Option<Weekday> {
     use Weekday::*;
-    Some(match word {
-        "mon" => Mon,
-        "tue" => Tue,
-        "wed" => Wed,
-        "thu" => Thu,
-        "fri" => Fri,
-        "sat" => Sat,
-        "sun" => Sun,
-        _ => return None,
-    })
+    [
+        (Mon, "mon"),
+        (Tue, "tue"),
+        (Wed, "wed"),
+        (Thu, "thu"),
+        (Fri, "fri"),
+        (Sat, "sat"),
+        (Sun, "sun"),
+    ]
+    .into_iter()
+    .find_map(|(day, name)| (word == name).then_some(day))
 }
 
+const MONTHS: [&str; 12] = [
+    "jan january januar jänner",
+    "feb february februar",
+    "mar march märz maerz mär mrz",
+    "apr april",
+    "may mai",
+    "jun june juni",
+    "jul july juli",
+    "aug august",
+    "sep sept september",
+    "oct october okt oktober",
+    "nov november",
+    "dec december dez dezember",
+];
+
 fn month(word: &str) -> Option<u32> {
-    Some(match word {
-        "jan" | "january" | "januar" | "jänner" => 1,
-        "feb" | "february" | "februar" => 2,
-        "mar" | "march" | "märz" | "maerz" | "mär" | "mrz" => 3,
-        "apr" | "april" => 4,
-        "may" | "mai" => 5,
-        "jun" | "june" | "juni" => 6,
-        "jul" | "july" | "juli" => 7,
-        "aug" | "august" => 8,
-        "sep" | "sept" | "september" => 9,
-        "oct" | "october" | "okt" | "oktober" => 10,
-        "nov" | "november" => 11,
-        "dec" | "december" | "dez" | "dezember" => 12,
-        _ => return None,
-    })
+    (1..)
+        .zip(MONTHS)
+        .find_map(|(n, names)| among(word, names).then_some(n))
 }
 
 fn count(word: &str) -> Option<u64> {
@@ -269,7 +262,10 @@ fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
     let w = &words[i];
     let weekdays = today.weekday().num_days_from_monday() as u64;
 
-    for (phrase, rule) in PHRASES {
+    let phrases = PHRASES
+        .into_iter()
+        .flat_map(|(all, rule)| all.split('|').map(move |phrase| (phrase, rule)));
+    for (phrase, rule) in phrases {
         let mut parts = phrase.split(' ').enumerate();
         if !parts.all(|(k, p)| word(k) == Some(p)) {
             continue;
@@ -291,12 +287,11 @@ fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
     }
 
     // "friday", "next fri", "diesen Freitag"
-    let next = NEXT.contains(&w.text.as_str());
+    let next = among(&w.text, NEXT);
     let k = usize::from(next);
     let asked = next
-        || i.checked_sub(1).is_some_and(|p| {
-            ["by", "due", "until", "till", "bis"].contains(&words[p].text.as_str())
-        });
+        || i.checked_sub(1)
+            .is_some_and(|p| among(&words[p].text, "by due until till bis"));
     if let Some(on) =
         word(k).and_then(|t| weekday(t).or_else(|| asked.then(|| short_weekday(t)).flatten()))
     {
@@ -336,9 +331,10 @@ fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
         && let (Some(d), Some(m)) = (number(d, 2), number(m, 2))
     {
         let dot = w.punct.starts_with('.');
-        let asked = i
-            .checked_sub(1)
-            .is_some_and(|p| ["am", "bis", "zum"].contains(&words[p].text.as_str()));
+        // "bis 9.1" only where the line ends: "bis 1.5 Mio" is an amount.
+        let asked = i + 1 == words.len()
+            && i.checked_sub(1)
+                .is_some_and(|p| among(&words[p].text, "am bis zum"));
         return match rest {
             [] if dot || asked => exact(0, yearless(today, m, d)).map(|x| Match {
                 end: w.end + usize::from(dot),
@@ -378,6 +374,9 @@ fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
     dated(1, m, day_of_month(&next.text)?)
 }
 
+const LEADS: &str =
+    "on by until till due bis am zum fällig faellig spätestens spaetestens einschließlich";
+
 /// Where the phrase starts once the words that belong to the date are counted in: "bis", "due on".
 fn lead(words: &[Word], mut first: usize, last: usize) -> usize {
     let at_end = last + 1 == words.len();
@@ -386,193 +385,70 @@ fn lead(words: &[Word], mut first: usize, last: usize) -> usize {
             let w = words.get(first.checked_sub(n)?)?;
             w.punct.is_empty().then_some(w.text.as_str())
         };
-        let leads = |w: &str| {
-            matches!(
-                w,
-                "on" | "by"
-                    | "until"
-                    | "till"
-                    | "due"
-                    | "bis"
-                    | "am"
-                    | "zum"
-                    | "fällig"
-                    | "faellig"
-                    | "spätestens"
-                    | "spaetestens"
-            ) || at_end && matches!(w, "for" | "für" | "fuer")
-        };
+        let leads = |w: &str| among(w, LEADS) || at_end && among(w, "for für fuer");
         first -= match (back(1), back(2)) {
             (Some(w), _) if leads(w) => 1,
             (Some("the" | "dem" | "den"), Some(w)) if leads(w) => 2,
             (Some("der"), Some("in")) => 2,
+            // "Freitag den 15.1." says one day twice.
+            (Some("the" | "den"), Some(w)) if weekday(w).is_some() => 1,
             (Some("of"), Some("end")) => 2,
             _ => return first,
         };
     }
 }
 
-/// Words around a date that turn it into something else: the past, a habit, a name, a version.
+// What may stand before a date and turn it into something else: the past, a habit, a name.
+const NOT_THAT_DAY: &str = "since last past previous every each other after before not no black \
+    good from of mid middle late was were within yesterday mr mrs ms \
+    seit letzte letzten letzter letztes letztem vergangene vergangenen vergangener vorige \
+    vorigen voriger jeden jede jedes jedem jeder zweiten alle immer nach vor ab von vom nicht \
+    kein keine keinen innerhalb herr herrn frau familie mitte anfang war waren gestern \
+    vorgestern wie as discussed agreed said or oder";
+/// What "1.2." counts after one of these is not a day.
+const NUMBERING: &str = "version v release kapitel chapter section abschnitt punkt item nr step \
+    schritt § seite page ip port to auf";
+/// After a date these make it another one, or add a time of day, which is not read.
+const GOES_ON: &str = "früh morgen mittag vormittag nachmittag abend nacht morning noon afternoon \
+    evening night week ago war waren was were besprochen vereinbart gesagt discussed agreed or oder";
+/// "am Morgen" is the morning.
+const MORNING: &str = "am guten schönen der den dem ein einen einem diesen heute";
+
+/// Words around a date that say it is not meant as a day to come.
 fn doubtful(words: &[Word], m: &Match) -> bool {
     let spoken = |k: usize| words.get(k).map_or("", |w| w.text.as_str());
     let back = |from: usize, n: usize| from.checked_sub(n).map_or("", spoken);
     // "vor dem Freitag" is as doubtful as "vor Freitag".
-    let article = matches!(back(m.first, 1), "the" | "dem" | "den" | "der");
+    let article = among(back(m.first, 1), "the dem den der");
     let prior = back(m.first, 1 + usize::from(article));
-    let numbers = spoken(m.first).starts_with(|c: char| c.is_ascii_digit());
     let (near, next, then) = (back(m.at, 1), spoken(m.last + 1), spoken(m.last + 2));
-    let english = matches!(
-        prior,
-        "since"
-            | "last"
-            | "past"
-            | "previous"
-            | "every"
-            | "each"
-            | "other"
-            | "after"
-            | "before"
-            | "not"
-            | "no"
-            | "black"
-            | "good"
-            | "from"
-            | "of"
-            | "mid"
-            | "middle"
-            | "late"
-            | "was"
-            | "were"
-            | "within"
-            | "yesterday"
-            | "mr"
-            | "mrs"
-            | "ms"
-    );
-    let german = matches!(
-        prior,
-        "seit"
-            | "letzte"
-            | "letzten"
-            | "letzter"
-            | "letztes"
-            | "letztem"
-            | "vergangene"
-            | "vergangenen"
-            | "vergangener"
-            | "vorige"
-            | "vorigen"
-            | "voriger"
-            | "jeden"
-            | "jede"
-            | "jedes"
-            | "jedem"
-            | "jeder"
-            | "zweiten"
-            | "alle"
-            | "immer"
-            | "nach"
-            | "vor"
-            | "ab"
-            | "von"
-            | "vom"
-            | "nicht"
-            | "kein"
-            | "keine"
-            | "keinen"
-            | "innerhalb"
-            | "herr"
-            | "herrn"
-            | "frau"
-            | "familie"
-            | "mitte"
-            | "anfang"
-            | "war"
-            | "waren"
-            | "gestern"
-            | "vorgestern"
-    );
-    // "1.2." after these counts something.
-    let numbering = numbers
-        && matches!(
-            prior,
-            "version"
-                | "v"
-                | "release"
-                | "kapitel"
-                | "chapter"
-                | "section"
-                | "abschnitt"
-                | "punkt"
-                | "item"
-                | "nr"
-                | "step"
-                | "schritt"
-                | "§"
-                | "seite"
-                | "page"
-                | "ip"
-                | "port"
-                | "to"
-                | "auf"
-        );
-    // A time of day is not read, so the whole phrase stays text.
-    let goes_on = matches!(
-        next,
-        "früh"
-            | "morgen"
-            | "mittag"
-            | "vormittag"
-            | "nachmittag"
-            | "abend"
-            | "nacht"
-            | "morning"
-            | "noon"
-            | "afternoon"
-            | "evening"
-            | "night"
-            | "week"
-            | "ago"
-            | "war"
-            | "waren"
-            | "was"
-            | "were"
-    ) || next == "after" && then == "next";
-    // "am Morgen" is the morning.
-    let morning = spoken(m.last) == "morgen"
-        && matches!(
-            near,
-            "am" | "guten"
-                | "schönen"
-                | "der"
-                | "den"
-                | "dem"
-                | "ein"
-                | "einen"
-                | "einem"
-                | "diesen"
-                | "heute"
-        );
+    let number = |w: &str| w.starts_with(|c: char| c.is_ascii_digit());
+    // "Montag bis Freitag" and "monday to friday" span days.
+    let is_day =
+        |w: &str| weekday(w).is_some() || month(w).is_some() || number(w) && w.contains('.');
+    let span = among(spoken(m.first), "bis till until") && is_day(back(m.first, 1))
+        || among(prior, "to - –") && is_day(back(m.first, 2));
     // "bis heute nicht" means "still not".
-    let so_far = matches!(near, "bis" | "until" | "till")
-        && matches!(spoken(m.last), "heute" | "today")
-        && matches!(
-            next,
-            "nicht" | "kein" | "keine" | "noch" | "nie" | "not" | "no"
-        );
-    // "may 3 people join": a month that is also a verb needs a lead, a year or the end of the line.
-    let verb = (m.at..=m.last).any(|k| matches!(spoken(k), "may" | "march"))
+    let so_far = among(near, "bis until till")
+        && among(spoken(m.last), "heute today")
+        && among(next, "nicht kein keine noch nie not no");
+    // "may 3 people join", "ask Jan 3 questions": a month that is also a word or a name needs a
+    // lead, a year or the end of the line.
+    let other_word = (m.at..=m.last).any(|k| among(spoken(k), "may march"))
+        || spoken(m.at) == "jan" && words[m.at].punct.is_empty();
+    let unclear = other_word
         && year(spoken(m.last)).is_none()
         && m.first == m.at
         && m.last + 1 != words.len();
-    english
-        || german
+    among(prior, NOT_THAT_DAY)
         || article && prior == "in"
-        || numbering
-        || goes_on
-        || morning
+        || number(spoken(m.first)) && among(prior, NUMBERING)
+        || among(next, GOES_ON)
+        || next == "after" && then == "next"
+        || spoken(m.last) == "morgen" && among(near, MORNING)
         || so_far
-        || verb
+        || span
+        || unclear
 }
 
 /// The bytes to take out, so that what is left still reads well.
