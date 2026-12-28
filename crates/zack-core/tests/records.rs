@@ -460,14 +460,16 @@ async fn an_issue_leaves_with_everything_on_it_and_comes_back_whole() {
         json!({"id":label,"expected":"0","name":"bug","color":"red"}),
     )
     .await;
-    let page = json!({"id":id(),"expected":"0","slug":"notes","title":"Notes","markdown":"See Z-2.",
+    let mut page = json!({"id":id(),"expected":"0","slug":"notes","title":"Notes","markdown":"Nothing yet.",
         "purpose":"knowledge","scope":"workspace"});
-    w.ok(w.ada, "page.save", page).await;
+    w.ok(w.ada, "page.save", page.clone()).await;
     let other = w.issue(json!({"title":"Other"})).await;
     let i = w
         .issue(json!({"title":"Rare words","body":"[[notes]]","project":project["id"],"labels":[label]}))
         .await;
     assert_eq!(i["number"], 2);
+    (page["expected"], page["markdown"]) = (json!("1"), json!("See Z-2."));
+    w.ok(w.ada, "page.save", page).await;
     let child = w.issue(json!({"title":"Child","parent":i["id"]})).await;
     let comment = json!({"id":id(),"issue":i["id"],"body":"Look at [[notes]] too"});
     w.ok(w.bob, "issue.comment", comment).await;

@@ -851,7 +851,7 @@ pub struct Patch {
     )]
     #[schemars(with = "bool")]
     pub renew_backlog: Option<bool>,
-    /// Halfway between the two neighbors. A place that is taken means right behind it.
+    /// Between its neighbors. A taken place means right behind it.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -859,7 +859,7 @@ pub struct Patch {
     )]
     #[schemars(with = "f64")]
     pub position: Option<f64>,
-    /// True puts it away, false brings it back. Only a person may do that.
+    /// True puts it away, false brings it back. People only.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -2543,7 +2543,7 @@ pub struct MilestoneSaveInput {
     )]
     #[schemars(with = "Date")]
     pub due_on: Option<Date>,
-    /// True puts it away, false brings it back. Only a person may do that.
+    /// True puts it away, false brings it back. People only.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -2570,7 +2570,7 @@ pub struct CycleSaveInput {
     pub name: String,
     pub start: Date,
     pub end: Date,
-    /// True puts it away, false brings it back. Only a person may do that.
+    /// True puts it away, false brings it back. People only.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -2598,7 +2598,7 @@ pub struct LabelSaveInput {
     )]
     #[schemars(with = "Proof")]
     pub evidence: Option<Proof>,
-    /// True puts it away, false brings it back. Only a person may do that.
+    /// True puts it away, false brings it back. People only.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -2619,7 +2619,7 @@ pub struct ViewSaveInput {
     pub filter: Filter,
     pub layout: Layout,
     pub visibility: Scope,
-    /// True puts it away, false brings it back. Only a person may do that.
+    /// True puts it away, false brings it back. People only.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

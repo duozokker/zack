@@ -2746,6 +2746,16 @@ fn slim(schema: &mut serde_json::Map<String, serde_json::Value>) {
         "additionalProperties" => value.is_object(),
         _ => true,
     });
+    // What the rest already says: the values of an enum, or the fields of an object.
+    let told = match schema.get("type").and_then(Value::as_str) {
+        Some("string") => schema.contains_key("enum") || schema.contains_key("const"),
+        Some("object") => schema.contains_key("properties"),
+        Some("array") => schema.contains_key("items"),
+        _ => false,
+    };
+    if told {
+        schema.remove("type");
+    }
     for (key, value) in schema.iter_mut() {
         match (key.as_str(), value) {
             // Here the keys are names, not keywords.

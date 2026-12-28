@@ -166,12 +166,14 @@ pub(crate) async fn shelved(
     found.transpose()
 }
 
+/// A table and how to read one of its rows.
+type Kind<T> = (&'static str, fn(&PgRow) -> Result<T, ErrorCode>);
 /// The record a save is about. Only a person puts one away or brings it back, and until then an
 /// archived one is not there for anybody else.
 async fn held<T>(
     tx: &mut Tx<'_>,
     call: Call<'_>,
-    (table, read): (&str, fn(&PgRow) -> Result<T, ErrorCode>),
+    (table, read): Kind<T>,
     id: Id,
     archived: Option<bool>,
 ) -> Result<Option<T>, ErrorCode> {
