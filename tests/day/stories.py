@@ -683,6 +683,20 @@ def story_f_two_answers(
         "reads_ans2": c2,
         "q1_working": card1.claims_working,
         "q2_working": card2.claims_working,
+        "q1_receipts": card1.receipts_for_req,
+        "q2_receipts": card2.receipts_for_req,
+        "wake_details": [
+            {
+                "seq": t.seq,
+                "kind": t.kind,
+                "emitted_tool": t.emitted_tool,
+                "referenced_reqs": t.referenced_reqs,
+                "latest_observed_answers": t.latest_observed_answers,
+                "latest_text": t.latest_text[:300],
+            }
+            for t in turns
+            if t.kind in ("wake", "wake_tool_done")
+        ],
     }
     return Verdict(
         story_id="F-two-answers",

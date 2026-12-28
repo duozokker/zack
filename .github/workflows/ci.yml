@@ -274,6 +274,7 @@ jobs:
             /tmp/zack-day-*/*.touched
             /tmp/zack-day-*/lab/.operator/server.log
             ${{ runner.temp }}/day-test-${{ matrix.client }}.json
+            ${{ runner.temp }}/zd
           include-hidden-files: true
           if-no-files-found: ignore
 

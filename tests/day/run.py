@@ -235,6 +235,14 @@ def main() -> int:
                     "metrics": {},
                     "xfail_reason": None,
                 }
+            if row["status"] in ("FAIL", "ERROR"):
+                dump_path = work_dir / f"failed-{sid}.jsonl"
+                try:
+                    with open(dump_path, "w", encoding="utf-8") as df:
+                        for turn in harness.model.turns_since(0):
+                            df.write(json.dumps(dataclasses.asdict(turn)) + "\n")
+                except OSError:
+                    pass
             story_rows.append(row)
             print(f"  [{row['status']:5s}] {sid:18s} ({row['seconds']:4.1f}s) {row['summary']}", flush=True)
 
@@ -262,7 +270,14 @@ def main() -> int:
         return 1 if hard_failures else 0
     finally:
         harness.stop()
-        if not args.keep:
+        if args.keep or hard_failures > 0:
+            # Remove Unix domain sockets so CI artifact upload archives the full work dir cleanly.
+            for sock in work_dir.rglob("*.sock"):
+                try:
+                    sock.unlink()
+                except OSError:
+                    pass
+        else:
             shutil.rmtree(work_dir, ignore_errors=True)
 
 
