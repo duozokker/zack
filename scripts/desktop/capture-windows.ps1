@@ -15,6 +15,21 @@ using System; using System.Runtime.InteropServices;
 public static class Win {
   [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+  // The window a person sees. The toolkit has a second one that is there for messages only, has no size,
+  // and may be what Windows calls the main window.
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public static IntPtr Of(int process) {
+    var found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint pid; Rect r; GetWindowThreadProcessId(h, out pid); GetWindowRect(h, out r);
+      if (pid != process || !IsWindowVisible(h) || r.R - r.L < 200) return true;
+      found = h; return false;
+    }, IntPtr.Zero);
+    return found;
+  }
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool paint);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
@@ -31,9 +46,11 @@ function Shot($name, $window) {
   $bmp.Save((Join-Path (Resolve-Path $Out) "$name.png"))
 }
 function Window {
-  foreach ($i in 1..40) {
-    $p = Get-Process zack-app -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
-    if ($p) { return $p.MainWindowHandle }
+  foreach ($i in 1..60) {
+    foreach ($p in @(Get-Process zack-app -ErrorAction SilentlyContinue)) {
+      $h = [Win]::Of($p.Id)
+      if ($h -ne 0) { Start-Sleep 1; return $h }
+    }
     Start-Sleep -Milliseconds 250
   }
 }
@@ -186,7 +203,7 @@ foreach ($theme in 'dark', 'light', 'black', 'glass') {
   }
   # WM_CLOSE, what the close button sends.
   [void][Win]::SendMessage($h, 0x10, 0, 0)
-  Start-Sleep 1.5
+  foreach ($i in 1..20) { if (-not (Get-Process zack-app -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 250 }
   Check "closing the $theme window ends Zack" ($null -eq (Get-Process zack-app -ErrorAction SilentlyContinue))
   Get-Process zack-app -ErrorAction SilentlyContinue | Stop-Process -Force
 }

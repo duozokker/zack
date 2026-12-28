@@ -412,6 +412,8 @@ mod os {
 }
 #[cfg(target_os = "linux")]
 pub(super) use os::refresh;
+#[cfg(windows)]
+pub(super) use os::tidy;
 
 #[cfg(windows)]
 mod os {
@@ -521,7 +523,7 @@ mod os {
         let root = at.root().to_path_buf();
         owned::may_take(&root, chosen.is_some())?;
         let (_alone, made) = owned::lock(&root).map_err(|e| e.to_string())?;
-        if !at.close_running(Duration::from_secs(10), true) {
+        if !close_app(&root) {
             return Err("Zack is still running. Quit it and start the installer again.".into());
         }
         let tree = root.with_file_name(format!(".new-{}", uuid::Uuid::new_v4().simple()));
@@ -543,6 +545,7 @@ mod os {
         // Made a moment ago, under a name nobody else has.
         win::remove_dir(&tree);
         done.map_err(|e| format!("Zack was not installed: {e}"))?;
+        owned::sweep_old(&root);
         enter(spec, &root, f.desktop)?;
         if !f.stay {
             let mut start = Command::new(root.join(EXE));
@@ -616,6 +619,24 @@ mod os {
             .chain(more)
     }
 
+    /// At the start of the installed app: what ran while its place was needed may have ended.
+    pub fn tidy() {
+        let exe = std::env::current_exe().unwrap_or_default();
+        if let Some(root) = exe
+            .parent()
+            .filter(|root| owned::Record::of(root).is_some())
+        {
+            owned::sweep_old(root);
+        }
+    }
+
+    /// Only the window. Whoever has an agent open keeps it, and its `zack.exe` goes on running.
+    fn close_app(root: &Path) -> bool {
+        let app = root.join(EXE);
+        // Nothing lies below a file, so this names the one program.
+        win::close_for_install(&app, Some(&app), Duration::from_secs(10), true)
+    }
+
     fn uninstall(f: Flags) -> Result<String, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let root = f
@@ -687,7 +708,7 @@ mod os {
         if !said.is_empty() {
             said.push('\n');
         }
-        if !win::close_running(&root, Duration::from_secs(10)) {
+        if !close_app(&root) {
             return Err("Zack is still running. Quit it and try again.".into());
         }
         // What the updater left beside the folder, such as a version that waits.
@@ -696,7 +717,17 @@ mod os {
             .flat_map(|d| bench::leftovers(d, &root))
         {
             let _ = match left.is_dir() {
-                true => win::remove_dir(&left),
+                true => {
+                    // An agent may still run the command of the version before.
+                    for rel in owned::leaves(&left) {
+                        let file = left.join(rel);
+                        if !file.is_file() {
+                            continue;
+                        }
+                        let _ = owned::discard(&file, root.parent());
+                    }
+                    win::remove_dir(&left)
+                }
                 false => fs::remove_file(left).is_ok(),
             };
         }

@@ -124,6 +124,94 @@ fn patiently(act: impl Fn() -> io::Result<()>) -> io::Result<()> {
         }
     }
 }
+
+const OLD: &str = "zack-old-";
+#[cfg(any(windows, test))]
+fn is_old(path: &Path) -> bool {
+    let name = path.file_name().and_then(OsStr::to_str);
+    let id = name.and_then(|n| n.strip_prefix(OLD)?.strip_suffix(".exe"));
+    id.is_some_and(|id| id.len() == 32 && uuid::Uuid::try_parse(id).is_ok())
+        && fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+}
+/// Windows neither replaces nor deletes a program that runs, but it gives it another name. An agent
+/// that is open holds `zack.exe` and goes on with it. `dirs`: where the old one may lie until
+/// [`sweep_old`], the first that takes it.
+fn aside(path: &Path, dirs: &[PathBuf]) -> io::Result<PathBuf> {
+    let name = format!("{OLD}{}.exe", uuid::Uuid::new_v4().simple());
+    let mut last = io::ErrorKind::PermissionDenied.into();
+    for to in dirs.iter().map(|dir| dir.join(&name)) {
+        match fs::rename(path, &to) {
+            Ok(()) => return Ok(to),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+fn in_use(e: &io::Error, path: &Path) -> bool {
+    cfg!(windows)
+        && e.kind() == io::ErrorKind::PermissionDenied
+        && path.extension().is_some_and(|x| x == "exe")
+}
+/// Renames `part` to `path`, over whatever is there.
+fn switch(part: &Path, path: &Path) -> io::Result<()> {
+    let go = || fs::rename(part, path);
+    match go() {
+        Err(e) if in_use(&e, path) => {}
+        Err(e) if cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied => {
+            return patiently(go);
+        }
+        done => return done,
+    }
+    // Beside the folder of the installation, where everything is on the same disk.
+    let around = part.parent().and_then(Path::parent);
+    let Ok(old) = aside(
+        path,
+        &around
+            .map(Path::to_path_buf)
+            .into_iter()
+            .collect::<Vec<_>>(),
+    ) else {
+        return patiently(go);
+    };
+    let done = patiently(go);
+    let _ = match done {
+        Ok(()) => fs::remove_file(old),
+        Err(_) => fs::rename(old, path),
+    };
+    done
+}
+/// Deletes a file of ours. A program that runs leaves its place all the same.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn discard(path: &Path, around: Option<&Path>) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if in_use(&e, path) => {
+            let dirs = std::iter::once(std::env::temp_dir()).chain(around.map(Path::to_path_buf));
+            match aside(path, &dirs.collect::<Vec<_>>()) {
+                Ok(_) => Ok(()),
+                Err(_) => patiently(|| fs::remove_file(path)),
+            }
+        }
+        Err(e) if cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied => {
+            patiently(|| fs::remove_file(path))
+        }
+        done => done,
+    }
+}
+/// Programs that ran when their place was needed and may have ended since.
+#[cfg(windows)]
+pub fn sweep_old(root: &Path) {
+    let dirs = [
+        Some(std::env::temp_dir()),
+        root.parent().map(Path::to_path_buf),
+    ];
+    for dir in dirs.iter().flatten() {
+        let all = fs::read_dir(dir).into_iter().flatten().flatten();
+        for old in all.map(|e| e.path()).filter(|p| is_old(p)) {
+            let _ = fs::remove_file(old);
+        }
+    }
+}
+
 /// Puts a complete file there in one step. `part` is its name until then and must be nobody's.
 fn put_as(part: &Path, path: &Path, bytes: &[u8], program: bool) -> io::Result<()> {
     use std::io::Write as _;
@@ -138,7 +226,7 @@ fn put_as(part: &Path, path: &Path, bytes: &[u8], program: bool) -> io::Result<(
     let mut file = how.open(part)?;
     let done = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
-    let done = done.and_then(|()| patiently(|| fs::rename(part, path)));
+    let done = done.and_then(|()| switch(part, path));
     if done.is_err() {
         let _ = fs::remove_file(part);
     }
@@ -379,7 +467,7 @@ fn take_apart(root: &Path, files: &Files) -> io::Result<()> {
     let rest = files.iter().filter(|(name, _)| !program(name));
     for (name, sum) in rest.chain(files.iter().filter(|(name, _)| program(name))) {
         if let Some(path) = at(root, name).filter(|path| is(path, sum)) {
-            patiently(|| fs::remove_file(&path))?;
+            discard(&path, root.parent())?;
         }
     }
     let up = |name: &String| {
@@ -636,6 +724,11 @@ pub fn sweep_around(root: &Path, r: &Record) {
             let _ = patiently(|| fs::remove_file(&lock));
         }
     }
+    // One an earlier update found running goes where it is in nobody's way.
+    let all = fs::read_dir(dir).into_iter().flatten().flatten();
+    for old in all.map(|e| e.path()).filter(|p| is_old(p)) {
+        let _ = discard(&old, None);
+    }
     if r.around {
         let _ = fs::remove_dir(dir);
     }
@@ -751,6 +844,59 @@ mod tests {
         assert!(was_ours(&old, &lab.root(), &[".mark"]) && !was_ours(&old, &lab.root(), &[]));
         lab.put(part, "changed");
         assert!(!was_ours(&old, &lab.root(), &[".mark"]));
+    }
+
+    /// An agent is open while Zack is installed again, and while it is removed.
+    #[cfg(windows)]
+    #[test]
+    fn a_running_command_makes_room_and_goes_on() {
+        use std::process::{Command, Stdio};
+        let lab = Lab::new();
+        let root = lab.root();
+        let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+        let ping = fs::read(system.join("ping.exe")).unwrap();
+        let more = |tail: &[u8]| [&ping[..], tail].concat();
+        let put = |bytes: Vec<u8>| {
+            let (_alone, made) = lock(&root).unwrap();
+            super::install(&root, &[("zack.exe".into(), bytes, true)], "1", made).unwrap();
+        };
+        let runs = || {
+            let mut run = Command::new(root.join("zack.exe"));
+            run.args(["-n", "60", "127.0.0.1"]).stdout(Stdio::null());
+            run.spawn().unwrap()
+        };
+        put(more(b"1"));
+        let mut one = runs();
+        put(more(b"2"));
+        assert!(fs::read(root.join("zack.exe")).unwrap().ends_with(b"2"));
+        let old = || {
+            let all = fs::read_dir(root.parent().unwrap()).unwrap().flatten();
+            all.filter(|e| is_old(&e.path())).count()
+        };
+        sweep_old(&root);
+        assert_eq!((old(), one.try_wait().unwrap()), (1, None));
+        let mut two = runs();
+        assert_eq!(remove(&root), Ok(Left::default()));
+        assert!(!there(&root) && two.try_wait().unwrap().is_none());
+        for run in [&mut one, &mut two] {
+            run.kill().unwrap();
+            run.wait().unwrap();
+        }
+        sweep_old(&root);
+        assert_eq!(old(), 0);
+    }
+    #[test]
+    fn only_a_name_with_our_mark_is_an_old_program() {
+        let lab = Lab::new();
+        let id = uuid::Uuid::new_v4().simple();
+        for (name, ours) in [
+            (format!("zack-old-{id}.exe"), true),
+            (format!("zack-old-{id}"), false),
+            ("zack-old-photos.exe".into(), false),
+        ] {
+            lab.put(&name, "");
+            assert_eq!(is_old(&lab.0.join(&name)), ours, "{name}");
+        }
     }
 
     struct Lab(PathBuf);

@@ -15,6 +15,7 @@ import http.server
 import json
 import os
 import pathlib
+import queue
 import re
 import shutil
 import subprocess
@@ -107,6 +108,41 @@ def leftovers(root):
     return sorted(p.name for p in found if p.suffix != ".lock")
 
 
+class Session:
+    """An agent that is open: `zack.exe mcp` answers it for as long as it wants."""
+
+    def __init__(self, program, home):
+        self.run = subprocess.Popen([program, "mcp"], cwd=home, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    text=True, encoding="utf-8")
+        self.lines = queue.Queue()
+        threading.Thread(target=lambda: [self.lines.put(line) for line in self.run.stdout], daemon=True).start()
+        self.asked = 0
+        hello = {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "proof", "version": "1"}}
+        self.ask("initialize", hello)
+
+    def ask(self, method="ping", params=None):
+        self.asked += 1
+        message = {"jsonrpc": "2.0", "id": self.asked, "method": method, "params": params or {}}
+        self.run.stdin.write(json.dumps(message) + "\n")
+        self.run.stdin.flush()
+        while json.loads(self.lines.get(timeout=20)).get("id") != self.asked:
+            pass
+
+    def alive(self, when):
+        try:
+            self.ask()
+        except (OSError, queue.Empty) as e:
+            raise SystemExit(f"{when}: the open agent has lost its zack.exe: {e!r}, it ended with {self.run.poll()}")
+
+    def close(self):
+        self.run.kill()
+        self.run.wait()
+
+
+def olds(*dirs):
+    return [str(p) for d in dirs for p in pathlib.Path(d).glob("zack-old-*.exe")]
+
+
 class Case:
     def __init__(self, at, old, new, home, signer="ours", place=None, foreign=None):
         self.at, self.new, self.signer, self.foreign = at, new, signer, foreign
@@ -148,6 +184,9 @@ class Case:
         log = open(self.log, "w")
         return subprocess.Popen([self.program, "--mock"], env=self.env, cwd=self.home, stdout=log, stderr=log)
 
+    def has_window(self, pid):
+        return update_clock.eyes()([pid])
+
     def said(self, what):
         lines = self.log.read_text(encoding="utf-8", errors="replace").splitlines()
         return [line for line in lines if what in line]
@@ -171,6 +210,12 @@ class Case:
             raise SystemExit(f"lost: {lost(self.mine)}")
 
 
+def journal(case):
+    """What the updater did when, to see what takes the time."""
+    for log in pathlib.Path(case.env["APPDATA"]).glob("zack-app/updates/**/apply.log"):
+        print(log.read_text(encoding="utf-8", errors="replace").strip())
+
+
 def logs(case):
     """What the updater wrote, for whoever reads a failure."""
     for log in pathlib.Path(case.env["APPDATA"]).glob("zack-app/updates/**/apply*"):
@@ -182,6 +227,7 @@ def updates(case, name):
     """The new version arrives, alone, whole, and with everything Windows knew."""
     feed = case.serve()
     helper = subprocess.Popen([case.root / "zack.exe", "wait", "600"], cwd=case.home, stdout=subprocess.DEVNULL)
+    session = Session(case.root / "zack.exe", case.home)
     first = case.start(name)
     clock = update_clock.Clock(update_clock.eyes(), first.pid, case.log,
                                lambda: [p for p in running("zack-app.exe") if p != first.pid])
@@ -201,13 +247,16 @@ def updates(case, name):
             raise SystemExit(f"{name}: running are {running('zack-app.exe')}")
         if helper.poll() is not None:
             raise SystemExit(f"{name}: the update ended the command that was running")
+        session.alive(name)
         said = sh(case.root / "zack.exe").split()[1]
         if said != case.after or windows() != case.knew or lost(case.mine):
             raise SystemExit(f"{name}: zack {said}, {windows()}, lost {lost(case.mine)}")
+        journal(case)
         print(f"{name}: {case.before} -> {case.after}, asked for {case.asked}, left beside {leftovers(case.root)}")
         # The folder before stays while the command runs from it, and is not in the way of the next update.
         helper.kill()
         helper.wait()
+        session.close()
         end("zack-app.exe")
         time.sleep(1)
         case.start(name + "-again")
@@ -224,6 +273,7 @@ def updates(case, name):
     finally:
         clock.end.set()
         helper.kill()
+        session.close()
         end("zack-app.exe")
         feed.shutdown()
         feed.server_close()
@@ -255,9 +305,39 @@ def stays(case, name, named=None):
         feed.server_close()
 
 
+def again(case, name):
+    """The setup of the new version over the old one, and the uninstall, both while agents are open."""
+    first = Session(case.root / "zack.exe", case.home)
+    app = case.start(name)
+    if not soon(lambda: case.has_window(app.pid), 30):
+        raise SystemExit(f"{name}: Zack does not open")
+    print(sh(case.new / SETUP, "--quiet", "--no-launch", env=case.env).strip())
+    case.after = (case.at / "new-version").read_text().strip()
+    first.alive(f"{name}, after the setup")
+    said = sh(case.root / "zack.exe").split()[1]
+    if app.poll() is None or said != case.after or version(case.program) != case.after:
+        raise SystemExit(f"{name}: the window is {app.poll()}, zack {said}")
+    around, temp = case.root.parent, tempfile.gettempdir()
+    if len(olds(around)) != 1:
+        raise SystemExit(f"{name}: beside the folder are {olds(around)}")
+    second = Session(case.root / "zack.exe", case.home)
+    first.close()
+    app = case.start(name + "-next")
+    if not soon(lambda: not olds(around, temp), 30):
+        raise SystemExit(f"{name}: the old command stays: {olds(around, temp)}")
+    end("zack-app.exe")
+    case.uninstall()
+    second.alive(f"{name}, after the uninstall")
+    print(f"{name}: {case.before} -> {case.after} and uninstalled, both agents went on, until they end there is {olds(around, temp)}")
+    second.close()
+    for path in olds(around, temp):
+        os.remove(path)
+
+
 def run(at, old, new):
     cases = [
         ("update", updates, {}, {}),
+        ("again", again, {}, {}),
         ("umlauts", updates, {"place": "Jörg Müller (Büro)/OneDrive - Straße & Co/Zack"}, {}),
         ("inside", stays, {"foreign": inside}, {"named": "a note.txt"}),
         ("changed", stays, {"foreign": changed}, {"named": "zack.exe"}),
@@ -281,7 +361,7 @@ def run(at, old, new):
                 sh(old / SETUP, "--uninstall-cleanup", "--quiet", "--anyway", "--root", case.root, env=case.env)
                 if case.program.exists() or lost(case.mine):
                     raise SystemExit(f"{name}: not removed all the same, or lost {lost(case.mine)}")
-            else:
+            elif proof is not again:
                 case.uninstall()
         shutil.rmtree(pathlib.Path(os.environ["LOCALAPPDATA"]) / "Programs/Zack", ignore_errors=True)
     print("ok")

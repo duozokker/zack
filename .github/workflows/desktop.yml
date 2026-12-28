@@ -169,6 +169,8 @@ jobs:
     env:
       ZACK_UPDATE_FEED: http://127.0.0.1:47811/latest.json
       CARGO_PROFILE_DEV_DEBUG: "0"
+      # Only a debug build takes a feed without TLS, and without this it takes ten times as long to install.
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_DEBUG: "0"
     defaults:
       run:
@@ -200,4 +202,4 @@ jobs:
           git checkout Cargo.toml Cargo.lock
       - name: Update
         run: python scripts/desktop/prove-update-windows.py proof/keys proof/old proof/new
-      - run: cargo test --locked -p zack-app --lib -- platform::desk platform::bench
+      - run: cargo test --locked -p zack-app --lib -- platform::desk platform::bench a_running_command

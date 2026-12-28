@@ -66,6 +66,26 @@ pub fn boot() {
     rune::url_schemes([SCHEME]);
 }
 
+/// `zack-app --listener <rest>` is what Windows starts at login: `zack.exe <rest>` from the folder of
+/// this program, without the black window it would open by itself. It waits for nothing.
+#[cfg(windows)]
+pub fn listener() -> Option<std::process::ExitCode> {
+    use std::process::{ExitCode, Stdio};
+    let mut args = std::env::args_os().skip(1);
+    if args.next()? != "--listener" {
+        return None;
+    }
+    let started = std::env::current_exe().and_then(|exe| {
+        crate::signin::behind(exe.with_file_name("zack.exe"))
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    });
+    Some(ExitCode::from(u8::from(started.is_err())))
+}
+
 /// Flags for pictures and tests must not depend on this device, nor leave anything on it.
 pub fn still() -> bool {
     rune::is_headless()
@@ -109,6 +129,8 @@ pub fn attach(app: App<State>, dir: Option<PathBuf>) -> App<State> {
     }
     #[cfg(target_os = "linux")]
     std::thread::spawn(install::refresh);
+    #[cfg(windows)]
+    std::thread::spawn(install::tidy);
     let handle = app.handle();
     notify::on_click(handle.clone());
     alone::listen(&handle);
@@ -117,6 +139,11 @@ pub fn attach(app: App<State>, dir: Option<PathBuf>) -> App<State> {
     let shell = handle.clone();
     app.on_window(move |w| {
         let w = w.clone();
+        #[cfg(windows)]
+        if let Some((at, size)) = w.placement().and_then(|p| place.fit(&p)) {
+            w.resize_instant(size);
+            w.set_position(at);
+        }
         let (place, updates, here) = (place.clone(), shell.clone(), here.clone());
         shell.update(move |s: &mut State, _: &mut Tx| {
             s.shell.leave = here;

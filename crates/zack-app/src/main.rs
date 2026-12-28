@@ -4,6 +4,10 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 fn main() -> std::process::ExitCode {
+    #[cfg(windows)]
+    if let Some(done) = zack_app::platform::listener() {
+        return done;
+    }
     zack_app::platform::boot();
     if std::env::args().nth(1).as_deref() == Some("--version") {
         println!("{}", zack_app::platform::update::version());
