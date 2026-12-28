@@ -878,7 +878,7 @@ fn only_a_mouse_that_moves_takes_the_cursor() {
         ui.settle();
         assert_eq!(ui.s().cur, "Z-5");
         for _ in 0..3 {
-            ui.press(Key::ArrowUp, false);
+            ui.press(Key::Up, false);
         }
         assert_eq!(ui.s().cur, "Z-2");
         ui.press(Key::Text(" ".into()), false);
@@ -897,7 +897,7 @@ fn only_a_mouse_that_moves_takes_the_cursor() {
     ui.0.pointer_move(x, y);
     ui.settle();
     for _ in 0..60 {
-        ui.press(Key::ArrowDown, false);
+        ui.press(Key::Down, false);
     }
     assert_eq!(ui.s().cur, "Z-65");
     ui.0.wheel(x, y, -72.0);
@@ -917,7 +917,7 @@ fn only_a_mouse_that_moves_takes_the_cursor() {
     ui.settle();
     ui.run(Act::OpenPalette);
     assert_eq!(sel(&ui), 0);
-    ui.press(Key::ArrowDown, false);
+    ui.press(Key::Down, false);
     assert_eq!(sel(&ui), 1);
     ui.0.pointer_move(x + 2.0, y);
     ui.settle();
@@ -937,8 +937,8 @@ fn contacts_keep_their_cursor_under_a_resting_mouse_too() {
     ui.0.pointer_move(x, y);
     ui.settle();
     assert_eq!(ui.s().contacts.cur, order[2]);
-    ui.press(Key::ArrowUp, false);
-    ui.press(Key::ArrowUp, false);
+    ui.press(Key::Up, false);
+    ui.press(Key::Up, false);
     assert_eq!(ui.s().contacts.cur, order[0]);
     ui.run(Act::OpenPalette);
     ui.run(Act::CloseOverlay);

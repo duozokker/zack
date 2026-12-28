@@ -37,7 +37,7 @@ fn window(rows: Vec<Row>) -> (State, chan::UnboundedReceiver<Cmd>) {
     let (_, rx) = mpsc::channel();
     let mut s = State::live(Handle {
         origin: String::new(),
-        bound: false,
+        agents: None,
         legacy: vec![],
         tx,
         rx,
