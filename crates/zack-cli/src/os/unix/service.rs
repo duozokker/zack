@@ -64,7 +64,7 @@ pub fn service_file(
 }
 /// Has the service manager start the listener again. `None`: a process that this one starts can live
 /// on without it, so nobody has to ask.
-pub fn wake(_store: &Store, _id: &str) -> Option<Result<()>> {
+pub async fn wake(_store: &Store, _id: &str) -> Option<Result<()>> {
     None
 }
 /// Those of both systems.
@@ -252,6 +252,12 @@ pub fn end_earlier(service: &str) -> Result<()> {
         Ok(()) => call("launchctl", &["bootout", &target]),
         Err(_) => Ok(()),
     }
+}
+/// Nobody has to stand between the two here, see `wake`.
+pub fn apart(_root: &Path, _id: &str) -> Result<()> {
+    Err(Error::invalid(
+        "A listener of this system needs no process that starts it.",
+    ))
 }
 /// launchd and systemd do this themselves.
 pub async fn keep(_root: &Path, _id: &str) -> Result<()> {

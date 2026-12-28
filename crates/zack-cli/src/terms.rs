@@ -542,7 +542,10 @@ fn digest(path: &Path) -> Option<Id> {
 pub fn own_args(args: &[String]) -> &[String] {
     let name = |arg: &String| {
         let name = Path::new(arg).file_name().and_then(OsStr::to_str);
-        name.unwrap_or_default().to_owned()
+        let name = name.unwrap_or_default();
+        name.strip_suffix(std::env::consts::EXE_SUFFIX)
+            .unwrap_or(name)
+            .to_owned()
     };
     let script = args.first().map(name);
     let script = script.is_some_and(|n| ["node", "bun", "deno"].contains(&n.as_str()));
@@ -555,7 +558,7 @@ mod tests {
 
     fn claude(line: &str, more: &[(&str, &str)]) -> Terms {
         let args: Vec<String> = line.split(' ').map(String::from).collect();
-        let mut env = vec![("HOME".to_owned(), "/home/ada".to_owned())];
+        let mut env = vec![(os::HOME.to_owned(), "/home/ada".to_owned())];
         env.extend(more.iter().map(|(n, v)| ((*n).into(), (*v).into())));
         Terms::new(Host::Claude, Path::new("/work"), &args, &env)
     }
@@ -609,7 +612,7 @@ mod tests {
     fn codex_goes_on_only_after_a_plain_start() {
         let codex = |line: &str, more: &[(&str, &str)]| {
             let args: Vec<String> = line.split(' ').map(String::from).collect();
-            let mut env = vec![("HOME".to_owned(), "/home/ada".to_owned())];
+            let mut env = vec![(os::HOME.to_owned(), "/home/ada".to_owned())];
             env.extend(more.iter().map(|(n, v)| ((*n).into(), (*v).into())));
             Terms::new(Host::Codex, Path::new("/work"), &args, &env).trouble()
         };
@@ -651,7 +654,7 @@ mod tests {
         let terms = |line: &str| {
             let args: Vec<String> = line.split(' ').map(String::from).collect();
             let env = [
-                ("HOME", "/home/ada"),
+                (os::HOME, "/home/ada"),
                 ("OPENCODE_CONFIG_DIR", dir.to_str().unwrap()),
             ];
             let env = env.map(|(n, v)| (n.to_owned(), v.to_owned()));
@@ -679,7 +682,7 @@ mod tests {
         let terms = claude(&format!("--settings {path}"), &[]);
         assert_eq!((terms.trouble(), terms.args.len()), (None, 2));
         let env = [
-            ("HOME".into(), "/home/ada".into()),
+            (os::HOME.into(), "/home/ada".into()),
             ("OPENCODE_CONFIG".into(), path.into()),
             ("OPENCODE_PASSWORD".into(), "hunter2".into()),
         ];
@@ -721,9 +724,10 @@ mod tests {
             .get_envs()
             .map(|(name, _)| name.to_string_lossy().into_owned())
             .collect();
-        assert!(names.contains(&"PATH".into()));
+        assert!(names.iter().any(|n| os::same_name(n, "PATH")));
         let fine = |n: &String| {
-            HANDED_ON.contains(&n.as_str()) || n.starts_with("LC_") || n.starts_with("XDG_")
+            let mut known = HANDED_ON.iter().chain(os::HANDED_ON);
+            known.any(|k| os::same_name(k, n)) || n.starts_with("LC_") || n.starts_with("XDG_")
         };
         assert!(names.iter().all(fine), "{names:?}");
     }

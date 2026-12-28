@@ -1,12 +1,20 @@
-//! What starts the listener at sign-in: a task of this user in the Task Scheduler. It runs without
-//! an administrator. A program for the console would open a window there, so `conhost` gives it one
-//! that nobody sees. The task knows nothing of a crash, so `keep` looks after the listener.
-use super::{own_group, security, tie};
+//! What starts the listener at sign-in: a line in the `Run` key of this user. It needs no
+//! administrator, and a person finds it in the Task Manager under Startup and can switch it off
+//! there. Windows notes that elsewhere, and nothing here touches that note. A program for the
+//! console would open a window at sign-in, so `conhost` gives it one that nobody sees.
+//!
+//! Windows knows nothing of a crash, so `keep` looks after the listener.
+use super::{
+    own_group,
+    process::{away, is_bound},
+    registry, tie,
+};
 use crate::{
     adapters::Homes,
     daemon::stop,
     error::{Context, EXIT_RECONNECT, Error, Result},
     profile::{Store, valid_profile_id},
+    terms,
 };
 use std::{
     path::{Path, PathBuf},
@@ -14,35 +22,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn task(id: &str) -> String {
+fn name(id: &str) -> String {
     format!("Zack listener {id}")
 }
 fn system(program: &str) -> PathBuf {
     let root = super::var("SYSTEMROOT").unwrap_or_else(|| r"C:\Windows".into());
     Path::new(&root).join("System32").join(program)
 }
-/// A call of the Task Scheduler. An error is what it said.
-fn call(args: &[&str]) -> std::result::Result<(), String> {
-    let mut command = std::process::Command::new(system("schtasks.exe"));
-    own_group(&mut command).args(args).stdin(Stdio::null());
-    let output = command.output().map_err(|e| format!("schtasks: {e}"))?;
-    if output.status.success() {
-        return Ok(());
-    }
-    // It speaks the language and the code page of the system.
-    let why = String::from_utf8_lossy(&output.stderr);
-    Err(format!(
-        "schtasks {} failed: {}",
-        args.join(" "),
-        why.trim()
-    ))
-}
-fn is_known(id: &str) -> bool {
-    call(&["/query", "/tn", &task(id)]).is_ok()
-}
 
-/// Has the service manager start what `service_file` describes, unless this is a test home.
-/// `changed`: the file is new. `restart`: the one that runs has an older sign-in.
+/// Has the system start what `service_file` describes, now and at every sign-in, unless this is a
+/// test home. `changed`: the file is new. `restart`: the one that runs has an older sign-in.
 pub async fn start(
     store: &Store,
     id: &str,
@@ -53,40 +42,113 @@ pub async fn start(
     if homes.isolated {
         return Ok(());
     }
-    let new = changed || !is_known(id);
-    if new {
-        let [file] = service_files(store, id, homes);
-        let file = file.to_string_lossy();
-        call(&["/create", "/f", "/tn", &task(id), "/xml", &file]).map_err(Error::Invalid)?;
+    let known = known(store, id).at("the listener")?;
+    let name = name(id);
+    if registry::at_login(&name).as_deref() != Some(&known.line) {
+        registry::set_at_login(&name, &known.line).at("the Run key")?;
     }
-    if new || restart {
-        // One that somebody else started would keep the new one from starting.
+    if changed || restart {
+        // One that runs already would keep the new one from starting.
         let _ = stop(store, id).await;
-        let _ = call(&["/end", "/tn", &task(id)]);
     }
-    // The system starts no second one, also while the old one is about to end.
-    for _ in 0..20 {
-        call(&["/run", "/tn", &task(id)]).map_err(Error::Invalid)?;
-        for _ in 0..10 {
-            if store.try_lock_daemon(id)?.is_none() {
-                return Ok(());
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+    if store.try_lock_daemon(id)?.is_some() {
+        launch(store, id, &known).await?;
+    }
+    for _ in 0..100 {
+        if store.try_lock_daemon(id)?.is_none() {
+            return Ok(());
         }
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    Err(Error::invalid("The Task Scheduler does not start it."))
+    Err(Error::invalid("Windows does not start the listener."))
 }
-/// Has the service manager start the listener again. A process that this one starts ends together
-/// with the agent above, so on this system nobody else can do it. `None`: there is no task.
-pub fn wake(store: &Store, id: &str) -> Option<Result<()>> {
-    store.home().entry(file_name(id)).ok()?;
-    Some(call(&["/run", "/tn", &task(id)]).map_err(Error::Invalid))
+/// Starts the listener again, also if the person does not want it at sign-in. It lives on when
+/// whoever asked for it ends. `None`: it is not set up here.
+pub async fn wake(store: &Store, id: &str) -> Option<Result<()>> {
+    let known = known(store, id).ok()?;
+    Some(launch(store, id, &known).await)
 }
+/// Agents end what they started: some with everything below it, some with a job that nobody can
+/// leave. So this starts a process outside the job, which starts the listener and ends at once.
+/// Then nothing leads from the agent to the listener any more. If the job allows nobody to leave,
+/// the system itself is asked.
+async fn launch(store: &Store, id: &str, known: &Known) -> Result<()> {
+    let mut command = std::process::Command::new(&known.exe);
+    command
+        .args([
+            "--profile",
+            id,
+            "daemon",
+            "--foreground",
+            "--apart",
+            "--keep",
+        ])
+        .arg(store.root());
+    terms::clean(&mut command);
+    let status = quiet(away(&mut command)).status().await;
+    if status.is_ok_and(|status| status.success()) {
+        return Ok(());
+    }
+    const ASK: &str = "$r = Invoke-CimMethod Win32_Process Create -Arguments @{ CommandLine = $env:ZACK_LINE }; exit $r.ReturnValue";
+    let mut command = std::process::Command::new(system(r"WindowsPowerShell\v1.0\powershell.exe"));
+    command.args(["-NoProfile", "-NonInteractive", "-Command", ASK]);
+    terms::clean(&mut command).env("ZACK_LINE", &known.line);
+    let asked = quiet(own_group(&mut command)).status();
+    match tokio::time::timeout(Duration::from_secs(20), asked).await {
+        Ok(Ok(status)) if status.success() => Ok(()),
+        _ => Err(Error::invalid(
+            "This agent ends everything that it starts, and Windows starts nothing for it.",
+        )),
+    }
+}
+fn quiet(command: &mut std::process::Command) -> tokio::process::Command {
+    let command = std::mem::replace(command, std::process::Command::new(""));
+    let mut command = tokio::process::Command::from(command);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    command
+}
+/// The process between the two, see `launch`. An error if it is still in a job.
+pub fn apart(root: &Path, id: &str) -> Result<()> {
+    if is_bound() {
+        return Err(Error::invalid("It would end together with its starter."));
+    }
+    let exe = std::env::current_exe().at("zack binary")?;
+    let mut command = std::process::Command::new(&exe);
+    command
+        .args(["--profile", id, "daemon", "--foreground", "--keep"])
+        .arg(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    own_group(&mut command).spawn().at(exe.display())?;
+    Ok(())
+}
+
 fn file_name(id: &str) -> String {
-    format!("listener-{id}.xml")
+    format!("listener-{id}.txt")
 }
-/// The file with which the service manager of this system finds the listener, and what is in it.
-/// Only the `door` writes and removes it.
+/// What `service_file` wrote.
+struct Known {
+    /// What starts at sign-in.
+    line: String,
+    /// The command itself.
+    exe: PathBuf,
+}
+fn known(store: &Store, id: &str) -> std::io::Result<Known> {
+    let text = std::fs::read_to_string(store.root().join(file_name(id)))?;
+    let mut lines = text.lines().map(str::to_owned);
+    let (Some(line), Some(exe)) = (lines.next(), lines.next()) else {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    };
+    let exe = exe.into();
+    Ok(Known { line, exe })
+}
+/// The file that says what starts at sign-in. The registry has a copy, and the receipt knows only
+/// files. Only the `door` writes and removes it.
 pub fn service_file(
     store: &Store,
     id: &str,
@@ -94,78 +156,41 @@ pub fn service_file(
     homes: &Homes,
 ) -> Result<(PathBuf, String)> {
     let [file] = service_files(store, id, homes);
-    let user = security::me().at("this user")?;
-    Ok((file, task_text(store.root(), id, exe, user)?))
+    let line = login_line(store.root(), id, exe)?;
+    Ok((file, format!("{line}\r\n{}\r\n", exe.display())))
 }
-/// The system has its own copy of what is in there.
 pub fn service_files(store: &Store, id: &str, _homes: &Homes) -> [PathBuf; 1] {
     [store.root().join(file_name(id))]
 }
 /// Whose listener such a file starts.
 pub fn service_id(file: &Path) -> Option<String> {
     let name = file.file_name()?.to_str()?;
-    let id = name.strip_prefix("listener-")?.strip_suffix(".xml")?;
+    let id = name.strip_prefix("listener-")?.strip_suffix(".txt")?;
     valid_profile_id(id).then(|| id.to_owned())
-}
-/// Only signs that every program reads the same, whatever it takes the file for.
-fn escaped(text: &str) -> String {
-    let one = |c: char| match c {
-        ' '..='~' if !matches!(c, '&' | '<' | '>' | '"') => c.to_string(),
-        c => format!("&#{};", u32::from(c)),
-    };
-    text.chars().map(one).collect()
 }
 /// One argument the way every program of this system takes its line apart. No path has a quote.
 fn quoted(arg: &str) -> String {
     let end = arg.len() - arg.trim_end_matches('\\').len();
-    format!("\"{arg}{}\"", &r"\".repeat(end))
+    format!("\"{arg}{}\"", r"\".repeat(end))
 }
-fn task_text(root: &Path, id: &str, exe: &Path, user: &str) -> Result<String> {
+fn login_line(root: &Path, id: &str, exe: &Path) -> Result<String> {
     let paths = [exe.to_str(), root.to_str()];
     let [Some(exe), Some(root)] = paths else {
-        return Err(Error::invalid("The task needs paths of whole characters."));
+        return Err(Error::invalid(
+            "The start at sign-in needs paths of whole characters.",
+        ));
     };
-    // The Task Scheduler puts something else in place of these.
-    if let Some(path) = [exe, root]
-        .iter()
-        .find(|p| p.contains('%') || p.contains("$("))
-    {
-        return Err(Error::invalid(format!(
-            "The Task Scheduler cannot use {path}, because of the sign % or $( in it."
-        )));
-    }
-    let args = format!(
-        "--headless {} --profile {id} daemon --foreground --keep {}",
+    Ok(format!(
+        "{} --headless {} --profile {id} daemon --foreground --keep {}",
+        quoted(&system("conhost.exe").to_string_lossy()),
         quoted(exe),
         quoted(root)
-    );
-    let conhost = system("conhost.exe");
-    Ok(format!(
-        r#"<?xml version="1.0"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-<RegistrationInfo><Description>Brings answers from Zack to your agents.</Description></RegistrationInfo>
-<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
-<Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-<Settings>
-<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-<AllowHardTerminate>true</AllowHardTerminate>
-<AllowStartOnDemand>true</AllowStartOnDemand>
-<Hidden>false</Hidden>
-<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-<Priority>6</Priority>
-</Settings>
-<Actions Context="Author"><Exec><Command>{}</Command><Arguments>{}</Arguments></Exec></Actions>
-</Task>
-"#,
-        escaped(&conhost.to_string_lossy()),
-        escaped(&args)
     ))
 }
-/// Runs the listener and starts it again after a crash. Its sign-in has ended or somebody stopped
-/// it: then this ends as well.
+/// Runs the listener and starts it again after a crash. Its sign-in has ended, somebody stopped it
+/// or another process looks after it: then this ends as well.
 pub async fn keep(root: &Path, id: &str) -> Result<()> {
+    let store = Store::open(root)?;
     let exe = std::env::current_exe().at("zack binary")?;
     let mut wait = 5;
     loop {
@@ -179,7 +204,7 @@ pub async fn keep(root: &Path, id: &str) -> Result<()> {
             .stderr(Stdio::null());
         own_group(command.as_std_mut());
         let mut child = command.spawn().at(exe.display())?;
-        // Whoever ends the task ends the listener.
+        // Whoever ends this process ends the listener.
         let tied = tie(&child);
         let status = child.wait().await.at(exe.display())?;
         drop(tied);
@@ -191,20 +216,25 @@ pub async fn keep(root: &Path, id: &str) -> Result<()> {
             true => 5,
             false => (wait * 2).min(300),
         };
-        tokio::time::sleep(Duration::from_secs(wait)).await;
+        if store.try_lock_daemon(id).is_ok_and(|lock| lock.is_none()) {
+            return Ok(());
+        }
+        for _ in 0..wait {
+            if known(&store, id).is_err() {
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
     }
 }
-/// Takes the task away. The listener itself still runs. An error says why the system would still
-/// start it.
+/// Takes the line at sign-in away. The listener itself still runs. An error says why the system
+/// would still start it.
 pub fn end_service(store: &Store, id: &str, homes: &Homes) -> std::result::Result<(), String> {
     let [file] = service_files(store, id, homes);
     if homes.isolated || !file.exists() {
         return Ok(());
     }
-    match call(&["/delete", "/f", "/tn", &task(id)]) {
-        Err(why) if is_known(id) => Err(why),
-        _ => Ok(()),
-    }
+    registry::remove_at_login(&name(id)).map_err(|e| format!("The Run key: {e}"))
 }
 /// Version 1 had none on this system.
 pub fn end_earlier(_service: &str) -> Result<()> {
@@ -217,22 +247,13 @@ pub fn forget_services(_: &Homes) {}
 mod tests {
     use super::*;
     #[test]
-    fn a_task_has_only_plain_signs_and_whole_arguments() {
+    fn a_line_at_sign_in_has_whole_arguments() {
         let (exe, root) = (Path::new(r"C:\Jörg & Co\zack.exe"), Path::new(r"D:\"));
-        let text = task_text(root, "p-0a1b2c3d", exe, "S-1-5-21-1").unwrap();
-        assert!(text.is_ascii(), "{text}");
-        for part in [
-            r"--headless &#34;C:\J&#246;rg &#38; Co\zack.exe&#34; --profile p-0a1b2c3d",
-            r"--keep &#34;D:\\&#34;</Arguments>",
-            "<UserId>S-1-5-21-1</UserId>",
-        ] {
-            assert!(text.contains(part), "{part} in {text}");
-        }
-        for odd in [r"C:\%TEMP%\zack.exe", r"C:\$(Arg0)\zack.exe"] {
-            assert!(task_text(root, "p-0a1b2c3d", Path::new(odd), "S-1-5-21-1").is_err());
-        }
+        let line = login_line(root, "p-0a1b2c3d", exe).unwrap();
+        let end = r#"conhost.exe" --headless "C:\Jörg & Co\zack.exe" --profile p-0a1b2c3d daemon --foreground --keep "D:\\""#;
+        assert!(line.ends_with(end), "{line}");
         assert_eq!(
-            service_id(Path::new(r"C:\x\listener-p-0a1b2c3d.xml")).as_deref(),
+            service_id(Path::new(r"C:\x\listener-p-0a1b2c3d.txt")).as_deref(),
             Some("p-0a1b2c3d")
         );
     }

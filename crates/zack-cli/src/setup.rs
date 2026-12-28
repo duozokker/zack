@@ -39,16 +39,25 @@ pub enum Setup {
 pub struct Install {
     /// `Zack.app`, a folder with `bin/zack` and `bin/zack-app`, or only the command.
     from: PathBuf,
-    #[arg(long)]
-    bin: PathBuf,
-    #[arg(long)]
-    apps: PathBuf,
-    /// The profile of the person's shell.
-    #[arg(long)]
-    shell: PathBuf,
+    #[command(flatten)]
+    places: Places,
     /// The server this release came from.
     #[arg(long)]
     origin: String,
+}
+/// Where the installer puts what it installs. The setup program for Windows does that itself.
+#[derive(Args)]
+struct Places {
+    #[cfg_attr(unix, arg(long))]
+    #[cfg_attr(windows, arg(skip))]
+    bin: PathBuf,
+    #[cfg_attr(unix, arg(long))]
+    #[cfg_attr(windows, arg(skip))]
+    apps: PathBuf,
+    /// The profile of the person's shell.
+    #[cfg_attr(unix, arg(long))]
+    #[cfg_attr(windows, arg(skip))]
+    shell: PathBuf,
 }
 pub async fn run(homes: &Homes, action: Setup) -> Result<()> {
     if matches!(action, Setup::Look) {
@@ -136,8 +145,11 @@ async fn install(store: &Store, home: &Path, new: &Install) -> Result<()> {
 }
 fn place(receipt: &Receipt, store: &Store, home: &Path, new: &Install) -> Result<()> {
     receipt.clear()?;
+    if cfg!(windows) {
+        return remember(receipt, store, &new.origin);
+    }
     let bundle = new.from.extension().is_some_and(|x| x == "app");
-    let command = new.bin.join("zack");
+    let command = new.places.bin.join("zack");
     let viewer = (!bundle && new.from.is_dir()).then(|| Viewer::at(home));
 
     // Before anything is in its place, so that an install is whole or not there.
@@ -158,10 +170,10 @@ fn place(receipt: &Receipt, store: &Store, home: &Path, new: &Install) -> Result
             dir.display()
         ))),
     };
-    room(&new.bin)?;
+    room(&new.places.bin)?;
 
     if bundle {
-        let mut apps = new.apps.clone();
+        let mut apps = new.places.apps.clone();
         if !writable(&apps) {
             apps = home.join("Applications");
             room(&apps)?;
@@ -185,7 +197,7 @@ fn place(receipt: &Receipt, store: &Store, home: &Path, new: &Install) -> Result
         receipt.place(What::Command, &command, &bytes, 0o755)?;
         commands::print_line(&format!("Installed {}", command.display()))?;
     }
-    on_path(receipt, &new.shell, &new.bin)?;
+    on_path(receipt, &new.places.shell, &new.places.bin)?;
     remember(receipt, store, &new.origin)
 }
 fn place_viewer(receipt: &Receipt, home: &Path, viewer: &Viewer, from: &Path) -> Result<()> {

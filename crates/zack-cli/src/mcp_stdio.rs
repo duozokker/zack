@@ -142,6 +142,19 @@ impl Server {
         let output = Arc::new(tokio::sync::Mutex::new(output));
         let running: Arc<Mutex<HashMap<String, AbortHandle>>> = Default::default();
         let mut calls = JoinSet::new();
+        // Replies that need no work go out in their order, and not from this loop: while nobody reads
+        // them, the next line in can be the cancellation of what stands in the way.
+        let (short, mut replies) = tokio::sync::mpsc::channel::<String>(1024);
+        let mut writer = JoinSet::new();
+        writer.spawn({
+            let output = output.clone();
+            async move {
+                while let Some(line) = replies.recv().await {
+                    write_line(&output, &line).await?;
+                }
+                std::io::Result::Ok(())
+            }
+        });
         loop {
             while calls.try_join_next().is_some() {}
             let mut line = vec![];
@@ -158,7 +171,9 @@ impl Server {
             let message = match decode(&line) {
                 Ok(message) => message,
                 Err(reply) => {
-                    write_line(&output, &reply).await?;
+                    if short.send(reply).await.is_err() {
+                        break;
+                    }
                     if line.last() != Some(&b'\n') {
                         break;
                     }
@@ -188,7 +203,12 @@ impl Server {
                     }
                 }
                 let reply = self.answer(&id, &method, &message["params"]);
-                write_line(&output, &reply).await?;
+                if method == "initialize" {
+                    // Nothing goes out before the handshake, whoever sends all lines at once.
+                    write_line(&output, &reply).await?;
+                } else if short.send(reply).await.is_err() {
+                    break;
+                }
                 continue;
             }
             // Calls run side by side, so a long wait never blocks a ping or a cancellation.
@@ -237,12 +257,17 @@ impl Server {
             });
             entries.insert(name, handle);
         }
+        drop(short);
         // The host closed stdin. Finish what is running, within the longest wait.
-        let _ = tokio::time::timeout(Duration::from_secs(15), async {
+        let end = tokio::time::timeout(Duration::from_secs(15), async {
             while calls.join_next().await.is_some() {}
-        })
-        .await;
-        Ok(())
+            writer.join_next().await
+        });
+        match end.await {
+            // Nobody hears us any more.
+            Ok(Some(Ok(result))) => result,
+            _ => Ok(()),
+        }
     }
 
     fn answer(&self, id: &Value, method: &str, params: &Value) -> String {

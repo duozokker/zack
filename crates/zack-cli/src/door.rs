@@ -67,12 +67,18 @@ pub enum Ours<'a> {
 }
 /// Removes something. `false`: it is not what it should be, so it is still there.
 pub fn take(path: &Path, ours: Ours) -> io::Result<bool> {
-    let kind = match fs::symlink_metadata(path) {
+    let meta = match fs::symlink_metadata(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(true),
-        meta => meta?.file_type(),
+        meta => meta?,
+    };
+    let kind = meta.file_type();
+    // Nobody on Windows can read what is locked, and Zack locks files with nothing in them.
+    let read = || match cfg!(windows) && meta.len() == 0 {
+        true => Ok(vec![]),
+        false => fs::read(path),
     };
     match ours {
-        Ours::File(is) if kind.is_file() && is(&fs::read(path)?) => fs::remove_file(path)?,
+        Ours::File(is) if kind.is_file() && is(&read()?) => fs::remove_file(path)?,
         Ours::Link(to) if kind.is_symlink() && fs::read_link(path)? == to => fs::remove_file(path)?,
         Ours::Socket if os::is_socket(kind) => fs::remove_file(path)?,
         Ours::Tree if kind.is_dir() => {

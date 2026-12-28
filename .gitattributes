@@ -1,0 +1,2 @@
+# Every file is the same on every system. Tests compare bytes, and the programs carry some of these.
+* -text

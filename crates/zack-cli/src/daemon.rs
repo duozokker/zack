@@ -771,7 +771,7 @@ pub async fn start_detached(
     }
     // Where a listener would end together with whoever starts it here, only the system can do it.
     if socket.is_none()
-        && let Some(asked) = service::wake(store, id)
+        && let Some(asked) = service::wake(store, id).await
         && asked.is_ok()
         && let Some(status) = wait_ready(store, id, &path).await
     {

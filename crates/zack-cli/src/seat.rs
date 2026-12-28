@@ -154,7 +154,7 @@ impl Seat {
             Host::Claude => {
                 let entries = self.config_dir().and_then(|dir| claude_entries(&dir));
                 let entries = entries.unwrap_or_default();
-                let listed = |pid: &&u32| entries.iter().any(|e| e.pid == **pid);
+                let listed = |pid: &&u32| entries.iter().any(|e| e.is(**pid));
                 // Without an entry, for example in an older version, it is the program itself.
                 let named = |pid: &&u32| {
                     let args = arguments(**pid);
@@ -226,8 +226,14 @@ impl Seat {
             path.extension().filter(|end| *end == "json")?;
             let pid = path.file_stem()?.to_str()?.parse().ok()?;
             let at = file.metadata().and_then(|meta| meta.modified()).ok()?;
-            let runs = !matches!(started(pid), Started::No);
-            (runs && entry(&path).is_none()).then(|| at.elapsed().unwrap_or(Duration::MAX))
+            if entry(&path).is_some() || matches!(started(pid), Started::No) {
+                return None;
+            }
+            // Claude Code writes its own entry. A process that began later only has its number, for
+            // example after the computer was switched off in the middle of a write.
+            let age = at.elapsed().unwrap_or_default();
+            let theirs = os::lived(pid).is_none_or(|lived| lived + Duration::from_secs(10) > age);
+            theirs.then_some(age)
         });
         ages.min()
     }
@@ -247,8 +253,10 @@ impl Seat {
                 None => group(pid) == Some(first),
             }
         };
-        let person =
-            |e: &Entry| e.session == self.session && ours.is_none_or(|ours| !below(e.pid, ours));
+        let person = |e: &Entry| {
+            e.session == self.session
+                && (e.foreign() || ours.is_none_or(|ours| !below(e.pid, ours)))
+        };
         let entries = self.config_dir().and_then(|dir| claude_entries(&dir));
         self.host == Host::Claude && entries.is_some_and(|all| all.iter().any(person))
     }
@@ -527,6 +535,9 @@ pub struct Entry {
     pub waiting_for: Option<String>,
     #[serde(default)]
     proc_start: Option<String>,
+    /// Where that number means something.
+    #[serde(default)]
+    pid_domain: Option<String>,
 }
 impl Entry {
     pub fn presence(&self) -> Presence {
@@ -536,8 +547,22 @@ impl Entry {
             _ => Presence::Idle,
         }
     }
+    /// Windows and a Linux inside it can share this folder, and neither sees the processes of the
+    /// other. Nobody here can say whether such a one still runs.
+    fn foreign(&self) -> bool {
+        let windows = std::env::consts::OS == "windows";
+        let domain = self.pid_domain.as_deref();
+        domain.is_some_and(|domain| domain.starts_with("win32:") != windows)
+    }
+    /// Whether it is about this process.
+    fn is(&self, pid: u32) -> bool {
+        self.pid == pid && !self.foreign()
+    }
     /// The entry of a process that died stays behind, and its number can be used again.
     fn alive(&self) -> bool {
+        if self.foreign() {
+            return true;
+        }
         match (started(self.pid), &self.proc_start) {
             (Started::At(now), Some(then)) => now == *then,
             (Started::No, _) => false,
@@ -549,14 +574,7 @@ impl Entry {
 pub fn machine() -> &'static str {
     static MACHINE: OnceLock<String> = OnceLock::new();
     MACHINE.get_or_init(|| {
-        let id = match cfg!(target_os = "macos") {
-            true => {
-                let mut sysctl = Command::new("/usr/sbin/sysctl");
-                let out = sysctl.args(["-n", "kern.uuid"]).output();
-                out.ok().and_then(|o| String::from_utf8(o.stdout).ok())
-            }
-            false => fs::read_to_string("/etc/machine-id").ok(),
-        };
+        let id = os::machine_id();
         let id = id.filter(|id| !id.trim().is_empty());
         // The id itself is meant to stay where it is.
         id.map(|id| digest(&format!("zack:{}", id.trim())).simple().to_string())
@@ -577,7 +595,7 @@ pub fn short(digest: &[u8]) -> Id {
 fn ancestors() -> Vec<u32> {
     let first = Some(os::parent_id());
     std::iter::successors(first, |pid| parent(*pid))
-        .take(4)
+        .take(os::WRAPPERS)
         .collect()
 }
 
@@ -605,7 +623,7 @@ fn claude_entries(config: &Path) -> Option<Vec<Entry>> {
 }
 /// The supported way to the same facts. Starts a process, so it is only the second choice.
 fn claude_agents() -> Vec<Entry> {
-    let mut command = Command::new("claude");
+    let mut command = Command::new(os::program("claude"));
     terms::clean(&mut command);
     if let Some(config) = var("CLAUDE_CONFIG_DIR") {
         command.env("CLAUDE_CONFIG_DIR", config);
@@ -644,7 +662,7 @@ pub fn claude_now(thorough: bool) -> Option<(Seat, Entry)> {
     let mine = |entries: Vec<Entry>| {
         above
             .iter()
-            .find_map(|pid| entries.iter().find(|e| e.pid == *pid).cloned())
+            .find_map(|pid| entries.iter().find(|e| e.is(*pid)).cloned())
     };
     let entry = mine(claude_entries(&seat.config_dir()?).unwrap_or_default())
         .or_else(claude_unlisted)
@@ -669,6 +687,7 @@ fn claude_unlisted() -> Option<Entry> {
         status: "busy".into(),
         waiting_for: None,
         proc_start: None,
+        pid_domain: None,
     })
 }
 /// Set by the listener for a session that it started again. `claude -p` looks hosted, that is why.
@@ -809,7 +828,9 @@ fn arguments(pid: u32) -> Vec<String> {
 /// A variable with which another process of this user was started.
 fn variable(pid: u32, name: &str) -> Option<OsString> {
     let (_, env) = terms::process(pid)?;
-    let mut env = env.into_iter().filter(|(n, v)| n == name && !v.is_empty());
+    let mut env = env
+        .into_iter()
+        .filter(|(n, v)| os::same_name(n, name) && !v.is_empty());
     env.next().map(|(_, value)| value.into())
 }
 
@@ -823,11 +844,8 @@ pub fn codex_daemon(config: &Path) -> bool {
 /// The client's command, in the folders where the session found it.
 pub fn program(seat: &Seat) -> Option<PathBuf> {
     let own = seat.path.clone().map(OsString::from);
-    [own, var("PATH")].into_iter().flatten().find_map(|path| {
-        std::env::split_paths(&path)
-            .map(|dir| dir.join(seat.host.command()))
-            .find(|file| file.is_absolute() && os::runnable(file))
-    })
+    let mut paths = [own, var("PATH")].into_iter().flatten();
+    paths.find_map(|path| os::program_in(&path, seat.host.command()))
 }
 
 #[cfg(test)]
@@ -885,6 +903,10 @@ mod tests {
     const OTHER: &str =
         "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n";
 
+    fn seat_in(config: &Path) -> Seat {
+        let seat = json!({"host":"claude","session":"one","dir":"/","config":config});
+        serde_json::from_value(seat).unwrap()
+    }
     /// One of the two below, as a process of its own. No shell, so it is the same on every system.
     fn helper(name: &str) -> Command {
         let mut helper = Command::new(std::env::current_exe().unwrap());
@@ -920,10 +942,7 @@ mod tests {
             .map_while(Result::ok)
             .find_map(|line| line.strip_prefix("client ")?.trim().parse().ok())
             .unwrap();
-        let seat: Seat =
-            serde_json::from_value(serde_json::json!({"host":"claude","session":"one",
-            "dir":"/","config":config,"hosted":false,"machine":"","service":false}))
-            .unwrap();
+        let seat = seat_in(&config);
         let open = |pid: u32| {
             let entry = serde_json::json!({"pid":pid,"sessionId":"one","cwd":"/"});
             let file = config.join(format!("sessions/{pid}.json"));
@@ -986,6 +1005,36 @@ mod tests {
         write.join().unwrap();
         fs::remove_dir_all(dir).unwrap();
         assert_eq!(read.unwrap().session, "a");
+    }
+    /// Windows and a Linux inside it with one folder. The number is that of this test on the other
+    /// side, where it means another process or none.
+    #[test]
+    fn an_entry_from_the_other_side_is_open_and_no_client_of_ours() {
+        let dir = std::env::temp_dir().join(format!("zack-sides-{}", Id::new_v4()));
+        fs::create_dir_all(dir.join("sessions")).unwrap();
+        let (ours, theirs) = match std::env::consts::OS {
+            "windows" => ("win32:PC", "linux:1"),
+            _ => ("linux:1", "win32:PC"),
+        };
+        let pid = std::process::id();
+        let seat = seat_in(&dir);
+        let listed = |domain: Option<&str>, began: &str| {
+            let entry = json!({"pid":pid,"sessionId":"one","cwd":"/","procStart":began,
+                "pidDomain":domain});
+            fs::write(dir.join("sessions/1.json"), entry.to_string()).unwrap();
+            let entries = claude_entries(&dir).unwrap();
+            (seat.open(), entries.iter().any(|e| e.is(pid)))
+        };
+        let now = born(pid).unwrap();
+        let now = now.split_once(' ').unwrap().1;
+        assert_eq!(listed(Some(ours), now), (Some(true), true));
+        assert_eq!(listed(None, now), (Some(true), true));
+        assert_eq!(listed(Some(theirs), "long ago"), (Some(true), false));
+        // Our side can tell that this one has ended. macOS does not say when a process began.
+        if matches!(started(pid), Started::At(_)) {
+            assert_eq!(listed(Some(ours), "long ago"), (Some(false), false));
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
     fn the_record_says_what_became_of_a_call() {

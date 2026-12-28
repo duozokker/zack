@@ -105,6 +105,9 @@ pub enum Command {
         /// crash, for systems whose service manager does not.
         #[arg(long, hide = true, requires = "foreground", conflicts_with = "socket")]
         keep: Option<PathBuf>,
+        /// Starts what `keep` is and ends at once.
+        #[arg(long, hide = true, requires = "keep")]
+        apart: bool,
         #[arg(long)]
         socket: Option<PathBuf>,
         /// Install and start the listener as a service of this user.
@@ -476,11 +479,15 @@ pub async fn run(cli: Cli) -> Result<u8> {
             foreground,
             launchd,
             keep,
+            apart,
             socket,
             install_service,
         } => {
             if let (Some(root), Some(id)) = (keep, &profile) {
-                os::service::keep(&root, id).await?;
+                match apart {
+                    true => os::service::apart(&root, id)?,
+                    false => os::service::keep(&root, id).await?,
+                }
                 return Ok(0);
             }
             let store = Store::from_env()?;

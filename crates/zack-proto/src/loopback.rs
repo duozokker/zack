@@ -50,6 +50,11 @@ pub fn browser() -> Option<PathBuf> {
     if cfg!(target_os = "macos") {
         return Some("/usr/bin/open".into());
     }
+    if cfg!(windows) {
+        // It hands the link to the browser of this person.
+        let explorer = PathBuf::from(set("SystemRoot")?).join("explorer.exe");
+        return explorer.is_file().then_some(explorer);
+    }
     set("DISPLAY").or_else(|| set("WAYLAND_DISPLAY"))?;
     std::env::split_paths(&set("PATH")?)
         .map(|dir| dir.join("xdg-open"))

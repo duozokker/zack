@@ -1002,7 +1002,7 @@ async fn sign_in(store: &Store, origin: &str, options: &Options) -> Result<Strin
 /// The app is next to this binary, a person is at this screen, and it has no sign-in yet.
 fn wants_app(store: &Store, options: &Options) -> bool {
     // On a Mac the command is a link into the app.
-    let real = options.exe.canonicalize().ok();
+    let real = os::canonicalize(&options.exe).ok();
     let beside = [Some(&options.exe), real.as_ref()]
         .into_iter()
         .flatten()

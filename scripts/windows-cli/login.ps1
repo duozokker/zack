@@ -1,35 +1,105 @@
 ﻿# A real login of a person without rights on this machine, through its own remote desktop.
-# login.ps1 <script that runs in that login> <how many logins>
-param([string]$Inside, [int]$Rounds)
+# login.ps1 <folder with zack.exe and cli_flows.exe>: a login, one that starts the listener, and one where that is off.
+param([string]$Programs)
+$Rounds = 3
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 New-Item -ItemType Directory -Force C:\probe\out | Out-Null
-Copy-Item $Inside C:\probe\inside.ps1
+Copy-Item "$PSScriptRoot\inside.ps1", "$Programs\zack.exe", "$Programs\cli_flows.exe" C:\probe
+# Stands for the server. It takes every token back and knows nothing else.
+@'
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+class All(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("content-length", 0)))
+        self.send_response(200 if self.path == "/oauth/revoke" else 503)
+        self.send_header("content-length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+    do_GET = do_POST
+    def log_message(self, *_): pass
+ThreadingHTTPServer(("127.0.0.1", 47812), All).serve_forever()
+'@ | Set-Content C:\probe\server.py
+Start-Process python -ArgumentList 'C:\probe\server.py' -WindowStyle Hidden
+# A pipe of this user, for the other one to try.
+Start-Process C:\probe\cli_flows.exe -ArgumentList '--ignored', 'holds_a_pipe' -WindowStyle Hidden
+foreach ($try in 1..50) {
+    $pipe = [IO.Directory]::GetFiles('\\.\pipe\') | Where-Object { $_ -match 'zack-' } | Select-Object -First 1
+    if ($pipe) { Set-Content C:\probe\foreign.txt (Split-Path -Leaf $pipe); break }
+    Start-Sleep -Milliseconds 200
+}
+# Lets the tests make links without an administrator.
+New-Item -Force 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' | Out-Null
+Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' AllowDevelopmentWithoutDevLicense 1
+function Shot($name) {
+    $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+    [Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+    $bmp.Save("C:\probe\out\$name.png")
+}
+# An unsigned file asks whether to connect, and the first time what such files are. Says yes.
+function Agree($window) {
+    $ui = [Windows.Automation.AutomationElement]
+    $of = New-Object Windows.Automation.PropertyCondition $ui::ProcessIdProperty, $window.Id
+    foreach ($top in $ui::RootElement.FindAll('Children', $of)) {
+        $parts = @($top.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition))
+        foreach ($part in $parts) {
+            $toggle = $null
+            if ($part.Current.Name -like 'I understand*' -and $part.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$toggle) -and $toggle.Current.ToggleState -eq 'Off') { $toggle.Toggle() }
+        }
+        foreach ($part in $parts) {
+            $press = $null
+            if ($part.Current.Name.Replace('&', '') -in 'OK', 'Connect', 'Yes' -and $part.Current.IsEnabled -and $part.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$press)) {
+                "pressed $($part.Current.Name) in $($top.Current.Name)"
+                $press.Invoke()
+                return
+            }
+        }
+    }
+}
 $name = 'Jörg Test'
-$password = [guid]::NewGuid().ToString() + 'Aa1!'
-New-LocalUser -Name $name -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+$secret = ConvertTo-SecureString ([guid]::NewGuid().ToString() + 'Aa1!') -AsPlainText -Force
+New-LocalUser -Name $name -Password $secret | Out-Null
 Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $name
 Add-LocalGroupMember -SID 'S-1-5-32-555' -Member $name
 icacls C:\probe /grant "${name}:(OI)(CI)F" /T /Q | Out-Null
 $server = 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server'
 Set-ItemProperty $server fDenyTSConnections 0
-Set-ItemProperty "$server\WinStations\RDP-Tcp" UserAuthentication 0
+Set-ItemProperty "$server\WinStations\RDP-Tcp" fPromptForPassword 0
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' 'Probe' 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\probe\inside.ps1'
 New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' | Out-Null
 Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1
 New-Item -Force 'HKCU:\Software\Microsoft\Terminal Server Client' | Out-Null
 Set-ItemProperty 'HKCU:\Software\Microsoft\Terminal Server Client' AuthenticationLevelOverride 0
 Start-Service TermService
-cmdkey /generic:TERMSRV/127.0.0.2 "/user:$env:COMPUTERNAME\$name" "/pass:$password" | Out-Null
+# The password in the form that only this user on this machine can read.
+@"
+full address:s:127.0.0.2
+username:s:$env:COMPUTERNAME\$name
+password 51:b:$(ConvertFrom-SecureString $secret)
+prompt for credentials:i:0
+authentication level:i:0
+screen mode id:i:1
+desktopwidth:i:1024
+desktopheight:i:700
+"@ | Set-Content -Encoding unicode C:\probe\person.rdp
 foreach ($round in 1..$Rounds) {
-    $window = Start-Process mstsc.exe -ArgumentList '/v:127.0.0.2', '/w:1280', '/h:800' -PassThru
+    $window = Start-Process mstsc.exe -ArgumentList 'C:\probe\person.rdp' -PassThru
     $log = "C:\probe\out\inside-$round.log"
-    $until = (Get-Date).AddMinutes(4)
+    $until = (Get-Date).AddSeconds(100)
+    $shots = 0
     while (-not ((Test-Path $log) -and (Select-String -Quiet 'done' $log))) {
         if ((Get-Date) -gt $until) { "login $round did not finish"; query user; break }
-        Start-Sleep 2
+        Start-Sleep 3
+        $shots += 1
+        if ($shots -in 1, 2, 4, 8, 16) { Shot "login-$round-$shots" }
+        # A dialog can close while somebody looks at it.
+        if (-not (Test-Path $log)) { try { Agree $window } catch { "$_" } }
     }
     Start-Sleep 5
     if (-not $window.HasExited) { $window.Kill() }
     Start-Sleep 5
 }
-foreach ($file in Get-ChildItem C:\probe\out -File) { "######## $($file.Name)"; Get-Content $file }
+foreach ($file in Get-ChildItem C:\probe\out -Filter *.log) { "######## $($file.Name)"; Get-Content $file }
+$all = Get-Content C:\probe\out\*.log
+if (($all -match ' FAIL ') -or @($all -match ' done$').Count -ne $Rounds) { throw 'not everything is as it should be' }

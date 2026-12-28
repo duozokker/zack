@@ -3,7 +3,7 @@ name: Windows cli
 # The quick loop of one branch, debug builds on a real Windows. Goes into ci.yml before the merge.
 on:
   push:
-    branches: [dc/windows-cli]
+    branches: [dc/windows-cli-probe]
 
 concurrency:
   group: windows-cli
@@ -19,16 +19,6 @@ env:
   CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
-  login:
-    runs-on: windows-2025
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: scripts/windows-cli/login.ps1 scripts/windows-cli/inside.ps1 2
-        shell: pwsh
-
   test:
     runs-on: windows-2025
     timeout-minutes: 45
@@ -43,3 +33,18 @@ jobs:
       - run: cargo test --locked -p zack-cli --lib --no-fail-fast
       - run: cargo test --locked -p zack-cli --test cli_flows --no-fail-fast
         if: ${{ !cancelled() }}
+      # A person without an administrator, who signs in three times.
+      - name: What a login starts
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $tests = Get-ChildItem target\debug -Recurse -Filter 'cli_flows-*.exe' | Sort-Object LastWriteTime | Select-Object -Last 1
+          New-Item -ItemType Directory programs | Out-Null
+          Copy-Item $tests programs\cli_flows.exe
+          Copy-Item target\debug\zack.exe programs
+          scripts/windows-cli/login.ps1 programs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-login
+          path: C:\probe\out

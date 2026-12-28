@@ -50,7 +50,7 @@ pub async fn end(pid: u32, hard: bool) {
     let kill = kill.args(["-c", &format!("kill -s {signal} -- -{pid}")]);
     let _ = kill.stderr(Stdio::null()).status().await;
 }
-fn stat(pid: u32) -> Option<Vec<String>> {
+pub(super) fn stat(pid: u32) -> Option<Vec<String>> {
     let text = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     // The name before the last bracket can hold anything.
     let fields = text.rsplit_once(')')?.1.split_whitespace();
@@ -68,7 +68,7 @@ pub fn started(pid: u32) -> Started {
         None => Started::No,
     }
 }
-fn ps(pid: u32, what: &str) -> Option<String> {
+pub(super) fn ps(pid: u32, what: &str) -> Option<String> {
     let args = ["-o", what, "-p", &pid.to_string()];
     let out = Command::new("ps").args(args).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();

@@ -20,12 +20,14 @@ use tokio::{
 };
 
 mod channel;
+mod clients;
 mod process;
 pub mod service;
 mod terminal;
 pub use channel::{
     Line, Listener, accept, answers, bind, connect, finish, listener_at, same_user, unbind,
 };
+pub use clients::{WRAPPERS, lived, machine_id, program_in};
 pub use process::{
     GATE, Paused, Tied, born, end, group, own_group, parent, parent_id, process, started, tie,
 };

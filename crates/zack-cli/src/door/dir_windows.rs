@@ -51,7 +51,7 @@ impl Access {
         match self {
             Self::Read => (may::READ, Make::No),
             Self::Lock => (may::READ | may::WRITE, Make::IfMissing),
-            Self::Append => (may::APPEND | may::READ_RIGHTS, Make::IfMissing),
+            Self::Append => (may::APPEND | may::LOOK, Make::IfMissing),
             Self::New => (may::WRITE, Make::New),
         }
     }

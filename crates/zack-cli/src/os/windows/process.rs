@@ -32,16 +32,17 @@ use windows_sys::{
                 },
             },
             JobObjects::{
-                AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-                JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-                JobObjectExtendedLimitInformation, SetInformationJobObject,
+                AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
+                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+                SetInformationJobObject,
             },
             Threading::{
-                CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED, GetProcessTimes,
-                OpenProcess, OpenThread, PROCESS_BASIC_INFORMATION,
-                PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-                PROCESS_VM_READ, ResumeThread, THREAD_SUSPEND_RESUME, TerminateProcess,
-                WaitForSingleObject,
+                CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW,
+                CREATE_SUSPENDED, GetCurrentProcess, GetProcessTimes, OpenProcess, OpenThread,
+                PROCESS_BASIC_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+                PROCESS_TERMINATE, PROCESS_VM_READ, ResumeThread, THREAD_SUSPEND_RESUME,
+                TerminateProcess, WaitForSingleObject,
             },
         },
         UI::Shell::CommandLineToArgvW,
@@ -259,6 +260,19 @@ fn environment(process: &OwnedHandle) -> Option<Env> {
 pub fn own_group(command: &mut Command) -> &mut Command {
     keep_handles();
     command.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
+}
+/// `own_group` for a process that leaves the job of this one. It does not start if the job forbids
+/// that.
+pub fn away(command: &mut Command) -> &mut Command {
+    keep_handles();
+    command.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB)
+}
+/// Whether a job of somebody else can still end this process.
+pub fn is_bound() -> bool {
+    let mut bound = 0;
+    // SAFETY: the first handle always is this process, and without a job it asks for any.
+    let asked = unsafe { IsProcessInJob(GetCurrentProcess(), null_mut(), &mut bound) };
+    asked == 0 || bound != 0
 }
 /// Whoever started this process may have given it handles that every child gets as well. Then a
 /// reader of the output waits for a child that lives longer. std makes its own copies.
