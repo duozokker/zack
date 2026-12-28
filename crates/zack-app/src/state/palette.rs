@@ -348,7 +348,7 @@ fn everywhere(s: &State, row: &dyn Fn(&'static str, u8, &str, Act) -> Row) -> Ve
     }
     if s.demo {
         v.push(word(
-            &["server", "sign in", "anmelden"],
+            &["connect", "server", "workspace", "anmelden"],
             row("connect", 2, "Sign in", Act::SignIn),
         ));
     }

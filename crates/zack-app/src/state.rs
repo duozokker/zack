@@ -1408,9 +1408,6 @@ impl State {
 
     /// Run an action and arm its timers.
     pub fn run(&mut self, act: Act, tx: &mut Tx) {
-        if self.stops(&act, tx) {
-            return;
-        }
         let before = (
             self.screen,
             self.open.clone(),
@@ -1424,6 +1421,9 @@ impl State {
             },
             a => a,
         };
+        if self.stops(&act, tx) {
+            return;
+        }
         if let Act::CopyDraft = act
             && let Some(Overlay::Conflict(p)) = &self.ov
             && let Some(text) = p.draft_text()

@@ -369,6 +369,9 @@ fn open(id: String) -> impl Fn(&mut State, &mut rune::Tx) + 'static {
     }
 }
 
+/// More labels than this are a number in the list. The issue itself shows all of them.
+const LABELS: usize = 3;
+
 /// The left edge of a row, up to its status and as high as the row, picks it and never opens it.
 /// The box in it shows only when it is `shown`. The edge is always there and keeps its key, so a
 /// press that arrives together with the pointer ends on what it began on.
@@ -392,8 +395,6 @@ fn pick_edge(s: &State, i: &Issue, shown: bool) -> El {
         e.focusable(false)
     }
 }
-/// More labels than this are a number in the list. The issue itself shows all of them.
-const LABELS: usize = 3;
 pub fn issue_row(s: &State, i: &Issue) -> El {
     let t = &s.t;
     let (cur, sel) = (s.cur == i.id, s.sel.contains(&i.id));

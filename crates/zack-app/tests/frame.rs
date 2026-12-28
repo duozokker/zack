@@ -487,7 +487,7 @@ fn the_keys_offer_what_the_rows_offer() {
                     key: rune::Key::Text(key.into()),
                     mods: rune::Mods::default(),
                 });
-                let menu = matches!(&ui.state.ov, Some(Overlay::Menu(_) | Overlay::Props(_)));
+                let menu = matches!(&ui.state.ov, Some(Overlay::Props(_)));
                 assert_eq!(menu, offered, "{key} on {id}, {screen:?}");
                 ui.update(|s, tx| {
                     if s.ov.is_some() {
