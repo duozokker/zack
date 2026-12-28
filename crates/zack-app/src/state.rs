@@ -953,6 +953,7 @@ impl State {
                 "Project",
                 d.active()
                     .map(|p| item(Glyph::Bead(p.bead), &p.name, &p.id))
+                    .chain([item(Glyph::Icon(&icons::PROJECT), "No project", "")])
                     .collect(),
             ),
             Prop::Lead => (
@@ -2585,14 +2586,15 @@ impl State {
     }
 
     /// A milestone, a parent, a side and the cycle of a project belong to the project that is left,
-    /// and the server refuses an issue that still points there.
+    /// and the server refuses an issue that still points there. An empty `to` is no project at all.
     fn move_issues(&mut self, ids: Vec<String>, to: &str) {
-        let Some(p) = self.db.project(to).cloned() else {
+        let p = self.db.project(to).cloned();
+        if p.is_none() && !to.is_empty() {
             return;
-        };
+        }
         let ids: Vec<String> = ids
             .into_iter()
-            .filter(|i| self.db.issue(i).is_some_and(|i| i.project != p.id))
+            .filter(|i| self.db.issue(i).is_some_and(|i| i.project != to))
             .collect();
         if ids.is_empty() {
             return;
@@ -2603,7 +2605,9 @@ impl State {
         {
             return self.say(format!("Move the sub-issues of {id} first"), ToastAct::None);
         }
-        if self.live.is_some() && p.remote.is_none() {
+        if self.live.is_some()
+            && let Some(p) = p.as_ref().filter(|p| p.remote.is_none())
+        {
             let text = format!("{} is not saved yet. Try again in a moment", p.name);
             return self.say(text, ToastAct::None);
         }
@@ -2611,7 +2615,7 @@ impl State {
             .db
             .cycles
             .iter()
-            .filter(|c| !c.project.is_empty() && c.project != p.id)
+            .filter(|c| !c.project.is_empty() && c.project != to)
             .map(|c| c.id.clone())
             .collect();
         let above: Vec<(String, String)> = ids
@@ -2632,7 +2636,16 @@ impl State {
         .into_iter()
         .filter_map(|(name, gone)| gone.then_some(name))
         .collect();
-        let mut verb = format!("moved to {}", p.name);
+        let (mut verb, note) = match &p {
+            Some(p) => (
+                format!("moved to {}", p.name),
+                format!("changed project to {}", p.name),
+            ),
+            None => (
+                "taken out of the project".into(),
+                "removed the project".into(),
+            ),
+        };
         if let Some(last) = cleared.pop() {
             verb += ", ";
             if !cleared.is_empty() {
@@ -2640,14 +2653,15 @@ impl State {
             }
             verb += &format!("{last} cleared");
         }
-        let project = self.project_id(&p.id);
+        let product = p.is_some_and(|p| p.product);
+        let project = self.project_id(to);
         self.patch_each(
             &ids,
             &verb,
-            &format!("changed project to {}", p.name),
+            &note,
             |i| {
                 let mut patch = json!({"project": project, "milestone": null, "parent": null});
-                if !p.product {
+                if !product {
                     patch["side"] = Value::Null;
                 }
                 // A cycle of the whole workspace goes along.
@@ -2657,10 +2671,10 @@ impl State {
                 patch
             },
             |i| {
-                i.project.clone_from(&p.id);
+                i.project = to.into();
                 i.milestone.clear();
                 i.parent.clear();
-                if !p.product {
+                if !product {
                     (i.side, i.sided) = (Side::Product, false);
                 }
                 if bound.contains(&i.cycle) {
