@@ -3,10 +3,10 @@
 //! wrote, at the exact place where it wrote it, counts. Everything else keeps its bytes.
 use crate::{
     adapters::{Homes, Launch, Outcome},
-    dir::{Dir, effective_uid},
+    dir::Dir,
     door::{Edit, Form, Ours, Rules, Spot, edit_file, is_there, put, take},
     error::{Context, Error, Result},
-    jsonc,
+    jsonc, os,
     receipt::{Receipt, digest},
 };
 use serde::Deserialize;
@@ -16,7 +16,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::{Component, Path, PathBuf},
-    process::Command,
 };
 
 /// What happened to the old entries of one client.
@@ -504,7 +503,7 @@ pub fn clean(homes: &Homes, receipt: &Receipt) -> Vec<Cleaned> {
                     cleaned.removed += count.get();
                     // This one has the name of version 1. Of the others nobody knows who made
                     // them, so they stay, also with nothing in them.
-                    let real = |to: &Path| Some(fs::canonicalize(&homes.home).ok()?.join(to));
+                    let real = |to: &Path| Some(os::canonicalize(&homes.home).ok()?.join(to));
                     let below = path.strip_prefix(&homes.home).ok().and_then(real);
                     let own =
                         path.ends_with("rules/zack.mdc") && below.as_deref() == Some(spot.place());
@@ -611,34 +610,16 @@ fn runners(homes: &Homes) -> Vec<(PathBuf, String)> {
 fn end(path: &Path, service: &str, homes: &Homes, home: &Dir) -> Result<()> {
     let bytes = fs::read(path).at(path.display())?;
     keep(home, path, &bytes)?;
-    let call = |program: &str, args: &[&str]| -> Result<()> {
-        let output = Command::new(program).args(args).output().at(program)?;
-        if output.status.success() {
-            return Ok(());
-        }
-        let why = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        Err(Error::invalid(format!(
-            "{program} {} failed: {why}",
-            args.join(" ")
-        )))
-    };
     let unit = service.ends_with(".service");
     if !homes.isolated {
-        if unit {
-            call("systemctl", &["--user", "disable", "--now", service])?;
-        } else {
-            let target = format!("gui/{}/{service}", effective_uid());
-            if call("launchctl", &["print", &target]).is_ok() {
-                call("launchctl", &["bootout", &target])?;
-            }
-        }
+        os::service::end_earlier(service)?;
     }
     if !take(path, Ours::File(&|now| now == bytes)).at(path.display())? {
         return Err(Error::invalid("The file was changed just now."));
     }
-    if unit && !homes.isolated {
+    if unit {
         // It is stopped and disabled already. This only forgets its name.
-        let _ = call("systemctl", &["--user", "daemon-reload"]);
+        os::service::forget_services(homes);
     }
     Ok(())
 }

@@ -11,6 +11,7 @@ use crate::{
     dir::Dir,
     door::own,
     error::{Error, Result},
+    os,
     seat::{self, Host, Look, Mark, Proof, Seat},
     terms::{self, Allowed},
 };
@@ -22,10 +23,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
-use tokio::{
-    io::AsyncWriteExt,
-    sync::{Notify, mpsc, watch},
-};
+use tokio::sync::{Notify, mpsc, watch};
 use zack_proto::{Brief, ErrorCode, Id, NotStarted, Presence, Ref, Seq, Time, WaitPage};
 
 /// Answers that arrive this close together are one wake-up. It also leaves an agent that waits
@@ -1184,8 +1182,6 @@ impl Waker {
         !desk.runner.as_deref().is_some_and(seat::runs)
     }
     async fn resume(&self, desk: &mut Desk, text: &str, allowed: Allowed) -> Result<Posted> {
-        /// Waits until its number is on the disk. If this listener dies before that, it ends.
-        const GATE: &str = "read -r go && exec \"$@\" </dev/null";
         let seat = desk.seat.clone();
         // A person can open it at any moment.
         let opened = || {
@@ -1206,17 +1202,15 @@ impl Waker {
             args.push("--");
         }
         args.push(text);
-        let mut command = allowed.command(Some(GATE))?;
+        let mut command = allowed.command(os::GATE)?;
         command
             .args(args)
-            .stdin(Stdio::piped())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            // It outlives this listener.
-            .process_group(0);
+            .stderr(Stdio::null());
         use crate::error::Context;
-        let mut child = command.spawn().at(seat.host.command())?;
-        let mut gate = child.stdin.take();
+        // Waits until its number is on the disk. If this listener dies before that, it ends. From
+        // then on it outlives this listener.
+        let (mut child, mut gate) = os::Paused::start(&mut command).at(seat.host.command())?;
         let runner = child.id().and_then(seat::born);
         let nudge = self.nudge.clone();
         tokio::spawn(async move {
@@ -1235,10 +1229,7 @@ impl Waker {
             desk.runner = None;
             return Ok(Posted::Gone);
         }
-        let go = match &mut gate {
-            Some(gate) => gate.write_all(b"go\n").await,
-            None => Ok(()),
-        };
+        let go = gate.go().await;
         // Whatever became of it, `follow` finds out.
         Ok(match go {
             Ok(()) => Posted::Done,
@@ -1502,11 +1493,9 @@ async fn stop(runner: &str, hard: bool) {
     if !seat::runs(runner) {
         return;
     }
-    let pid = runner.split(' ').next().unwrap_or_default();
-    let signal = if hard { "KILL" } else { "TERM" };
-    let mut kill = tokio::process::Command::new("/bin/sh");
-    let kill = kill.args(["-c", &format!("kill -s {signal} -- -{pid}")]);
-    let _ = kill.stderr(Stdio::null()).status().await;
+    if let Some(pid) = runner.split(' ').next().and_then(|pid| pid.parse().ok()) {
+        os::end(pid, hard).await;
+    }
 }
 async fn command(seat: &Seat, wake: &Wake, allowed: &Allowed) -> Result<Posted> {
     let mut command = allowed.command(None)?;
@@ -1603,8 +1592,8 @@ pub(crate) async fn finish(seat: &Seat, mut command: tokio::process::Command) ->
     command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0);
+        .stderr(Stdio::null());
+    os::own_group(command.as_std_mut());
     use crate::error::Context;
     let name = seat.host.command();
     let mut child = command.spawn().at(name)?;

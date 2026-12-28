@@ -3,6 +3,7 @@ use crate::{
     dir::{Access, Accounts, Dir},
     door::own,
     error::{Context, Error, Result},
+    os,
     receipt::Receipt,
 };
 use serde::{Deserialize, Serialize};
@@ -182,13 +183,13 @@ fn env_root() -> Result<PathBuf> {
     var("ZACK_HOME")
         .or_else(|| var("ZACK_TEST_HOME").map(|h| h.join(".config/zack")))
         .or_else(|| var("XDG_CONFIG_HOME").map(|h| h.join("zack")))
-        .or_else(|| var("HOME").map(|h| h.join(".config/zack")))
-        .ok_or_else(|| Error::invalid("Set HOME or ZACK_HOME."))
+        .or_else(os::zack_folder)
+        .ok_or_else(|| Error::invalid(format!("Set {} or ZACK_HOME.", os::HOME)))
 }
 impl Store {
     pub fn from_env() -> Result<Self> {
         let root = env_root()?;
-        let home = ["ZACK_TEST_HOME", "HOME"].map(std::env::var_os);
+        let home = [std::env::var_os("ZACK_TEST_HOME"), os::home()];
         match home.into_iter().flatten().find(|h| Path::new(h).is_dir()) {
             Some(home) => Self::open_at_home(root, Path::new(&home), &Accounts::here(), false),
             None => Self::open(root),

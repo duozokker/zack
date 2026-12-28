@@ -3,29 +3,23 @@ use crate::{
     asks::{self, Read, Sending},
     bridge::Bridge,
     client::{Client, MAX_RESULT, Reply},
-    dir::{Dir, effective_uid},
+    dir::Dir,
     door::own,
     error::{Error, Result},
     jsonc,
+    os::{self, Out},
     profile::Store,
     seat::{self, Host},
 };
 use serde_json::{Map, Value, json};
 use std::{
     collections::HashMap,
-    os::{
-        fd::{AsFd, BorrowedFd},
-        unix::fs::MetadataExt,
-    },
     path::Path,
     sync::{Arc, Mutex, OnceLock, PoisonError},
     time::Duration,
 };
 use tokio::{
-    io::{
-        AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, Interest,
-        unix::AsyncFd,
-    },
+    io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     task::{AbortHandle, JoinSet},
     time::Instant,
 };
@@ -127,7 +121,7 @@ impl Server {
     pub async fn serve(
         self: Arc<Self>,
         input: impl AsyncBufRead + Unpin,
-        output: impl AsyncWrite + AsFd + Unpin + Send + 'static,
+        output: impl Out,
     ) -> std::io::Result<()> {
         let timer = async {
             loop {
@@ -143,7 +137,7 @@ impl Server {
     async fn answer_all(
         self: Arc<Self>,
         mut input: impl AsyncBufRead + Unpin,
-        output: impl AsyncWrite + AsFd + Unpin + Send + 'static,
+        output: impl Out,
     ) -> std::io::Result<()> {
         let output = Arc::new(tokio::sync::Mutex::new(output));
         let running: Arc<Mutex<HashMap<String, AbortHandle>>> = Default::default();
@@ -212,7 +206,7 @@ impl Server {
                     // Until its turn has come, its first byte can go out and its note is made, a call
                     // can be cancelled. From the first byte on a line goes out whole.
                     let mut output = output.lock().await;
-                    room(output.as_fd()).await;
+                    os::room(&mut *output).await;
                     let sent = match &bridge {
                         Some(bridge) => bridge.sending(&message["params"], reads),
                         None => Ok(vec![]),
@@ -533,14 +527,6 @@ async fn write_line(
 ) -> std::io::Result<()> {
     put_line(&mut *output.lock().await, line).await
 }
-/// Waits until something can be written. Whatever is never full, for example a file, has room.
-async fn room(output: BorrowedFd<'_>) {
-    // SAFETY: it is borrowed, so it stays open and the same for as long as this looks at it.
-    let output = unsafe { AsyncFd::register_with_interest(output, Interest::WRITABLE) };
-    if let Ok(output) = output {
-        let _ = output.writable().await;
-    }
-}
 async fn put_line(output: &mut (impl AsyncWrite + Unpin), line: &str) -> std::io::Result<()> {
     output.write_all(format!("{line}\n").as_bytes()).await?;
     output.flush().await
@@ -727,7 +713,7 @@ pub fn purge_offloads(profile: &Dir, max_age: Duration) {
         }
         // Describes a link itself, not its target.
         let Ok(meta) = dir.entry(&name) else { continue };
-        if !meta.is_file() || meta.uid() != effective_uid() {
+        if !meta.is_file() || !os::is_mine(&meta) {
             continue;
         }
         // An unreadable or future timestamp counts as new.

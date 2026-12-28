@@ -2,7 +2,7 @@
 use crate::{
     door::{Edit, Form, Ours, Rules, Spot, edit_file, is_there, look, take},
     error::{Context, Error, Result},
-    jsonc, legacy,
+    jsonc, legacy, os,
     receipt::{Gone, Receipt, What, digest},
     toml_section::{self, Entry},
     yaml_entry,
@@ -49,7 +49,8 @@ impl Homes {
         if let Some(home) = var("ZACK_TEST_HOME") {
             return Ok(Self::at(home));
         }
-        let mut homes = Self::at(var("HOME").ok_or_else(|| Error::invalid("Set HOME."))?);
+        let mut homes =
+            Self::at(os::home().ok_or_else(|| Error::invalid(format!("Set {}.", os::HOME)))?);
         homes.isolated = false;
         if let Some(dir) = var("CLAUDE_CONFIG_DIR") {
             homes.claude_json = dir.join(".claude.json");
@@ -587,7 +588,7 @@ pub fn install_skills(homes: &Homes, receipt: &Receipt) -> Vec<Report> {
         }
         let dir = root.join("zack");
         let result = receipt.folder(&dir).and_then(|()| {
-            let path = fs::canonicalize(&dir).at("cannot open")?.join("SKILL.md");
+            let path = os::canonicalize(&dir).at("cannot open")?.join("SKILL.md");
             if !seen.insert(path.clone()) {
                 return Ok(None);
             }
@@ -708,7 +709,9 @@ pub fn unlisted(homes: &Homes, receipt: Option<&Receipt>) -> Vec<(&'static str, 
             args,
             ["mcp", "--profile", _] | ["mcp", "--code", "--profile", _]
         );
-        (ours && exe.rsplit('/').next() == Some("zack")).then_some(())
+        let name = Path::new(exe).file_name();
+        let command = format!("zack{}", std::env::consts::EXE_SUFFIX);
+        (ours && name.is_some_and(|n| n == command.as_str())).then_some(())
     };
     let all = places(homes).into_iter();
     all.filter(|t| starts(t).is_some())

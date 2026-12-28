@@ -3,7 +3,11 @@
 //! Claude Code keeps its MCP servers running through `/clear` and `/resume`, so the session id it
 //! gave them at the start goes stale. Its own registry, the source of `claude agents --json`, says
 //! which session a process shows right now. Codex and OpenCode name the session in every call.
-use crate::terms::{self, Terms};
+pub use crate::os::born;
+use crate::{
+    os::{self, Started, group, parent, started},
+    terms::{self, Terms},
+};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::{
@@ -294,12 +298,11 @@ impl Seat {
 }
 impl Mark {
     fn of(file: &fs::File) -> Option<Self> {
-        use std::os::unix::fs::MetadataExt;
-        let meta = file.metadata().ok()?;
+        let (device, number) = os::identity(file).ok()?;
         Some(Self {
-            device: meta.dev(),
-            file: meta.ino(),
-            length: meta.len(),
+            device,
+            file: number,
+            length: file.metadata().ok()?.len(),
         })
     }
 }
@@ -570,52 +573,9 @@ pub fn short(digest: &[u8]) -> Id {
     bytes.copy_from_slice(&digest[..16]);
     uuid::Builder::from_custom_bytes(bytes).into_uuid()
 }
-enum Started {
-    At(String),
-    /// It runs, and this system does not tell since when.
-    Unknown,
-    No,
-}
-fn stat(pid: u32) -> Option<Vec<String>> {
-    let text = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // The name before the last bracket can hold anything.
-    let fields = text.rsplit_once(')')?.1.split_whitespace();
-    Some(fields.map(str::to_owned).collect())
-}
-fn started(pid: u32) -> Started {
-    if cfg!(target_os = "linux") {
-        return match stat(pid).and_then(|f| f.get(19).cloned()) {
-            Some(at) => Started::At(at),
-            None => Started::No,
-        };
-    }
-    match ps(pid, "pid=") {
-        Some(_) => Started::Unknown,
-        None => Started::No,
-    }
-}
-fn ps(pid: u32, what: &str) -> Option<String> {
-    let args = ["-o", what, "-p", &pid.to_string()];
-    let out = Command::new("ps").args(args).output().ok()?;
-    let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    (out.status.success() && !text.is_empty()).then_some(text)
-}
-fn parent(pid: u32) -> Option<u32> {
-    let id = match cfg!(target_os = "linux") {
-        true => stat(pid)?.get(1)?.parse().ok()?,
-        false => ps(pid, "ppid=")?.parse().ok()?,
-    };
-    (id > 1).then_some(id)
-}
-fn group(pid: u32) -> Option<u32> {
-    match cfg!(target_os = "linux") {
-        true => stat(pid)?.get(2)?.parse().ok(),
-        false => ps(pid, "pgid=")?.parse().ok(),
-    }
-}
 /// Our parent first. A client can start this process through a shell or a wrapper.
 fn ancestors() -> Vec<u32> {
-    let first = Some(std::os::unix::process::parent_id());
+    let first = Some(os::parent_id());
     std::iter::successors(first, |pid| parent(*pid))
         .take(4)
         .collect()
@@ -703,7 +663,7 @@ fn claude_unlisted() -> Option<Entry> {
         return None;
     }
     Some(Entry {
-        pid: std::os::unix::process::parent_id(),
+        pid: os::parent_id(),
         session,
         cwd: std::env::current_dir().ok()?,
         status: "busy".into(),
@@ -733,7 +693,7 @@ pub fn hosted(host: Host) -> bool {
         // `cli` is a terminal. The others are scripts, editors and apps.
         Host::Claude => var("CLAUDE_CODE_ENTRYPOINT").is_some_and(|v| v != "cli"),
         // An app server that is not Codex's own daemon belongs to an editor or an app.
-        Host::Codex => hosted_codex(&[std::os::unix::process::parent_id()]),
+        Host::Codex => hosted_codex(&[os::parent_id()]),
         // With `--standalone` it is OpenCode itself that talks to its server this way.
         Host::Opencode => {
             let above = ancestors();
@@ -743,14 +703,6 @@ pub fn hosted(host: Host) -> bool {
     }
 }
 
-/// A process and when it began, because numbers are used again. `None` once it has ended.
-pub fn born(pid: u32) -> Option<String> {
-    let began = match cfg!(target_os = "linux") {
-        true => stat(pid).filter(|s| s[0] != "Z")?.get(19)?.clone(),
-        false => ps(pid, "lstart=")?,
-    };
-    Some(format!("{pid} {began}"))
-}
 /// Whether the process with this name from `born` still runs.
 pub fn runs(born: &str) -> bool {
     let pid = born.split(' ').next().and_then(|pid| pid.parse().ok());
@@ -759,7 +711,7 @@ pub fn runs(born: &str) -> bool {
 /// How a command reaches the OpenCode server that started this process. Its own background service
 /// needs no address. `None` if the server does not say where it listens, and then nobody guesses.
 pub fn opencode_server() -> Option<Vec<String>> {
-    address(&arguments(std::os::unix::process::parent_id()))
+    address(&arguments(os::parent_id()))
 }
 fn is_service(args: &[String]) -> bool {
     args.iter().any(|a| a == "--service")
@@ -813,7 +765,7 @@ pub fn from_meta(host: Host, meta: &Value) -> Option<Seat> {
     if !is_plain(session) {
         return None;
     }
-    let above = std::os::unix::process::parent_id();
+    let above = os::parent_id();
     Some(Seat {
         host,
         session: session.into(),
@@ -866,11 +818,7 @@ pub const CODEX_DAEMON: &str = "app-server-control/app-server-control.sock";
 /// Whether it answers for this folder.
 pub fn codex_daemon(config: &Path) -> bool {
     let socket = config.join(CODEX_DAEMON);
-    std::os::unix::net::UnixStream::connect(socket).is_ok()
-}
-fn runnable(file: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    fs::metadata(file).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    os::answers(&socket)
 }
 /// The client's command, in the folders where the session found it.
 pub fn program(seat: &Seat) -> Option<PathBuf> {
@@ -878,7 +826,7 @@ pub fn program(seat: &Seat) -> Option<PathBuf> {
     [own, var("PATH")].into_iter().flatten().find_map(|path| {
         std::env::split_paths(&path)
             .map(|dir| dir.join(seat.host.command()))
-            .find(|file| file.is_absolute() && runnable(file))
+            .find(|file| file.is_absolute() && os::runnable(file))
     })
 }
 

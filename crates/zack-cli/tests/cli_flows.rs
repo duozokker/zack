@@ -3423,7 +3423,8 @@ async fn daemon_stops_for_good_when_sign_in_has_ended() {
         .unwrap();
     assert_eq!(output.status.code(), Some(77));
     assert_eq!(err(&output).matches("zack connect --url").count(), 1);
-    let unit = daemon::unit_text(&bench.store, PROFILE, Path::new("/a b/50%/zack")).unwrap();
+    let unit = zack_cli::os::service::unit_text(&bench.store, PROFILE, Path::new("/a b/50%/zack"))
+        .unwrap();
     assert!(unit.contains("ExecStart=\"/a b/50%%/zack\" --profile"));
     assert!(unit.contains("RestartPreventExitStatus=77"));
 }

@@ -1,0 +1,45 @@
+name: Windows cli
+
+# The quick loop of one branch, debug builds on a real Windows. Goes into ci.yml before the merge.
+on:
+  push:
+    branches: [dc/windows-cli]
+
+concurrency:
+  group: windows-cli
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  login:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/windows-cli/login.ps1 scripts/windows-cli/inside.ps1 2
+        shell: pwsh
+
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo test --locked -p zack-cli --lib --no-fail-fast
+      - run: cargo test --locked -p zack-cli --test cli_flows --no-fail-fast
+        if: ${{ !cancelled() }}

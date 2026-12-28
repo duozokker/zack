@@ -1,7 +1,5 @@
 // `door.rs` is for what runs on the computers of people.
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
-#[cfg(not(unix))]
-compile_error!("zack-cli relies on Unix file modes, file locks and domain sockets");
 
 pub mod adapters;
 pub mod argv;
@@ -22,6 +20,7 @@ pub mod loopback;
 pub mod mcp_stdio;
 #[cfg(feature = "migration")]
 mod migrate;
+pub mod os;
 pub mod profile;
 pub mod proof;
 pub mod receipt;
@@ -102,6 +101,10 @@ pub enum Command {
         /// A sign-in that has ended is a success, or launchd would start this again and again.
         #[arg(long, hide = true, requires = "foreground")]
         launchd: bool,
+        /// Runs the listener of this folder as a process of its own and starts it again after a
+        /// crash, for systems whose service manager does not.
+        #[arg(long, hide = true, requires = "foreground", conflicts_with = "socket")]
+        keep: Option<PathBuf>,
         #[arg(long)]
         socket: Option<PathBuf>,
         /// Install and start the listener as a service of this user.
@@ -472,9 +475,14 @@ pub async fn run(cli: Cli) -> Result<u8> {
         Command::Daemon {
             foreground,
             launchd,
+            keep,
             socket,
             install_service,
         } => {
+            if let (Some(root), Some(id)) = (keep, &profile) {
+                os::service::keep(&root, id).await?;
+                return Ok(0);
+            }
             let store = Store::from_env()?;
             let id = store.select(profile.as_deref())?;
             if install_service {

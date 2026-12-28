@@ -8,6 +8,7 @@ use crate::{
     client::{Client, backoff},
     daemon,
     error::{Error, Result},
+    os,
     seat::{self, Host, Seat},
     terms, wake,
 };
@@ -22,10 +23,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    net::UnixStream,
-};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use zack_proto::{Id, Presence};
 
 /// How often this looks at the client's own record of the session, which is one small file.
@@ -273,8 +271,8 @@ impl Bridge {
         }
     }
     async fn line(&self, attempt: &mut u32) -> std::io::Result<()> {
-        let stream = UnixStream::connect(&self.socket).await?;
-        if !daemon::same_user(&stream) {
+        let stream = os::connect(&self.socket).await?;
+        if !os::same_user(&stream) {
             return Err(std::io::ErrorKind::PermissionDenied.into());
         }
         *attempt = 0;
@@ -396,15 +394,15 @@ async fn claude(thorough: bool) -> Option<(Seat, seat::Entry)> {
         .ok()?
 }
 /// Claude Code hands the address and the key of its inbox only to its own children.
-async fn inbox() -> std::io::Result<UnixStream> {
+async fn inbox() -> std::io::Result<os::Line> {
     let socket = std::env::var("CLAUDE_CODE_MESSAGING_SOCKET");
-    let inbox = UnixStream::connect(socket.map_err(|_| std::io::ErrorKind::NotFound)?).await?;
-    match daemon::same_user(&inbox) {
+    let inbox = os::connect(socket.map_err(|_| std::io::ErrorKind::NotFound)?.as_ref()).await?;
+    match os::same_user(&inbox) {
         true => Ok(inbox),
         false => Err(std::io::ErrorKind::PermissionDenied.into()),
     }
 }
-async fn put(mut stream: UnixStream, text: &str) -> std::io::Result<()> {
+async fn put(mut stream: os::Line, text: &str) -> std::io::Result<()> {
     let mut lines = zeroize::Zeroizing::new(String::with_capacity(1024));
     if let Ok(token) = std::env::var("CLAUDE_CODE_MESSAGING_TOKEN") {
         let token = zeroize::Zeroizing::new(token);
@@ -422,10 +420,5 @@ async fn put(mut stream: UnixStream, text: &str) -> std::io::Result<()> {
     let message = json!({"type":"user","message":{"role":"user","content":text}});
     lines.push_str(&format!("{message}\n"));
     stream.write_all(lines.as_bytes()).await?;
-    stream.shutdown().await?;
-    // It says nothing back. The end of the stream means that it has read everything.
-    let mut rest = [0; 256];
-    let ended = async { while stream.read(&mut rest).await.is_ok_and(|n| n > 0) {} };
-    let _ = tokio::time::timeout(Duration::from_secs(3), ended).await;
-    Ok(())
+    os::finish(stream).await
 }

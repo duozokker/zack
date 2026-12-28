@@ -7,6 +7,7 @@ use crate::{
         Edit, Form, Ours, Rules, Spot, edit_file, is_there, shift, take, tree_digest, writable,
     },
     error::{Context, Error, Result},
+    os,
     profile::Store,
     receipt::{Line, Receipt, State, What, digest},
 };
@@ -15,7 +16,6 @@ use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     fs,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -239,7 +239,7 @@ fn is_same(one: &Path, other: &Path) -> std::io::Result<bool> {
             }
             if !meta.is_symlink() {
                 let name = path.strip_prefix(root).unwrap_or(&path);
-                found.insert(name.into(), meta.permissions().mode() & 0o7777);
+                found.insert(name.into(), os::mode(&meta) & 0o7777);
             }
         }
         Ok(found)
@@ -654,7 +654,7 @@ struct Own {
 impl Own {
     /// A copy of it somewhere else says nothing.
     fn of(program: &Path) -> Option<Self> {
-        let root = fs::canonicalize(program.ancestors().nth(2)?).ok()?;
+        let root = os::canonicalize(program.ancestors().nth(2)?).ok()?;
         let own: Self = serde_json::from_slice(&fs::read(root.join(APP_LIST)).ok()?).ok()?;
         (own.product == ID && own.root == root).then_some(own)
     }

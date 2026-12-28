@@ -25,6 +25,26 @@ zeroize.workspace = true
 zack-core = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 
+# Only `src/os/windows` calls them.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+  "Wdk_Foundation",
+  "Wdk_Storage_FileSystem",
+  "Wdk_System_Threading",
+  "Win32_Networking_WinSock",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Console",
+  "Win32_System_Diagnostics_Debug",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_IO",
+  "Win32_System_JobObjects",
+  "Win32_System_Kernel",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+] }
+
 [features]
 # `zack migrate-v1`. The only command that talks to a database.
 migration = ["dep:zack-core", "dep:sqlx"]
