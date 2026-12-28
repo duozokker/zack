@@ -1820,6 +1820,14 @@ pub struct VersionedRef {
 #[serde(deny_unknown_fields)]
 pub struct SyncPage {
     pub mode: SyncMode,
+    /// Absent on servers predating restore-aware offline writes.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Seq")]
+    pub restores: Option<Seq>,
     pub epoch: Seq,
     pub through: Seq,
     pub high_water: Seq,

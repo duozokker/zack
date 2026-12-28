@@ -389,6 +389,21 @@ macro_rules! filter_matches {
     };
 }
 
+// Only materialize the body, stand and ordered labels for the requested page.
+// The exact filtered total still needs all matching IDs.
+const ISSUE_PAGE: &str = concat!(
+    "WITH candidates AS (
+       SELECT ",issue_columns!()," FROM issues i WHERE i.workspace_id=$1 AND i.archived_at IS NULL AND NOT $7 AND ",issue_visible!(),"
+     ), found AS (
+       SELECT id,number,array_position(ARRAY['urgent','high','medium','low','none'],priority) AS rank,count(*) OVER () AS total
+       FROM candidates WHERE ",filter_matches!("$5")," AND ",filter_matches!("$6"),"
+     ), page AS (
+       SELECT * FROM found WHERE $8::integer IS NULL OR (rank,number,id)>($8,$9,$10) ORDER BY rank,number,id LIMIT $11
+     )
+     SELECT ",issue_columns!(),",page.rank,page.total FROM page JOIN issues i ON i.workspace_id=$1 AND i.id=page.id
+     ORDER BY page.rank,page.number,page.id"
+);
+
 const LIST: &str = concat!(
     "WITH everything AS (
        SELECT ", issue_columns!(), " FROM issues i WHERE i.workspace_id=$1 AND i.archived_at IS NULL AND ", issue_visible!(), "
@@ -435,7 +450,7 @@ pub async fn issue_list(
     let (own, view) = (filter(&input.filter)?, filter(&saved)?);
     let cursors = Cursor::new(call.auth, &("issue.list", &own, &view))?;
     let after: Option<(i32, i64, Id)> = cursors.read(input.cursor.as_deref())?;
-    let rows = sqlx::query(LIST)
+    let rows = sqlx::query(if drafts { LIST } else { ISSUE_PAGE })
         .bind(viewer.workspace)
         .bind(viewer.actor)
         .bind(viewer.owner)

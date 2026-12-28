@@ -497,6 +497,33 @@ async fn health_tells_the_truth() {
         "slack":{"running":false,"oldest_due_seconds":null} });
     assert_eq!(body, json!({ "status": "ok", "meta": meta }));
 
+    // A queued write can occupy every request slot. Readiness still checks the database.
+    let mut held = Vec::new();
+    for _ in 0..lab.core.pool.options().get_max_connections() {
+        held.push(lab.core.pool.acquire().await.unwrap());
+    }
+    lab.get("/api/health", "").await.is(200);
+    drop(held);
+
+    // Shadow the migrated table on every probe connection without disturbing other tests.
+    let old = PgPoolOptions::new()
+        .max_connections(1)
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::query("CREATE TEMP TABLE page_versions(id uuid)")
+                    .execute(conn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .connect(&std::env::var("DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    lab.restarted(Core::new(old, None), ServerConfig::default())
+        .get("/api/health", "")
+        .await
+        .is(503);
+
     let dead = PgPoolOptions::new()
         .acquire_timeout(Duration::from_millis(300))
         .connect_lazy("postgres://nobody:x@127.0.0.1:1/none")
@@ -1079,6 +1106,53 @@ async fn mcp_grouped_checks_group_and_privacy() {
     for name in ["key.set", "key.redeem", "key.receive"] {
         assert!(!all.contains(name), "{name}");
     }
+}
+
+#[tokio::test]
+async fn execute_shares_slots_without_serializing_its_reads() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    let lab = Lab::new().await;
+    let (_, cookie) = lab.owner().await;
+    let device = lab.connect(&cookie, "Codex", "zack-cli").await;
+
+    // Hold each checkout briefly, including the head lookup of each read.
+    // The pool itself has room for all eight reads at once.
+    let active = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    let observed = peak.clone();
+    let pool = PgPoolOptions::new()
+        .min_connections(8)
+        .max_connections(8)
+        .before_acquire(move |_, _| {
+            let (active, peak) = (active.clone(), observed.clone());
+            Box::pin(async move {
+                peak.fetch_max(active.fetch_add(1, SeqCst) + 1, SeqCst);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                active.fetch_sub(1, SeqCst);
+                Ok(true)
+            })
+        })
+        .connect_with((*lab.core.pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let mut core = Core::new(pool, Some(root()));
+    core.public_origin = ORIGIN.into();
+    core.dev_mode = true;
+    let lab = lab.restarted(core, ServerConfig::default());
+    let reads = vec![json!({"op":"ops","input":{"name":"issue.get"}}); 8];
+    let (out, error) = device
+        .tool_full(&lab, "/mcp/code", "execute", json!({"reads":reads}))
+        .await;
+    assert!(!error, "{out}");
+    assert!(
+        out["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v.get("data").is_some()),
+        "{out}"
+    );
+    assert_eq!(peak.load(SeqCst), 4);
 }
 
 #[tokio::test]
@@ -1713,6 +1787,26 @@ async fn proofs_are_fresh_exact_and_single_use() {
 }
 
 #[tokio::test]
+async fn fresh_and_cached_tokens_need_only_one_slot() {
+    let lab = Lab::new().await;
+    let (owner, _) = lab.owner().await;
+    let token = lab.v1_token(owner).await;
+    let pool = zack_server::pool::runtime()
+        .max_connections(1)
+        .connect_with((*lab.core.pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let mut core = Core::new(pool, Some(root()));
+    core.dev_mode = true;
+    let one = lab.restarted(core, ServerConfig::default());
+    for _ in 0..2 {
+        one.bare_op(&token, "project.list", &json!({}))
+            .await
+            .is(200);
+    }
+}
+
+#[tokio::test]
 async fn v1_api_tokens_still_work() {
     let lab = Lab::new().await;
     let (owner, _) = lab.owner().await;
@@ -1933,6 +2027,215 @@ async fn a_pinned_server_connects_its_own_workspace_only() {
 // REST, sync and live hints
 
 #[tokio::test]
+async fn queued_writes_check_the_restore_counter_but_committed_retries_still_replay() {
+    let lab = Lab::new().await;
+    let (_, cookie) = lab.owner().await;
+    let device = lab.connect(&cookie, "Desktop", "zack-app").await;
+    let original = lab
+        .count("SELECT restores FROM workspaces WHERE id=$1")
+        .await
+        .to_string();
+    let issue = Id::new_v4();
+    let create = json!({"id":issue,"mode":"commit","fields":{"title":"Restored"}});
+    device
+        .op(&lab, "issue.create", create, "create-before-restore")
+        .await
+        .is(200);
+    let send = async |key: &str, counters: &[&str], expected: &str| {
+        let bearer = device.bearer();
+        let mut headers = vec![("authorization", bearer.as_str()), ("idempotency-key", key)];
+        headers.extend(counters.iter().map(|counter| ("if-zack-restore", *counter)));
+        lab.proven(
+            &device.key,
+            "POST",
+            "/api/v1/op/issue.update",
+            "application/json",
+            json!({"id":issue,"expected":expected,"patch":{"title":key}}).to_string(),
+            device.text("access_token"),
+            &headers,
+        )
+        .await
+    };
+    // A colleague narrows visibility while this client's edit is offline.
+    // The cursor expires, but the edit to an unrelated issue must still land.
+    let (_, email) = lab.human("other", "member").await;
+    let other = lab.sign_in(&email).await;
+    let other = lab.connect(&other, "Other", "zack-app").await;
+    let theirs = Id::new_v4();
+    other
+        .op(
+            &lab,
+            "issue.create",
+            json!({"id":theirs,"mode":"commit","fields":{"title":"Private soon"}}),
+            "another-issue-00001",
+        )
+        .await
+        .is(200);
+    let access = lab
+        .count("SELECT access_epoch FROM workspaces WHERE id=$1")
+        .await;
+    other
+        .op(
+            &lab,
+            "issue.update",
+            json!({"id":theirs,"expected":"1","patch":{"scope":"private"}}),
+            "make-private-00001",
+        )
+        .await
+        .is(200);
+    assert!(
+        lab.count("SELECT access_epoch FROM workspaces WHERE id=$1")
+            .await
+            > access
+    );
+    let first = send("original-write-0001", &[&original], "1")
+        .await
+        .is(200)
+        .json();
+    lab.exec("UPDATE workspaces SET access_epoch=access_epoch+1, restores=restores+1 WHERE id=$1")
+        .await;
+    assert_eq!(
+        send("original-write-0001", &[&original], "1")
+            .await
+            .is(200)
+            .json(),
+        first
+    );
+    let pending = "queued-write-000002";
+    send(pending, &["bad"], "2").await.is(400);
+    send(pending, &[&original, &original], "2").await.is(400);
+    let stale = send(pending, &[&original], "2").await.is(410).json();
+    assert_eq!(stale["error"]["code"], "cursor_expired");
+    assert_eq!(
+        lab.count("SELECT rev FROM issues WHERE workspace_id=$1 AND title='original-write-0001'")
+            .await,
+        2
+    );
+    // Installed clients that supply no precondition retain the old behavior.
+    send(pending, &[], "2").await.is(200);
+}
+
+/// Count SQLx executions in this request future, independent of other
+/// workspaces, pool maintenance and machine speed. Never record query text.
+async fn within_budget<T>(name: &str, max: usize, request: impl Future<Output = T>) -> T {
+    use std::{cell::Cell, sync::Once};
+    use tracing_subscriber::{
+        Layer, Registry,
+        filter::Targets,
+        layer::{Context, SubscriberExt},
+        util::SubscriberInitExt,
+    };
+
+    tokio::task_local! { static QUERIES: Cell<usize>; }
+    struct Count;
+    impl Layer<Registry> for Count {
+        fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, Registry>) {
+            if event.metadata().target() == "sqlx::query" {
+                let _ = QUERIES.try_with(|n| n.set(n.get() + 1));
+            }
+        }
+    }
+
+    // SQLx checks both the log facade and tracing before emitting a
+    // statement event. Register once and scope only the count to this task.
+    static REGISTER: Once = Once::new();
+    REGISTER.call_once(|| {
+        Registry::default()
+            .with(Count)
+            .with(Targets::new().with_target("sqlx::query", tracing::Level::DEBUG))
+            .init();
+    });
+    let (response, used) = QUERIES
+        .scope(Cell::new(0), async {
+            (request.await, QUERIES.with(Cell::get))
+        })
+        .await;
+    eprintln!("{name} executed {used} statements (budget {max})");
+    assert!(
+        (1..=max).contains(&used),
+        "{name} executed {used} statements (budget {max})"
+    );
+    response
+}
+
+#[tokio::test]
+async fn database_round_trips_stay_within_operation_budgets() {
+    let lab = Lab::new().await;
+    let (owner, cookie) = lab.owner().await;
+    let app = lab.connect(&cookie, "Desktop", "zack-app").await;
+    let id = Id::new_v4();
+    within_budget(
+        "issue.create",
+        60,
+        app.op(
+            &lab,
+            "issue.create",
+            json!({"id":id,"mode":"commit","fields":{"title":"First"}}),
+            "create-for-budget-01",
+        ),
+    )
+    .await
+    .is(200);
+    within_budget(
+        "issue.comment",
+        48,
+        app.op(
+            &lab,
+            "issue.comment",
+            json!({"id":Id::new_v4(),"issue":id,"body":"Count this"}),
+            "comment-for-budget-01",
+        ),
+    )
+    .await
+    .is(200);
+    // A real, offloaded MCP page catches an authorization lookup per item.
+    sqlx::query("INSERT INTO issues(workspace_id,id,number,title,body,creator_id)
+        SELECT $1,gen_random_uuid(),n,'Issue '||n,repeat('body ',100),$2 FROM generate_series(2,60) n")
+        .bind(lab.ws).bind(owner).execute(&lab.pool).await.unwrap();
+    let list = within_budget(
+        "issue.list",
+        18,
+        app.op(
+            &lab,
+            "issue.list",
+            json!({"limit":50}),
+            "read-for-budget-01",
+        ),
+    )
+    .await
+    .is(200)
+    .json();
+    assert_eq!(list["data"]["items"].as_array().unwrap().len(), 50);
+    let args = json!({"op":"issue.list","input":{"limit":50}});
+    let (result, error) = within_budget(
+        "MCP issue.list",
+        20,
+        app.tool(&lab, "/mcp", "zack_issue", args),
+    )
+    .await;
+    assert!(!error && result["file"].is_string(), "{result}");
+    within_budget(
+        "event.list",
+        20,
+        app.op(&lab, "event.list", json!({}), "events-for-budget-01"),
+    )
+    .await
+    .is(200);
+    within_budget(
+        "search",
+        20,
+        app.op(
+            &lab,
+            "search",
+            json!({"query":"First"}),
+            "search-for-budget-01",
+        ),
+    )
+    .await
+    .is(200);
+}
+
+#[tokio::test]
 async fn rest_operations_answer_with_exact_codes() {
     let lab = Lab::new().await;
     let (_, cookie) = lab.owner().await;
@@ -2034,6 +2337,23 @@ async fn sync_serves_a_snapshot_then_deltas() {
     let stale = format!("/api/v1/sync?since={through}&epoch=999");
     let stale = device.read(&lab, &stale).await.is(410).json();
     assert_eq!(stale["error"]["code"], "cursor_expired");
+    // The restored sequence can catch up to a client's old position. Exercise
+    // the operator's epoch step against a copy isolated from concurrent labs.
+    let mut tx = lab.pool.begin().await.unwrap();
+    sqlx::query("CREATE TEMP TABLE restored ON COMMIT DROP AS SELECT id,access_epoch FROM workspaces WHERE id=$1")
+        .bind(lab.ws).execute(&mut *tx).await.unwrap();
+    let reset = include_str!("../../../scripts/restore-epoch.sql")
+        .replace("public.workspaces", "pg_temp.restored");
+    sqlx::raw_sql(&reset).execute(&mut *tx).await.unwrap();
+    sqlx::query("UPDATE workspaces w SET access_epoch=r.access_epoch FROM pg_temp.restored r WHERE w.id=r.id")
+        .execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let expired = device.read(&lab, &path).await.is(410).json();
+    assert_eq!(expired["error"]["code"], "cursor_expired");
+    let fresh = device.read(&lab, "/api/v1/sync").await.is(200).json();
+    assert_ne!(fresh["epoch"], epoch);
+    assert_eq!(fresh["mode"], "snapshot");
+    assert!(fresh.to_string().contains(label["id"].as_str().unwrap()));
     device.read(&lab, "/api/v1/sync?surprise=1").await.is(400);
     lab.get("/api/v1/sync", "").await.is(401);
 }
@@ -3513,8 +3833,36 @@ async fn github_deliveries_are_signed_and_counted_once() {
     let seq = lab
         .count("SELECT sync_seq FROM workspaces WHERE id=$1")
         .await;
+    // Lose the first database lookup. No second delivery from GitHub is needed.
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let flaky = PgPoolOptions::new()
+        .max_connections(1)
+        .after_connect(move |conn, _| {
+            let fail = first.swap(false, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async move {
+                if fail {
+                    sqlx::query("SET search_path=nowhere").execute(conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .after_release(|_, _| Box::pin(async { Ok(false) }))
+        .connect_lazy_with((*lab.core.pool.connect_options()).clone());
+    let mut core = Core::new(flaky, Some(root()));
+    core.dev_mode = lab.core.dev_mode;
+    let retry = lab.restarted(
+        core,
+        ServerConfig {
+            github_webhook_secret: Some(GITHUB.into()),
+            ..ServerConfig::default()
+        },
+    );
     assert_eq!(
-        lab.github("d-1", &body, &sign(&body)).await.is(200).json()["status"],
+        retry
+            .github("d-1", &body, &sign(&body))
+            .await
+            .is(200)
+            .json()["status"],
         "accepted"
     );
     assert_eq!(

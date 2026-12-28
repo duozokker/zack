@@ -100,7 +100,7 @@ impl Default for Hub {
 }
 impl Hub {
     fn open(&self, binding: Binding, version: &'static str) -> Id {
-        let mut sessions = self.sessions.lock().expect("MCP sessions");
+        let mut sessions = crate::lock(&self.sessions);
         sessions.retain(|_, s| s.seen.elapsed() < SESSION_TTL);
         let mut own: Vec<_> = sessions
             .iter()
@@ -124,7 +124,7 @@ impl Hub {
     }
     /// The protocol version of a live session that belongs to this caller.
     fn check(&self, id: Id, binding: &Binding) -> Option<&'static str> {
-        let mut sessions = self.sessions.lock().expect("MCP sessions");
+        let mut sessions = crate::lock(&self.sessions);
         match sessions.get_mut(&id) {
             Some(s) if s.binding == *binding && s.seen.elapsed() < SESSION_TTL => {
                 s.seen = Instant::now();
@@ -134,14 +134,11 @@ impl Hub {
         }
     }
     fn close(&self, id: Id) {
-        self.sessions.lock().expect("MCP sessions").remove(&id);
+        crate::lock(&self.sessions).remove(&id);
         self.results.forget_session(id);
     }
     pub fn forget_connection(&self, connection: Id) {
-        self.sessions
-            .lock()
-            .expect("MCP sessions")
-            .retain(|_, s| s.binding.connection != connection);
+        crate::lock(&self.sessions).retain(|_, s| s.binding.connection != connection);
         self.results.forget_connection(connection);
     }
 }
@@ -422,7 +419,7 @@ fn cancel(app: &App, peer: &Peer, params: Option<&RawValue>) {
         peer.session,
         params.request_id.to_string(),
     );
-    if let Some(running) = app.mcp.running.lock().expect("MCP calls").get(&key) {
+    if let Some(running) = crate::lock(&app.mcp.running).get(&key) {
         running.notify_one();
     }
 }
@@ -434,7 +431,7 @@ struct Guard<'a> {
 }
 impl Drop for Guard<'_> {
     fn drop(&mut self) {
-        let mut running = self.app.mcp.running.lock().expect("MCP calls");
+        let mut running = crate::lock(&self.app.mcp.running);
         if running
             .get(&self.key)
             .is_some_and(|stop| Arc::ptr_eq(stop, &self.stop))
@@ -459,11 +456,7 @@ async fn call(app: &Arc<App>, peer: &Peer, id: &Value, params: &str) -> Result<S
         key: (peer.binding.connection, peer.session, id.to_string()),
         stop: Arc::new(Notify::new()),
     };
-    app.mcp
-        .running
-        .lock()
-        .expect("MCP calls")
-        .insert(guard.key.clone(), guard.stop.clone());
+    crate::lock(&app.mcp.running).insert(guard.key.clone(), guard.stop.clone());
     let work = async {
         match (peer.surface, params.name.as_str()) {
             (Surface::Code, "execute") => Some(execute(app, &peer.caller, arguments).await),
@@ -594,23 +587,15 @@ impl Named {
         tx: &mut Tx<'_>,
         viewer: &Viewer,
     ) -> Result<Option<Vec<(String, Id)>>, ErrorCode> {
-        let mut found = BTreeSet::new();
-        let rows = self.rows.iter().map(|r| (r, true));
-        for (reference, quoted) in rows.chain(self.others.iter().map(|r| (r, false))) {
-            match access::resolve(tx, viewer, reference).await {
-                Ok(source) => {
-                    found.insert(source);
-                }
-                Err(ErrorCode::NotFound) => {
-                    let content = matches!(reference, Ref::Object { kind, .. }
-                        if kind == "issue" || kind == "page");
-                    if quoted && content {
-                        return Ok(None);
-                    }
-                }
-                Err(code) => return Err(code),
-            }
+        let references = self.rows.union(&self.others).cloned().collect();
+        let resolved = access::resolve_many(tx, viewer, &references).await?;
+        if self.rows.iter().any(|r| {
+            matches!(r, Ref::Object {kind,..} if kind=="issue" || kind=="page")
+                && !resolved.contains_key(r)
+        }) {
+            return Ok(None);
         }
+        let found: BTreeSet<_> = resolved.into_values().collect();
         Ok(Some(found.into_iter().collect()))
     }
 }
@@ -624,12 +609,18 @@ async fn viewer(app: &App, caller: &Caller) -> Result<(Tx<'static>, Viewer), Err
 /// Whether the caller may still read everything a stored result quotes.
 async fn readable(app: &App, caller: &Caller, offload: &Offload) -> Result<bool, ErrorCode> {
     let (mut tx, viewer) = viewer(app, caller).await?;
-    for (kind, id) in &offload.sources {
-        if !access::visible(&mut tx, &viewer, kind, *id).await? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    let references = offload
+        .sources
+        .iter()
+        .map(|(kind, id)| Ref::Object {
+            kind: kind.clone(),
+            id: *id,
+        })
+        .collect();
+    Ok(access::resolve_many(&mut tx, &viewer, &references)
+        .await?
+        .len()
+        == references.len())
 }
 async fn store(app: &App, peer: &Peer, answer: &Answer) -> Result<Id, ApiError> {
     let (mut tx, viewer) = viewer(app, &peer.caller).await?;
@@ -909,7 +900,17 @@ async fn grouped(
     }
     let deadline = Deadline::now() + DEADLINE;
     let id = api::object_id(raw.as_bytes());
-    match api::run(app, caller, op, input, args.idempotency_key, deadline, true).await {
+    match api::run(
+        app,
+        caller,
+        op,
+        input,
+        args.idempotency_key,
+        deadline,
+        api::Source::Mcp,
+    )
+    .await
+    {
         Ok(reply) => Ok(Answer {
             value: entry(reply)?,
             ops: vec![op.name],
@@ -961,12 +962,13 @@ async fn execute(app: &Arc<App>, caller: &Caller, arguments: &str) -> Result<Ans
     let ops = parsed.iter().map(|(op, _)| op.name).collect();
     // Dropping the set aborts every read that is still running.
     let mut running = JoinSet::new();
+    let gate = Arc::new(tokio::sync::Semaphore::new(4));
     for (n, (op, input)) in parsed.into_iter().enumerate() {
         let (app, caller) = (app.clone(), caller.clone());
-        running.spawn(async move {
-            let reply = api::run(&app, &caller, op, input, None, deadline, true).await;
+        running.spawn(zack_core::READ_BATCH.scope(gate.clone(), async move {
+            let reply = api::run(&app, &caller, op, input, None, deadline, api::Source::Mcp).await;
             (n, reply.and_then(entry))
-        });
+        }));
     }
     let mut results: Vec<Value> = (0..total)
         .map(|_| json!({ "error": problem(ErrorCode::Unavailable, Some("This read hit the 10 s limit.".into())) }))

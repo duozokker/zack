@@ -98,6 +98,7 @@ fn review(mut value: Value) -> Result<Value, ErrorCode> {
 }
 
 async fn head(app: &App, caller: &Caller) -> Result<Seq, ErrorCode> {
+    let _slot = zack_core::read_slot().await;
     let p = caller.principal;
     let mut tx = app.scoped(p.workspace, p.actor).await?;
     let seq: i64 = sqlx::query_scalar("SELECT sync_seq FROM workspaces WHERE id=$1")
@@ -128,6 +129,11 @@ async fn receipt(app: &App, caller: &Caller, key: &str) -> Result<(Seq, Option<I
     }
 }
 
+pub(crate) enum Source {
+    Rest(Option<Seq>),
+    Mcp,
+}
+
 /// Dispatches typed input with this caller's scopes. `mcp` hides private
 /// variants from discovery and never carries a private principal.
 pub(crate) async fn run(
@@ -137,8 +143,12 @@ pub(crate) async fn run(
     input: Input,
     key: Option<String>,
     deadline: Deadline,
-    mcp: bool,
+    source: Source,
 ) -> Result<Reply, ErrorCode> {
+    let (mcp, restores) = match source {
+        Source::Rest(restores) => (false, restores),
+        Source::Mcp => (true, None),
+    };
     if !caller.permits(op) || !caller.may_send(&input) {
         return Err(ErrorCode::Forbidden);
     }
@@ -163,7 +173,10 @@ pub(crate) async fn run(
         input,
         idempotency_key: key.clone(),
     };
-    let data = app.core.dispatch(principal, envelope, deadline).await?;
+    let data = app
+        .core
+        .dispatch_at_restore(principal, envelope, deadline, restores)
+        .await?;
     match (before, &key) {
         (None, Some(key)) => written(app, caller, data, key).await,
         (seq, _) => Ok(Reply {
@@ -396,8 +409,33 @@ async fn op(
             "Writes need an Idempotency-Key header of 16 to 128 ASCII characters.",
         ));
     }
+    let restores = if op.kind == Kind::Read {
+        None
+    } else {
+        let mut values = parts.headers.get_all("if-zack-restore").iter();
+        match (values.next(), values.next()) {
+            (None, _) => None,
+            (Some(value), None) => Some(
+                value
+                    .to_str()
+                    .map_err(|_| ErrorCode::InvalidInput)?
+                    .parse::<Seq>()?,
+            ),
+            _ => return Err(ErrorCode::InvalidInput.into()),
+        }
+    };
     let deadline = Deadline::now() + DEADLINE;
-    match run(&app, &caller, op, input, key, deadline, false).await {
+    match run(
+        &app,
+        &caller,
+        op,
+        input,
+        key,
+        deadline,
+        Source::Rest(restores),
+    )
+    .await
+    {
         Ok(reply) => success(reply),
         Err(code) => Err(Problem(failure(&app, &caller, op, code, id).await)),
     }
