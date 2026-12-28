@@ -554,6 +554,9 @@ fn every_relation_can_be_made_and_removed() {
         let x = format!("unlink-{key}-Z-50");
         assert!(ui.has(&x), "{:?}", ui.shown("unlink"));
         assert!(ui.el(&x).label.unwrap().contains("Z-50"));
+        let all = ui.0.elements();
+        let titles = all.iter().filter(|e| e.text.as_deref() == Some("Relations"));
+        assert_eq!(titles.count(), 1, "one list of relations");
         // A circle is not offered.
         if key != "duplicate-of" {
             ui.ask(Kind::Blocks);
