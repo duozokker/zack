@@ -345,15 +345,17 @@ impl<N: AsRef<str>> Head<N> {
     }
 }
 
-fn hover_cursor(id: String) -> impl Fn(&mut State, bool, &mut rune::Tx) + 'static {
-    move |s, over, tx| {
-        tx.instant();
-        // Hover moves the cursor, so Space always peeks what you look at. A menu keeps its row, and
-        // a lifted card keeps the cursor instead of handing it to whatever it passes.
-        if over && s.ov.is_none() && s.lift.is_none() {
-            s.cur = id.clone();
+/// The mouse moves the cursor, so Space always peeks what you look at.
+fn cursor(e: El, id: &str) -> El {
+    let id = id.to_string();
+    lists::under_mouse(e, move |s| {
+        // A menu keeps its row.
+        let moves = s.ov.is_none() && s.cur != id;
+        if moves {
+            s.cur.clone_from(&id);
         }
-    }
+        moves
+    })
 }
 fn open(id: String) -> impl Fn(&mut State, &mut rune::Tx) + 'static {
     move |s, tx| {
@@ -368,6 +370,29 @@ fn open(id: String) -> impl Fn(&mut State, &mut rune::Tx) + 'static {
     }
 }
 
+/// The left edge of a row, up to its status and as high as the row, picks it and never opens it.
+/// The box in it shows only when it is `shown`. The edge is always there and keeps its key, so a
+/// press that arrives together with the pointer ends on what it began on.
+fn pick_edge(s: &State, i: &Issue, shown: bool) -> El {
+    let (t, sel) = (&s.t, s.sel.contains(&i.id));
+    let e = row()
+        .key(format!("pick-{}", i.id))
+        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+        .w(32.0)
+        .pl(8.0)
+        .radius(6.0)
+        .items_center()
+        .children(shown.then(|| checkbox(t, sel).key(format!("box-{}", i.id))))
+        .role("checkbox")
+        .checked(sel)
+        .label(format!("Select {} {}", i.number(), i.title))
+        .on_press(on(Act::Pick(i.id.clone())));
+    if shown {
+        focusable(e, t)
+    } else {
+        e.focusable(false)
+    }
+}
 pub fn issue_row(s: &State, i: &Issue) -> El {
     let t = &s.t;
     let (cur, sel) = (s.cur == i.id, s.sel.contains(&i.id));
@@ -384,25 +409,14 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
     } else if cur {
         e = e.fill(t.cursor);
     }
-    // Every row reserves the checkbox, so nothing moves when it appears.
-    let mut pick = el().size(14.0, 14.0);
-    if sel || cur || !s.sel.is_empty() {
-        pick = focusable(
-            pick.child(checkbox(t, sel))
-                .role("checkbox")
-                .checked(sel)
-                .label(format!("Select {}", i.number()))
-                .on_press(on(Act::Pick(i.id.clone()))),
-            t,
-        );
-    }
     let (style, ink) = if done {
         (BODY, t.ink3)
     } else {
         (MEDIUM, t.ink)
     };
     e = e
-        .child(pick)
+        // Every row reserves the checkbox, so nothing moves when it appears.
+        .child(el().size(14.0, 14.0))
         .child(issue_ring(t, i))
         .child(
             row()
@@ -446,6 +460,7 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
                 .radius(6.0),
         );
     }
+    e = e.child(pick_edge(s, i, sel || cur || !s.sel.is_empty()));
     if cur {
         // Keyboard focus. The fill alone is too faint on some themes. Last and with a key, so the
         // rest of the row keeps its place and its identity.
@@ -458,9 +473,8 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
         .held(t.pressed)
         .label(format!("{} {}, {}", i.number(), i.title, i.st.name()))
         .checked(sel)
-        .on_hover_change(hover_cursor(i.id.clone()))
         .on_press(open(i.id.clone()));
-    menu(e, i.id.clone())
+    menu(cursor(e, &i.id), i.id.clone())
 }
 /// Issues that fall on this one land above or below it.
 fn over(e: El, id: &str) -> El {
@@ -641,9 +655,8 @@ fn card(s: &State, i: &Issue, line: f32) -> El {
         .key(format!("row-{}", i.id))
         .role("option")
         .label(format!("{} {}, {}", i.number(), i.title, i.st.name()))
-        .on_hover_change(hover_cursor(i.id.clone()))
         .on_press(open(i.id.clone()));
-    menu(e, i.id.clone())
+    menu(cursor(e, &i.id), i.id.clone())
 }
 
 /// What a right-click on a row is about: the whole selection, when the row is part of it.

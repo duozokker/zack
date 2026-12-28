@@ -3,6 +3,7 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use std::sync::Arc;
 use zack_app::actions::{self, On};
 use zack_app::model::*;
+use zack_app::state::contacts::ContactAct;
 use zack_app::state::lists::{Do, Group, Over, Part, Place, Soon, Sort};
 use zack_app::state::{Act, Overlay, Screen, State};
 use zack_app::{keys, views};
@@ -863,6 +864,101 @@ fn the_bar_of_a_selection_fits_and_hides_nothing() {
         assert!(sy >= 0.0 && sy + sh <= top, "{sy} {sh} over {top}");
         assert!(sx >= 0.0 && sx + sw <= width, "{sx} {sw} at {width}");
     }
+}
+
+/// What scrolls or closes under a resting mouse leaves the cursor where the keys have put it.
+#[test]
+fn only_a_mouse_that_moves_takes_the_cursor() {
+    // Issues, as a list and as a board.
+    for board in [false, true] {
+        let mut ui = Ui::new(plain(9));
+        ui.run(Act::Board(board));
+        let (x, y) = ui.at("row-Z-5");
+        ui.0.pointer_move(x, y);
+        ui.settle();
+        assert_eq!(ui.s().cur, "Z-5");
+        for _ in 0..3 {
+            ui.press(Key::ArrowUp, false);
+        }
+        assert_eq!(ui.s().cur, "Z-2");
+        ui.press(Key::Text(" ".into()), false);
+        assert!(matches!(&ui.s().ov, Some(Overlay::Peek { id }) if id == "Z-2"));
+        ui.press(Key::Escape, false);
+        assert!(ui.s().ov.is_none());
+        assert_eq!(ui.s().cur, "Z-2", "board: {board}");
+        ui.0.pointer_move(x + 2.0, y);
+        ui.settle();
+        assert_eq!(ui.s().cur, "Z-5", "board: {board}");
+    }
+
+    // A list that scrolls below the mouse, by key and by wheel.
+    let mut ui = Ui::new(plain(200));
+    let (x, y) = ui.at("row-Z-5");
+    ui.0.pointer_move(x, y);
+    ui.settle();
+    for _ in 0..60 {
+        ui.press(Key::ArrowDown, false);
+    }
+    assert_eq!(ui.s().cur, "Z-65");
+    ui.0.wheel(x, y, -72.0);
+    ui.settle();
+    assert_eq!(ui.s().cur, "Z-65");
+
+    // Cmd K opens below the mouse with its first row, and the arrows count from there.
+    let sel = |ui: &Ui| match ui.s().ov {
+        Some(Overlay::Palette { sel }) => sel,
+        _ => panic!("no palette"),
+    };
+    let mut ui = Ui::new(plain(9));
+    ui.run(Act::OpenPalette);
+    let (x, y) = ui.at("pal-4");
+    ui.run(Act::CloseOverlay);
+    ui.0.pointer_move(x, y);
+    ui.settle();
+    ui.run(Act::OpenPalette);
+    assert_eq!(sel(&ui), 0);
+    ui.press(Key::ArrowDown, false);
+    assert_eq!(sel(&ui), 1);
+    ui.0.pointer_move(x + 2.0, y);
+    ui.settle();
+    assert_eq!(sel(&ui), 4);
+}
+
+#[test]
+fn contacts_keep_their_cursor_under_a_resting_mouse_too() {
+    let mut ui = Ui::new(State::mock());
+    ui.run(Act::OpenProject("checkout".into()));
+    if !ui.has("contact-sofia") {
+        ui.run(Act::Contact(ContactAct::Tab(true)));
+    }
+    let order = ui.s().contact_order();
+    assert!(order.len() > 2);
+    let (x, y) = ui.at(&format!("contact-{}", order[2]));
+    ui.0.pointer_move(x, y);
+    ui.settle();
+    assert_eq!(ui.s().contacts.cur, order[2]);
+    ui.press(Key::ArrowUp, false);
+    ui.press(Key::ArrowUp, false);
+    assert_eq!(ui.s().contacts.cur, order[0]);
+    ui.run(Act::OpenPalette);
+    ui.run(Act::CloseOverlay);
+    assert_eq!(ui.s().contacts.cur, order[0]);
+    ui.0.pointer_move(x + 2.0, y);
+    ui.settle();
+    assert_eq!(ui.s().contacts.cur, order[2]);
+}
+
+#[test]
+fn every_checkbox_says_which_issue_it_picks() {
+    let mut ui = Ui::new(State::mock());
+    ui.run(Act::Go(Screen::Issues));
+    let all = ui.0.elements();
+    let names = all.iter().filter(|e| e.role == "checkbox");
+    let mut names: Vec<String> = names.filter_map(|e| e.label.clone()).collect();
+    let all = names.len();
+    names.sort_unstable();
+    names.dedup();
+    assert!(all > 5 && names.len() == all, "{names:?}");
 }
 
 /// More views than fit: the open one is in sight, whichever way it was opened.

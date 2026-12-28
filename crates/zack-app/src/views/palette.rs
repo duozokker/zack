@@ -1,4 +1,5 @@
 //! Cmd K: one field, everything it finds.
+use super::lists::under_mouse;
 use super::overlays::dialog;
 use super::widgets::*;
 use crate::icons;
@@ -74,20 +75,20 @@ pub fn view(s: &State, size: (f32, f32)) -> El {
                     .children(caps(t, "ret"))
                     .child(low(txt(verb, META, t.ink2)).ml(-4.0));
             }
-            e.children(caps(t, i.keys))
-                .key(format!("pal-{at}"))
+            let e = under_mouse(e.children(caps(t, i.keys)), move |s| {
+                let moves = !matches!(s.ov, Some(Overlay::Palette { sel }) if sel == at);
+                if moves {
+                    s.ov = Some(Overlay::Palette { sel: at });
+                }
+                moves
+            });
+            e.key(format!("pal-{at}"))
                 .role("option")
                 .checked(at == sel)
                 .label(if i.number.is_empty() {
                     i.text.clone()
                 } else {
                     format!("{} {}", i.number, i.text)
-                })
-                .on_hover_change(move |s: &mut State, over, tx| {
-                    tx.instant();
-                    if over {
-                        s.ov = Some(Overlay::Palette { sel: at });
-                    }
                 })
                 .on_press(on(Act::PaletteRun(at)))
         }

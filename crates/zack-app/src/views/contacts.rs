@@ -1,6 +1,7 @@
 //! Contacts of a project: one line to add, a list or a board by stage, and the drawer of one contact.
 use super::inspector::{line, section};
 use super::issues::{Head, blank_card, clamp, columns, lifts, sticks, title_width};
+use super::lists;
 use super::widgets::*;
 use crate::icons;
 use crate::model::*;
@@ -195,6 +196,13 @@ fn due(s: &State, d: &Due, style: TextStyle) -> El {
 fn interactive(e: El, s: &State, c: &Contact) -> El {
     let (over, open) = (c.id.clone(), c.id.clone());
     let company = if c.company.is_empty() { "" } else { ", " };
+    let e = lists::under_mouse(e, move |s| {
+        let moves = s.ov.is_none() && s.contacts.cur != over;
+        if moves {
+            s.contacts.cur.clone_from(&over);
+        }
+        moves
+    });
     e.key(format!("contact-{}", c.id))
         .role("option")
         .label(format!(
@@ -204,13 +212,6 @@ fn interactive(e: El, s: &State, c: &Contact) -> El {
             c.stage.name()
         ))
         .checked(s.contacts.open.as_ref() == Some(&c.id))
-        .on_hover_change(move |s: &mut State, on, tx| {
-            tx.instant();
-            // A lifted card keeps the cursor instead of handing it to whatever it passes.
-            if on && s.ov.is_none() && s.lift.is_none() {
-                s.contacts.cur = over.clone();
-            }
-        })
         .on_press(on(act(ContactAct::Open(open))))
 }
 fn lock(s: &State, c: &Contact) -> Option<El> {

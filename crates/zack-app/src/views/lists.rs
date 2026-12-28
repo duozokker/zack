@@ -49,6 +49,19 @@ pub(super) fn grip(s: &State, e: El, i: &Issue, label: bool) -> El {
         e
     }
 }
+/// Runs `f` when the mouse really moves on `e`. A list that scrolls, or a window that closes under a
+/// resting mouse, is no movement: the cursor stays where the keys have left it. `f` says whether it
+/// changed anything.
+pub(super) fn under_mouse(e: El, f: impl Fn(&mut State) -> bool + 'static) -> El {
+    e.on_pointer_move_local(move |s: &mut State, _, tx| {
+        // Whatever is in the hand keeps the cursor instead of leaving it to what it passes.
+        if s.lift.is_none() && s.lists.held.is_empty() && f(s) {
+            tx.instant();
+        } else {
+            tx.live_only();
+        }
+    })
+}
 /// A title short enough to follow the pointer.
 fn clip(title: &str) -> String {
     let mut all = title.chars();
