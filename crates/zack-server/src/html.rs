@@ -1007,7 +1007,17 @@ async fn visible_issue(
 async fn fetch(app: &App, caller: &Caller, input: Input) -> Result<Value, ErrorCode> {
     let op = operation(input.name()).ok_or(ErrorCode::Unavailable)?;
     let deadline = Deadline::now() + DEADLINE;
-    match api::run(app, caller, op, input, None, deadline, false).await? {
+    match api::run(
+        app,
+        caller,
+        op,
+        input,
+        None,
+        deadline,
+        api::Source::Rest(None),
+    )
+    .await?
+    {
         api::Reply {
             data: Output::Public(value),
             ..
@@ -1488,7 +1498,17 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
         let op = operation(input.name()).ok_or(ErrorCode::Unavailable)?;
         let key = format!("page:{}", hex::encode(sha256(form.csrf.as_bytes())));
         let deadline = Deadline::now() + DEADLINE;
-        match api::run(&app, &caller, op, input, Some(key), deadline, false).await {
+        match api::run(
+            &app,
+            &caller,
+            op,
+            input,
+            Some(key),
+            deadline,
+            api::Source::Rest(None),
+        )
+        .await
+        {
             Ok(_) => Ok(redirect(&path)),
             Err(code) => {
                 let latest = decision(&app, &caller, id)

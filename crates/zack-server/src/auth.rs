@@ -108,6 +108,7 @@ pub struct Caller {
     pub admin: bool,
     pub name: String,
     pub epoch: i64,
+    pub(crate) head: i64,
     pub family: Option<Id>,
     /// End of this credential. API tokens end by revocation only.
     pub expires_at: Option<Time>,
@@ -168,6 +169,13 @@ struct Session {
     proof_key: Vec<u8>,
     digest: Option<Vec<u8>>,
 }
+/// Not revoked, and for app sessions used within 30 days.
+macro_rules! live_token {
+    () => {
+        "revoked_at IS NULL
+           AND NOT (app_session AND coalesce(last_used_at,created_at)<now()-interval '30 days')"
+    };
+}
 /// One rule for every credential: live connection, enabled actor and owner,
 /// no removed login, live token family where one exists.
 async fn session(
@@ -178,8 +186,8 @@ async fn session(
     via: Via,
 ) -> Result<Session, ErrorCode> {
     let mut tx = app.scoped(workspace, Id::nil()).await?;
-    let row = sqlx::query(
-        "SELECT a.id,a.kind,a.role,a.name,c.scopes,c.proof_public_key,w.access_epoch,
+    let row = sqlx::query(concat!(
+        "SELECT a.id,a.kind,a.role,a.name,c.scopes,c.proof_public_key,w.access_epoch,w.sync_seq,
                 f.expires_at,f.current_digest
          FROM connections c
          JOIN actors a ON a.workspace_id=c.workspace_id AND a.id=c.actor_id
@@ -192,11 +200,15 @@ async fn session(
            AND NOT EXISTS (SELECT FROM removed_logins r WHERE r.workspace_id=c.workspace_id
              AND lower(r.email) IN (lower(a.verified_email),lower(o.verified_email)))
            AND ($3::uuid IS NULL OR (f.id=$3 AND f.revoked_at IS NULL
-             AND f.expires_at>clock_timestamp()))",
-    )
+             AND f.expires_at>clock_timestamp()))
+           AND (NOT $4 OR EXISTS (SELECT FROM api_tokens WHERE workspace_id=$1 AND id=$2 AND ",
+        live_token!(),
+        "))"
+    ))
     .bind(workspace)
     .bind(connection)
     .bind(family)
+    .bind(via == Via::ApiToken)
     .fetch_optional(&mut *tx)
     .await
     .map_err(db)?
@@ -214,6 +226,7 @@ async fn session(
             admin: matches!(row.get("role"), "owner" | "admin"),
             name: row.get("name"),
             epoch: row.get("access_epoch"),
+            head: row.get("sync_seq"),
             family,
             expires_at: family.and(row.get("expires_at")),
             scopes: row.get("scopes"),
@@ -223,36 +236,12 @@ async fn session(
     })
 }
 
-/// Not revoked, and for app sessions used within 30 days.
-macro_rules! live_token {
-    () => {
-        "revoked_at IS NULL
-           AND NOT (app_session AND coalesce(last_used_at,created_at)<now()-interval '30 days')"
-    };
-}
 /// Repeats the revocation checks for a long-lived stream.
 pub(crate) async fn recheck(app: &App, caller: &Caller) -> Result<Caller, ErrorCode> {
     if caller.expires_at.is_some_and(|t| t <= Utc::now()) {
         return Err(ErrorCode::Unauthenticated);
     }
     let p = caller.principal;
-    if caller.via == Via::ApiToken {
-        let mut tx = app.scoped(p.workspace, p.actor).await?;
-        let live: bool = sqlx::query_scalar(concat!(
-            "SELECT EXISTS(SELECT FROM api_tokens WHERE workspace_id=$1 AND id=$2 AND ",
-            live_token!(),
-            ")"
-        ))
-        .bind(p.workspace)
-        // The connection of a token carries the token's own ID.
-        .bind(p.connection)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(db)?;
-        if !live {
-            return Err(ErrorCode::Unauthenticated);
-        }
-    }
     let mut fresh = session(app, p.workspace, p.connection, caller.family, caller.via)
         .await?
         .caller;

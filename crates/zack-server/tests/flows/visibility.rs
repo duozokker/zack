@@ -63,7 +63,7 @@ impl Side {
     async fn save(&self, lab: &Lab, op: &str, input: Value) -> Value {
         let key = Id::new_v4().to_string();
         let res = self.app.op(lab, op, input.clone(), &key).await;
-        assert_eq!(res.status, 200, "{op} {input}: {}", res.body);
+        assert_eq!(res.status, 200, "{op}: {} for {input}", res.body);
         res.json()
     }
 }
@@ -76,6 +76,8 @@ struct Cell {
     word: String,
     /// In every text that rests on the record.
     quote: String,
+    /// The title of what the record belongs to, which Zack adds by itself.
+    above: String,
     id: Id,
     /// The contact, issue or page that decides who may read it.
     root: (&'static str, Id),
@@ -114,6 +116,7 @@ impl Cell {
             .map(|c| char::from(b'a' + c.to_digit(16).unwrap() as u8))
             .collect();
         let (word, quote) = (format!("rec{tag}"), format!("say{tag}"));
+        let above = format!("top{tag}");
         let (id, project, board, own) = (Id::new_v4(), Id::new_v4(), Id::new_v4(), Id::new_v4());
         let scope = if fate == Archived {
             "private"
@@ -138,15 +141,15 @@ impl Cell {
         if root.1 == parent {
             match root.0 {
                 "contact" => {
-                    let input = contact(parent, project, "Plain", scope);
+                    let input = contact(parent, project, &above, scope);
                     ada.save(lab, "contact.save", input).await
                 }
                 "issue" => {
-                    let input = issue(parent, project, "Plain", "", scope);
+                    let input = issue(parent, project, &above, "", scope);
                     ada.save(lab, "issue.create", input).await
                 }
                 _ => {
-                    let input = page(parent, "0", "Plain", scope);
+                    let input = page(parent, "0", &above, scope);
                     ada.save(lab, "page.save", input).await
                 }
             };
@@ -167,7 +170,7 @@ impl Cell {
             ),
             "request" => (
                 "request.ask",
-                json!({"id":id,"to":ada.agent.id("actor_id"),"issue":parent,"question":word,
+                json!({"id":id,"to":bob.app.id("actor_id"),"issue":parent,"question":word,
                 "deadline":Utc::now()+TimeDelta::hours(1)}),
             ),
             kind => panic!("say how to make a {kind}"),
@@ -177,13 +180,12 @@ impl Cell {
             .unwrap()
             .to_owned();
 
-        // The answers with this in them are too large to be sent at once.
-        let filler = "Nothing of interest here. ".repeat(400);
         let mut cell = Self {
             kind,
             fate,
             word,
             quote,
+            above,
             id,
             root,
             made,
@@ -203,7 +205,7 @@ impl Cell {
             ada.save(
                 lab,
                 "issue.create",
-                issue(board, project, "Board", &filler, scope),
+                issue(board, project, "Board", "", scope),
             )
             .await;
             ada.save(lab, "issue.comment", said).await;
@@ -212,9 +214,15 @@ impl Cell {
         bob.save(
             lab,
             "issue.create",
-            issue(board, project, "Board", &filler, scope),
+            issue(board, project, "Board", "", scope),
         )
         .await;
+        // With these in it an answer is too large to be sent at once.
+        for _ in 0..3 {
+            let filler = "Nothing of interest here. ".repeat(140);
+            let input = json!({"id":Id::new_v4(),"issue":board,"body":filler});
+            bob.save(lab, "issue.comment", input).await;
+        }
         cell.writes
             .push(("issue.comment", said, Id::new_v4().to_string()));
         // Only what the graph knows can be the source of a fact or of an edge.
@@ -223,6 +231,10 @@ impl Cell {
                 "source_ref":format!("{kind}:{id}"),"valid_from":Utc::now()-TimeDelta::hours(1)});
             cell.writes
                 .push(("fact.record", fact, Id::new_v4().to_string()));
+            let mut text = page(own, "1", "Bob's", "workspace");
+            text["evidence"] = proof.clone();
+            cell.writes
+                .push(("page.save", text, Id::new_v4().to_string()));
         }
         // A drawn edge would keep the creation of a page from being undone.
         if fate == Private && !matches!(kind, "contact_note" | "request") {
@@ -242,11 +254,16 @@ impl Cell {
             let res = bob.app.op(lab, op, input.clone(), key).await;
             assert_eq!(res.status, 200, "{kind} {op}: {}", res.body);
         }
-        let mut draft = page(own, "1", "Better", "workspace");
-        draft["evidence"] = proof;
-        let key = Id::new_v4().to_string();
-        let sent = ada.agent.op(lab, "page.save", draft, &key).await.is(202);
-        cell.proposal = Some(sent.json()["data"]["id"].as_str().unwrap().to_owned());
+        // Work for Bob waits until he agrees, and he sees what it rests on. Ada's agent has no part
+        // in a request between the two, so it cannot quote one.
+        if kind != "request" {
+            let draft = json!({"id":Id::new_v4(),"mode":"commit","evidence":proof,
+                "fields":{"title":"Maybe","project":project,"assignee":bob.app.id("actor_id")}});
+            let key = Id::new_v4().to_string();
+            let sent = ada.agent.op(lab, "issue.create", draft, &key).await;
+            assert_eq!(sent.status, 202, "{kind} {fate:?}: {}", sent.body);
+            cell.proposal = Some(sent.json()["data"]["id"].as_str().unwrap().to_owned());
+        }
 
         for (tool, op, input) in cell.large() {
             let args = json!({ "op": op, "input": input });
@@ -408,7 +425,11 @@ impl Cell {
                 ada.save(lab, "issue.update", input).await;
             }
             "page" if !gone => {
-                let title = if id == self.id { &self.word } else { "Plain" };
+                let title = if id == self.id {
+                    &self.word
+                } else {
+                    &self.above
+                };
                 ada.save(lab, "page.save", page(id, "1", title, scope))
                     .await;
             }
@@ -459,19 +480,21 @@ async fn no_way_out_tells_what_is_hidden() {
                 let before = cell.ways_out(&lab, &bob).await;
                 let mut told = vec![
                     "issue.get 0",
-                    "proposal.list",
                     "event.list 0",
                     "sync /api/v1/sync?since=0",
-                    "web /approve/",
                     "mcp issue.get",
                     "mcp event.list",
                     "file of issue.get",
                     "file of event.list",
                     "replay issue.comment",
                 ];
+                if cell.proposal.is_some() {
+                    told.extend(["proposal.list", "web /approve/"]);
+                }
                 if cell.writes.iter().any(|w| w.0 == "fact.record") {
                     told.extend([
                         "fact.list 0",
+                        "page.history 0",
                         "search 1",
                         "web /wiki/",
                         "replay fact.record",
@@ -480,6 +503,17 @@ async fn no_way_out_tells_what_is_hidden() {
                 for way in told {
                     let tells = |(w, body): &(String, String)| {
                         w.starts_with(way) && body.contains(&cell.quote)
+                    };
+                    assert!(before.iter().any(tells), "{kind} {fate:?}: {way}");
+                }
+                // Search finds the record by its own word, a note through its contact.
+                let own: &[_] = match kind {
+                    "request" => &["request.list 0", "inbox.list 0", "web /approve/"],
+                    _ => &["search 0"],
+                };
+                for way in own {
+                    let tells = |(w, body): &(String, String)| {
+                        w.starts_with(way) && body.contains(&cell.word)
                     };
                     assert!(before.iter().any(tells), "{kind} {fate:?}: {way}");
                 }
@@ -493,7 +527,7 @@ async fn no_way_out_tells_what_is_hidden() {
                 assert!((400..500).contains(&res.status.as_u16()), "{}", res.body);
                 after.push((name.into(), res.body));
             }
-            let id = cell.id.to_string();
+            let (id, above) = (cell.id.to_string(), cell.root.1.to_string());
             for (way, body) in &after {
                 for word in [&cell.word, &cell.quote] {
                     if body.contains(word.as_str()) && !cell.may_tell(way, word) {
@@ -505,9 +539,20 @@ async fn no_way_out_tells_what_is_hidden() {
                         leaks.push(format!("{kind} {fate:?}: {way} tells the {which}"));
                     }
                 }
-                // The deciding page names what it was asked for, and so does a refused address.
-                if *fate == Private && !way.starts_with("web") && body.contains(&id) {
+                // A page names the address it was asked for. A request stays with whoever was asked, as
+                // a card that says no more than that something private is behind it.
+                let by_id = !way.starts_with("web");
+                if *fate == Private && by_id && body.contains(&id) && kind != "request" {
                     leaks.push(format!("{kind} {fate:?}: {way} names the record"));
+                }
+                // What it belongs to is hidden as well, unless that was shared in the end.
+                if *fate != Archived && above != id {
+                    if by_id && body.contains(&above) {
+                        leaks.push(format!("{kind} {fate:?}: {way} names what it belongs to"));
+                    }
+                    if body.contains(&cell.above) {
+                        leaks.push(format!("{kind} {fate:?}: {way} tells what it belongs to"));
+                    }
                 }
             }
             // It is hidden, not lost: whose it is still reads what rests on it.

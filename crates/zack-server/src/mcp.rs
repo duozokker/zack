@@ -594,29 +594,34 @@ impl Named {
         tx: &mut Tx<'_>,
         viewer: &Viewer,
     ) -> Result<Option<Vec<Source>>, ErrorCode> {
-        let mut found = HashSet::new();
-        let rows = self.rows.iter().map(|r| (r, true));
-        for (reference, quoted) in rows.chain(self.others.iter().map(|r| (r, false))) {
-            match access::resolve(tx, viewer, reference).await {
-                Ok((kind, id)) => {
-                    found.insert((kind, id, Standing::Open));
-                }
-                Err(ErrorCode::NotFound) => {
-                    let content = matches!(reference, Ref::Object { kind, .. }
-                        if matches!(kind.as_str(), "issue" | "page" | "contact"));
-                    if quoted && content {
-                        return Ok(None);
-                    }
-                    // A history names what was taken away. That can still become private.
-                    if let Ref::Object { kind, id } = reference
-                        && access::standing(tx, viewer, kind, *id).await? == Standing::Archived
-                    {
-                        found.insert((kind.clone(), *id, Standing::Archived));
-                    }
-                }
-                Err(code) => return Err(code),
-            }
+        let references = self.rows.union(&self.others).cloned().collect();
+        let resolved = access::resolve_many(tx, viewer, &references).await?;
+        if self.rows.iter().any(|r| {
+            matches!(r, Ref::Object {kind,..} if matches!(&**kind, "issue" | "page" | "contact"))
+                && !resolved.contains_key(r)
+        }) {
+            return Ok(None);
         }
+        // A history names what was taken away. That can still become private.
+        let gone: Vec<(String, Id)> = references
+            .iter()
+            .filter(|r| !resolved.contains_key(r))
+            .filter_map(|r| match r {
+                Ref::Object { kind, id } => Some((kind.clone(), *id)),
+                _ => None,
+            })
+            .collect();
+        let standings = access::standings(tx, viewer, &gone).await?;
+        let gone = gone.into_iter().zip(standings);
+        let found: HashSet<Source> = gone
+            .filter(|(_, standing)| *standing == Standing::Archived)
+            .map(|((kind, id), standing)| (kind, id, standing))
+            .chain(
+                resolved
+                    .into_values()
+                    .map(|(kind, id)| (kind, id, Standing::Open)),
+            )
+            .collect();
         Ok(Some(found.into_iter().collect()))
     }
 }
@@ -630,16 +635,27 @@ async fn viewer(app: &App, caller: &Caller) -> Result<(Tx<'static>, Viewer), Err
 /// Whether the caller may still read everything a stored result quotes.
 async fn readable(app: &App, caller: &Caller, offload: &Offload) -> Result<bool, ErrorCode> {
     let (mut tx, viewer) = viewer(app, caller).await?;
-    for (kind, id, then) in &offload.sources {
-        let open = match then {
-            Standing::Open => access::visible(&mut tx, &viewer, kind, *id).await?,
-            _ => access::standing(&mut tx, &viewer, kind, *id).await? != Standing::Hidden,
-        };
-        if !open {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    let (open, gone): (Vec<_>, Vec<_>) = offload
+        .sources
+        .iter()
+        .partition(|(.., then)| *then == Standing::Open);
+    let references = open
+        .into_iter()
+        .map(|(kind, id, _)| Ref::Object {
+            kind: kind.clone(),
+            id: *id,
+        })
+        .collect();
+    let gone: Vec<_> = gone
+        .into_iter()
+        .map(|(k, id, _)| (k.clone(), *id))
+        .collect();
+    let now = access::standings(&mut tx, &viewer, &gone).await?;
+    Ok(!now.contains(&Standing::Hidden)
+        && access::resolve_many(&mut tx, &viewer, &references)
+            .await?
+            .len()
+            == references.len())
 }
 async fn store(app: &App, peer: &Peer, answer: &Answer) -> Result<Id, ApiError> {
     let (mut tx, viewer) = viewer(app, &peer.caller).await?;
@@ -919,7 +935,17 @@ async fn grouped(
     }
     let deadline = Deadline::now() + DEADLINE;
     let id = api::object_id(raw.as_bytes());
-    match api::run(app, caller, op, input, args.idempotency_key, deadline, true).await {
+    match api::run(
+        app,
+        caller,
+        op,
+        input,
+        args.idempotency_key,
+        deadline,
+        api::Source::Mcp,
+    )
+    .await
+    {
         Ok(reply) => Ok(Answer {
             value: entry(reply)?,
             ops: vec![op.name],
@@ -975,7 +1001,7 @@ async fn execute(app: &Arc<App>, caller: &Caller, arguments: &str) -> Result<Ans
     for (n, (op, input)) in parsed.into_iter().enumerate() {
         let (app, caller) = (app.clone(), caller.clone());
         running.spawn(zack_core::READ_BATCH.scope(gate.clone(), async move {
-            let reply = api::run(&app, &caller, op, input, None, deadline, true).await;
+            let reply = api::run(&app, &caller, op, input, None, deadline, api::Source::Mcp).await;
             (n, reply.and_then(entry))
         }));
     }
