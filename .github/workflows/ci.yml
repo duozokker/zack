@@ -179,6 +179,9 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@v2
+        with:
+          # This job fails whenever the list needs a new line or one less. The build is still good.
+          cache-on-failure: true
       - name: Install libraries Rune links to
         run: |
           sudo apt-get update
