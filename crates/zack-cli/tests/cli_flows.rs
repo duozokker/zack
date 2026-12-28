@@ -1803,6 +1803,32 @@ async fn keys_set_reads_stdin_and_prints_only_the_reference() {
     assert_eq!(mock.op("key.set").len(), 3);
 }
 
+/// Unix only has the pipe here, because a test there has no terminal.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_typed_or_piped_value_arrives_whole() {
+    let bench = Bench::new();
+    let mock = bench.mock(vault()).await;
+    bench.sign_in(&mock.origin, 900);
+    let set = ["keys", "set", "mail/API_KEY"];
+    // The person corrects the last letter once.
+    let mut typed = system::typed(&bench.command(&set), "p\u{e4}\u{1f600}\u{20ac}sx\u{8}s\r");
+    let output = typed.output().await.unwrap();
+    let said = out(&output);
+    assert!(output.status.success(), "{said}{}", err(&output));
+    let value = |n: usize| mock.op("key.set")[n].json()["value"].clone();
+    assert_eq!(value(0), "p\u{e4}\u{1f600}\u{20ac}ss");
+    assert!(said.starts_with("exit code: 0, true, "), "{said}");
+    assert!(
+        said.contains(":") && said.contains("\"version\":\"1\""),
+        "{said}"
+    );
+    assert!(!said.contains("ss") && !said.contains('\u{20ac}'), "{said}");
+    // What PowerShell makes of a line for a program.
+    bench.zack(&set, "\u{feff}p\u{e4}ss\r\n").await;
+    assert_eq!(value(1), "p\u{e4}ss");
+}
+
 #[tokio::test]
 async fn one_use_credentials_are_requested_once() {
     let bench = Bench::new();
@@ -3293,12 +3319,14 @@ async fn listener(bench: &Bench) -> (tokio::process::Child, PathBuf) {
     // What it says about a delivery is all that a failed run on another machine leaves.
     let child = command.stderr(Stdio::inherit()).spawn().unwrap();
     let socket = bench.store.socket(PROFILE);
+    listening(&socket).await;
+    (child, socket)
+}
+async fn listening(socket: &Path) {
     for _ in 0..200 {
-        if daemon::ask(&socket, &json!({"type":"status"}))
-            .await
-            .is_ok()
-        {
-            return (child, socket);
+        let status = json!({"type":"status"});
+        if daemon::ask(socket, &status).await.is_ok() {
+            return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -4239,8 +4267,7 @@ async fn connect_reports_as_json_and_takes_everything_back() {
     let id = bench.store.list().unwrap().remove(0);
     let args = ["--profile", &id, "daemon", "--foreground"];
     let mut child = bench.command(&args).spawn().unwrap();
-    let socket = bench.store.socket(&id);
-    until("listener", || os::answers(&socket)).await;
+    listening(&bench.store.socket(&id)).await;
     let output = bench.zack(&["disconnect"], "").await;
     assert!(output.status.success(), "{}", err(&output));
     let ended = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
@@ -5318,16 +5345,19 @@ async fn a_strange_question_is_said_until_the_server_takes_it() {
         said.count()
     };
     let (mut child, _) = listener(&desk.bench).await;
-    until("the first word", || words() == 1).await;
+    // One signal can be seen twice: by whoever looks at that moment, and by the hint about it.
+    until("the first word", || words() >= 1).await;
     desk.signal(&request);
-    until("a word that is not taken either", || words() == 2).await;
+    until("a word that is not taken either", || words() >= 2).await;
     desk.undecided.lock().unwrap().clear();
+    let before = words();
     desk.signal(&request);
-    until("the word that counts", || words() == 3).await;
+    until("the word that counts", || words() > before).await;
+    let all = words();
     desk.signal(&request);
     tokio::time::sleep(Duration::from_secs(3)).await;
     child.kill().await.unwrap();
-    assert_eq!(words(), 3);
+    assert_eq!(words(), all);
 }
 
 /// Several things were decided in the reply itself, and the process ends before it could note them
@@ -5731,7 +5761,7 @@ async fn nothing_starts_while_the_list_of_open_sessions_is_half_written() {
 async fn an_open_session_that_nobody_can_read_gets_a_card() {
     let desk = Desk::new(CLAUDE_LINE).await;
     // The first process of all runs for longer than that.
-    unreadable(&desk, 1, 101);
+    unreadable(&desk, system::FIRST, 101);
     let request = desk.answered(628, true, desk.seat(1));
     let (mut child, _) = listener(&desk.bench).await;
     until("the card", || desk.told(&request, "open_session")).await;

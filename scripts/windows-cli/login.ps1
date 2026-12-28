@@ -37,6 +37,10 @@ function Shot($name) {
     [Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
     $bmp.Save("C:\probe\out\$name.png")
 }
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class Press { [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b); }
+'@
 # An unsigned file asks whether to connect, and the first time what such files are. Says yes.
 function Agree($window) {
     $ui = [Windows.Automation.AutomationElement]
@@ -48,13 +52,27 @@ function Agree($window) {
             if ($part.Current.Name -like 'I understand*' -and $part.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$toggle) -and $toggle.Current.ToggleState -eq 'Off') { $toggle.Toggle() }
         }
         foreach ($part in $parts) {
+            $now = $part.Current
+            if ("$($now.Name)".Replace('&', '') -notin 'OK', 'Connect', 'Yes' -or -not $now.IsEnabled) { continue }
             $press = $null
-            if ($part.Current.Name.Replace('&', '') -in 'OK', 'Connect', 'Yes' -and $part.Current.IsEnabled -and $part.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$press)) {
-                "pressed $($part.Current.Name) in $($top.Current.Name)"
+            $way = 'enter'
+            if ($part.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$press)) {
+                $way = 'invoke'
                 $press.Invoke()
-                return
+            } elseif ($now.NativeWindowHandle) {
+                $way = 'click'
+                # BM_CLICK, for a button that says nothing about itself.
+                [void][Press]::PostMessage([IntPtr]$now.NativeWindowHandle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)
+            } else {
+                $part.SetFocus()
+                [Windows.Forms.SendKeys]::SendWait('{ENTER}')
             }
+            Write-Host "pressed $($now.Name) in $($top.Current.Name) by $way"
+            return
         }
+        # The desktop of the person is there, so nothing asks any more.
+        if ($parts | Where-Object { $_.Current.ClassName -eq 'TscShellAxHostClass' }) { continue }
+        Write-Host "nothing to press in '$($top.Current.Name)': $(@($parts | ForEach-Object { "$($_.Current.ClassName)/$($_.Current.Name)/$($_.Current.IsEnabled)" }) -join '; ')"
     }
 }
 $name = 'Jörg Test'
@@ -71,6 +89,7 @@ New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' | Out-Null
 Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' DisablePrivacyExperience 1
 New-Item -Force 'HKCU:\Software\Microsoft\Terminal Server Client' | Out-Null
 Set-ItemProperty 'HKCU:\Software\Microsoft\Terminal Server Client' AuthenticationLevelOverride 0
+Set-ItemProperty 'HKCU:\Software\Microsoft\Terminal Server Client' RdpLaunchConsentAccepted 1
 Start-Service TermService
 # The password in the form that only this user on this machine can read.
 @"
@@ -86,10 +105,11 @@ desktopheight:i:700
 foreach ($round in 1..$Rounds) {
     $window = Start-Process mstsc.exe -ArgumentList 'C:\probe\person.rdp' -PassThru
     $log = "C:\probe\out\inside-$round.log"
-    $until = (Get-Date).AddSeconds(100)
+    # The first login makes the profile of the person and runs the tests.
+    $until = (Get-Date).AddSeconds($(if ($round -eq 1) { 300 } else { 150 }))
     $shots = 0
     while (-not ((Test-Path $log) -and (Select-String -Quiet 'done' $log))) {
-        if ((Get-Date) -gt $until) { "login $round did not finish"; query user; break }
+        if ((Get-Date) -gt $until) { Shot "login-$round-end"; query user; Get-Content C:\probe\out\*.log -ErrorAction SilentlyContinue; throw "login $round did not finish" }
         Start-Sleep 3
         $shots += 1
         if ($shots -in 1, 2, 4, 8, 16) { Shot "login-$round-$shots" }

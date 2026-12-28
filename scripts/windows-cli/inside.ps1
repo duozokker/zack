@@ -23,6 +23,9 @@ if ($round -eq 1) {
     check 'the tests pass for a person without rights' ($LASTEXITCODE -eq 0)
     say (& C:\probe\cli_flows.exe --ignored a_person_who_exists_only | Out-String)
     check 'signed in, and the listener runs' ((helpers).Count -eq 1)
+    # The documentation says that a line at login may have 260 characters.
+    $long = "conhost.exe --headless powershell.exe -NoProfile -Command Set-Content '$env:USERPROFILE\long.txt' '$('0' * 300)'"
+    New-ItemProperty $run -Name 'Long line' -Value $long -Force | Out-Null
     # The runner itself holds this pipe, made by another user.
     try {
         $pipe = New-Object IO.Pipes.NamedPipeClientStream '.', (Get-Content C:\probe\foreign.txt), 'InOut'
@@ -57,6 +60,8 @@ public class Seen {
     check "no window of Zack: $($consoles -join '; ')" (-not ($consoles | Where-Object { $_ -match 'zack|conhost' }) -and $consoles.Count -le 1)
 }
 if ($round -eq 2) {
+    say "a line of more than 260 characters runs at login: $(Test-Path "$env:USERPROFILE\long.txt")"
+    Remove-ItemProperty $run -Name 'Long line'
     $first = helpers
     check "one listener came with the login: $($first.ProcessId)" ($first.Count -eq 1)
     check 'it answers, and a second start is harmless' ((status).pid -eq $first.ProcessId -and (helpers).Count -eq 1)

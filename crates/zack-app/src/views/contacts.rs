@@ -1,6 +1,6 @@
 //! Contacts of a project: one line to add, a list or a board by stage, and the drawer of one contact.
 use super::inspector::{drawer, line, prop_chip, section};
-use super::issues::{Head, blank_card, clamp, columns, title_width};
+use super::issues::{Head, ROOMY, TIGHT, blank_card, clamp, columns, layouts, title_width};
 use super::widgets::*;
 use crate::icons;
 use crate::model::*;
@@ -17,7 +17,9 @@ fn act(a: ContactAct) -> Act {
 }
 
 /// The end of the project's header. Without a contact there is only the menu that leads to the first.
-pub fn header_end(s: &State, p: &Project, head: El) -> El {
+/// `width` is what the header has. Beside an open issue with little room only the tab that is on is
+/// named.
+pub fn header_end(s: &State, p: &Project, head: El, width: f32) -> El {
     let t = &s.t;
     let on = s.contacts.on;
     if !on && !s.db.contacts.iter().any(|c| c.project == p.id) {
@@ -30,12 +32,11 @@ pub fn header_end(s: &State, p: &Project, head: El) -> El {
         return head.child(gap()).child(menu.key("project-menu"));
     }
     let tab = |name: &str, x: bool| (name.to_string(), on == x, act(ContactAct::Tab(x)));
-    let head = head
-        .children(tab_strip(
-            t,
-            vec![tab("Issues", false), tab("Contacts", true)],
-        ))
-        .child(gap());
+    let mut tabs = vec![tab("Issues", false), tab("Contacts", true)];
+    if s.open.is_some() && width < TIGHT {
+        tabs.retain(|x| x.1);
+    }
+    let head = head.children(tab_strip(t, tabs, f32::MAX)).child(gap());
     if !on {
         return head;
     }
@@ -45,14 +46,11 @@ pub fn header_end(s: &State, p: &Project, head: El) -> El {
         let a = act(ContactAct::Board(board));
         (Some(ic(i, 14.0, c)), name.to_string(), now, a)
     };
-    head.child(segment(
-        t,
-        "Layout",
-        vec![
-            part(&icons::LIST, "List", false),
-            part(&icons::BOARD, "Board", true),
-        ],
-    ))
+    let parts = vec![
+        part(&icons::LIST, "List", false),
+        part(&icons::BOARD, "Board", true),
+    ];
+    head.children(layouts(s, width < ROOMY, parts))
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
@@ -61,11 +59,13 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
         let hint = "Type a name above, or paste a line from an email.";
         scroll("contacts").child(empty(&s.t, "No contacts yet", hint, None))
     } else if s.contacts.board {
-        board(s, room.width, lists)
+        board(s, room.list(), lists)
     } else {
-        list(s, cx, lists)
+        list(s, cx, lists, room.list())
     };
-    let mut e = col().grow(1.0).min_h(0.0).child(add_line(s)).child(body);
+    let add = add_line(s, room.list()).mr(room.covered);
+    let body = body.mr(room.covered);
+    let mut e = col().grow(1.0).min_h(0.0).child(add).child(body);
     if let Some(c) = s.contacts.open.as_ref().and_then(|id| s.db.contact(id)) {
         e = e.child(contact(s, c));
     }
@@ -73,12 +73,17 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
 }
 
 /// One line of typing adds a contact, several pasted ones add one each.
-fn add_line(s: &State) -> El {
+fn add_line(s: &State, width: f32) -> El {
     let t = &s.t;
+    let hint = if width < TIGHT {
+        "Add a contact"
+    } else {
+        "Add a contact: name, email, phone"
+    };
     let input = text_input(&s.contacts.add, BODY)
         .key("contact-add")
         .label("Add a contact")
-        .placeholder("Add a contact: name, email, phone", t.ink3)
+        .placeholder(hint, t.ink3)
         .color(t.ink)
         .wrap()
         .max_h(160.0)
@@ -142,7 +147,7 @@ fn rows(
     )
 }
 
-fn list(s: &State, cx: &mut Cx<State>, lists: [Rows; 5]) -> El {
+fn list(s: &State, cx: &mut Cx<State>, lists: [Rows; 5], width: f32) -> El {
     let groups = Stage::ALL.into_iter().zip(lists).filter_map(|(stage, l)| {
         if l.is_empty() {
             return None;
@@ -151,7 +156,9 @@ fn list(s: &State, cx: &mut Cx<State>, lists: [Rows; 5]) -> El {
         let head = stage_head(&s.t, stage, l.len()).group(s, cx, BAR, 16.0, folded);
         let mut g = col().key(format!("contacts-{stage:?}")).child(head);
         if !folded {
-            g = g.child(rows(l, 36.0, contact_row));
+            g = g.child(rows(l, 36.0, move |s, c, next| {
+                contact_row(s, c, next, width >= TIGHT)
+            }));
         }
         Some(g)
     });
@@ -169,6 +176,7 @@ fn step(s: &State, c: &Contact, i: &Issue, style: TextStyle) -> El {
     let mut e = row()
         .gap(8.0)
         .min_w(0.0)
+        .shrink()
         .items_center()
         .child(issue_ring(t, i))
         .child(cut(step_title(c, &i.title), style, t.ink2));
@@ -212,7 +220,8 @@ fn lock(s: &State, c: &Contact) -> Option<El> {
     })
 }
 
-fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
+/// Only a `wide` row says more than who it is.
+fn contact_row(s: &State, c: &Contact, next: Option<&Issue>, wide: bool) -> El {
     let t = &s.t;
     let cur = s.contacts.cur == c.id;
     let mut e = row()
@@ -233,17 +242,18 @@ fn contact_row(s: &State, c: &Contact, next: Option<&Issue>) -> El {
         who = who.child(cut(&c.company, BODY, t.ink3));
     }
     // The names stand under the name of their stage.
-    let mut e = e
-        .child(el().w(16.0))
-        .child(who)
-        .child(half().children(next.map(|i| step(s, c, i, BODY))))
-        .child(badge(s, &c.owner))
-        .child(
-            row()
-                .w(34.0)
-                .justify_end()
-                .child(txt(&c.up, num(META), t.ink3)),
-        );
+    let mut e = e.child(el().w(16.0)).child(who);
+    if wide {
+        e = e
+            .child(half().children(next.map(|i| step(s, c, i, BODY))))
+            .child(badge(s, &c.owner))
+            .child(
+                row()
+                    .w(34.0)
+                    .justify_end()
+                    .child(txt(&c.up, num(META), t.ink3)),
+            );
+    }
     if cur {
         // Last and with a key, so the rest of the row keeps its place and its identity.
         e = e.child(tick(t).key("tick"));

@@ -19,6 +19,8 @@ pub const CLOSE_FILE: &str = "chmod 600";
 /// How std says that a program ended with a number.
 pub const ENDED: &str = "exit status: ";
 /// What a program that nobody asked anything of has for a home.
+/// The first process of all, which runs as long as the system.
+pub const FIRST: u32 = 1;
 pub const HOME: &str = "HOME";
 
 pub fn private_folder(path: &Path) {

@@ -26,12 +26,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component clippy
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
       - run: cargo test --locked -p zack-cli --lib --no-fail-fast
       - run: cargo test --locked -p zack-cli --test cli_flows --no-fail-fast
+        if: ${{ !cancelled() }}
+      # The other lint job never sees the files for Windows.
+      - run: cargo clippy --locked -p zack-cli --all-targets -- -D warnings
         if: ${{ !cancelled() }}
       # A person without an administrator, who signs in three times.
       - name: What a login starts

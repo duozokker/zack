@@ -9,7 +9,7 @@ use rune::{Cx, El, col, el, row};
 pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     let t = &s.t;
     let my = s.screen == Screen::My;
-    let tabs = if my {
+    let mut tabs = if my {
         vec![]
     } else {
         ["All", "Active"]
@@ -20,7 +20,15 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
             .collect()
     };
     let mut tools = vec![];
-    if !my {
+    // Beside an open issue the names come first, and in little room only the view that is on. Alone
+    // the list keeps all of its views and its layouts, however small the window or large the zoom.
+    let tight = room.list() < if my { TIGHT } else { ROOMY };
+    if room.covered > 0.0 && room.list() < TIGHT {
+        tabs.retain(|x: &(String, bool, Act)| x.1);
+    }
+    if !my && tight {
+        tools.push(icon_button(t, &icons::FILTER, "Filter", Act::FilterMenu).key("filter"));
+    } else if !my {
         tools.push(
             button(
                 t,
@@ -42,40 +50,44 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
             Act::Board(board),
         )
     };
-    tools.push(segment(
-        t,
-        "Layout",
-        vec![
-            part(&icons::LIST, "List", false),
-            part(&icons::BOARD, "Board", true),
-        ],
-    ));
-    let mut e = col().grow(1.0).min_h(0.0).child(header(
-        t,
-        if my { "My Issues" } else { "All Issues" },
-        tabs,
-        tools,
-    ));
+    let parts = vec![
+        part(&icons::LIST, "List", false),
+        part(&icons::BOARD, "Board", true),
+    ];
+    tools.extend(layouts(s, tight, parts));
+    let title = if my { "My Issues" } else { "All Issues" };
+    // Beside the views stand the title, a divider, the tools and the space between them.
+    let beside = match (tight, s.open.is_some()) {
+        (false, _) => 390.0,
+        (true, false) => 240.0,
+        (true, true) => 180.0,
+    };
+    let left = room.list() - beside;
+    let head = header_in(t, title, tabs, tools, left).pr(10.0 + room.covered);
+    let mut e = col().grow(1.0).min_h(0.0).child(head);
     let saved = s.db.views.iter().any(|v| v.filter == s.filter);
     if !my && !s.filter.is_empty() && !saved {
         e = e.child(
             row()
-                .h(40.0)
+                .min_h(40.0)
+                .py(6.0)
                 .pl(16.0)
-                .pr(10.0)
+                .pr(10.0 + room.covered)
                 .gap(6.0)
+                .flex_wrap()
                 .items_center()
                 .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
                 .children(s.filter_parts().into_iter().map(|(name, rest)| {
                     let chip = row()
                         .h(22.0)
+                        .max_w_full()
                         .px(8.0)
                         .gap(5.0)
                         .items_center()
                         .radius(11.0)
                         .border(1.0, t.line2)
                         .hover_fill(t.hover)
-                        .child(txt(&name, META, t.ink2))
+                        .child(cut(&name, META, t.ink2))
                         .child(ic(&icons::X, 12.0, t.ink2));
                     let chip = chip.role("button").label(format!("Remove filter {name}"));
                     focusable(chip.on_press(on(Act::SetFilter(rest))), t)
@@ -89,13 +101,14 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
         );
     }
     e = e.child(if s.board {
-        board(s, room.width)
+        board(s, room.list()).mr(room.covered)
     } else {
         scroll("issues")
             .role("listbox")
             .label("Issues")
+            .mr(room.covered)
             .pb(72.0)
-            .child(groups(s, cx))
+            .child(groups(s, cx, room.list()))
     });
     if !s.sel.is_empty() {
         e = e.child(capsule(s));
@@ -103,11 +116,29 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     e
 }
 
+/// List or board. With little room only their icons, and beside an open issue its names come first.
+pub(super) fn layouts(
+    s: &State,
+    tight: bool,
+    parts: Vec<(Option<El>, String, bool, Act)>,
+) -> Option<El> {
+    match (tight, s.open.is_some()) {
+        (false, _) => Some(segment(&s.t, "Layout", parts)),
+        (true, false) => Some(segment_icons(&s.t, "Layout", parts)),
+        (true, true) => None,
+    }
+}
+
 /// Where the lists start below the window's top: the panel's margin and its header.
 const BAR: f32 = 52.0;
 
-/// Grouped rows, used by the issue lists, project pages and cycles.
-pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
+/// Below this a row has no room for its labels, its pull request and its project.
+pub(super) const ROOMY: f32 = 640.0;
+/// Below this a list shows what is what and nothing else.
+pub(super) const TIGHT: f32 = 420.0;
+
+/// Grouped rows, used by the issue lists, project pages and cycles. `width` is what they have.
+pub fn groups(s: &State, cx: &mut Cx<State>, width: f32) -> El {
     let t = &s.t;
     let pool = s.pool();
     if pool.is_empty() {
@@ -134,7 +165,7 @@ pub fn groups(s: &State, cx: &mut Cx<State>) -> El {
         let head = head.group(s, cx, BAR, 40.0, folded);
         let mut g = col().key(format!("g-{st:?}")).child(head);
         if !folded {
-            g = g.children(list.into_iter().map(|i| issue_row(s, i)));
+            g = g.children(list.into_iter().map(|i| issue_row(s, i, width)));
         }
         Some(g)
     }))
@@ -246,7 +277,12 @@ fn open(id: String) -> impl Fn(&mut State, &mut rune::Tx) + 'static {
         } else {
             Act::Open(id.clone())
         };
+        let alone = s.open.is_none();
         s.run(act, tx);
+        if alone && s.open.is_some() {
+            // The list gets narrower and what stands above it higher. The row stays in sight.
+            tx.scroll_into_view(format!("row-{id}"));
+        }
     }
 }
 
@@ -285,7 +321,7 @@ fn pick_corner(s: &State, i: &Issue) -> El {
         .size(28.0, 28.0)
         .justify_center()
 }
-pub fn issue_row(s: &State, i: &Issue) -> El {
+pub fn issue_row(s: &State, i: &Issue, width: f32) -> El {
     let t = &s.t;
     let (cur, sel) = (s.cur == i.id, s.sel.contains(&i.id));
     let done = i.st == St::Done;
@@ -317,19 +353,22 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
                 .child(number(t, i, META, t.ink3)),
         )
         .child(cut(&i.title, style, ink));
-    if i.draft {
-        e = e.child(txt(format!("by {}", s.db.name(&i.who)), META, t.ink3));
+    let roomy = width >= ROOMY;
+    // The dashed frame still says that it is a draft. The open issue has the button as well.
+    let tight = width < TIGHT;
+    if i.draft && !tight {
+        e = e.child(cut(format!("by {}", s.db.name(&i.who)), META, t.ink3));
     }
     e = e.child(gap());
-    if i.draft {
+    if i.draft && !tight {
         e = e.child(approve(s, i));
-    } else {
-        e = e.children(i.labels.iter().map(|l| tag(t, l)));
+    } else if roomy {
+        e = e.children(i.labels.iter().map(|l| tag(t, l).max_w(120.0)));
     }
-    if let Some((n, st)) = i.pr {
+    if let Some((n, st)) = i.pr.filter(|_| roomy) {
         e = e.child(pr_chip(t, n, st, false));
     }
-    if s.screen != Screen::Projects || s.proj.is_none() {
+    if roomy && (s.screen != Screen::Projects || s.proj.is_none()) {
         let p = s.db.project(&i.project);
         let mut c = row().w(92.0).gap(7.0).items_center();
         if let Some(p) = p {
@@ -337,12 +376,14 @@ pub fn issue_row(s: &State, i: &Issue) -> El {
         }
         e = e.child(c);
     }
-    e = e.child(prio(t, i.prio)).child(badge(s, &i.who)).child(
-        row()
-            .w(34.0)
-            .justify_end()
-            .child(txt(&i.up, num(META), t.ink3)),
-    );
+    if !tight {
+        e = e.child(prio(t, i.prio)).child(badge(s, &i.who)).child(
+            row()
+                .w(34.0)
+                .justify_end()
+                .child(txt(&i.up, num(META), t.ink3)),
+        );
+    }
     if i.draft {
         e = e.child(
             dashed(s)

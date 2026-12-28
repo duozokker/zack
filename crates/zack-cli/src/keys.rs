@@ -132,6 +132,10 @@ pub fn read_pipe(input: impl Read) -> Result<Zeroizing<Vec<u8>>> {
         .take(limit as u64)
         .read_to_end(&mut bytes)
         .at("stdin")?;
+    // PowerShell can put this mark before everything that it hands to a program.
+    if cfg!(windows) && bytes.starts_with("\u{feff}".as_bytes()) {
+        bytes.drain(..3);
+    }
     if bytes.iter().filter(|b| **b == b'\n').count() == 1 && bytes.ends_with(b"\n") {
         bytes.pop();
         if bytes.ends_with(b"\r") {

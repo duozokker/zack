@@ -55,9 +55,7 @@ pub enum Make {
 pub fn entry_name(name: &OsStr) -> io::Result<Vec<u16>> {
     let wide: Vec<u16> = name.encode_wide().collect();
     let odd = |c: &u16| *c < 32 || u8::try_from(*c).is_ok_and(|c| br#"<>:"/\|?*"#.contains(&c));
-    let end = wide
-        .last()
-        .is_none_or(|c| [b'.', b' '].map(u16::from).contains(c));
+    let end = wide.last().is_none_or(|c| b". ".map(u16::from).contains(c));
     let stem = name.to_string_lossy().to_ascii_uppercase();
     let stem = stem.split('.').next().unwrap_or_default().trim_end();
     let device = ["CON", "PRN", "AUX", "NUL"].contains(&stem)

@@ -153,13 +153,15 @@ pub fn view(s: &State) -> El {
     let label = format!("{} {}", i.number(), i.title);
     drawer(s, "inspector", label, [head, body, foot])
 }
+/// Width of the panel.
+pub(super) const DRAWER: f32 = 480.0;
 /// The panel over the right side of a list, with its header, its scrolling body and its foot.
 pub(super) fn drawer(s: &State, key: &'static str, label: String, parts: [El; 3]) -> El {
     let t = &s.t;
     let mut e = col()
         .key(key)
         .pin(None, Some(0.0), Some(0.0), Some(0.0))
-        .w(480.0)
+        .w(DRAWER)
         .max_w_full()
         .fill(t.drawer)
         .border_sides([0.0, 0.0, 0.0, 1.0], t.line2)

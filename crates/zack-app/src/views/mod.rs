@@ -75,16 +75,27 @@ pub struct Room {
     pub height: f32,
     /// Height of the whole window.
     pub window: f32,
+    /// How much of the right side lies under the panel of an open issue or contact.
+    pub covered: f32,
 }
 impl Room {
+    /// The width a list has left. It ends where the panel over it begins.
+    pub fn list(&self) -> f32 {
+        self.width - self.covered
+    }
     fn new(s: &State, (width, height): (f32, f32), f: Frame) -> Self {
         let side = if rail(s, width) { f.rail } else { SIDEBAR };
         // The panel's margin on the right, and its border.
         let inner = width - side - 8.0 - 2.0;
+        let contact = s.contacts.open.as_ref().filter(|_| s.on_contacts());
+        let contact = contact.is_some_and(|id| s.db.contact(id).is_some());
+        // With less left than this no list can be read beside the panel, so it stays whole below it.
+        let beside = (s.open.is_some() || contact) && inner - inspector::DRAWER >= 200.0;
         Self {
             width: inner,
             height: height - f.down - f.top - 8.0 - 2.0 - notices_height(s, inner + 2.0),
             window: height,
+            covered: if beside { inspector::DRAWER } else { 0.0 },
         }
     }
 }

@@ -570,7 +570,9 @@ mod tests {
             &[],
         );
         assert_eq!(terms.trouble(), None);
-        let kept = "--disallowedTools Bash Edit --tools  --add-dir /work/../b --model opus";
+        let dir = Path::new("/work").join("../b");
+        let dir = dir.display();
+        let kept = format!("--disallowedTools Bash Edit --tools  --add-dir {dir} --model opus");
         assert_eq!(terms.args.join(" "), kept);
         // The first words of the person are none of its limits.
         assert_eq!(

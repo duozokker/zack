@@ -1,7 +1,8 @@
 //! What starts the listener at sign-in: a line in the `Run` key of this user. It needs no
 //! administrator, and a person finds it in the Task Manager under Startup and can switch it off
 //! there. Windows notes that elsewhere, and nothing here touches that note. A program for the
-//! console would open a window at sign-in, so `conhost` gives it one that nobody sees.
+//! console would open a window at sign-in. The app starts it without one, and then the Task Manager
+//! calls it Zack. Where the command came alone, `conhost` gives it a window that nobody sees.
 //!
 //! Windows knows nothing of a crash, so `keep` looks after the listener.
 use super::{
@@ -174,17 +175,24 @@ fn quoted(arg: &str) -> String {
     format!("\"{arg}{}\"", r"\".repeat(end))
 }
 fn login_line(root: &Path, id: &str, exe: &Path) -> Result<String> {
-    let paths = [exe.to_str(), root.to_str()];
-    let [Some(exe), Some(root)] = paths else {
+    let app = exe.with_file_name("zack-app.exe");
+    let paths = [exe.to_str(), root.to_str(), app.to_str()];
+    let [Some(exe), Some(root), Some(beside)] = paths else {
         return Err(Error::invalid(
             "The start at sign-in needs paths of whole characters.",
         ));
     };
+    let quiet = match app.is_file() {
+        true => format!("{} --listener", quoted(beside)),
+        false => {
+            let console = system("conhost.exe");
+            let console = quoted(&console.to_string_lossy());
+            format!("{console} --headless {}", quoted(exe))
+        }
+    };
+    let root = quoted(root);
     Ok(format!(
-        "{} --headless {} --profile {id} daemon --foreground --keep {}",
-        quoted(&system("conhost.exe").to_string_lossy()),
-        quoted(exe),
-        quoted(root)
+        "{quiet} --profile {id} daemon --foreground --keep {root}"
     ))
 }
 /// Runs the listener and starts it again after a crash. Its sign-in has ended, somebody stopped it
@@ -251,6 +259,14 @@ mod tests {
         let (exe, root) = (Path::new(r"C:\Jörg & Co\zack.exe"), Path::new(r"D:\"));
         let line = login_line(root, "p-0a1b2c3d", exe).unwrap();
         let end = r#"conhost.exe" --headless "C:\Jörg & Co\zack.exe" --profile p-0a1b2c3d daemon --foreground --keep "D:\\""#;
+        assert!(line.ends_with(end), "{line}");
+        let dir = std::env::temp_dir().join(format!("zack-line-{}", zack_proto::Id::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("zack-app.exe"), "").unwrap();
+        let line = login_line(root, "p-0a1b2c3d", &dir.join("zack.exe")).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let end =
+            r#"zack-app.exe" --listener --profile p-0a1b2c3d daemon --foreground --keep "D:\\""#;
         assert!(line.ends_with(end), "{line}");
         assert_eq!(
             service_id(Path::new(r"C:\x\listener-p-0a1b2c3d.txt")).as_deref(),

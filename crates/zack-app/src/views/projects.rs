@@ -1,6 +1,6 @@
 //! Projects: overview, roadmap, cycles, project page. Also the list of saved views.
 use super::contacts;
-use super::issues::{capsule, groups};
+use super::issues::{TIGHT, capsule, groups};
 use super::widgets::*;
 use crate::icons;
 use crate::model::*;
@@ -16,7 +16,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     if s.db.cycle.is_some() {
         tabs.push(("Cycles", PTab::Cycles));
     }
-    let tabs = tabs
+    let mut tabs: Vec<_> = tabs
         .into_iter()
         .map(|(l, v)| (l.to_string(), s.ptab == v, Act::ProjectTab(v)))
         .collect();
@@ -28,14 +28,25 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
         "",
         Act::NewProject,
     );
+    // Of the three only the cycle is a list that goes on beside an open issue.
+    let covered = match s.ptab {
+        PTab::Cycles => room.covered,
+        _ => 0.0,
+    };
+    let tight = covered > 0.0 && room.list() < TIGHT;
+    let new = (!tight).then_some(new);
+    if tight {
+        tabs.retain(|x: &(String, bool, Act)| x.1);
+    }
+    let head = header(t, "Projects", tabs, new.into_iter().collect());
     col()
         .grow(1.0)
         .min_h(0.0)
-        .child(header(t, "Projects", tabs, vec![new]))
+        .child(head.pr(10.0 + covered))
         .child(match s.ptab {
             PTab::Overview => overview(s),
-            PTab::Roadmap => roadmap(s),
-            PTab::Cycles => cycles(s, cx),
+            PTab::Roadmap => roadmap(s, room.width),
+            PTab::Cycles => cycles(s, cx, room),
         })
         .children((!s.sel.is_empty()).then(|| capsule(s)))
 }
@@ -125,6 +136,9 @@ const MARK: f32 = 12.0;
 const PROJECT_W: f32 = 136.0;
 const HEALTH_W: f32 = 84.0;
 const NEXT_W: f32 = 156.0;
+const CHART_W: f32 = 380.0;
+/// Day and month of today.
+const TODAY_W: f32 = 44.0;
 
 /// Name above date, always in the same column, so the axis carries marks and nothing else.
 fn next_milestone(s: &State, p: &Project, next: Option<&Milestone>) -> El {
@@ -146,7 +160,7 @@ fn next_milestone(s: &State, p: &Project, next: Option<&Milestone>) -> El {
     e.child(cut(&m.name, BODY, t.ink)).child(date)
 }
 
-fn roadmap(s: &State) -> El {
+fn roadmap(s: &State, width: f32) -> El {
     let t = &s.t;
     let tl = &s.db.timeline;
     let span = tl.span.max(1) as f32;
@@ -199,23 +213,32 @@ fn roadmap(s: &State) -> El {
     let mut chart = el()
         .key("chart")
         .grow(1.0)
-        .min_w(380.0)
+        .min_w(CHART_W)
         .h(32.0 + ROW_H * s.db.projects.len() as f32)
         .clip_x();
+    // Today stands left of its line, or right of it when the month has just begun, so it never
+    // covers the month before or after. It names its own month, whose name goes where it would touch.
+    let wide = (width - 32.0 - PROJECT_W - HEALTH_W - NEXT_W).max(CHART_W);
+    let month = tl.months.iter().map(|m| m.1).filter(|d| *d <= tl.today);
+    let month = month.max();
+    let since = x(tl.today - month.unwrap_or(0)) * wide;
+    let left = since >= TODAY_W - 8.0;
+    let room = left && since >= 2.0 * TODAY_W;
     for (name, d) in &tl.months {
-        chart = chart
-            .child(
+        if room || Some(*d) != month {
+            chart = chart.child(
                 txt(name, META, t.ink3)
                     .pin(None, Some(6.0), None, None)
                     .left_frac(x(*d))
                     .ml(8.0),
-            )
-            .child(
-                el().pin(None, Some(32.0), None, Some(0.0))
-                    .left_frac(x(*d))
-                    .w(1.0)
-                    .fill(t.line),
             );
+        }
+        chart = chart.child(
+            el().pin(None, Some(32.0), None, Some(0.0))
+                .left_frac(x(*d))
+                .w(1.0)
+                .fill(t.line),
+        );
     }
     for (n, p) in s.db.projects.iter().enumerate() {
         let top = 32.0 + ROW_H * n as f32;
@@ -290,14 +313,11 @@ fn roadmap(s: &State) -> El {
             row()
                 .pin(None, Some(5.0), None, None)
                 .left_frac(x(tl.today))
-                // Wide enough to cover a month name it would otherwise cut.
-                .ml(-66.0)
-                .w(62.0)
+                .ml(if left { -4.0 - TODAY_W } else { 4.0 })
+                .w(TODAY_W)
                 .h(20.0)
                 .items_center()
-                .justify_end()
-                .radius(4.0)
-                .fill(t.panel_solid)
+                .child(gap().grow(if left { 1.0 } else { 0.0 }))
                 .child(txt(&tl.today_label, num(META_M), t.ink)),
         );
     let key = |g: El, l: &str| {
@@ -329,7 +349,7 @@ fn roadmap(s: &State) -> El {
 
 // ── Cycles ─────────────────────────────────────────────────────────────────
 
-fn cycles(s: &State, cx: &mut Cx<State>) -> El {
+fn cycles(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     let t = &s.t;
     let Some(c) = &s.db.cycle else {
         return empty(t, "No cycle is running", "", None);
@@ -339,16 +359,19 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
     let (done, work) = (n(St::Done), n(St::Working));
     let rest = (pool.len() as f32 - done - work).max(0.0);
     let part = |share: f32, c| el().h(6.0).w(0.0).grow(share).fill(c);
+    // Beside a panel in a small window how far it is matters more than its days.
+    let tight = room.list() < TIGHT;
+    let days = (!tight).then(|| cut(format!("{}, {}", c.dates, c.note), num(BODY), t.ink3));
     let head = col()
-        .px(24.0)
+        .px(if tight { 16.0 } else { 24.0 })
         .pt(24.0)
         .pb(16.0)
         .child(
             row()
                 .gap(8.0)
                 .items_center()
-                .child(txt(&c.name, LEAD.lh(20.0), t.ink))
-                .child(txt(format!("{}, {}", c.dates, c.note), num(BODY), t.ink3))
+                .child(cut(&c.name, LEAD.lh(20.0), t.ink))
+                .children(days)
                 .child(gap())
                 .child(txt(
                     format!("{} of {} done", done as usize, pool.len()),
@@ -370,7 +393,11 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
                         .map(|(v, c)| part(v, c)),
                 ),
         );
-    let mut e = scroll("cycles").pb(48.0).child(head).child(groups(s, cx));
+    let mut e = scroll("cycles")
+        .mr(room.covered)
+        .pb(48.0)
+        .child(head)
+        .child(groups(s, cx, room.list()));
     if !s.db.earlier.is_empty() {
         e = e.child(
             row()
@@ -387,8 +414,8 @@ fn cycles(s: &State, cx: &mut Cx<State>) -> El {
             .px(16.0)
             .gap(10.0)
             .items_center()
-            .child(txt(&c.name, MEDIUM, t.ink))
-            .child(txt(&c.dates, num(BODY), t.ink3))
+            .child(cut(&c.name, MEDIUM, t.ink))
+            .children((!tight).then(|| cut(&c.dates, num(BODY), t.ink3)))
             .child(gap())
             .child(txt(&c.note, num(BODY), t.ink3))
     }))
@@ -418,7 +445,9 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
         .child(txt("/", BODY, t.ink3))
         .child(bead(t, p.bead))
         .child(cut(&p.name, BOLD, t.ink));
-    let top = contacts::header_end(s, p, top);
+    // The panel of an issue covers the header as well, that of a contact begins below it.
+    let covered = if s.open.is_some() { room.covered } else { 0.0 };
+    let top = contacts::header_end(s, p, top, room.width - covered).pr(10.0 + covered);
     if s.contacts.on {
         return col()
             .grow(1.0)
@@ -431,7 +460,7 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
         .gap(20.0)
         .mt(20.0)
         .items_center()
-        .child(segment(t, "Health", health))
+        .child(segments(t, "Health", health))
         .child(
             row()
                 .gap(8.0)
@@ -442,9 +471,10 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
         .child(
             row()
                 .gap(8.0)
+                .max_w_full()
                 .items_center()
                 .child(badge(s, &p.lead))
-                .child(txt(s.db.name(&p.lead), BODY, t.ink)),
+                .child(cut(s.db.name(&p.lead), BODY, t.ink)),
         )
         .child(
             row()
@@ -464,10 +494,10 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
     let mut inner = col()
         .w_full()
         .max_w(824.0)
-        .px(32.0)
+        .px(if room.list() < TIGHT { 16.0 } else { 32.0 })
         .pt(28.0)
         .pb(20.0)
-        .child(txt(&p.name, TITLE, t.ink).role("heading"))
+        .child(para(&p.name, TITLE, t.ink).role("heading"))
         .child(para(&p.goal, CONTEXT, t.ink2).mt(4.0))
         .child(facts);
     if !p.ms.is_empty() {
@@ -489,7 +519,7 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
                         .gap(8.0)
                         .items_center()
                         .child(diamond(t, past && !late, 12.0))
-                        .child(txt(
+                        .child(cut(
                             &m.name,
                             BODY,
                             if past && !late { t.ink3 } else { t.ink },
@@ -517,16 +547,14 @@ fn page(s: &State, p: &Project, cx: &mut Cx<State>, room: super::Room) -> El {
         .child(top)
         .child(
             scroll(&format!("project-{}", p.id))
+                .mr(room.covered)
                 .items_center()
                 .child(inner)
-                .child(
-                    col()
-                        .w_full()
-                        .max_w(824.0)
-                        .px(16.0)
-                        .pb(64.0)
-                        .child(groups(s, cx)),
-                ),
+                .child(col().w_full().max_w(824.0).px(16.0).pb(64.0).child(groups(
+                    s,
+                    cx,
+                    room.list().min(824.0) - 32.0,
+                ))),
         )
         .children((!s.sel.is_empty()).then(|| capsule(s)))
 }
