@@ -55,7 +55,7 @@ impl Kind {
             Kind::Overlap => "Words lie over words or controls",
             Kind::NoRoom => "Content has no room left",
             Kind::Cut => "Words are cut without an ellipsis",
-            Kind::Spill => "Words stick out of their card",
+            Kind::Spill => "Words or boxes stick out of their card",
             Kind::SmallTarget => "A click target is under 24 px",
         }
     }
@@ -448,6 +448,51 @@ impl Page<'_> {
             }
         }
     }
+    /// Bordered, or filled with round corners: a person sees where it ends.
+    fn boxed(&self, i: usize) -> bool {
+        let e = &self.all[i];
+        e.border_color.is_some() || e.effective_fill.is_some() && e.radius > 0.0
+    }
+
+    /// A box wider than the card it sits in, such as a row of buttons hanging over its edge. A card
+    /// that clips takes the rest away instead, which the other checks see.
+    fn boxes(&self, out: &mut Vec<Finding>) {
+        for i in 0..self.all.len() {
+            let [x, _, w, h] = self.all[i].rect;
+            // Dots and small badges hang over an edge on purpose.
+            if self.gone(i) || !self.boxed(i) || w < 16.0 || h < 16.0 {
+                continue;
+            }
+            let Some(p) = self.up(i).find(|&p| self.boxed(p) || self.all[p].clips) else {
+                continue;
+            };
+            let card = &self.all[p];
+            let scrolls = self
+                .up(i)
+                .take_while(|&q| q != p)
+                .chain([p])
+                .any(|q| self.all[q].scroll_axes[0]);
+            if card.clips || scrolls || self.layer(i) != self.layer(p) {
+                continue;
+            }
+            let b = edges(card.rect);
+            let out_by = (b[0] - x).max(x + w - b[2]);
+            if out_by > 2.0 * SLACK {
+                out.push(Finding {
+                    kind: Kind::Spill,
+                    cause: self.name(i),
+                    what: format!(
+                        "the {} sticks {:.0} px out of {}",
+                        self.said(i),
+                        out_by * self.w.zoom,
+                        self.holder(p)
+                    ),
+                    px: out_by * self.w.zoom,
+                });
+            }
+        }
+    }
+
     /// The element around, in words.
     fn holder(&self, p: usize) -> String {
         match self.all[p].key.as_deref() {
@@ -740,6 +785,7 @@ pub fn check<S: 'static>(rt: &Runtime<S>, w: Window) -> Vec<Finding> {
     let page = Page { all, paths, w };
     let mut out = vec![];
     page.texts(&mut out);
+    page.boxes(&mut out);
     page.overlaps(&mut out);
     page.controls(rt, &mut out);
     page.lists(&mut out);

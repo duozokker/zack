@@ -64,7 +64,21 @@ fn view(broken: &bool, _: &mut Cx<bool>) -> El {
         .child(save)
 }
 
-fn found(broken: bool) -> Vec<(Kind, String)> {
+/// A card, and in it a row of choices that is wider than the card when broken.
+fn card(broken: &bool, _: &mut Cx<bool>) -> El {
+    let wide = if *broken { 240.0 } else { 160.0 };
+    col().size(400.0, 300.0).padding(20.0).child(
+        col().key("card").w(200.0).border(1.0, INK).child(
+            row()
+                .size(wide, 28.0)
+                .border(1.0, INK)
+                .role("radiogroup")
+                .label("Access time"),
+        ),
+    )
+}
+
+fn found(view: fn(&bool, &mut Cx<bool>) -> El, broken: bool) -> Vec<(Kind, String)> {
     let mut rt = Runtime::with_text(
         broken,
         view,
@@ -92,8 +106,8 @@ fn found(broken: bool) -> Vec<(Kind, String)> {
 
 #[test]
 fn three_planted_defects_are_named_and_nothing_else() {
-    assert_eq!(found(false), []);
-    let found = found(true);
+    assert_eq!(found(view, false), []);
+    let found = found(view, true);
     let kinds: Vec<Kind> = found.iter().map(|f| f.0).collect();
     assert_eq!(
         kinds,
@@ -103,4 +117,13 @@ fn three_planted_defects_are_named_and_nothing_else() {
     assert!(found[0].1.contains("button “Save”"), "{}", found[0].1);
     assert!(found[1].1.contains("First line") && found[1].1.contains("Second line"));
     assert!(found[2].1.contains("quarterly invoice"), "{}", found[2].1);
+}
+
+#[test]
+fn a_box_wider_than_its_card_is_named() {
+    assert_eq!(found(card, false), []);
+    let found = found(card, true);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].0, Kind::Spill);
+    assert!(found[0].1.contains("Access time"), "{}", found[0].1);
 }

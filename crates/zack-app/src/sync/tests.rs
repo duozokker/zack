@@ -1461,6 +1461,18 @@ fn a_refusal_without_json_closes_the_window_too() {
             device.sign_in(&origin, "new-token");
             round_now(&mut ui);
         } else {
+            // The server hints at a change as soon as the app listens, which starts a second
+            // round. Refused in the middle of it, the window locks before it takes the write.
+            let rounds = || {
+                let f = fake.lock().unwrap();
+                f.seen.iter().filter(|s| s.line.contains(SYNC)).count()
+            };
+            let before = std::cell::Cell::new(0);
+            wait(&mut ui, "the rounds of the start", |_| {
+                std::thread::sleep(Wait::from_millis(100));
+                let now = rounds();
+                before.replace(now) == now && now >= 2
+            });
             if matches!(path, UPDATE | KEY_SET) {
                 // An opaque write response alone cannot establish a refusal.
                 deny(&fake, SYNC, status, body);
