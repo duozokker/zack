@@ -62,7 +62,13 @@ fn keys(s: &mut State, e: &KeyEvent, window: bool, tx: &mut Tx) -> bool {
         },
         Key::Escape if at.is_some() => run(s, Do::Places(false), tx),
         Key::Escape if window => tx.close_window(),
-        _ => return false,
+        // Anything else is typing: the list goes, the key goes on to the field.
+        _ => {
+            if at.is_some() {
+                run(s, Do::Places(false), tx);
+            }
+            return false;
+        }
     }
     true
 }
@@ -76,10 +82,7 @@ fn line(s: &State, window: bool) -> El {
         .placeholder("What needs doing?", t.ink3)
         .color(t.ink)
         .autofocus()
-        .on_edit(|s: &mut State| {
-            s.capture.list = None;
-            &mut s.capture.text
-        })
+        .on_edit(|s: &mut State| &mut s.capture.text)
         .on_key_preview(move |s: &mut State, e: &KeyEvent, tx: &mut Tx| keys(s, e, window, tx));
     let places = s.places();
     let name = places

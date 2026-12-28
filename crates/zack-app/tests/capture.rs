@@ -277,3 +277,15 @@ fn quick_capture_is_a_command_and_says_once_when_its_key_is_taken() {
     s.shortcut_taken();
     assert!(s.toast.is_none());
 }
+
+#[test]
+fn typing_closes_the_list_of_places_and_goes_into_the_line() {
+    let mut ui = Ui::new();
+    ui.capture(Do::Open);
+    ui.keys("Order");
+    ui.key(Key::Tab);
+    assert!(ui.shows("place-0"));
+    ui.keys("s");
+    assert!(!ui.shows("place-0"));
+    assert_eq!(ui.state().capture.text.text, "Orders");
+}
