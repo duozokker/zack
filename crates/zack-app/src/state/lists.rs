@@ -1035,10 +1035,11 @@ impl State {
                 fits.then(|| Act::Assign(ids, w.clone()))
             }
             Part::Project(p) => {
-                let p = d.project(p).filter(|p| !p.archived)?;
-                let saved = self.live.is_none() || p.remote.is_some();
+                let saved = |p: &Project| self.live.is_none() || p.remote.is_some();
+                // Without a name it is the group of those in no project.
+                let fits = p.is_empty() || d.project(p).is_some_and(|p| !p.archived && saved(p));
                 let free = found.iter().all(|i| i.subs.is_empty());
-                (saved && free).then(|| Act::Move(ids, p.id.clone()))
+                (fits && free).then(|| Act::Move(ids, p.clone()))
             }
             Part::Milestone(m) => {
                 let of = |p: &&Project| p.ms.iter().chain(&p.undated).any(|x| x.id == *m);

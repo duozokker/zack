@@ -573,6 +573,22 @@ fn a_row_falls_on_a_project_in_the_sidebar_and_a_card_on_a_column() {
     assert_eq!(todo, ["Z-4", "Z-1", "Z-2"]);
 }
 
+#[test]
+fn a_row_dropped_among_those_without_a_project_leaves_its_project() {
+    let mut s = plain(4);
+    let i = s.db.issues.iter_mut().find(|i| i.id == "Z-4").unwrap();
+    i.project.clear();
+    s.db.derive();
+    how(&mut s, Group::Project, Sort::Priority);
+    let mut ui = Ui::new(s);
+    ui.drop("row-Z-2", "row-Z-4", true);
+    let project = |ui: &Ui, id: &str| ui.s().db.issue(id).unwrap().project.clone();
+    assert_eq!(project(&ui, "Z-2"), "");
+    assert_eq!(project(&ui, "Z-1"), "checkout");
+    ui.run(Act::Undo { sure: false });
+    assert_eq!(project(&ui, "Z-2"), "checkout");
+}
+
 /// What a frame costs while something is in the hand, with fifty issues and with five thousand.
 #[test]
 fn dragging_costs_what_is_on_screen() {

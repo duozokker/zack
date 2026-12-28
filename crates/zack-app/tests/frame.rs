@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 use zack_app::actions::{self, On, Row as Action};
 use zack_app::model::{Db, Filter, Side, St};
-use zack_app::state::{Act, Overlay, Screen, State};
+use zack_app::state::{Act, Overlay, Prop, Screen, State};
 use zack_app::store::{Pending, Row};
 use zack_app::{keys, sync, views};
 
@@ -299,6 +299,77 @@ fn a_move_leaves_nothing_of_the_old_project_behind() {
     assert_eq!(i.cycle, cycle);
     s.apply(Act::Undo { sure: true });
     assert_eq!(s.db.issue(&id).unwrap().milestone, "m-launch");
+}
+
+/// By mouse, by number and with the arrows, one issue and many.
+#[test]
+fn issues_can_leave_their_project() {
+    let env = rune::Env::new(true, 1.0);
+    let mut ui = rune::Runtime::new(State::mock(), views::view, (1440.0, 900.0), env);
+    ui.hooks.on_key_capture = Some(keys::capture);
+    ui.state.apply(Act::Go(Screen::Issues));
+    ui.frame(0.0);
+    let all: Vec<String> = ui
+        .state
+        .order()
+        .iter()
+        .filter_map(|id| ui.state.db.issue(id))
+        .filter(|i| !i.draft && !i.project.is_empty() && i.subs.is_empty())
+        .take(4)
+        .map(|i| i.id.clone())
+        .collect();
+    let i = ui.state.db.issue_mut(&all[0]).unwrap();
+    (i.milestone, i.parent, i.cycle) = ("m-launch".into(), String::new(), String::new());
+    let last = ui.state.db.active().count();
+    assert!(last < 9, "the row has a number");
+    let press = |ui: &mut rune::Runtime<State>, key: rune::Key| {
+        let mods = rune::Mods::default();
+        ui.key(rune::KeyEvent { key, mods });
+        ui.frame(0.2);
+    };
+    for (n, ids) in [&all[..1], &all[1..2], &all[2..]].into_iter().enumerate() {
+        ui.state.apply(Act::IssueMenu(Prop::Project, ids.to_vec()));
+        ui.frame(0.2);
+        ui.frame(0.2);
+        let Some(Overlay::Menu(m)) = &ui.state.ov else {
+            panic!("no menu");
+        };
+        assert_eq!(m.items.len(), last + 1);
+        assert!(!m.items[last].on && m.items[last].text == "No project");
+        match n {
+            0 => {
+                let (x, y) = ui.find(&format!("menu-{last}")).unwrap();
+                ui.pointer_down(x, y);
+                ui.pointer_up(x, y);
+                ui.frame(0.2);
+            }
+            1 => press(&mut ui, rune::Key::Text((last + 1).to_string())),
+            _ => {
+                press(&mut ui, rune::Key::Up);
+                press(&mut ui, rune::Key::Enter);
+            }
+        }
+        for id in ids {
+            let i = ui.state.db.issue(id).unwrap();
+            assert_eq!((&*i.project, &*i.milestone), ("", ""), "{id}");
+        }
+        if n == 0 {
+            let text = &ui.state.toast.as_ref().unwrap().text;
+            let id = &all[0];
+            assert_eq!(
+                *text,
+                format!("{id} taken out of the project, milestone cleared")
+            );
+        }
+    }
+    // The menu ticks it for an issue without a project, and one Undo brings both back.
+    ui.state
+        .apply(Act::IssueMenu(Prop::Project, all[..1].to_vec()));
+    assert!(matches!(&ui.state.ov, Some(Overlay::Menu(m)) if m.sel == last && m.items[last].on));
+    ui.state.apply(Act::CloseOverlay);
+    ui.state.apply(Act::Undo { sure: true });
+    let back = |id: &String| !ui.state.db.issue(id).unwrap().project.is_empty();
+    assert!(all[2..].iter().all(back) && !back(&all[1]));
 }
 
 #[test]

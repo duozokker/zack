@@ -3,7 +3,7 @@
 //! exchanges messages with it and never waits.
 use crate::model::*;
 use crate::state::{Snooze, Token, lists};
-use crate::store::{self, Delta, Identity, Legacy, Pending, Row, Store};
+use crate::store::{self, Delta, Identity, Legacy, Pending, Restored, Row, Store, Was};
 use crate::theme::Bead;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Datelike, Days, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
@@ -573,10 +573,14 @@ struct Worker {
     rejected: Vec<News>,
     /// Server receipts keyed by the exact local write that produced them.
     done: HashMap<String, String>,
+    /// What each of these events changed, to tell whether an undo has anything left to do.
+    was: HashMap<String, Was>,
     uncertain: HashSet<String>,
     // A second command can arrive while the first is already in flight.
     // By object: the revisions our own writes replaced one after the other, and the newest one.
     own_revs: HashMap<String, (Vec<String>, String)>,
+    /// What our own undos put back, by object, with the last revision that did not know of it.
+    restored: HashMap<String, Vec<(u64, Restored)>>,
     // Live metadata from key.list. Never persisted in the replica.
     leases: HashMap<String, Value>,
     vault_open: bool,
@@ -651,8 +655,10 @@ impl Worker {
             deferred: Vec::new(),
             rejected: Vec::new(),
             done: HashMap::new(),
+            was: HashMap::new(),
             uncertain: HashSet::new(),
             own_revs: HashMap::new(),
+            restored: HashMap::new(),
             leases: HashMap::new(),
             vault_open: false,
             leases_dirty: true,
@@ -969,7 +975,7 @@ impl Worker {
             // login was never confirmed for are not on screen, and stay as they are until then.
             match self.confirmed() {
                 Ok(true) => {
-                    self.own_revs.clear();
+                    self.forget_own();
                     if let Err(e) = self.store.refresh_snapshot() {
                         return self.failed(sql(e));
                     }
@@ -1123,7 +1129,12 @@ impl Worker {
                     }
                 };
             }
-            Cmd::Write(mut p, replaces, seen) => {
+            Cmd::Write(mut p, replaces, mut seen) => {
+                if let Some(row) = &mut seen.row
+                    && let Some(back) = self.restored.get(&row.id)
+                {
+                    put_back(row, back);
+                }
                 if let Some(row) = seen.row.as_deref() {
                     complete(&mut p, std::slice::from_ref(row));
                 } else if store::whole(&p.op).is_some() {
@@ -1195,6 +1206,24 @@ impl Worker {
         }
     }
 
+    /// The server starts anew, so its revisions say nothing about ours.
+    fn forget_own(&mut self) {
+        self.own_revs.clear();
+        self.restored.clear();
+    }
+
+    /// Whether an own event changed nothing, or all of it has its old value again.
+    async fn nothing_left(&mut self, event: &Value) -> Res<bool> {
+        let Some(was) = event.as_str().and_then(|e| self.was.get(e)).cloned() else {
+            return Ok(false);
+        };
+        if was.nothing() {
+            return Ok(true);
+        }
+        self.pull().await?;
+        self.store.is_back(&was).map_err(sql)
+    }
+
     async fn flush(&mut self) -> Res<()> {
         // A receipt can atomically enqueue an inverse. Drain it now, even
         // when there is no stream hint to wake another round.
@@ -1229,9 +1258,21 @@ impl Worker {
                     let undoable = !p.op.starts_with("key.") && p.op != "event.undo";
                     if let (true, Some(e)) = (undoable, v["event_id"].as_str()) {
                         self.done.insert(p.key.clone(), e.into());
+                        if let Some(was) = self.store.was(&p).map_err(sql)? {
+                            self.was.insert(e.into(), was);
+                        }
                     }
                     self.uncertain.remove(&p.key);
                     let event = v["event_id"].as_str();
+                    if p.op == "event.undo" {
+                        for (id, back) in put_backs(&v["data"]) {
+                            let at = self.store.restored(&p.key, &id, &back).map_err(sql)?;
+                            if let Some(at) = at {
+                                let all = self.restored.entry(id).or_default();
+                                all.extend(back.into_iter().map(|f| (at, f)));
+                            }
+                        }
+                    }
                     let inverse = self.store.settle(&p.key, event, advance).map_err(sql)?;
                     if let Some(to) = rev {
                         // A window can still show the start of several of our own
@@ -1275,7 +1316,17 @@ impl Worker {
                     self.stale = true;
                     if e["code"] == "cursor_expired" {
                         self.store.refresh_snapshot().map_err(sql)?;
-                        self.own_revs.clear();
+                        self.forget_own();
+                    }
+                    // These two also stand for undos that are really refused, so look for ourselves.
+                    if p.op == "event.undo"
+                        && (e["code"] == "invalid_transition" || e["code"] == "stale_revision")
+                        && self.nothing_left(&p.input["event_id"]).await?
+                    {
+                        self.store.retire(&p).map_err(sql)?;
+                        self.uncertain.remove(&p.key);
+                        self.tell(News::Say("Undone".into()));
+                        continue;
                     }
                     let rev = e["current_rev"].as_str().filter(|r| {
                         e["code"] == "stale_revision"
@@ -1531,7 +1582,7 @@ impl Worker {
                     if page.next.is_none() {
                         let (through, epoch) = (page.through.to_string(), page.epoch.to_string());
                         if saved_restores != page.restores {
-                            self.own_revs.clear();
+                            self.forget_own();
                         }
                         self.store
                             .replace_from(WS, all, &through, &epoch, page.restores.as_deref())
@@ -1857,6 +1908,35 @@ fn escape(s: &str) -> String {
         })
         .collect()
 }
+/// What an undo put back, by object. Its receipt lists the changes, but no revision.
+fn put_backs(event: &Value) -> HashMap<String, Vec<Restored>> {
+    let mut all: HashMap<String, Vec<Restored>> = HashMap::new();
+    for c in event["changes"].as_array().into_iter().flatten() {
+        if let (Some((_, id)), Some(field)) = (
+            c["subject"].as_str().and_then(|s| s.split_once(':')),
+            c["field"].as_str(),
+        ) {
+            all.entry(id.into()).or_default().push(Restored {
+                field: field.into(),
+                from: c["before"].clone(),
+                to: c["after"].clone(),
+            });
+        }
+    }
+    all
+}
+/// The window has not drawn our own undo yet. What it put back is what the next edit stands on.
+fn put_back(row: &mut Arc<Row>, back: &[(u64, Restored)]) {
+    let Ok(shown) = row.rev.parse::<u64>() else {
+        return;
+    };
+    for (_, f) in back.iter().filter(|(at, _)| shown <= *at) {
+        if row.data[&f.field] == f.from {
+            Arc::make_mut(row).data[&f.field] = f.to.clone();
+        }
+    }
+}
+
 /// Only an exact successor can lend its revision to edits still based on
 /// our old screen. A merge, even a successful one, needs a fresh comparison.
 fn own_revision(p: &Pending, reply: &Value) -> Option<String> {
