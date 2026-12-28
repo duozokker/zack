@@ -5,7 +5,7 @@ use crate::icons;
 use crate::model::*;
 use crate::state::capture::{Do, chip_label};
 use crate::state::*;
-use rune::{El, Tx, col, row};
+use rune::{El, KeyEvent, Tx, col, row};
 
 /// What stands in the dialog.
 pub fn view(s: &State) -> El {
@@ -62,7 +62,17 @@ pub fn view(s: &State) -> El {
             "ret",
             Act::Create,
         ));
-    col().child(body).child(bar)
+    col()
+        .child(body)
+        .child(bar)
+        // The key that turns a recognised day back into words, as in the small window.
+        .on_key_preview(|s: &mut State, e: &KeyEvent, tx: &mut Tx| {
+            let day = e.is_command('d') && s.draft_day().is_some();
+            if day {
+                s.run(Act::Capture(Do::NoDay), tx);
+            }
+            day
+        })
 }
 
 /// The frame of one chip.

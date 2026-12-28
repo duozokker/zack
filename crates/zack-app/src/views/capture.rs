@@ -72,6 +72,8 @@ fn keys(s: &mut State, e: &KeyEvent, window: bool, tx: &mut Tx) -> bool {
         },
         Key::Escape if at.is_some() => run(s, Do::Places(false), tx),
         Key::Escape if window => tx.close_window(),
+        // The words stay as typed and no longer set the day.
+        _ if e.is_command('d') && s.line_day().is_some() => run(s, Do::Plain, tx),
         // Anything else is typing: the list goes, the key goes on to the field.
         _ => {
             if at.is_some() {
@@ -108,7 +110,16 @@ fn line(s: &State, window: bool) -> El {
         &name,
         Do::Places(l.list.is_none()),
     ));
-    if let Some(found) = s.line_day() {
+    let found = s.line_day();
+    let undo = found.as_ref().map(|_| {
+        let key = if cfg!(target_os = "macos") {
+            "⌘D"
+        } else {
+            "Ctrl D"
+        };
+        txt(format!("{key} as text"), META, t.ink3)
+    });
+    if let Some(found) = found {
         let day = chip_label(found.day, s.today());
         under = under.child(
             chip(
@@ -124,6 +135,7 @@ fn line(s: &State, window: bool) -> El {
     }
     let under = under
         .child(gap())
+        .children(undo)
         .child(txt("Tab where", META, t.ink3))
         .children(caps(t, "ret"));
     let mut hash = DefaultHasher::new();

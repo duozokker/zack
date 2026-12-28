@@ -83,6 +83,27 @@ fn day(y: i32, m: u32, d: u32) -> NaiveDate {
 }
 
 #[test]
+fn one_key_turns_the_day_back_into_words() {
+    let mut ui = Ui::new();
+    ui.capture(Do::Open);
+    ui.keys("Call the printer friday");
+    assert!(ui.state().line_day().is_some());
+    ui.press(
+        Key::Command('d'),
+        Mods {
+            cmd: true,
+            ctrl: !cfg!(target_os = "macos"),
+            ..Mods::default()
+        },
+    );
+    assert!(ui.state().line_day().is_none() && !ui.shows("capture-day"));
+    assert_eq!(ui.state().capture.text.text, "Call the printer friday");
+    ui.key(Key::Enter);
+    assert_eq!(ui.made().title, "Call the printer friday");
+    assert_eq!(ui.due(), None);
+}
+
+#[test]
 fn closing_the_chip_gives_back_the_exact_text() {
     let mut ui = Ui::new();
     ui.capture(Do::Open);
@@ -174,8 +195,16 @@ fn the_dialog_day_can_be_picked_or_taken_away() {
     let mut ui = Ui::new();
     ui.run(Act::New(String::new()));
     ui.keys("Send it friday");
-    ui.click("new-no-day");
+    ui.press(
+        Key::Command('d'),
+        Mods {
+            cmd: true,
+            ctrl: !cfg!(target_os = "macos"),
+            ..Mods::default()
+        },
+    );
     assert_eq!(ui.state().draft_day(), None);
+    assert!(!ui.shows("new-no-day"));
     // A day picked by hand leaves the title as typed.
     ui.capture(Do::DayMenu);
     assert!(matches!(ui.state().ov, Some(Overlay::Menu(_))));
