@@ -69,6 +69,8 @@ jobs:
     env:
       ZACK_UPDATE_FEED: http://127.0.0.1:47811/latest.json
       CARGO_PROFILE_DEV_DEBUG: "0"
+      # Only a debug build takes a feed without TLS, and without this it takes ten times as long to install.
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
     steps:
       - uses: actions/checkout@v7
         with:

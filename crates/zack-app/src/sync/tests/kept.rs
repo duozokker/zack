@@ -465,7 +465,15 @@ fn submit(ui: &mut Window) {
     ui.update(|s, _| s.source_ref = TextEdit::new("Z-1"));
     run(ui, Act::SubmitEvidence);
 }
-/// What reached the server for this operation.
+/// The server has refused the text of the open page, and the evidence is back with it. An edit is kept
+/// before that too, while its evidence is still missing, and a slow machine tells the window so late
+/// that the form is already sent.
+fn refused(ui: &mut Window) {
+    let back = |s: &State| s.kept().is_some_and(|k| k.proof.is_some());
+    wait(ui, "the refusal", back);
+}
+/// What reached the server for this operation. All of it is settled, too: a change sent while another
+/// one is on its way follows that one, and does not say any more what it was written for.
 fn arrived(ui: &mut Window, fake: &Mutex<Fake>, op: &str, count: usize) -> Vec<Value> {
     let bodies = || -> Vec<Value> {
         let f = fake.lock().unwrap();
@@ -473,7 +481,8 @@ fn arrived(ui: &mut Window, fake: &Mutex<Fake>, op: &str, count: usize) -> Vec<V
         hits.map(|s| s.body.clone()).collect()
     };
     let end = Instant::now() + Wait::from_secs(10);
-    while ui.state.queued > 0 || bodies().len() != count {
+    let settled = |s: &State| s.queued == 0 && s.live.as_ref().is_some_and(|l| l.confirmed());
+    while !settled(&ui.state) || bodies().len() != count {
         ui.update(|s, tx| _ = s.poll(0.0, tx));
         let said = ui.state.toast.as_ref().map(|t| t.text.clone());
         let queued = ui.state.queued;
@@ -559,7 +568,7 @@ fn refused_evidence_for_a_page_is_still_typed() {
     rewrite(&mut ui, Some(0), "FirstWords");
     give(&mut ui, WORDS);
     submit(&mut ui);
-    wait(&mut ui, "the refusal", |s| s.kept().is_some());
+    refused(&mut ui);
     fake.lock().unwrap().denied.clear();
     run(&mut ui, Act::Wiki(Do::Again));
     assert_eq!(ui.state.evidence.text, WORDS);
@@ -603,7 +612,7 @@ fn refused_evidence_stays_while_its_page_is_written_on() {
     give(&mut ui, WORDS);
     ui.update(|s, _| s.source_ref = TextEdit::new("Z-98765"));
     run(&mut ui, Act::SubmitEvidence);
-    wait(&mut ui, "the refusal", |s| s.kept().is_some());
+    refused(&mut ui);
     let why = ui.state.kept().unwrap().why.clone().unwrap();
     fake.lock().unwrap().denied.clear();
     let both = [WORDS, "Z-98765"];
@@ -717,7 +726,7 @@ fn evidence_outlives_the_choice_between_two_versions() {
     rewrite(&mut ui, Some(0), "FirstWords");
     give(&mut ui, WORDS);
     submit(&mut ui);
-    wait(&mut ui, "the refusal", |s| s.kept().is_some());
+    refused(&mut ui);
     fake.lock().unwrap().denied.clear();
     let both = Some([WORDS, "Z-1"].map(String::from));
     let page = ui.state.kept().unwrap().page.clone();
@@ -1359,7 +1368,7 @@ fn corrected_evidence_outlives_a_crash_in_its_open_form() {
     rewrite(&mut ui, Some(0), "FirstWords");
     give(&mut ui, WORDS);
     submit(&mut ui);
-    wait(&mut ui, "the refusal", |s| s.kept().is_some());
+    refused(&mut ui);
     run(&mut ui, Act::Wiki(Do::Again));
     assert_eq!(given(&ui), [WORDS, "Z-1"]);
     let form = format!("{:?}", ui.state.ov);
@@ -1371,7 +1380,7 @@ fn corrected_evidence_outlives_a_crash_in_its_open_form() {
     let mut ui = died(&device, ui);
     if ui.state.ov.is_none() {
         wait(&mut ui, "the refusal", |s| {
-            s.ov.is_some() || s.kept().is_some()
+            s.ov.is_some() || s.kept().is_some_and(|k| k.proof.is_some())
         });
     }
     if ui.state.ov.is_none() {

@@ -109,8 +109,8 @@ def running(binary):
 
 
 def attempt(at, old, new, signer, wait, foreign=None):
-    """Whether exactly the new version runs after `wait` seconds at most, whether exactly the old one
-    still does, what the feed was asked for, and what the app said."""
+    """Whether exactly the new version runs in the end, whether exactly the old one still does,
+    what the feed was asked for, and what the app said."""
     with tempfile.TemporaryDirectory(prefix="zack-update-") as home:
         home = pathlib.Path(home).resolve()
         env = {**os.environ, "HOME": str(home), "ZACK_UPDATE_PROOF": "1", "RUST_LOG": "info"}
@@ -152,15 +152,25 @@ def attempt(at, old, new, signer, wait, foreign=None):
         clock = None
         if signer == "ours" and not foreign:
             clock = update_clock.Clock(look, first.pid, said, lambda: [p for p in running(program) if p != first.pid])
-        end = time.time() + wait
-        done = False
-        while time.time() < end and not done:
+        began = time.time()
+        done, told = False, None
+        # The good case is over when the new version runs. The others wait for what has to happen, on a
+        # slow machine longer than `wait`, and a little more for what must not.
+        while not done and time.time() < began + (180 if clock else 120):
+            if not clock and time.time() > began + wait and told and time.time() > told + 5:
+                break
             time.sleep(0.5)
+            if not told and ("offer: " in said.read_text() if foreign else asked):
+                told = time.time()
             first.poll()
             others = [p for p in running(program) if p != first.pid]
             done = first.returncode is not None and bool(others) and version(program, env) == after
         if clock:
             clock.tell("update")
+            # The updater decides within five seconds whether the new version stays.
+            time.sleep(8)
+            for journal in sorted(updates(home).parent.rglob("apply.log")):
+                print(journal.read_text().strip())
         now = version(program, env)
         # Before anything is ended here, or the numbers say nothing.
         time.sleep(1)
@@ -173,7 +183,8 @@ def attempt(at, old, new, signer, wait, foreign=None):
         time.sleep(1)
         print(f"signed by {signer}{', foreign files ' + foreign.__name__ if foreign else ''}: {before} -> {now}, asked for {asked}, "
               f"first process {'gone' if first_gone else 'still there'}, running {len(alive)}")
-        done = done and first_gone and len(alive) == 1 and alive != [first.pid]
+        # The updater takes a version back that shows nothing in time. Then the old one runs again.
+        done = done and now == after and first_gone and len(alive) == 1 and alive != [first.pid]
         same = now == before and alive == [first.pid]
         gone = lost(mine)
         if not MAC:

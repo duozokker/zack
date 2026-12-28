@@ -14,16 +14,9 @@ const SIGN_IN: SignIn = SignIn {
     front: false,
 };
 
-/// Says that the key is on its way. The page works without it, and the policy of this page allows
-/// exactly these bytes and no other script.
+/// Says that the key is on its way. The page works without it.
 const SAVING: &str = r#"addEventListener("submit",e=>{const b=e.submitter;if(b?.value==="save"){b.textContent="Saving…";b.ariaBusy="true"}});addEventListener("pageshow",()=>{const b=document.querySelector("[aria-busy]");if(b){b.textContent="Save key";b.ariaBusy=null}})"#;
-static WITH_SAVING: LazyLock<HeaderValue> = LazyLock::new(|| {
-    let hash = STANDARD.encode(sha256(SAVING.as_bytes()));
-    let policy = POLICY.to_str().expect("policy characters");
-    format!("{policy}; script-src 'sha256-{hash}'")
-        .parse()
-        .expect("policy characters")
-});
+static WITH_SAVING: LazyLock<HeaderValue> = LazyLock::new(|| policy_with(SAVING));
 
 /// `mail api-key` becomes `MAIL_API_KEY`.
 fn key_name(text: &str) -> String {

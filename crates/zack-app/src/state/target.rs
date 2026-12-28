@@ -90,6 +90,10 @@ impl State {
             self.cur = cur;
         }
     }
+    /// The panel of an issue or a contact is open and takes room from the list.
+    pub(super) fn beside(&self) -> bool {
+        self.open.is_some() || self.on_contacts() && self.contacts.open.is_some()
+    }
     /// What decides which rows are on screen. If it changes, the cursor has to be brought into view.
     pub(super) fn layout(&self) -> impl PartialEq + use<> {
         (

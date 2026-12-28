@@ -504,7 +504,7 @@ fn check_page(name: &str, page: &Res) {
     println!("BYTES {name}: {}", page.body.len());
     assert!(page.body.len() < PAGE_LIMIT, "{name}: {}", page.body.len());
     assert!(!page.body.contains("page is too large"), "{name}");
-    // The page for keys has one script of ours, and its policy lets no other one run.
+    // The pages for keys and for the download have one script of ours, and their policy lets no other one run.
     let ours = page.body.split_once("<script>").map(|(_, rest)| {
         let script = rest.split("</script>").next().unwrap();
         let hash = STANDARD.encode(keys::sha256(script.as_bytes()));
@@ -514,7 +514,7 @@ fn check_page(name: &str, page: &Res) {
     });
     assert_eq!(
         ours.is_some(),
-        page.body.contains("<h1>Add key</h1>"),
+        page.body.contains("<h1>Add key</h1>") || page.body.contains("<h1>Get Zack"),
         "{name}"
     );
     let low = page
@@ -4607,7 +4607,7 @@ async fn the_download_page_offers_the_line_then_the_file() {
         for one in [&line, &shell] {
             assert_eq!(first.contains(one), lines.contains(&one), "{agent}");
         }
-        assert!(first.contains("checks the signature") && !first.contains("href="));
+        assert!(first.contains("checks the signature") && !first.contains("class=\"p\""));
         assert_eq!(
             second.matches("class=\"p\"").count(),
             files.len(),

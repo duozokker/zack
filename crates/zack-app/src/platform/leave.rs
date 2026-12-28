@@ -5,6 +5,7 @@ use rune::{AppHandle, CloseResponse, QuitReason, QuitResponse, Tx};
 use std::fs::{File, TryLockError};
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use zack_proto::fork::Held;
@@ -118,12 +119,23 @@ impl Leave {
 }
 
 static ENTERED: Mutex<Option<Leave>> = Mutex::new(None);
+static AWAITED: AtomicBool = AtomicBool::new(false);
+
+/// Whether the updater started this process and waits for its window. On Windows it names a folder for
+/// the answer, on Mac and Linux a pipe.
+fn awaited(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
+    let names = ["RUNE_READY_DIR", "RUNE_UPDATE_READY_FD"];
+    names.iter().any(|n| var(n).is_some_and(|v| !v.is_empty()))
+}
+/// Before [`rune::handoff`] takes these variables away.
+pub(super) fn boot() {
+    AWAITED.store(awaited(|n| std::env::var_os(n)), Ordering::Relaxed);
+}
 
 /// Before a window opens and before this process claims its workspace: nothing opens while an update
 /// replaces the program. An error is a sentence for the person.
 pub(super) fn enter(dir: Option<&Path>) -> Result<(), String> {
-    let handed = rune::handoff::ready_dir_cached().is_some();
-    let leave = Leave::enter(dir, handed, PATIENCE)?;
+    let leave = Leave::enter(dir, AWAITED.load(Ordering::Relaxed), PATIENCE)?;
     *ENTERED.lock().unwrap_or_else(|e| e.into_inner()) = Some(leave);
     Ok(())
 }
@@ -413,6 +425,17 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+    /// The updater holds the lock until the version it started shows a window. If that one does not
+    /// know, both wait, and the old version comes back.
+    #[test]
+    fn the_new_version_knows_that_the_updater_waits_for_it() {
+        let set =
+            |name: &'static str, to: &'static str| move |n: &str| (n == name).then(|| to.into());
+        assert!(awaited(set("RUNE_READY_DIR", "C:\\ready")));
+        assert!(awaited(set("RUNE_UPDATE_READY_FD", "3")));
+        assert!(!awaited(set("RUNE_UPDATE_READY_FD", "")));
+        assert!(!awaited(set("RUNE_RELAUNCH_AFTER", "42")));
     }
     #[test]
     fn an_update_waits_for_other_windows() {

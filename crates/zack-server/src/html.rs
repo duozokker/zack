@@ -60,6 +60,15 @@ static POLICY: LazyLock<HeaderValue> = LazyLock::new(|| {
         .expect("policy characters")
 });
 
+/// The policy of a page with one script of ours. It allows exactly these bytes and no other script.
+fn policy_with(script: &str) -> HeaderValue {
+    let hash = STANDARD.encode(sha256(script.as_bytes()));
+    let policy = POLICY.to_str().expect("policy characters");
+    format!("{policy}; script-src 'sha256-{hash}'")
+        .parse()
+        .expect("policy characters")
+}
+
 /// A program that calls a wrong address gets the plain error, a person gets a page.
 pub(crate) async fn unknown(request: Request) -> Response {
     let person = text(request.headers(), "accept").is_some_and(|a| a.contains("text/html"));
@@ -2339,6 +2348,9 @@ fn hand_over(origin: &str) -> String {
     }
     link
 }
+/// Puts a button under each line that installs. Without the script, one press still selects the line.
+const COPY: &str = r#"if(navigator.clipboard)for(const l of document.querySelectorAll("h1~.line:not(h2~.line)")){const b=document.createElement("button");b.type="button";b.className="p";b.textContent="Copy";b.onclick=()=>navigator.clipboard.writeText(l.textContent).then(()=>{b.textContent="Copied"},()=>getSelection().selectAllChildren(l));l.after(b)}"#;
+static WITH_COPY: LazyLock<HeaderValue> = LazyLock::new(|| policy_with(COPY));
 async fn download(State(app): AppRef, request: Request) -> Response {
     let (parts, _) = request.into_parts();
     let machine = Machine::of(&parts);
@@ -2427,8 +2439,18 @@ async fn download(State(app): AppRef, request: Request) -> Response {
         let _ = write!(body, "</ul><p class=\"fine\">{remove}</details>");
     }
     body.push_str(BACK);
+    let copies = machine != Machine::Phone;
+    if copies {
+        let _ = write!(body, "<script>{COPY}</script>");
+    }
     let card = format!("<article class=\"card\">{body}</article>");
-    document(200, "Download", "", &social(&app, "Get Zack"), &card)
+    let mut page = document(200, "Download", "", &social(&app, "Get Zack"), &card);
+    if copies {
+        let policy = WITH_COPY.clone();
+        page.headers_mut()
+            .insert(header::CONTENT_SECURITY_POLICY, policy);
+    }
+    page
 }
 fn plain(kind: &'static str, body: String) -> Response {
     (

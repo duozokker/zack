@@ -1870,6 +1870,13 @@ impl State {
 
     /// Run an action and arm its timers.
     pub fn run(&mut self, act: Act, tx: &mut Tx) {
+        self.run_from(act, false, tx);
+    }
+    /// The same for a press on a row, which is in sight.
+    pub fn run_on_row(&mut self, act: Act, tx: &mut Tx) {
+        self.run_from(act, true, tx);
+    }
+    fn run_from(&mut self, act: Act, pressed: bool, tx: &mut Tx) {
         if self.stops(&act, tx) {
             return;
         }
@@ -1927,7 +1934,7 @@ impl State {
         }
         self.menu_lost = false;
         let (cut_off, dialog) = (self.cut_off.take(), self.dialog_name());
-        let rows = self.layout();
+        let (rows, beside) = (self.layout(), self.beside());
         let before = (
             self.screen,
             self.open.clone(),
@@ -1968,6 +1975,26 @@ impl State {
         self.refresh_drafts();
         if let Some(Overlay::Menu(m)) = &self.ov {
             tx.scroll_into_view(m.anchor.clone());
+        } else if !beside
+            && self.beside()
+            && let Some(row) = self.cursor_row()
+        {
+            // The list gets narrower and what stands above its rows higher. Whoever opened it, the
+            // row stays in sight. On a page of a project only the page grows, so a pressed row
+            // stays where it is.
+            if pressed && self.screen == Screen::Projects && self.is_list() {
+                tx.keep_on_screen(row);
+            } else {
+                tx.scroll_into_view(row);
+            }
+        } else if beside
+            && !self.beside()
+            && self.screen == Screen::Projects
+            && rows == self.layout()
+            && let Some(id) = &before.1
+        {
+            // The page goes back by as much as it grew, or it would creep with every issue.
+            tx.keep_on_screen(format!("row-{id}"));
         } else if !self.pointer
             && rows != self.layout()
             && let Some(row) = self.cursor_row()

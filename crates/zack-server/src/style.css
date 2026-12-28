@@ -96,6 +96,8 @@ blockquote{border-left:2px solid var(--line2);padding-left:12px;margin-top:8px;c
 p code{font-size:.93em}
 p b{color:var(--ink);font-weight:500}
 summary{cursor:pointer}
+summary::after{content:"+" / "";margin-left:8px;color:var(--ink3)}
+details[open]>summary::after{content:"–" / ""}
 .files{list-style:none;padding:0;margin:0}
 .files a{display:flex;align-items:center;min-height:44px;border-top:1px solid var(--line);font-size:14px;text-decoration:none}
 a.chip{text-decoration:none;display:inline-flex;align-items:center;min-height:28px}

@@ -4,7 +4,7 @@ use crate::icons;
 use crate::model::*;
 use crate::state::{Act, Prop, Screen, State};
 use crate::theme::Tokens;
-use rune::{Cx, El, col, el, row};
+use rune::{Anim, Cx, El, col, el, row};
 
 pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     let t = &s.t;
@@ -66,41 +66,50 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     let head = header_in(t, title, tabs, tools, left).pr(10.0 + room.covered);
     let mut e = col().grow(1.0).min_h(0.0).child(head);
     let saved = s.db.views.iter().any(|v| v.filter == s.filter);
+    let parts = s.filter_parts();
+    let mut lands = false;
     if !my && !s.filter.is_empty() && !saved {
-        e = e.child(
-            row()
-                .min_h(40.0)
-                .py(6.0)
-                .pl(16.0)
-                .pr(10.0 + room.covered)
-                .gap(6.0)
-                .flex_wrap()
-                .items_center()
-                .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
-                .children(s.filter_parts().into_iter().map(|(name, rest)| {
-                    let chip = row()
-                        .h(22.0)
-                        .max_w_full()
-                        .px(8.0)
-                        .gap(5.0)
-                        .items_center()
-                        .radius(11.0)
-                        .border(1.0, t.line2)
-                        .hover_fill(t.hover)
-                        .child(cut(&name, META, t.ink2))
-                        .child(ic(&icons::X, 12.0, t.ink2));
-                    let chip = chip.role("button").label(format!("Remove filter {name}"));
-                    focusable(chip.on_press(on(Act::SetFilter(rest))), t)
-                }))
-                .child(gap())
-                .child(if s.can_save_view() {
-                    button(t, Kind::Quiet, None, "Save view", "", Act::SaveView)
-                } else {
-                    txt("This filter can’t be saved", META, t.ink3)
-                }),
-        );
+        // "Save view", the chips with their paddings and crosses, and what is between them.
+        let wide = |x: &(String, Filter)| rune::text::measure(&x.0, &[], META, None).0 + 41.0;
+        let one_line = 26.0 + 88.0 + parts.iter().map(wide).sum::<f32>();
+        lands = s.open.is_some() && one_line > room.list();
+        let bar = row()
+            .min_h(40.0)
+            .py(6.0)
+            .pl(16.0)
+            .pr(10.0 + room.covered)
+            .gap(6.0)
+            .flex_wrap()
+            .items_center()
+            .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
+            .children(parts.into_iter().map(|(name, rest)| {
+                let chip = row()
+                    .h(22.0)
+                    .max_w_full()
+                    .px(8.0)
+                    .gap(5.0)
+                    .items_center()
+                    .radius(11.0)
+                    .border(1.0, t.line2)
+                    .hover_fill(t.hover)
+                    .child(cut(&name, META, t.ink2))
+                    .child(ic(&icons::X, 12.0, t.ink2));
+                let chip = chip.role("button").label(format!("Remove filter {name}"));
+                focusable(chip.on_press(on(Act::SetFilter(rest))), t)
+            }))
+            .child(gap())
+            .child(if s.can_save_view() {
+                button(t, Kind::Quiet, None, "Save view", "", Act::SaveView)
+            } else {
+                txt("This filter can’t be saved", META, t.ink3)
+            });
+        e = e.child(if lands {
+            bar.frame_motion(Anim::INSTANT)
+        } else {
+            bar
+        });
     }
-    e = e.child(if s.board {
+    let list = if s.board {
         board(s, room.list()).mr(room.covered)
     } else {
         scroll("issues")
@@ -109,6 +118,13 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
             .mr(room.covered)
             .pb(72.0)
             .child(groups(s, cx, room.list()))
+    };
+    // Beside a panel the bar wraps into more lines. It and the edge of the list land at once, as the
+    // scrolling does that keeps the pressed row in sight, or that row would go up and down again.
+    e = e.child(if lands {
+        list.frame_motion(Anim::INSTANT)
+    } else {
+        list
     });
     if !s.sel.is_empty() {
         e = e.child(capsule(s));
@@ -277,12 +293,7 @@ fn open(id: String) -> impl Fn(&mut State, &mut rune::Tx) + 'static {
         } else {
             Act::Open(id.clone())
         };
-        let alone = s.open.is_none();
-        s.run(act, tx);
-        if alone && s.open.is_some() {
-            // The list gets narrower and what stands above it higher. The row stays in sight.
-            tx.scroll_into_view(format!("row-{id}"));
-        }
+        s.run_on_row(act, tx);
     }
 }
 

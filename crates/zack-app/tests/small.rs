@@ -519,3 +519,164 @@ fn the_pressed_row_stays_in_sight() {
         "{row:?} in {list:?}"
     );
 }
+
+/// The row somebody presses or opens with Enter, and where it is drawn on every frame from there on.
+/// The issue opens beside the list and what stands above it gets higher.
+fn opened(rt: &mut Runtime<State>, list: &str, enter: bool) -> Vec<[f32; 4]> {
+    rt.hooks.on_key_capture = Some(zack_app::keys::capture);
+    let area = by_key(rt, list);
+    let all = rt.elements();
+    let mut rows = all.iter().filter(|e| {
+        let key = e.key.as_deref().unwrap_or_default();
+        key.starts_with("row-") && e.rect[1] + e.rect[3] <= area[1] + area[3]
+    });
+    let last = rows.next_back().expect("a row in sight");
+    let (key, [x, y, _, h]) = (last.key.clone().unwrap(), last.rect);
+    let start = rt.presented(&key).expect("it is drawn").0;
+    if enter {
+        rt.state.cur = key["row-".len()..].into();
+        rt.key(rune::KeyEvent {
+            key: rune::Key::Enter,
+            mods: rune::Mods::default(),
+        });
+    } else {
+        press(rt, x + 120.0, y + h / 2.0);
+    }
+    std::iter::once(start)
+        .chain(frames(rt, &key, 0.0))
+        .collect()
+}
+fn press(rt: &mut Runtime<State>, x: f32, y: f32) {
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+}
+/// An element for half a second, from the second `from` on.
+fn frames(rt: &mut Runtime<State>, key: &str, from: f64) -> Vec<[f32; 4]> {
+    let at = (1..30).map(|n| {
+        rt.frame(from + f64::from(n) / 60.0);
+        rt.presented(key).expect("it is drawn").0
+    });
+    at.collect()
+}
+/// A page of a project whose header wraps beside a panel, and a list whose filters do.
+fn growing() -> Vec<(&'static str, Box<Runtime<State>>)> {
+    let filtered = ui(SIZES[0], |s| {
+        let one = s.db.issue("Z-42").unwrap().clone();
+        for i in &mut s.db.issues {
+            (i.st, i.project, i.prio) = (one.st, one.project.clone(), one.prio);
+        }
+        s.apply(Act::Go(Screen::Issues));
+        s.apply(Act::SetFilter(Filter {
+            st: Some(one.st),
+            project: Some(one.project),
+            high: true,
+            ..Filter::default()
+        }));
+    });
+    let project = ui(SIZES[0], go([Act::OpenProject("checkout".into())]));
+    vec![
+        ("project-checkout", Box::new(project)),
+        ("issues", Box::new(filtered)),
+    ]
+}
+
+/// It never goes up and down again under the pointer, and the panel still slides in.
+#[test]
+fn a_pressed_row_never_bounces() {
+    for (list, mut rt) in growing() {
+        let top = by_key(&rt, list);
+        let ys: Vec<_> = opened(&mut rt, list, false).iter().map(|r| r[1]).collect();
+        let grown = by_key(&rt, list) != top || list.starts_with("project");
+        assert!(grown, "{list}: nothing got higher");
+        let still = ys.iter().all(|y| (y - ys[0]).abs() <= 1.0);
+        assert!(still, "{list}: {ys:?}");
+    }
+    let mut rt = ui(SIZES[0], go([Act::OpenProject("checkout".into())]));
+    let [x, y, _, h] = by_key(&rt, "row-Z-42");
+    press(&mut rt, x + 120.0, y + h / 2.0);
+    let panel = frames(&mut rt, "inspector", 0.0);
+    assert!(panel[0][0] > panel[28][0] + 1.0, "it slides: {panel:?}");
+}
+
+/// Opening and closing an issue leaves the page of the project where it was.
+#[test]
+fn a_page_does_not_creep() {
+    let (list, mut rt) = growing().into_iter().next().unwrap();
+    let ys = opened(&mut rt, list, false);
+    let open = rt.state.open.clone().unwrap();
+    for n in [1.0, 3.0, 5.0] {
+        rt.update(|s, tx| s.run(Act::Close, tx));
+        let row = *frames(&mut rt, &format!("row-{open}"), n).last().unwrap();
+        assert!((row[1] - ys[0][1]).abs() <= 1.0, "{row:?}, {:?}", ys[0]);
+        press(&mut rt, row[0] + 120.0, row[1] + row[3] / 2.0);
+        frames(&mut rt, "inspector", n + 1.0);
+        assert_eq!(rt.state.open.as_ref(), Some(&open));
+    }
+}
+
+fn seen(rt: &Runtime<State>, list: &str, row: &str, what: &str) {
+    let ([_, top, _, h], row) = (by_key(rt, list), by_key(rt, row));
+    let inside = row[1] >= top && row[1] + row[3] <= top + h + 0.5;
+    assert!(inside, "{what}: {row:?} in {:?}", (top, top + h));
+}
+#[test]
+fn a_row_opened_with_a_key_is_in_sight() {
+    for (list, mut rt) in growing() {
+        opened(&mut rt, list, true);
+        let row = format!("row-{}", rt.state.open.clone().expect("Enter opens it"));
+        seen(&rt, list, &row, "Enter");
+        for (n, key) in [
+            (1.0, rune::Key::Up),
+            (2.0, rune::Key::Down),
+            (3.0, rune::Key::Down),
+        ] {
+            rt.key(rune::KeyEvent {
+                key,
+                mods: rune::Mods::default(),
+            });
+            frames(&mut rt, "inspector", n);
+            let row = format!("row-{}", rt.state.open.clone().unwrap());
+            seen(&rt, list, &row, "the next one");
+        }
+    }
+}
+/// The palette and a link run the same action, by hand or by key.
+#[test]
+fn a_row_opened_from_elsewhere_is_in_sight() {
+    for by_hand in [false, true] {
+        for (list, mut rt) in growing() {
+            let all = rt.elements();
+            let keys = all.iter().filter_map(|e| e.key.as_deref());
+            let mut rows = keys.filter(|k| k.starts_with("row-"));
+            let row = rows.next_back().unwrap();
+            let id = row["row-".len()..].to_string();
+            rt.update(|s, tx| {
+                s.pointer = by_hand;
+                s.run(Act::Open(id.clone()), tx);
+            });
+            frames(&mut rt, "inspector", 0.0);
+            seen(&rt, list, row, "from elsewhere");
+        }
+    }
+}
+#[test]
+fn the_row_of_an_opened_contact_is_in_sight() {
+    for by_hand in [false, true] {
+        let mut rt = ui((960.0, 600.0), |s| {
+            let one = s.db.contacts[0].clone();
+            s.db.contacts.extend((0..40).map(|n| {
+                let mut c = one.clone();
+                (c.id, c.name) = (format!("more-{n}"), format!("Person {n}"));
+                c
+            }));
+            go(contacts([]))(s);
+        });
+        rt.update(|s, tx| {
+            s.pointer = by_hand;
+            s.run(Act::Contact(ContactAct::Open("more-39".into())), tx);
+        });
+        frames(&mut rt, "contact", 0.0);
+        seen(&rt, "contacts", "contact-more-39", "a contact");
+    }
+}
