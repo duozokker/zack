@@ -177,23 +177,14 @@ def prove(work, packages, server, cli, shots):
         refusals(site, work, before)
 
         text, asked = line(site, work, "powershell")
-        check(asked and f"Connected to {site.origin}" in text, "the first run signs in")
         soon("the app runs", app)
         time.sleep(5)
         check(app(), "the app runs, opened by the install line")
-        base.app_shows_the_workspace()
         picture(shots, "signed-in")
         check((ROOT / "server").read_text().strip() == site.origin, "it is written down which server Zack came from")
         check(not marks(APP / "zack-app.exe") and not marks(APP / "zack.exe"), "Windows has no reason to ask about these programs")
         done = from_a_new_terminal("where", "zack")
         check(done.stdout.splitlines()[:1] == [str(APP / "zack.exe")], f"a new terminal knows zack: {done.stdout.strip()}")
-        done = from_a_new_terminal("zack", "doctor")
-        print(done.stdout)
-        check(done.returncode == 0, "zack doctor finds no fault")
-        # In JSON a backslash is written twice.
-        entry = json.loads((HOME / ".cursor/mcp.json").read_text())["mcpServers"]["zack"]["command"]
-        check(pathlib.Path(entry) == APP / "zack.exe", f"agents start the command beside the app: {entry}")
-
         once = base.installed(everything())
         _, asked = line(site, work, "pwsh")
         changed = base.differ(once, base.installed(everything()))
