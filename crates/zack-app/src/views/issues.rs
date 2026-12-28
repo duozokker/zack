@@ -1,6 +1,7 @@
 //! All Issues and My Issues: list, board, filters, selection.
 use super::lists;
 use super::widgets::*;
+use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
 use crate::state::lists::{Do, Over, Part};
@@ -708,18 +709,16 @@ fn capsule(s: &State, width: f32) -> El {
     let drawer = if s.open.is_some() { 480.0 } else { 0.0 };
     let room = width - side - 8.0 - drawer - 24.0;
     let count = format!("{} selected", s.sel.len());
-    let all = s.bar();
-    let names: Vec<&str> = all.iter().map(|b| b.1).collect();
-    let n = fitting(&names, &count, room);
-    let mut all = all.into_iter();
-    let shown = all
-        .by_ref()
-        .take(n)
+    let mut shown = s.bar();
+    let names: Vec<&str> = shown.iter().map(|b| b.1).collect();
+    let rest = shown.split_off(fitting(&names, &count, room));
+    let shown = shown
+        .into_iter()
         .map(|(key, name, act)| button(t, Kind::Quiet, None, name, "", act).key(key));
     // The windows of the buttons without room hang on the last one, also when a key opens them.
-    let rest: Vec<El> = all
-        .map(|(key, ..)| el().absolute(0.0, 0.0).size(28.0, 28.0).inert().key(key))
-        .collect();
+    let rest = rest
+        .into_iter()
+        .map(|(key, ..)| el().absolute(0.0, 0.0).size(28.0, 28.0).inert().key(key));
     let ids = s.sel.iter().cloned().collect();
     let more = Act::Props(props::Do::Open(props::Kind::Menu, ids));
     let bar = row()

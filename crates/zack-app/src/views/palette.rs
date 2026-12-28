@@ -238,7 +238,6 @@ pub fn view(s: &State, size: (f32, f32)) -> El {
         .child(input.grow(1.0).min_w(0.0))
         .children(keycaps(t, "escape"));
     let results = s.results();
-    let query = s.query.text.trim().to_lowercase();
     // The list ends after a whole row, never inside one.
     let room = (size.1 * 0.6).min(430.0);
     let mut high = LIST_PAD;
