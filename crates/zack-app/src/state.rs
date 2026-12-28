@@ -356,6 +356,7 @@ pub struct State {
     pub evidence: TextEdit,
     awaiting_proof: Vec<(String, String, Value, Option<sync::Seen>)>,
     refused_proof: Option<String>,
+    proving: Option<capture::Form>,
     pub draft: Draft,
     refused_drafts: Vec<Draft>,
     conflicts: VecDeque<Pending>,
@@ -457,6 +458,7 @@ impl State {
             evidence: TextEdit::default(),
             awaiting_proof: vec![],
             refused_proof: None,
+            proving: None,
             draft: capture::draft(),
             refused_drafts: vec![],
             conflicts: VecDeque::new(),
@@ -657,8 +659,12 @@ impl State {
             if self.awaiting_proof.is_empty() {
                 // A proposal cannot change the underlying object before review.
                 self.undo(true);
-                self.source_ref.clear();
-                self.evidence.clear();
+                let held = (op == "issue.create")
+                    .then(|| self.draft.proof.take())
+                    .flatten();
+                let (source, note) = held.unwrap_or_default();
+                self.source_ref = TextEdit::new(source);
+                self.evidence = TextEdit::new(note);
             }
             if op == "issue.create" {
                 input["mode"] = json!(zack_proto::Mode::Draft);
@@ -1405,6 +1411,10 @@ impl State {
                 let live = self.live.as_ref();
                 live.map(|l| format!("{}/keys", l.origin))
             }
+            Act::Capture(capture::Do::NewCollection) if !self.offline => {
+                let live = self.live.as_ref();
+                live.map(|l| format!("{}/keys/collections", l.origin))
+            }
             _ => None,
         };
         if let Some(url) = page {
@@ -1586,13 +1596,13 @@ impl State {
                         } else {
                             self.conflicts.push_back(write);
                         }
-                    } else if write.input.get("evidence").is_some() && self.ov.is_none() {
+                    } else if write.input.get("evidence").is_some()
+                        && self.ov.is_none()
+                        // Where nobody knows who may see it, the dialog asks first.
+                        && (write.op != "issue.create" || !capture::unsaid(&write.input["fields"]))
+                    {
                         if write.op == "issue.create" {
-                            let fields = &write.input["fields"];
-                            self.draft.title =
-                                TextEdit::new(fields["title"].as_str().unwrap_or_default());
-                            self.draft.desc =
-                                TextEdit::new(fields["body"].as_str().unwrap_or_default());
+                            self.draft = self.refused_issue(&write.input["fields"]);
                         }
                         self.refused_proof = Some(write.key);
                         self.source_ref = TextEdit::new(
@@ -1608,30 +1618,9 @@ impl State {
                         self.ov = Some(Overlay::Evidence);
                         self.say(text, ToastAct::None);
                     } else if write.op == "issue.create" {
-                        let f = &write.input["fields"];
-                        let mut d = capture::draft();
+                        let mut d = self.refused_issue(&write.input["fields"]);
+                        d.proof = capture::proof(&write.input);
                         d.replaces = Some(write.key);
-                        d.title = TextEdit::new(f["title"].as_str().unwrap_or_default());
-                        d.desc = TextEdit::new(f["body"].as_str().unwrap_or_default());
-                        d.prio = PRIORITY_WIRE
-                            .iter()
-                            .position(|v| f["priority"] == *v)
-                            .unwrap_or(0) as u8;
-                        d.who = self
-                            .db
-                            .who
-                            .iter()
-                            .find(|w| w.remote.as_ref().is_some_and(|r| f["assignee"] == r.id))
-                            .map(|w| w.id.clone())
-                            .unwrap_or_default();
-                        d.project = self
-                            .db
-                            .projects
-                            .iter()
-                            .find(|p| p.remote.as_ref().is_some_and(|r| f["project"] == r.id))
-                            .map(|p| p.id.clone())
-                            .unwrap_or_default();
-                        self.refused_issue(f, &mut d);
                         if self.ov.is_none() {
                             self.draft = d;
                             self.ov = Some(Overlay::NewIssue);
@@ -2450,6 +2439,7 @@ impl State {
                 }
                 self.ov = None;
                 self.toast = None;
+                self.proof_sent();
             }
             Act::CloseOverlay => {
                 self.question.clear();
@@ -2476,12 +2466,7 @@ impl State {
                             .iter()
                             .any(|(op, ..)| op == "issue.create");
                         self.awaiting_proof.clear();
-                        if create {
-                            self.draft.replaces = self.refused_proof.take();
-                        } else {
-                            self.refused_proof = None;
-                        }
-                        create.then_some(Overlay::NewIssue)
+                        self.proof_dropped(create)
                     }
                     Some(Overlay::Menu(m)) => m.back.map(|b| *b),
                     _ => None,

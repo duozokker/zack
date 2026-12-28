@@ -3040,4 +3040,6 @@ pub fn blocks(md: &str) -> Vec<Block> {
 }
 
 #[cfg(test)]
+pub(crate) mod fake;
+#[cfg(test)]
 mod tests;
