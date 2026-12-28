@@ -569,7 +569,7 @@ async fn check(stack: &Stack, ui: &mut Window, what: &str) {
 }
 
 /// Only forwards bytes. Dropping this task cuts existing TCP connections too.
-async fn relay(origin: &str, port: u16) -> (u16, tokio::task::JoinHandle<()>) {
+pub(super) async fn relay(origin: &str, port: u16) -> (u16, tokio::task::JoinHandle<()>) {
     use tokio::net::{TcpListener, TcpStream};
     let address = origin.trim_start_matches("http://").to_owned();
     let socket = TcpListener::bind(("127.0.0.1", port)).await.unwrap();

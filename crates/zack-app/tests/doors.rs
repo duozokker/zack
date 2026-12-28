@@ -813,16 +813,18 @@ fn the_first_hits_of_5000_issues_come_within_a_frame() {
         })
         .collect();
     s.apply(Act::OpenPalette);
-    // The best of many, because this machine does other things as well.
-    let mut best = Duration::MAX;
-    for text in ["q", "qu", "rechnung 49", "z-4999", "marin"].repeat(6) {
-        s.query = rune::TextEdit::new(text);
-        let start = Instant::now();
-        s.palette_typed(0.0);
-        best = best.min(start.elapsed());
-        assert!(items(&s).len() > 1);
+    for text in ["q", "qu", "rechnung 49", "z-4999", "marin"] {
+        // The best of some, because this machine does other things as well.
+        let mut best = Duration::MAX;
+        for _ in 0..8 {
+            s.query = rune::TextEdit::new(text);
+            let start = Instant::now();
+            s.palette_typed(0.0);
+            best = best.min(start.elapsed());
+        }
+        assert!(items(&s).len() > 1, "{text}");
+        assert!(best < Duration::from_millis(16), "{text}: {best:?}");
     }
-    assert!(best < Duration::from_millis(16), "{best:?}");
     // Drawing does not search again.
     let start = Instant::now();
     for _ in 0..100 {

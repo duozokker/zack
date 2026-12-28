@@ -642,6 +642,7 @@ impl State {
             On::Page(id) => find(d.page(id).map(|p| &*p.name), id),
             On::Agent(id) => d.name(id).to_string(),
             On::Key(id) => id.rsplit('/').next().unwrap_or(id).to_string(),
+            On::Line { issue, .. } => self.heading(&On::Issues(vec![issue.clone()])),
             On::Nothing => String::new(),
         }
     }
@@ -657,7 +658,7 @@ impl State {
             // A scene sets the text without typing it.
             _ => self.palette_rows(text),
         };
-        let waiting = l.due.is_some() || l.token.is_some();
+        let waiting = self.palette_waits();
         if none && let Some(Err(Line::Title(t))) = out.first_mut() {
             *t = if !l.found.is_empty() {
                 "Create".into()
@@ -675,6 +676,10 @@ impl State {
             out.push(Err(Line::Note("Only what is on this device")));
         }
         out
+    }
+    /// The server was asked, or will be in a moment.
+    pub fn palette_waits(&self) -> bool {
+        self.palette.due.is_some() || self.palette.token.is_some()
     }
     pub fn result_count(&self) -> usize {
         self.results().iter().filter(|r| r.is_ok()).count()
@@ -1198,7 +1203,7 @@ impl State {
         // Keys that need the list itself, not an issue that is open over it.
         let fits = |k: &str| match k {
             "enter" | "space" | "x" => self.open.is_none(),
-            "f" => self.screen == Screen::Issues,
+            "f" => self.can_filter(),
             "v" => self.screen != Screen::Projects,
             _ => true,
         };

@@ -933,3 +933,6 @@ mod frame;
 
 #[path = "desktop/writes.rs"]
 mod writes;
+
+#[path = "desktop/doors.rs"]
+mod doors;
