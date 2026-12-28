@@ -3,7 +3,7 @@
 //! exchanges messages with it and never waits.
 use crate::model::*;
 use crate::state::{Snooze, Token};
-use crate::store::{self, Delta, Identity, Legacy, Pending, Restored, Row, Store};
+use crate::store::{self, Delta, Identity, Legacy, Pending, Restored, Row, Store, Was};
 use crate::theme::Bead;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Datelike, Days, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
@@ -573,6 +573,8 @@ struct Worker {
     rejected: Vec<News>,
     /// Server receipts keyed by the exact local write that produced them.
     done: HashMap<String, String>,
+    /// What each of these events changed, to tell whether an undo has anything left to do.
+    was: HashMap<String, Was>,
     uncertain: HashSet<String>,
     // A second command can arrive while the first is already in flight.
     // By object: the revisions our own writes replaced one after the other, and the newest one.
@@ -653,6 +655,7 @@ impl Worker {
             deferred: Vec::new(),
             rejected: Vec::new(),
             done: HashMap::new(),
+            was: HashMap::new(),
             uncertain: HashSet::new(),
             own_revs: HashMap::new(),
             restored: HashMap::new(),
@@ -1209,6 +1212,18 @@ impl Worker {
         self.restored.clear();
     }
 
+    /// Whether an own event changed nothing, or all of it has its old value again.
+    async fn nothing_left(&mut self, event: &Value) -> Res<bool> {
+        let Some(was) = event.as_str().and_then(|e| self.was.get(e)).cloned() else {
+            return Ok(false);
+        };
+        if was.nothing() {
+            return Ok(true);
+        }
+        self.pull().await?;
+        self.store.is_back(&was).map_err(sql)
+    }
+
     async fn flush(&mut self) -> Res<()> {
         // A receipt can atomically enqueue an inverse. Drain it now, even
         // when there is no stream hint to wake another round.
@@ -1243,6 +1258,9 @@ impl Worker {
                     let undoable = !p.op.starts_with("key.") && p.op != "event.undo";
                     if let (true, Some(e)) = (undoable, v["event_id"].as_str()) {
                         self.done.insert(p.key.clone(), e.into());
+                        if let Some(was) = self.store.was(&p).map_err(sql)? {
+                            self.was.insert(e.into(), was);
+                        }
                     }
                     self.uncertain.remove(&p.key);
                     let event = v["event_id"].as_str();
@@ -1299,6 +1317,16 @@ impl Worker {
                     if e["code"] == "cursor_expired" {
                         self.store.refresh_snapshot().map_err(sql)?;
                         self.forget_own();
+                    }
+                    // These two also stand for undos that are really refused, so look for ourselves.
+                    if p.op == "event.undo"
+                        && (e["code"] == "invalid_transition" || e["code"] == "stale_revision")
+                        && self.nothing_left(&p.input["event_id"]).await?
+                    {
+                        self.store.retire(&p).map_err(sql)?;
+                        self.uncertain.remove(&p.key);
+                        self.tell(News::Say("Undone".into()));
+                        continue;
                     }
                     let rev = e["current_rev"].as_str().filter(|r| {
                         e["code"] == "stale_revision"
