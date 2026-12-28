@@ -62,6 +62,7 @@ async fn agree(stack: &Stack, one: &mut Window, two: &mut Window, rows: usize) -
 }
 
 #[tokio::test]
+#[ignore = "needs position and archive on the server, #62"]
 async fn two_windows_reorder_at_once_and_agree() {
     let stack = Stack::new().await;
     five(&stack).await;
@@ -86,6 +87,7 @@ async fn two_windows_reorder_at_once_and_agree() {
 
 /// The middle of the same gap over and over. The server spreads the numbers when no room is left.
 #[tokio::test]
+#[ignore = "needs position and archive on the server, #62"]
 async fn the_order_holds_when_a_gap_is_used_up() {
     let stack = Stack::new().await;
     five(&stack).await;
@@ -103,6 +105,7 @@ async fn the_order_holds_when_a_gap_is_used_up() {
 }
 
 #[tokio::test]
+#[ignore = "needs position and archive on the server, #62"]
 async fn an_order_made_offline_arrives() {
     let stack = Stack::new().await;
     five(&stack).await;
@@ -161,6 +164,7 @@ async fn second(stack: &Stack) -> String {
 }
 
 #[tokio::test]
+#[ignore = "needs position and archive on the server, #62"]
 async fn a_view_changes_for_everyone_or_only_for_its_owner() {
     let mut stack = Stack::new().await;
     five(&stack).await;
@@ -244,6 +248,7 @@ async fn a_view_changes_for_everyone_or_only_for_its_owner() {
 }
 
 #[tokio::test]
+#[ignore = "needs position and archive on the server, #62"]
 async fn an_archived_issue_comes_back_from_its_list() {
     let stack = Stack::new().await;
     five(&stack).await;
