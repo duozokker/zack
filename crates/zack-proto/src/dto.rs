@@ -34,6 +34,69 @@ fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
 }
+/// Records of the wire. An `Option` may be left out but is never `null`. An `Option<Option<T>>` may be
+/// left out too, and `null` empties it. A field that begins with its own `serde` keeps that.
+macro_rules! record {
+    ($($(#[$head:meta])* pub struct $name:ident { $($body:tt)* })+) => {
+        $(record! { @ { $(#[$head])* pub struct $name } {} $($body)* })+
+    };
+    (@ { $($head:tt)* } { $($done:tt)* }) => {
+        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+        #[serde(deny_unknown_fields)]
+        $($head)* { $($done)* }
+    };
+    (@ $head:tt { $($done:tt)* }
+        #[serde($($own:tt)*)] $(#[$at:meta])* pub $name:ident: $type:ty, $($rest:tt)*) => {
+        record! { @ $head { $($done)* #[serde($($own)*)] $(#[$at])* pub $name: $type, } $($rest)* }
+    };
+    (@ $head:tt { $($done:tt)* }
+        $(#[$at:meta])* pub $name:ident: Option<Option<$type:ty>>, $($rest:tt)*) => {
+        record! { @ $head { $($done)*
+            #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+            $(#[$at])*
+            pub $name: Option<Option<$type>>,
+        } $($rest)* }
+    };
+    // `Option<Option<Vec<T>>>` ends in `>>>`, and what is left of it after the inner type is `> >`.
+    (@ $head:tt { $($done:tt)* }
+        $(#[$at:meta])* pub $name:ident: Option<Option<$type:ty> >, $($rest:tt)*) => {
+        record! { @ $head { $($done)* }
+            $(#[$at])* pub $name: Option<Option<$type>>, $($rest)* }
+    };
+    (@ $head:tt { $($done:tt)* }
+        $(#[$at:meta])* pub $name:ident: Option<$type:ty>, $($rest:tt)*) => {
+        record! { @ $head { $($done)*
+            #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+            #[schemars(transform = never_null)]
+            $(#[$at])*
+            pub $name: Option<$type>,
+        } $($rest)* }
+    };
+    (@ $head:tt { $($done:tt)* } $(#[$at:meta])* pub $name:ident: $type:ty, $($rest:tt)*) => {
+        record! { @ $head { $($done)* $(#[$at])* pub $name: $type, } $($rest)* }
+    };
+}
+/// Takes back the `null` that schemars adds to the schema of an `Option`.
+fn never_null(schema: &mut schemars::Schema) {
+    use serde_json::Value;
+    let Some(map) = schema.as_object_mut() else {
+        return;
+    };
+    if let Some(Value::Array(either)) = map.remove("anyOf")
+        && let Some(Value::Object(one)) = either.into_iter().next()
+    {
+        map.extend(one);
+    }
+    if let Some(Value::Array(values)) = map.get_mut("enum") {
+        values.retain(|v| !v.is_null());
+    }
+    if let Some(Value::Array(types)) = map.get_mut("type") {
+        types.retain(|t| t != "null");
+        if let [one] = &mut types[..] {
+            *map.get_mut("type").unwrap() = one.take();
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Row {
@@ -88,115 +151,68 @@ pub enum ActorKind {
     Human,
     Agent,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Actor {
-    pub id: Id,
-    pub rev: Rev,
-    #[schemars(length(min = 1, max = 180))]
-    pub name: String,
-    pub handle: String,
-    pub kind: ActorKind,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub owner: Option<Id>,
-    pub capabilities: Vec<String>,
-    pub enabled: bool,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ActorDetail {
-    pub id: Id,
-    pub rev: Rev,
-    #[schemars(length(min = 1, max = 180))]
-    pub name: String,
-    pub handle: String,
-    pub kind: ActorKind,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub owner: Option<Id>,
-    pub capabilities: Vec<String>,
-    pub enabled: bool,
-    pub targets: Vec<Destination>,
-    pub sessions: Vec<AgentSession>,
-    pub keys: Vec<PublicKey>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct AgentSession {
-    pub id: Id,
-    pub rev: Rev,
-    pub connection: Id,
-    pub actor: Id,
-    pub state: Presence,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub issue: Option<Id>,
-    pub listener: bool,
-    pub last_seen: Time,
-    pub acked: Seq,
-    /// Only in replica rows. Everywhere else it stays empty, because released listeners refuse
-    /// a field they do not know.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub receipts: Vec<AnswerReceipt>,
-    /// Only in the reply to a beat with receipts: requests that are not decided yet. The caller
-    /// keeps those receipts and says them again.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub undecided: Vec<Id>,
-}
-/// How an answer got back to the session that waited for it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct AnswerReceipt {
-    pub request: Id,
-    pub state: ReceiptState,
-    pub at: Time,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "AgentClient")]
-    pub client: Option<AgentClient>,
-    /// Eight letters of the client's own id of the session, to tell its windows apart.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String", length(min = 1, max = 8))]
-    pub session: Option<String>,
-    /// Why nobody started it, with `open_session`.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "NotStarted")]
-    pub why: Option<NotStarted>,
-    /// When the session itself read the answer. Nothing else proves that it goes on.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub working_at: Option<Time>,
-    /// What it read then was the fallback. An answer after that does not reach it by itself.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub fallback: bool,
+record! {
+    pub struct Actor {
+        pub id: Id,
+        pub rev: Rev,
+        #[schemars(length(min = 1, max = 180))]
+        pub name: String,
+        pub handle: String,
+        pub kind: ActorKind,
+        pub owner: Option<Id>,
+        pub capabilities: Vec<String>,
+        pub enabled: bool,
+    }
+    pub struct ActorDetail {
+        pub id: Id,
+        pub rev: Rev,
+        #[schemars(length(min = 1, max = 180))]
+        pub name: String,
+        pub handle: String,
+        pub kind: ActorKind,
+        pub owner: Option<Id>,
+        pub capabilities: Vec<String>,
+        pub enabled: bool,
+        pub targets: Vec<Destination>,
+        pub sessions: Vec<AgentSession>,
+        pub keys: Vec<PublicKey>,
+    }
+    pub struct AgentSession {
+        pub id: Id,
+        pub rev: Rev,
+        pub connection: Id,
+        pub actor: Id,
+        pub state: Presence,
+        pub issue: Option<Id>,
+        pub listener: bool,
+        pub last_seen: Time,
+        pub acked: Seq,
+        /// Only in replica rows. Everywhere else it stays empty, because released listeners refuse
+        /// a field they do not know.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pub receipts: Vec<AnswerReceipt>,
+        /// Only in the reply to a beat with receipts: requests that are not decided yet. The caller
+        /// keeps those receipts and says them again.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pub undecided: Vec<Id>,
+    }
+    /// How an answer got back to the session that waited for it.
+    pub struct AnswerReceipt {
+        pub request: Id,
+        pub state: ReceiptState,
+        pub at: Time,
+        pub client: Option<AgentClient>,
+        /// Eight letters of the client's own id of the session, to tell its windows apart.
+        #[schemars(length(min = 1, max = 8))]
+        pub session: Option<String>,
+        /// Why nobody started it, with `open_session`.
+        pub why: Option<NotStarted>,
+        /// When the session itself read the answer. Nothing else proves that it goes on.
+        pub working_at: Option<Time>,
+        /// What it read then was the fallback. An answer after that does not reach it by itself.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        pub fallback: bool,
+    }
 }
 /// The program an agent session runs in.
 #[derive(
@@ -260,78 +276,42 @@ pub enum OpChannel {
     Private,
     Mixed,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct OpSpec {
-    #[schemars(length(min = 1, max = 180))]
-    pub name: String,
-    pub kind: Kind,
-    pub input_schema: serde_json::Map<String, serde_json::Value>,
-    pub output_schema: serde_json::Map<String, serde_json::Value>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub group: Option<String>,
-    pub channel: OpChannel,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Hit {
-    pub source: VersionedRef,
-    #[schemars(length(min = 1, max = 180))]
-    pub title: String,
-    pub excerpt: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Ref")]
-    pub source_ref: Option<Ref>,
-    pub rrf: f64,
-    pub at: Time,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Event {
-    pub id: Id,
-    pub seq: Seq,
-    pub actor: Id,
-    pub op: String,
-    pub subjects: Vec<Ref>,
-    pub at: Time,
-    pub changes: Vec<Change>,
-    pub undoable: bool,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub inverse_of: Option<Id>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Change {
-    pub subject: Ref,
-    pub field: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "serde_json::Value")]
-    pub before: Option<serde_json::Value>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "serde_json::Value")]
-    pub after: Option<serde_json::Value>,
+record! {
+    pub struct OpSpec {
+        #[schemars(length(min = 1, max = 180))]
+        pub name: String,
+        pub kind: Kind,
+        pub input_schema: serde_json::Map<String, serde_json::Value>,
+        pub output_schema: serde_json::Map<String, serde_json::Value>,
+        pub group: Option<String>,
+        pub channel: OpChannel,
+    }
+    pub struct Hit {
+        pub source: VersionedRef,
+        #[schemars(length(min = 1, max = 180))]
+        pub title: String,
+        pub excerpt: String,
+        pub source_ref: Option<Ref>,
+        pub rrf: f64,
+        pub at: Time,
+    }
+    pub struct Event {
+        pub id: Id,
+        pub seq: Seq,
+        pub actor: Id,
+        pub op: String,
+        pub subjects: Vec<Ref>,
+        pub at: Time,
+        pub changes: Vec<Change>,
+        pub undoable: bool,
+        pub inverse_of: Option<Id>,
+    }
+    pub struct Change {
+        pub subject: Ref,
+        pub field: String,
+        pub before: Option<serde_json::Value>,
+        pub after: Option<serde_json::Value>,
+    }
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -346,32 +326,20 @@ pub enum CardKind {
     Key,
     Decay,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Card {
-    pub id: Id,
-    pub rev: Rev,
-    pub kind: CardKind,
-    pub subject: Ref,
-    pub requester: Id,
-    pub recipient: Id,
-    pub summary: String,
-    pub changes: Vec<Change>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Target")]
-    pub target: Option<Target>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub expires_at: Option<Time>,
-    pub url: String,
+record! {
+    pub struct Card {
+        pub id: Id,
+        pub rev: Rev,
+        pub kind: CardKind,
+        pub subject: Ref,
+        pub requester: Id,
+        pub recipient: Id,
+        pub summary: String,
+        pub changes: Vec<Change>,
+        pub target: Option<Target>,
+        pub expires_at: Option<Time>,
+        pub url: String,
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -416,85 +384,39 @@ pub enum Health {
     OffTrack,
     Unknown,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Project {
-    pub id: Id,
-    pub rev: Rev,
-    #[schemars(length(min = 1, max = 180))]
-    pub name: String,
-    pub slug: String,
-    pub tier: Tier,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Side")]
-    pub side: Option<Side>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub goal: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub lead_id: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
-    pub start_date: Option<Date>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
-    pub target_date: Option<Date>,
-    pub health: Health,
-    pub archived: bool,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Milestone {
-    pub id: Id,
-    pub rev: Rev,
-    pub project: Id,
-    #[schemars(length(min = 1, max = 180))]
-    pub name: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
-    pub due_on: Option<Date>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Cycle {
-    pub id: Id,
-    pub rev: Rev,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    #[schemars(length(min = 1, max = 180))]
-    pub name: String,
-    pub start: Date,
-    pub end: Date,
+record! {
+    pub struct Project {
+        pub id: Id,
+        pub rev: Rev,
+        #[schemars(length(min = 1, max = 180))]
+        pub name: String,
+        pub slug: String,
+        pub tier: Tier,
+        pub side: Option<Side>,
+        pub goal: Option<String>,
+        pub lead_id: Option<Id>,
+        pub start_date: Option<Date>,
+        pub target_date: Option<Date>,
+        pub health: Health,
+        pub archived: bool,
+    }
+    pub struct Milestone {
+        pub id: Id,
+        pub rev: Rev,
+        pub project: Id,
+        #[schemars(length(min = 1, max = 180))]
+        pub name: String,
+        pub due_on: Option<Date>,
+    }
+    pub struct Cycle {
+        pub id: Id,
+        pub rev: Rev,
+        pub project: Option<Id>,
+        #[schemars(length(min = 1, max = 180))]
+        pub name: String,
+        pub start: Date,
+        pub end: Date,
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -537,54 +459,24 @@ pub enum Stage {
     Won,
     Lost,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-/// A person or a company that a project talks to.
-pub struct Contact {
-    pub id: Id,
-    pub rev: Rev,
-    pub project: Id,
-    pub name: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub company: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub email: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub phone: Option<String>,
-    pub stage: Stage,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub owner: Option<Id>,
-    /// The issue that is the next step. Its due date is the date of the step.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub next: Option<Id>,
-    pub scope: Scope,
-    pub creator: Id,
-    pub archived: bool,
+record! {
+    /// A person or a company that a project talks to.
+    pub struct Contact {
+        pub id: Id,
+        pub rev: Rev,
+        pub project: Id,
+        pub name: String,
+        pub company: Option<String>,
+        pub email: Option<String>,
+        pub phone: Option<String>,
+        pub stage: Stage,
+        pub owner: Option<Id>,
+        /// The issue that is the next step. Its due date is the date of the step.
+        pub next: Option<Id>,
+        pub scope: Scope,
+        pub creator: Id,
+        pub archived: bool,
+    }
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -615,26 +507,20 @@ pub struct ContactDetail {
     /// Newest first. A plain list holds only the last one.
     pub notes: List<ContactNote>,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ProjectDetail {
-    pub id: Id,
-    pub rev: Rev,
-    #[schemars(length(min = 1, max = 180))]
-    pub name: String,
-    pub slug: String,
-    pub tier: Tier,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Side")]
-    pub side: Option<Side>,
-    pub health: Health,
-    pub archived: bool,
-    pub milestones: Vec<Milestone>,
-    pub cycles: Vec<Cycle>,
+record! {
+    pub struct ProjectDetail {
+        pub id: Id,
+        pub rev: Rev,
+        #[schemars(length(min = 1, max = 180))]
+        pub name: String,
+        pub slug: String,
+        pub tier: Tier,
+        pub side: Option<Side>,
+        pub health: Health,
+        pub archived: bool,
+        pub milestones: Vec<Milestone>,
+        pub cycles: Vec<Cycle>,
+    }
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -660,93 +546,21 @@ pub enum Priority {
     Low,
     None,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Filter {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub assignee: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "ActorKind")]
-    pub assignee_kind: Option<ActorKind>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub include_drafts: Option<bool>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub parent: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<Id>")]
-    pub labels: Option<Vec<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<Status>")]
-    pub status: Option<Vec<Status>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<Priority>")]
-    pub priority: Option<Vec<Priority>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub milestone: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub cycle: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Scope")]
-    pub scope: Option<Scope>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Side")]
-    pub side: Option<Side>,
+record! {
+    pub struct Filter {
+        pub project: Option<Id>,
+        pub assignee: Option<Id>,
+        pub assignee_kind: Option<ActorKind>,
+        pub include_drafts: Option<bool>,
+        pub parent: Option<Id>,
+        pub labels: Option<Vec<Id>>,
+        pub status: Option<Vec<Status>>,
+        pub priority: Option<Vec<Priority>>,
+        pub milestone: Option<Id>,
+        pub cycle: Option<Id>,
+        pub scope: Option<Scope>,
+        pub side: Option<Side>,
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -767,215 +581,63 @@ pub struct Stand {
     #[serde(deserialize_with = "text::<_, 300>")]
     pub open: String,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Fields {
-    #[schemars(length(min = 1, max = 180))]
-    #[serde(deserialize_with = "text::<_, 180>")]
-    pub title: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_text::<_, 4000>"
-    )]
-    #[schemars(with = "String")]
-    #[schemars(length(max = 4000))]
-    pub body: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Side")]
-    pub side: Option<Side>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Priority")]
-    pub priority: Option<Priority>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub assignee: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub parent: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<Id>")]
-    pub labels: Option<Vec<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub milestone: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub cycle: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Scope")]
-    pub scope: Option<Scope>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Stand")]
-    pub stand: Option<Stand>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
-    pub due_on: Option<Date>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
-    pub planned_on: Option<Date>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Patch {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_text::<_, 180>"
-    )]
-    #[schemars(length(min = 1, max = 180))]
-    #[schemars(with = "String")]
-    pub title: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "clearable_text::<_, 4000>"
-    )]
-    #[schemars(with = "Option<String>")]
-    #[schemars(length(max = 4000))]
-    pub body: Option<Option<String>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Id>")]
-    pub project: Option<Option<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Side>")]
-    pub side: Option<Option<Side>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Priority")]
-    pub priority: Option<Priority>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Id>")]
-    pub assignee: Option<Option<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Id>")]
-    pub parent: Option<Option<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Vec<Id>>")]
-    pub labels: Option<Option<Vec<Id>>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Id>")]
-    pub milestone: Option<Option<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Id>")]
-    pub cycle: Option<Option<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Scope")]
-    pub scope: Option<Scope>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Stand>")]
-    pub stand: Option<Option<Stand>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Date>")]
-    pub due_on: Option<Option<Date>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Date>")]
-    pub planned_on: Option<Option<Date>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub renew_backlog: Option<bool>,
+record! {
+    pub struct Fields {
+        #[schemars(length(min = 1, max = 180))]
+        #[serde(deserialize_with = "text::<_, 180>")]
+        pub title: String,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "optional_text::<_, 4000>"
+        )]
+        #[schemars(with = "String")]
+        #[schemars(length(max = 4000))]
+        pub body: Option<String>,
+        pub project: Option<Id>,
+        pub side: Option<Side>,
+        pub priority: Option<Priority>,
+        pub assignee: Option<Id>,
+        pub parent: Option<Id>,
+        pub labels: Option<Vec<Id>>,
+        pub milestone: Option<Id>,
+        pub cycle: Option<Id>,
+        pub scope: Option<Scope>,
+        pub stand: Option<Stand>,
+        pub due_on: Option<Date>,
+        pub planned_on: Option<Date>,
+    }
+    pub struct Patch {
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "optional_text::<_, 180>"
+        )]
+        #[schemars(length(min = 1, max = 180))]
+        #[schemars(with = "String")]
+        pub title: Option<String>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable_text::<_, 4000>"
+        )]
+        #[schemars(with = "Option<String>")]
+        #[schemars(length(max = 4000))]
+        pub body: Option<Option<String>>,
+        pub project: Option<Option<Id>>,
+        pub side: Option<Option<Side>>,
+        pub priority: Option<Priority>,
+        pub assignee: Option<Option<Id>>,
+        pub parent: Option<Option<Id>>,
+        pub labels: Option<Option<Vec<Id>>>,
+        pub milestone: Option<Option<Id>>,
+        pub cycle: Option<Option<Id>>,
+        pub scope: Option<Scope>,
+        pub stand: Option<Option<Stand>>,
+        pub due_on: Option<Option<Date>>,
+        pub planned_on: Option<Option<Date>>,
+        pub renew_backlog: Option<bool>,
+    }
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -988,28 +650,20 @@ pub enum Mode {
 /// An issue in a list, and the same one opened with everything around it. The wire is flat, so both
 /// types have the fields themselves.
 macro_rules! issues {
-    ($($(#[$meta:meta])* pub $field:ident: $type:ty,)+) => {
-        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-        #[serde(deny_unknown_fields)]
-        pub struct Issue {
-            $($(#[$meta])* pub $field: $type,)+
-        }
-        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-        #[serde(deny_unknown_fields)]
-        pub struct IssueDetail {
-            $($(#[$meta])* pub $field: $type,)+
-            pub relations: Vec<Edge>,
-            pub comments: List<Comment>,
-            pub children: Vec<Id>,
-            pub prs: Vec<PrLink>,
-            /// What the issue was handed in, finished or canceled on.
-            #[serde(
-                default,
-                skip_serializing_if = "Option::is_none",
-                deserialize_with = "present"
-            )]
-            #[schemars(with = "Vouched")]
-            pub proof: Option<Vouched>,
+    ($($(#[$meta:meta])* pub $field:ident: $type:ident$(<$of:ty>)?,)+) => {
+        record! {
+            pub struct Issue {
+                $($(#[$meta])* pub $field: $type$(<$of>)?,)+
+            }
+            pub struct IssueDetail {
+                $($(#[$meta])* pub $field: $type$(<$of>)?,)+
+                pub relations: Vec<Edge>,
+                pub comments: List<Comment>,
+                pub children: Vec<Id>,
+                pub prs: Vec<PrLink>,
+                /// What the issue was handed in, finished or canceled on.
+                pub proof: Option<Vouched>,
+            }
         }
         impl IssueDetail {
             pub fn new(
@@ -1037,106 +691,22 @@ issues! {
     pub rev: Rev,
     #[schemars(length(min = 1, max = 180))]
     pub title: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
     pub body: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
     pub project: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Side")]
     pub side: Option<Side>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Priority")]
     pub priority: Option<Priority>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
     pub assignee: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
     pub parent: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<Id>")]
     pub labels: Option<Vec<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
     pub milestone: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
     pub cycle: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Scope")]
     pub scope: Option<Scope>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Stand")]
     pub stand: Option<Stand>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
     pub due_on: Option<Date>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
     pub planned_on: Option<Date>,
     pub number: u32,
     pub status: Status,
     pub creator: Id,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
     pub expires_at: Option<Time>,
     pub updated_at: Time,
 }
@@ -1157,22 +727,16 @@ pub struct Edge {
     pub relation: Relation,
     pub removed: bool,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Comment {
-    pub id: Id,
-    pub rev: Rev,
-    pub issue: Id,
-    pub author: Id,
-    pub body: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Proof")]
-    pub evidence: Option<Proof>,
-    pub at: Time,
+record! {
+    pub struct Comment {
+        pub id: Id,
+        pub rev: Rev,
+        pub issue: Id,
+        pub author: Id,
+        pub body: String,
+        pub evidence: Option<Proof>,
+        pub at: Time,
+    }
 }
 /// Whose word a proof is.
 #[derive(
@@ -1187,33 +751,15 @@ pub enum VouchedBy {
     /// An agent did, whatever it cites.
     Agent,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Vouched {
-    pub by: VouchedBy,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub who: Option<Id>,
-    pub note: String,
-    pub source_ref: Ref,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub quote: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cites: Option<String>,
+record! {
+    pub struct Vouched {
+        pub by: VouchedBy,
+        pub who: Option<Id>,
+        pub note: String,
+        pub source_ref: Ref,
+        pub quote: Option<String>,
+        pub cites: Option<String>,
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1286,25 +832,19 @@ pub enum ProposalOp {
     #[serde(rename = "label.save")]
     LabelSave,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Proposal {
-    pub id: Id,
-    pub rev: Rev,
-    pub kind: ProposalKind,
-    pub state: ProposalState,
-    pub author: Id,
-    pub reviewer: Id,
-    pub op: ProposalOp,
-    pub input: Box<TypedInput>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Proof")]
-    pub evidence: Option<Proof>,
-    pub expires_at: Time,
+record! {
+    pub struct Proposal {
+        pub id: Id,
+        pub rev: Rev,
+        pub kind: ProposalKind,
+        pub state: ProposalState,
+        pub author: Id,
+        pub reviewer: Id,
+        pub op: ProposalOp,
+        pub input: Box<TypedInput>,
+        pub evidence: Option<Proof>,
+        pub expires_at: Time,
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -1318,17 +858,11 @@ pub enum PageOrProposal {
     Page { value: Page },
     Proposal { value: Proposal },
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Resolution {
-    pub proposal: Proposal,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "VersionedRef")]
-    pub applied: Option<VersionedRef>,
+record! {
+    pub struct Resolution {
+        pub proposal: Proposal,
+        pub applied: Option<VersionedRef>,
+    }
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -1338,47 +872,33 @@ pub enum Purpose {
     Knowledge,
     Procedure,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Page {
-    pub id: Id,
-    pub rev: Rev,
-    pub slug: String,
-    #[schemars(length(min = 1, max = 180))]
-    pub title: String,
-    pub markdown: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    pub purpose: Purpose,
-    pub scope: Scope,
-    pub author: Id,
-    pub updated_at: Time,
-    pub links: Vec<Ref>,
-    pub backlinks: Vec<Ref>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PageVersion {
-    pub page: Id,
-    pub rev: Rev,
-    #[schemars(length(min = 1, max = 180))]
-    pub title: String,
-    pub slug: String,
-    pub markdown: String,
-    pub author: Id,
-    pub at: Time,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Proof")]
-    pub evidence: Option<Proof>,
+record! {
+    pub struct Page {
+        pub id: Id,
+        pub rev: Rev,
+        pub slug: String,
+        #[schemars(length(min = 1, max = 180))]
+        pub title: String,
+        pub markdown: String,
+        pub project: Option<Id>,
+        pub purpose: Purpose,
+        pub scope: Scope,
+        pub author: Id,
+        pub updated_at: Time,
+        pub links: Vec<Ref>,
+        pub backlinks: Vec<Ref>,
+    }
+    pub struct PageVersion {
+        pub page: Id,
+        pub rev: Rev,
+        #[schemars(length(min = 1, max = 180))]
+        pub title: String,
+        pub slug: String,
+        pub markdown: String,
+        pub author: Id,
+        pub at: Time,
+        pub evidence: Option<Proof>,
+    }
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -1391,31 +911,19 @@ pub enum FactKind {
     Learning,
     Note,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Fact {
-    pub id: Id,
-    pub rev: Rev,
-    pub page: Id,
-    pub kind: FactKind,
-    pub text: String,
-    pub source_ref: Ref,
-    pub author: Id,
-    pub valid_from: Time,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub valid_until: Option<Time>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub superseded_by: Option<Id>,
+record! {
+    pub struct Fact {
+        pub id: Id,
+        pub rev: Rev,
+        pub page: Id,
+        pub kind: FactKind,
+        pub text: String,
+        pub source_ref: Ref,
+        pub author: Id,
+        pub valid_from: Time,
+        pub valid_until: Option<Time>,
+        pub superseded_by: Option<Id>,
+    }
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -1504,73 +1012,25 @@ pub enum RequestKind {
     Approval,
     Key,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Request {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub key_batch_id: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub snoozed_until: Option<Time>,
-    pub id: Id,
-    pub rev: Rev,
-    pub kind: RequestKind,
-    pub state: RequestState,
-    pub from: Id,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub to: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub issue: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub deadline: Option<Time>,
-    pub body: RequestBody,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Card")]
-    pub card: Option<Card>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Outcome")]
-    pub outcome: Option<Outcome>,
-    /// When a person answered although the fallback already counted.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub late_at: Option<Time>,
-    pub url: String,
+record! {
+    pub struct Request {
+        pub key_batch_id: Option<Id>,
+        pub snoozed_until: Option<Time>,
+        pub id: Id,
+        pub rev: Rev,
+        pub kind: RequestKind,
+        pub state: RequestState,
+        pub from: Id,
+        pub to: Option<Id>,
+        pub issue: Option<Id>,
+        pub deadline: Option<Time>,
+        pub body: RequestBody,
+        pub card: Option<Card>,
+        pub outcome: Option<Outcome>,
+        /// When a person answered although the fallback already counted.
+        pub late_at: Option<Time>,
+        pub url: String,
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -1700,53 +1160,17 @@ pub enum Delivery {
         value: Secret,
     },
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Outcome {
-    pub id: Id,
-    pub state: RequestState,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub text: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "KeyRef")]
-    pub key_ref: Option<KeyRef>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Proof")]
-    pub evidence: Option<Proof>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "VersionedRef")]
-    pub one_use: Option<VersionedRef>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub unavailable: Option<bool>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Batch")]
-    pub batch: Option<Batch>,
+record! {
+    pub struct Outcome {
+        pub id: Id,
+        pub state: RequestState,
+        pub text: Option<String>,
+        pub key_ref: Option<KeyRef>,
+        pub evidence: Option<Proof>,
+        pub one_use: Option<VersionedRef>,
+        pub unavailable: Option<bool>,
+        pub batch: Option<Batch>,
+    }
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -1760,42 +1184,22 @@ pub enum SignalKind {
     Lease,
     Outcome,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Signal {
-    pub seq: Seq,
-    pub ordinal: u32,
-    pub event_id: Id,
-    pub kind: SignalKind,
-    pub subject: Ref,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub text: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Outcome")]
-    pub outcome: Option<Outcome>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct WaitPage {
-    pub items: Vec<Signal>,
-    pub cursor: Seq,
-    pub more: bool,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Outcome")]
-    pub current: Option<Outcome>,
+record! {
+    pub struct Signal {
+        pub seq: Seq,
+        pub ordinal: u32,
+        pub event_id: Id,
+        pub kind: SignalKind,
+        pub subject: Ref,
+        pub text: Option<String>,
+        pub outcome: Option<Outcome>,
+    }
+    pub struct WaitPage {
+        pub items: Vec<Signal>,
+        pub cursor: Seq,
+        pub more: bool,
+        pub current: Option<Outcome>,
+    }
 }
 #[derive(
     Debug, Clone, PartialEq, PartialOrd, Ord, Eq, Hash, Serialize, Deserialize, JsonSchema,
@@ -1850,32 +1254,20 @@ pub enum BatchState {
     Expired,
     Revoked,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Batch {
-    pub id: Id,
-    pub rev: Rev,
-    pub state: BatchState,
-    pub refs: Vec<KeyRef>,
-    pub target: Target,
-    pub minutes: Minutes,
-    pub reason: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub issue: Option<Id>,
-    pub expires_at: Time,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Card")]
-    pub card: Option<Card>,
-    pub leases: Vec<Lease>,
+record! {
+    pub struct Batch {
+        pub id: Id,
+        pub rev: Rev,
+        pub state: BatchState,
+        pub refs: Vec<KeyRef>,
+        pub target: Target,
+        pub minutes: Minutes,
+        pub reason: String,
+        pub issue: Option<Id>,
+        pub expires_at: Time,
+        pub card: Option<Card>,
+        pub leases: Vec<Lease>,
+    }
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -1886,24 +1278,18 @@ pub enum LeaseState {
     Expired,
     Revoked,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Lease {
-    pub id: Id,
-    pub rev: Rev,
-    pub batch_id: Id,
-    pub root_id: Id,
-    pub target: Target,
-    pub refs: Vec<KeyRef>,
-    pub state: LeaseState,
-    pub expires_at: Time,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub used_at: Option<Time>,
+record! {
+    pub struct Lease {
+        pub id: Id,
+        pub rev: Rev,
+        pub batch_id: Id,
+        pub root_id: Id,
+        pub target: Target,
+        pub refs: Vec<KeyRef>,
+        pub state: LeaseState,
+        pub expires_at: Time,
+        pub used_at: Option<Time>,
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1975,43 +1361,19 @@ pub struct VersionedRef {
     pub r#ref: Ref,
     pub rev: Rev,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SyncPage {
-    pub mode: SyncMode,
-    /// Absent on servers predating restore-aware offline writes.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Seq")]
-    pub restores: Option<Seq>,
-    pub epoch: Seq,
-    pub through: Seq,
-    pub high_water: Seq,
-    pub more: bool,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<ReplicaRow>")]
-    pub objects: Option<Vec<ReplicaRow>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<Frame>")]
-    pub frames: Option<Vec<Frame>>,
+record! {
+    pub struct SyncPage {
+        pub mode: SyncMode,
+        /// Absent on servers predating restore-aware offline writes.
+        pub restores: Option<Seq>,
+        pub epoch: Seq,
+        pub through: Seq,
+        pub high_water: Seq,
+        pub more: bool,
+        pub cursor: Option<String>,
+        pub objects: Option<Vec<ReplicaRow>>,
+        pub frames: Option<Vec<Frame>>,
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -2083,20 +1445,14 @@ replica_kinds! {
     "connector" => Connector,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Frame {
-    pub seq: Seq,
-    pub event_ids: Vec<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<String>")]
-    pub origin_keys: Option<Vec<String>>,
-    pub changes: Vec<Delta>,
-    pub signals: Vec<Signal>,
+record! {
+    pub struct Frame {
+        pub seq: Seq,
+        pub event_ids: Vec<Id>,
+        pub origin_keys: Option<Vec<String>>,
+        pub changes: Vec<Delta>,
+        pub signals: Vec<Signal>,
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -2118,26 +1474,14 @@ pub enum SyncMode {
     Snapshot,
     Delta,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ApiError {
-    pub code: ErrorCode,
-    pub message: String,
-    pub next_step: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "u32")]
-    pub retry_after_ms: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Rev")]
-    pub current_rev: Option<Rev>,
+record! {
+    pub struct ApiError {
+        pub code: ErrorCode,
+        pub message: String,
+        pub next_step: String,
+        pub retry_after_ms: Option<u32>,
+        pub current_rev: Option<Rev>,
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -2222,224 +1566,86 @@ pub enum ApiReply<T> {
         error: ApiError,
     },
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PrimeInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Seq")]
-    pub since: Option<Seq>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub session_id: Option<Id>,
-    /// Says in words what waits instead of naming ids.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub lines: Option<bool>,
+record! {
+    pub struct PrimeInput {
+        pub since: Option<Seq>,
+        pub project: Option<Id>,
+        pub session_id: Option<Id>,
+        /// Says in words what waits instead of naming ids.
+        pub lines: Option<bool>,
+    }
 }
 pub type PrimeOutput = Brief;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct OpsInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_text::<_, 180>"
-    )]
-    #[schemars(length(min = 1, max = 180))]
-    #[schemars(with = "String")]
-    pub name: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Kind")]
-    pub kind: Option<Kind>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct OpsInput {
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "optional_text::<_, 180>"
+        )]
+        #[schemars(length(min = 1, max = 180))]
+        #[schemars(with = "String")]
+        pub name: Option<String>,
+        pub kind: Option<Kind>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type OpsOutput = List<OpSpec>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SearchInput {
-    #[serde(deserialize_with = "text::<_, 4000>")]
-    #[schemars(length(max = 4000))]
-    pub query: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<EntityKind>")]
-    pub kinds: Option<Vec<EntityKind>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub as_of: Option<Time>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vector")]
-    pub vector: Option<Vector>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct SearchInput {
+        #[serde(deserialize_with = "text::<_, 4000>")]
+        #[schemars(length(max = 4000))]
+        pub query: String,
+        pub project: Option<Id>,
+        pub kinds: Option<Vec<EntityKind>>,
+        pub as_of: Option<Time>,
+        pub vector: Option<Vector>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type SearchOutput = List<Hit>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct DirectoryInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub actor: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct DirectoryInput {
+        pub actor: Option<Id>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type DirectoryOutput = List<ActorDetail>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SessionBeatInput {
-    pub session_id: Id,
-    pub state: Presence,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub issue: Option<Id>,
-    pub listener: bool,
-    /// What became of answers that this session waited for.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 20))]
-    pub receipts: Vec<AnswerReceipt>,
+record! {
+    pub struct SessionBeatInput {
+        pub session_id: Id,
+        pub state: Presence,
+        pub issue: Option<Id>,
+        pub listener: bool,
+        /// What became of answers that this session waited for.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[schemars(length(max = 20))]
+        pub receipts: Vec<AnswerReceipt>,
+    }
 }
 pub type SessionBeatOutput = AgentSession;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct InboxListInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub resolved: Option<bool>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct InboxListInput {
+        pub resolved: Option<bool>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type InboxListOutput = List<Card>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct EventListInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Ref")]
-    pub subject: Option<Ref>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct EventListInput {
+        pub subject: Option<Ref>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type EventListOutput = List<Event>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2448,153 +1654,75 @@ pub struct EventUndoInput {
     pub event_id: Id,
 }
 pub type EventUndoOutput = Event;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ProjectListInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub id: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub archived: Option<bool>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct ProjectListInput {
+        pub id: Option<Id>,
+        pub archived: Option<bool>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type ProjectListOutput = List<ProjectDetail>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ProjectSaveInput {
-    pub id: Id,
-    pub expected: Rev,
-    #[schemars(length(min = 1, max = 180))]
-    #[serde(deserialize_with = "text::<_, 180>")]
-    pub name: String,
-    #[serde(deserialize_with = "text::<_, 180>")]
-    #[schemars(length(max = 180))]
-    pub slug: String,
-    pub tier: Tier,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Side")]
-    pub side: Option<Side>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub goal: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub lead_id: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
-    pub start_date: Option<Date>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
-    pub target_date: Option<Date>,
-    pub health: Health,
-    pub archived: bool,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Proof")]
-    pub evidence: Option<Proof>,
+record! {
+    pub struct ProjectSaveInput {
+        pub id: Id,
+        pub expected: Rev,
+        #[schemars(length(min = 1, max = 180))]
+        #[serde(deserialize_with = "text::<_, 180>")]
+        pub name: String,
+        #[serde(deserialize_with = "text::<_, 180>")]
+        #[schemars(length(max = 180))]
+        pub slug: String,
+        pub tier: Tier,
+        pub side: Option<Side>,
+        pub goal: Option<String>,
+        pub lead_id: Option<Id>,
+        pub start_date: Option<Date>,
+        pub target_date: Option<Date>,
+        pub health: Health,
+        pub archived: bool,
+        pub evidence: Option<Proof>,
+    }
 }
 pub type ProjectSaveOutput = Project;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct MilestoneSaveInput {
-    pub id: Id,
-    pub expected: Rev,
-    pub project: Id,
-    #[schemars(length(min = 1, max = 180))]
-    #[serde(deserialize_with = "text::<_, 180>")]
-    pub name: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Date")]
-    pub due_on: Option<Date>,
+record! {
+    pub struct MilestoneSaveInput {
+        pub id: Id,
+        pub expected: Rev,
+        pub project: Id,
+        #[schemars(length(min = 1, max = 180))]
+        #[serde(deserialize_with = "text::<_, 180>")]
+        pub name: String,
+        pub due_on: Option<Date>,
+    }
 }
 pub type MilestoneSaveOutput = Milestone;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct CycleSaveInput {
-    pub id: Id,
-    pub expected: Rev,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    #[schemars(length(min = 1, max = 180))]
-    #[serde(deserialize_with = "text::<_, 180>")]
-    pub name: String,
-    pub start: Date,
-    pub end: Date,
+record! {
+    pub struct CycleSaveInput {
+        pub id: Id,
+        pub expected: Rev,
+        pub project: Option<Id>,
+        #[schemars(length(min = 1, max = 180))]
+        #[serde(deserialize_with = "text::<_, 180>")]
+        pub name: String,
+        pub start: Date,
+        pub end: Date,
+    }
 }
 pub type CycleSaveOutput = Cycle;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LabelSaveInput {
-    pub id: Id,
-    pub expected: Rev,
-    #[schemars(length(min = 1, max = 180))]
-    #[serde(deserialize_with = "text::<_, 180>")]
-    pub name: String,
-    #[serde(deserialize_with = "text::<_, 180>")]
-    #[schemars(length(max = 180))]
-    pub color: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Proof")]
-    pub evidence: Option<Proof>,
+record! {
+    pub struct LabelSaveInput {
+        pub id: Id,
+        pub expected: Rev,
+        #[schemars(length(min = 1, max = 180))]
+        #[serde(deserialize_with = "text::<_, 180>")]
+        pub name: String,
+        #[serde(deserialize_with = "text::<_, 180>")]
+        #[schemars(length(max = 180))]
+        pub color: String,
+        pub evidence: Option<Proof>,
+    }
 }
 pub type LabelSaveOutput = Label;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2610,285 +1738,131 @@ pub struct ViewSaveInput {
     pub visibility: Scope,
 }
 pub type ViewSaveOutput = View;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ContactListInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    /// One contact with its whole timeline. `limit` and `cursor` then page the notes.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub id: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Stage")]
-    pub stage: Option<Stage>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub archived: Option<bool>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "u32", range(min = 1, max = 100))]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct ContactListInput {
+        pub project: Option<Id>,
+        /// One contact with its whole timeline. `limit` and `cursor` then page the notes.
+        pub id: Option<Id>,
+        pub stage: Option<Stage>,
+        pub archived: Option<bool>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type ContactListOutput = List<ContactDetail>;
-/// A field that is left out stays as it is. Null clears it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ContactSaveInput {
-    pub id: Id,
-    pub expected: Rev,
-    /// A new contact needs a project and a name.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_text::<_, 180>"
-    )]
-    #[schemars(with = "String", length(min = 1, max = 180))]
-    pub name: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "clearable_text::<_, 160>"
-    )]
-    #[schemars(with = "Option<String>", length(max = 160))]
-    pub company: Option<Option<String>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "clearable_text::<_, 254>"
-    )]
-    #[schemars(with = "Option<String>", length(max = 254))]
-    pub email: Option<Option<String>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "clearable_text::<_, 60>"
-    )]
-    #[schemars(with = "Option<String>", length(max = 60))]
-    pub phone: Option<Option<String>>,
-    /// A new contact is a lead that everybody sees.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Stage")]
-    pub stage: Option<Stage>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Id>")]
-    pub owner: Option<Option<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Id>")]
-    pub next: Option<Option<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Scope")]
-    pub scope: Option<Scope>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub archived: Option<bool>,
+record! {
+    /// A field that is left out stays as it is. Null clears it.
+    pub struct ContactSaveInput {
+        pub id: Id,
+        pub expected: Rev,
+        /// A new contact needs a project and a name.
+        pub project: Option<Id>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "optional_text::<_, 180>"
+        )]
+        #[schemars(with = "String", length(min = 1, max = 180))]
+        pub name: Option<String>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable_text::<_, 160>"
+        )]
+        #[schemars(with = "Option<String>", length(max = 160))]
+        pub company: Option<Option<String>>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable_text::<_, 254>"
+        )]
+        #[schemars(with = "Option<String>", length(max = 254))]
+        pub email: Option<Option<String>>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable_text::<_, 60>"
+        )]
+        #[schemars(with = "Option<String>", length(max = 60))]
+        pub phone: Option<Option<String>>,
+        /// A new contact is a lead that everybody sees.
+        pub stage: Option<Stage>,
+        pub owner: Option<Option<Id>>,
+        pub next: Option<Option<Id>>,
+        pub scope: Option<Scope>,
+        pub archived: Option<bool>,
+    }
 }
 pub type ContactSaveOutput = Contact;
-/// A field that is left out stays as it is. Null clears it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct NoteSaveInput {
-    pub id: Id,
-    pub expected: Rev,
-    /// A new note needs a contact and a text.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub contact: Option<Id>,
-    /// A new note is a plain one.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "NoteKind")]
-    pub kind: Option<NoteKind>,
-    /// When it happened. A new note without it happened now.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub at: Option<Time>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_text::<_, 20000>"
-    )]
-    #[schemars(with = "String", length(min = 1, max = 20000))]
-    pub text: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Option<Vec<String>>", length(max = 50))]
-    pub attendees: Option<Option<Vec<String>>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub archived: Option<bool>,
+record! {
+    /// A field that is left out stays as it is. Null clears it.
+    pub struct NoteSaveInput {
+        pub id: Id,
+        pub expected: Rev,
+        /// A new note needs a contact and a text.
+        pub contact: Option<Id>,
+        /// A new note is a plain one.
+        pub kind: Option<NoteKind>,
+        /// When it happened. A new note without it happened now.
+        pub at: Option<Time>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "optional_text::<_, 20000>"
+        )]
+        #[schemars(with = "String", length(min = 1, max = 20000))]
+        pub text: Option<String>,
+        #[schemars(length(max = 50))]
+        pub attendees: Option<Option<Vec<String>>>,
+        pub archived: Option<bool>,
+    }
 }
 pub type NoteSaveOutput = ContactNote;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct IssueListInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Filter")]
-    pub filter: Option<Filter>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub view: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct IssueListInput {
+        pub filter: Option<Filter>,
+        pub view: Option<Id>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type IssueListOutput = List<Issue>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct IssueGetInput {
-    pub r#ref: Ref,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct IssueGetInput {
+        pub r#ref: Ref,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type IssueGetOutput = IssueDetail;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct IssueCreateInput {
-    pub id: Id,
-    pub fields: Fields,
-    pub mode: Mode,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Proof")]
-    pub evidence: Option<Proof>,
+record! {
+    pub struct IssueCreateInput {
+        pub id: Id,
+        pub fields: Fields,
+        pub mode: Mode,
+        pub evidence: Option<Proof>,
+    }
 }
 pub type IssueCreateOutput = IssueOrProposal;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct IssueUpdateInput {
-    pub id: Id,
-    pub expected: Rev,
-    pub patch: Patch,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Proof")]
-    pub evidence: Option<Proof>,
+record! {
+    pub struct IssueUpdateInput {
+        pub id: Id,
+        pub expected: Rev,
+        pub patch: Patch,
+        pub evidence: Option<Proof>,
+    }
 }
 pub type IssueUpdateOutput = IssueOrProposal;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct IssueTransitionInput {
-    pub id: Id,
-    pub expected: Rev,
-    pub status: Status,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Proof")]
-    pub evidence: Option<Proof>,
+record! {
+    pub struct IssueTransitionInput {
+        pub id: Id,
+        pub expected: Rev,
+        pub status: Status,
+        pub evidence: Option<Proof>,
+    }
 }
 pub type IssueTransitionOutput = Issue;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2901,62 +1875,26 @@ pub struct IssueRelateInput {
     pub remove: bool,
 }
 pub type IssueRelateOutput = Edge;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct IssueCommentInput {
-    pub id: Id,
-    pub issue: Id,
-    #[serde(deserialize_with = "text::<_, 4000>")]
-    #[schemars(length(max = 4000))]
-    pub body: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Proof")]
-    pub evidence: Option<Proof>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "PrTarget")]
-    pub link_pr: Option<PrTarget>,
+record! {
+    pub struct IssueCommentInput {
+        pub id: Id,
+        pub issue: Id,
+        #[serde(deserialize_with = "text::<_, 4000>")]
+        #[schemars(length(max = 4000))]
+        pub body: String,
+        pub evidence: Option<Proof>,
+        pub link_pr: Option<PrTarget>,
+    }
 }
 pub type IssueCommentOutput = Comment;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ProposalListInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Ref")]
-    pub subject: Option<Ref>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "ProposalState")]
-    pub state: Option<ProposalState>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct ProposalListInput {
+        pub subject: Option<Ref>,
+        pub state: Option<ProposalState>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type ProposalListOutput = List<Proposal>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2967,161 +1905,77 @@ pub struct ProposalResolveInput {
     pub decision: Review,
 }
 pub type ProposalResolveOutput = Resolution;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PageGetInput {
-    pub r#ref: Ref,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Rev")]
-    pub version: Option<Rev>,
+record! {
+    pub struct PageGetInput {
+        pub r#ref: Ref,
+        pub version: Option<Rev>,
+    }
 }
 pub type PageGetOutput = Page;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PageSaveInput {
-    pub id: Id,
-    pub expected: Rev,
-    #[serde(deserialize_with = "text::<_, 180>")]
-    #[schemars(length(max = 180))]
-    pub slug: String,
-    #[schemars(length(min = 1, max = 180))]
-    #[serde(deserialize_with = "text::<_, 180>")]
-    pub title: String,
-    pub markdown: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    pub purpose: Purpose,
-    pub scope: Scope,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Proof")]
-    pub evidence: Option<Proof>,
-    /// True puts the page away. False brings it back as it was put away, whatever the other fields
-    /// say. Only a person may do that.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub archived: Option<bool>,
+record! {
+    pub struct PageSaveInput {
+        pub id: Id,
+        pub expected: Rev,
+        #[serde(deserialize_with = "text::<_, 180>")]
+        #[schemars(length(max = 180))]
+        pub slug: String,
+        #[schemars(length(min = 1, max = 180))]
+        #[serde(deserialize_with = "text::<_, 180>")]
+        pub title: String,
+        pub markdown: String,
+        pub project: Option<Id>,
+        pub purpose: Purpose,
+        pub scope: Scope,
+        pub evidence: Option<Proof>,
+        /// True puts the page away. False brings it back as it was put away, whatever the other fields
+        /// say. Only a person may do that.
+        pub archived: Option<bool>,
+    }
 }
 pub type PageSaveOutput = PageOrProposal;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PageHistoryInput {
-    pub page: Id,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct PageHistoryInput {
+        pub page: Id,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type PageHistoryOutput = List<PageVersion>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct FactListInput {
-    pub page: Id,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub as_of: Option<Time>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub history: Option<bool>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct FactListInput {
+        pub page: Id,
+        pub as_of: Option<Time>,
+        pub history: Option<bool>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type FactListOutput = List<Fact>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct FactRecordInput {
-    pub id: Id,
-    pub page: Id,
-    pub kind: FactKind,
-    #[serde(deserialize_with = "text::<_, 4000>")]
-    #[schemars(length(max = 4000))]
-    pub text: String,
-    pub source_ref: Ref,
-    pub valid_from: Time,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub valid_until: Option<Time>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "VersionedRef")]
-    pub supersedes: Option<VersionedRef>,
+record! {
+    pub struct FactRecordInput {
+        pub id: Id,
+        pub page: Id,
+        pub kind: FactKind,
+        #[serde(deserialize_with = "text::<_, 4000>")]
+        #[schemars(length(max = 4000))]
+        pub text: String,
+        pub source_ref: Ref,
+        pub valid_from: Time,
+        pub valid_until: Option<Time>,
+        pub supersedes: Option<VersionedRef>,
+    }
 }
 pub type FactRecordOutput = Fact;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct GraphGetInput {
-    pub r#ref: Ref,
-    pub direction: Direction,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct GraphGetInput {
+        pub r#ref: Ref,
+        pub direction: Direction,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type GraphGetOutput = List<GraphEdge>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -3144,115 +1998,55 @@ pub struct MemoryEmbedInput {
     pub vector: Vector,
 }
 pub type MemoryEmbedOutput = EmbeddingReceipt;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SkillExportInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub project: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<Id>")]
-    pub pages: Option<Vec<Id>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Time")]
-    pub as_of: Option<Time>,
+record! {
+    pub struct SkillExportInput {
+        pub project: Option<Id>,
+        pub pages: Option<Vec<Id>>,
+        pub as_of: Option<Time>,
+    }
 }
 pub type SkillExportOutput = Bundle;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RequestListInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub id: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "RequestState")]
-    pub state: Option<RequestState>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "bool")]
-    pub available: Option<bool>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct RequestListInput {
+        pub id: Option<Id>,
+        pub state: Option<RequestState>,
+        pub available: Option<bool>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type RequestListOutput = List<Request>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RequestAskInput {
-    pub id: Id,
-    pub to: Id,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub issue: Option<Id>,
-    #[serde(deserialize_with = "text::<_, 4000>")]
-    #[schemars(length(max = 4000))]
-    pub question: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Vec<String>")]
-    pub options: Option<Vec<String>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_text::<_, 4000>"
-    )]
-    #[schemars(with = "String")]
-    #[schemars(length(max = 4000))]
-    pub recommended: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_text::<_, 4000>"
-    )]
-    #[schemars(with = "String")]
-    #[schemars(length(max = 4000))]
-    pub fallback: Option<String>,
-    /// Something to know that cannot be answered here. It has no options and takes no answer.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub notice: bool,
-    pub deadline: Time,
+record! {
+    pub struct RequestAskInput {
+        pub id: Id,
+        pub to: Id,
+        pub issue: Option<Id>,
+        #[serde(deserialize_with = "text::<_, 4000>")]
+        #[schemars(length(max = 4000))]
+        pub question: String,
+        pub options: Option<Vec<String>>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "optional_text::<_, 4000>"
+        )]
+        #[schemars(with = "String")]
+        #[schemars(length(max = 4000))]
+        pub recommended: Option<String>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "optional_text::<_, 4000>"
+        )]
+        #[schemars(with = "String")]
+        #[schemars(length(max = 4000))]
+        pub fallback: Option<String>,
+        /// Something to know that cannot be answered here. It has no options and takes no answer.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        pub notice: bool,
+        pub deadline: Time,
+    }
 }
 pub type RequestAskOutput = Request;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -3262,53 +2056,35 @@ pub struct HandoffKeyBatch {
     pub refs: Vec<KeyRef>,
     pub minutes: Minutes,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RequestHandoffInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "HandoffKeyBatch")]
-    pub key_batch: Option<HandoffKeyBatch>,
-    pub id: Id,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub issue: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub target: Option<Id>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_text::<_, 180>"
-    )]
-    #[schemars(with = "String")]
-    #[schemars(length(max = 180))]
-    pub capability: Option<String>,
-    #[serde(deserialize_with = "text::<_, 4000>")]
-    #[schemars(length(max = 4000))]
-    pub domain: String,
-    #[serde(deserialize_with = "text::<_, 4000>")]
-    #[schemars(length(max = 4000))]
-    pub need: String,
-    #[serde(deserialize_with = "text::<_, 4000>")]
-    #[schemars(length(max = 4000))]
-    pub reason: String,
-    #[serde(deserialize_with = "text::<_, 4000>")]
-    #[schemars(length(max = 4000))]
-    pub success: String,
-    pub form: Form,
-    pub deadline: Time,
+record! {
+    pub struct RequestHandoffInput {
+        pub key_batch: Option<HandoffKeyBatch>,
+        pub id: Id,
+        pub issue: Option<Id>,
+        pub target: Option<Id>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "optional_text::<_, 180>"
+        )]
+        #[schemars(with = "String")]
+        #[schemars(length(max = 180))]
+        pub capability: Option<String>,
+        #[serde(deserialize_with = "text::<_, 4000>")]
+        #[schemars(length(max = 4000))]
+        pub domain: String,
+        #[serde(deserialize_with = "text::<_, 4000>")]
+        #[schemars(length(max = 4000))]
+        pub need: String,
+        #[serde(deserialize_with = "text::<_, 4000>")]
+        #[schemars(length(max = 4000))]
+        pub reason: String,
+        #[serde(deserialize_with = "text::<_, 4000>")]
+        #[schemars(length(max = 4000))]
+        pub success: String,
+        pub form: Form,
+        pub deadline: Time,
+    }
 }
 pub type RequestHandoffOutput = Request;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -3358,68 +2134,38 @@ pub struct RequestStopInput {
     pub reason: String,
 }
 pub type RequestStopOutput = Request;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RequestWaitInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub id: Option<Id>,
-    pub since: Seq,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "u32")]
-    pub seconds: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
+record! {
+    pub struct RequestWaitInput {
+        pub id: Option<Id>,
+        pub since: Seq,
+        pub seconds: Option<u32>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+    }
 }
 pub type RequestWaitOutput = WaitPage;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct KeyListInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_text::<_, 180>"
-    )]
-    #[schemars(with = "String")]
-    #[schemars(length(max = 180))]
-    pub collection: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_text::<_, 4000>"
-    )]
-    #[schemars(with = "String")]
-    #[schemars(length(max = 4000))]
-    pub query: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct KeyListInput {
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "optional_text::<_, 180>"
+        )]
+        #[schemars(with = "String")]
+        #[schemars(length(max = 180))]
+        pub collection: Option<String>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "optional_text::<_, 4000>"
+        )]
+        #[schemars(with = "String")]
+        #[schemars(length(max = 4000))]
+        pub query: Option<String>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type KeyListOutput = List<Collection>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -3452,23 +2198,17 @@ pub struct KeySetInput {
     pub value: Secret,
 }
 pub type KeySetOutput = KeyRef;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct KeyRequestInput {
-    #[schemars(length(min = 1, max = 100))]
-    pub refs: Vec<KeyRef>,
-    pub target: Target,
-    pub minutes: Minutes,
-    #[serde(deserialize_with = "text::<_, 4000>")]
-    #[schemars(length(max = 4000))]
-    pub reason: String,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Id")]
-    pub issue: Option<Id>,
+record! {
+    pub struct KeyRequestInput {
+        #[schemars(length(min = 1, max = 100))]
+        pub refs: Vec<KeyRef>,
+        pub target: Target,
+        pub minutes: Minutes,
+        #[serde(deserialize_with = "text::<_, 4000>")]
+        #[schemars(length(max = 4000))]
+        pub reason: String,
+        pub issue: Option<Id>,
+    }
 }
 pub type KeyRequestOutput = Batch;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -3481,19 +2221,13 @@ pub struct KeyGrantInput {
     pub minutes: Minutes,
 }
 pub type KeyGrantOutput = Batch;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct KeyExtendInput {
-    pub id: Id,
-    pub expected: Rev,
-    pub target: Target,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Minutes")]
-    pub minutes: Option<Minutes>,
+record! {
+    pub struct KeyExtendInput {
+        pub id: Id,
+        pub expected: Rev,
+        pub target: Target,
+        pub minutes: Option<Minutes>,
+    }
 }
 pub type KeyExtendOutput = Lease;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -3529,31 +2263,13 @@ pub struct KeyReceiveInput {
     pub expected: Rev,
 }
 pub type KeyReceiveOutput = Secret;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ConnectorListInput {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Provider")]
-    pub provider: Option<Provider>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(range(min = 1, max = 100))]
-    #[schemars(with = "u32")]
-    pub limit: Option<u32>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "String")]
-    pub cursor: Option<String>,
+record! {
+    pub struct ConnectorListInput {
+        pub provider: Option<Provider>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
 }
 pub type ConnectorListOutput = List<Connector>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
