@@ -1,8 +1,9 @@
 //! Long lists and boards. A frame may cost what is on screen, never what is in the workspace. Counted
 //! in elements, allocations and frames, because time says more about the machine than about the app.
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value, json};
 use zack_app::model::*;
-use zack_app::state::{Act, Overlay, State};
+use zack_app::state::{Act, Overlay, Screen, State};
 use zack_app::{keys, views};
 
 #[global_allocator]
@@ -332,13 +333,108 @@ fn a_card_dropped_into_a_column_is_in_sight() {
 
 #[test]
 fn a_screen_reader_hears_the_place_in_the_whole_list() {
-    let ui = Ui::new(1000);
-    let n = ui.s().order().len();
-    let first = ui.s().order()[0].clone();
-    let title = ui.s().db.issue(&first).unwrap().title.clone();
-    let tree = ui.0.accessibility_json().to_string();
-    assert!(tree.contains(&title));
-    assert!(tree.contains(&n.to_string()), "no size of {n} in the tree");
+    fn find(v: &Value, key: &str) -> Option<Value> {
+        if v["key"] == key {
+            return Some(v.clone());
+        }
+        v["children"].as_array()?.iter().find_map(|c| find(c, key))
+    }
+    let mut ui = Ui::new(1000);
+    let order = ui.s().order();
+    let hears = |ui: &Ui, at: usize, state: &str| {
+        let tree = ui.0.accessibility_json().to_string();
+        let tree = serde_json::from_str(&tree).unwrap();
+        let id = &order[at];
+        let row = find(&tree, &format!("row-{id}")).unwrap_or_else(|| panic!("no {id} in {tree}"));
+        let place = (&row["role"], &row["position"], &row["setSize"]);
+        assert_eq!(
+            place,
+            (&json!("option"), &json!(at + 1), &json!(order.len()))
+        );
+        let title = &ui.s().db.issue(id).unwrap().title;
+        assert!(row["name"].as_str().unwrap().contains(title), "{row}");
+        let states = row["states"].as_array().unwrap();
+        assert!(states.contains(&json!(state)), "{row}");
+    };
+    hears(&ui, 0, "unselected");
+    // Far down, where none of the first rows is built any more.
+    for _ in 0..119 {
+        ui.press(Key::Down);
+    }
+    ui.settle();
+    hears(&ui, 119, "unselected");
+    ui.keys("x");
+    ui.settle();
+    hears(&ui, 119, "selected");
+    hears(&ui, 118, "unselected");
+}
+
+/// Keys, wheel, resizes and drags in any order, on issues and on contacts. Without
+/// `widgets::several_lists` some of these runs end in Rune's own check of what it left unpainted.
+#[test]
+fn nothing_done_to_a_board_ends_the_app() {
+    for seed in 1..=8u64 {
+        let mut r = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut next = |n: u64| {
+            r ^= r << 13;
+            r ^= r >> 7;
+            r ^= r << 17;
+            r % n
+        };
+        let mut ui = Ui::new(1000);
+        if next(2) == 0 {
+            ui.0.wheel(700.0, 400.0, -900.0);
+            ui.settle();
+        }
+        if seed % 4 == 0 {
+            ui.0.update(|s, tx| {
+                tx.instant();
+                let one = s.db.contacts[0].clone();
+                for k in 0..200usize {
+                    let mut c = one.clone();
+                    (c.id, c.stage) = (format!("more-{k}"), Stage::ALL[k % Stage::ALL.len()]);
+                    s.db.contacts.push(c);
+                }
+                (s.screen, s.proj, s.contacts.on) = (Screen::Projects, Some(one.project), true);
+            });
+            ui.0.frame(DT);
+        }
+        ui.keys("v");
+        let (mut x, mut y) = (700.0, 400.0);
+        for _ in 0..70 {
+            let column = 330.0 + 190.0 * next(6) as f32;
+            match next(16) {
+                0 => ui.keys("s"),
+                1 => ui.press(Key::Escape),
+                2 => ui.press(Key::Down),
+                3 => ui.press(Key::Right),
+                4 => ui.keys("J"),
+                5 => {
+                    let size = if next(2) == 0 { (960.0, 640.0) } else { SIZE };
+                    ui.0.set_viewport(size, 1.0);
+                }
+                6..=8 => {
+                    let by = if next(3) == 0 { 300.0 } else { -500.0 };
+                    ui.0.wheel(column, 400.0, by);
+                }
+                9 | 10 => {
+                    (x, y) = (column, 120.0 + next(600) as f32);
+                    ui.0.pointer_move(x, y);
+                }
+                11 => {
+                    ui.0.pointer_down(x, y);
+                }
+                12 => {
+                    ui.0.pointer_up(x, y);
+                }
+                13 => ui.keys("v"),
+                _ => (0..next(5)).for_each(|_| {
+                    ui.0.frame(DT);
+                }),
+            }
+            ui.0.frame(DT);
+        }
+    }
 }
 
 /// The way there: an arrow key with an issue open went through "save what was typed". That compared

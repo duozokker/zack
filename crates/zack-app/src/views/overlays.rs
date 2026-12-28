@@ -212,17 +212,18 @@ fn peek(s: &State, size: (f32, f32), i: &Issue) -> El {
 
 fn menu(s: &State, m: &Menu) -> El {
     let t = &s.t;
-    let mut e = col()
+    let e = col()
         .key("menu")
         .min_w(200.0)
         .max_w(300.0)
         .padding(4.0)
         .max_h(440.0)
         .scroll(ScrollSpec::default());
+    let mut held = col();
     if !m.title.is_empty() {
-        e = e.child(txt(&m.title, META, t.ink3).px(8.0).pt(6.0).pb(4.0));
+        held = held.child(txt(&m.title, META, t.ink3).px(8.0).pt(6.0).pb(4.0));
     }
-    e = e.children(m.items.iter().enumerate().map(|(n, i)| {
+    held = held.children(m.items.iter().enumerate().map(|(n, i)| {
         let mut r = row().h(32.0).px(8.0).gap(10.0).items_center().radius(6.0);
         r = if n == m.sel {
             r.fill(t.selected)
@@ -243,17 +244,14 @@ fn menu(s: &State, m: &Menu) -> El {
             .label(&*i.text)
             .on_press(on(Act::MenuRun(n)))
     }));
+    let e = e.child(motion::pop(s.pointer, held, motion::Corner::TopLeft));
     let e = overlay(t, e).role("menu").label(if m.title.is_empty() {
         "Menu".into()
     } else {
         m.title.clone()
     });
-    motion::pop(
-        s.pointer,
-        e.modal_tx(true, close)
-            .anchored(m.anchor.clone(), Edge::Bottom, Align::Start, 4.0),
-        motion::Corner::TopLeft,
-    )
+    e.modal_tx(true, close)
+        .anchored(m.anchor.clone(), Edge::Bottom, Align::Start, 4.0)
 }
 
 /// Theme and accent. As wide as the sidebar, so the screen it changes stays in full view.
@@ -368,12 +366,7 @@ fn theme(s: &State) -> El {
         focusable(e.on_press(on(Act::Accent(a))), t)
     };
     let named = s.accent_over.unwrap_or(t.accent_name);
-    let e = col()
-        .key("theme-popover")
-        .w(204.0)
-        .padding(7.0)
-        .role("dialog")
-        .label("Theme")
+    let held = col()
         .child(
             col().gap(2.0).role("radiogroup").label("Theme").children(
                 Theme::ALL
@@ -418,12 +411,17 @@ fn theme(s: &State) -> El {
                 .on_press(on(Act::Sounds)),
             t,
         ));
-    let e = sheen(t, overlay(t, e)).raise().modal_tx(true, close);
-    motion::pop(
-        s.pointer,
-        e.pin(Some(8.0), None, None, Some(90.0)),
-        motion::Corner::BottomLeft,
-    )
+    let e = col()
+        .key("theme-popover")
+        .w(204.0)
+        .padding(7.0)
+        .role("dialog")
+        .label("Theme")
+        .child(motion::pop(s.pointer, held, motion::Corner::BottomLeft));
+    sheen(t, overlay(t, e))
+        .raise()
+        .modal_tx(true, close)
+        .pin(Some(8.0), None, None, Some(90.0))
 }
 
 pub(super) fn prop(s: &State, p: Prop, g: El, l: &str) -> El {
@@ -999,14 +997,7 @@ pub fn team(s: &State) -> El {
                 Some(line(&w.id, &i.id, Some(Act::Open(i.id.clone()))))
             }),
     );
-    let mut e = col()
-        .key("team")
-        .w(320.0)
-        .max_h(630.0)
-        .py(6.0)
-        .scroll(ScrollSpec::default())
-        .role("dialog")
-        .label("Team");
+    let mut held = col();
     for (title, rows) in [
         ("Waiting for you", agents(AgentState::Waiting)),
         ("Working", working),
@@ -1014,22 +1005,27 @@ pub fn team(s: &State) -> El {
         ("Idle", agents(AgentState::Idle)),
     ] {
         if !rows.is_empty() {
-            e = e
+            held = held
                 .child(txt(title, META, t.ink3).px(14.0).pt(8.0).pb(4.0))
                 .children(rows);
         }
     }
+    let e = col()
+        .key("team")
+        .w(320.0)
+        .max_h(630.0)
+        .py(6.0)
+        .scroll(ScrollSpec::default())
+        .role("dialog")
+        .label("Team")
+        .child(motion::pop(s.pointer, held, motion::Corner::BottomLeft));
     let e = overlay(t, e).raise().modal_tx(true, |s: &mut State, tx| {
         tx.instant();
         if s.team {
             s.run(Act::Team, tx);
         }
     });
-    motion::pop(
-        s.pointer,
-        e.pin(Some(8.0), None, None, Some(58.0)),
-        motion::Corner::BottomLeft,
-    )
+    e.pin(Some(8.0), None, None, Some(58.0))
 }
 
 pub fn toast(s: &State) -> Option<El> {
@@ -1078,9 +1074,8 @@ pub fn toast(s: &State) -> Option<El> {
     let lift = s.open.is_some() || (!s.sel.is_empty() && s.is_list() && !s.is_board());
     let e = e.key("toast").role("status").label(&*x.text);
     // The shell has a name of its own, or the next toast would grow out of this one.
-    let e = overlay(t, col().child(e))
+    let e = overlay(t, col().child(motion::rise(s.pointer, e)))
         .key(format!("toast-{}", x.id))
         .paint_order(40);
-    let e = e.pin(None, None, Some(20.0), Some(if lift { 84.0 } else { 20.0 }));
-    Some(motion::rise(s.pointer, e))
+    Some(e.pin(None, None, Some(20.0), Some(if lift { 84.0 } else { 20.0 })))
 }

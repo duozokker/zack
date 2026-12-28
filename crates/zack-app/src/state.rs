@@ -335,6 +335,8 @@ pub struct State {
     pub pointer: bool,
     /// The card in the hand.
     pub lift: Option<String>,
+    /// The issue that was just dropped, and the column it was dropped on.
+    pub landing: Option<(String, St)>,
     pub drop_on: Option<St>,
     pub contacts: Contacts,
     // What each part keeps for itself. The part owns the type, in its own file.
@@ -456,6 +458,7 @@ impl State {
             toast: None,
             pointer: false,
             lift: None,
+            landing: None,
             drop_on: None,
             contacts: Contacts::default(),
             props: props::Local::default(),
@@ -1311,6 +1314,10 @@ impl State {
     /// The live replica changed underneath us. Keeps every bit of view state that still makes sense.
     pub fn replace_db(&mut self, mut db: Db) {
         shown::keep_ticks(&self.db, &mut db);
+        // A new agent goes below the ones you look at, so their rows stay where they are.
+        let old = &self.db.agents;
+        db.agents
+            .sort_by_key(|a| old.iter().position(|b| b.id == a.id).unwrap_or(old.len()));
         // Sync already replaced any local-only changes. Z must never restore a
         // snapshot that predates a live update, or undo the preceding write.
         if self.live.is_some() {
@@ -1451,6 +1458,7 @@ impl State {
             _ => None,
         };
         self.apply(act);
+        self.landed();
         // Only rows in sight are built, and a menu needs its row to stand beside.
         if let Some(Overlay::Menu(m)) = &self.ov
             && m.anchor.starts_with("row-")
@@ -1478,6 +1486,18 @@ impl State {
             tx.scroll_key_to(k, 20.0);
         }
         self.arm(tx);
+    }
+    /// A dropped card is heard once it stands in its new column. Some columns ask something first.
+    fn landed(&mut self) {
+        if self.ov.is_some() {
+            return;
+        }
+        let Some((id, st)) = self.landing.take() else {
+            return;
+        };
+        if self.db.issue(&id).is_some_and(|i| i.st == st) {
+            self.sound(Sound::Drop);
+        }
     }
     /// The text field the open dialog starts in.
     fn field(&self) -> Option<&'static str> {
@@ -1512,19 +1532,18 @@ impl State {
             tx.scroll_key_to(k, 20.0);
             changed = true;
         }
-        let (due, later) = std::mem::take(&mut self.timers)
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.timers)
             .into_iter()
             .partition(|t| t.0 <= now);
         self.timers = later;
         if !due.is_empty() {
             let before = self.known();
-            for (_, t) in Vec::<(f64, Timer)>::from_iter(due as Vec<_>) {
+            for (_, t) in due {
                 changed |= self.fire(t);
             }
             self.arrived(&before, now);
         }
         changed |= self.window(tx.window_visible());
-        let replying = self.replying();
         let news = self.live.as_mut().map(sync::Handle::drain);
         let news = news.unwrap_or_default();
         changed |= !news.is_empty();
@@ -1532,7 +1551,6 @@ impl State {
         if self.newcomer != newcomer {
             crate::views::motion::unasked(tx);
         }
-        self.broken_off(replying, now);
         self.offer_conflict();
         self.close_stale_menu(tx);
         self.arm(tx);
@@ -1543,7 +1561,8 @@ impl State {
         if news.is_empty() {
             return;
         }
-        let before = self.known();
+        let (before, typed) = (self.known(), self.before_news());
+        let mut closed = false;
         for n in news {
             match n {
                 sync::News::Db(db) => {
@@ -1551,7 +1570,10 @@ impl State {
                     self.replace_db(*db);
                 }
                 sync::News::VaultUnavailable(v) => self.vault_unavailable = v,
-                sync::News::Locked(text) => self.lock(text),
+                sync::News::Locked(text) => {
+                    closed = true;
+                    self.lock(text);
+                }
                 sync::News::Link {
                     offline,
                     queued,
@@ -1567,7 +1589,10 @@ impl State {
                     stale,
                     restored,
                 } => {
-                    self.sound(Sound::Refused);
+                    // A write a restored server never saw is no refusal.
+                    if !restored {
+                        self.sound(Sound::Refused);
+                    }
                     let undo = (write.op == "event.undo").then(|| write.clone());
                     self.forget_write(&write.key);
                     if write.op != "issue.create"
@@ -1674,6 +1699,7 @@ impl State {
                 }
             }
         }
+        self.after_news(typed, closed);
         self.arrived(&before, now);
     }
     /// The questions and the agents there are.
@@ -1682,7 +1708,7 @@ impl State {
         let agents = self.db.agents.iter().map(|a| a.id.clone());
         [asks.collect(), agents.collect()]
     }
-    /// Say what came in by itself: an agent that waits for you, an agent that connected.
+    /// Say what came in by itself: a question somebody else asks you, an agent that connected.
     fn arrived(&mut self, [asks, agents]: &[HashSet<String>; 2], now: f64) {
         if self.db.who.is_empty() {
             return;
@@ -1697,7 +1723,9 @@ impl State {
             self.newcomer = Some(a.id.clone());
             self.sound(Sound::Connected);
         }
-        let waits = self.db.inbox.iter().any(|a| !asks.contains(&a.id));
+        let me = &self.db.me;
+        let mut new = self.db.inbox.iter().filter(|a| !asks.contains(&a.id));
+        let waits = new.any(|a| a.asked == *me && a.from != *me);
         if waits && self.rang.is_none_or(|at| now >= at + RING) {
             self.rang = Some(now);
             self.sound(Sound::Waiting);
@@ -1785,7 +1813,7 @@ impl State {
                     access: "issues".into(),
                     target: None,
                 };
-                db.agents.insert(0, a);
+                db.agents.push(a);
             }
         });
         self.guard = guard;
@@ -2153,6 +2181,7 @@ impl State {
                     kind: AskKind::Single,
                     from: me.clone(),
                     to: String::new(),
+                    asked: me.clone(),
                     at: "now".into(),
                     q: text.clone(),
                     cx: "You parked this question here. The issue continues once you answer it."

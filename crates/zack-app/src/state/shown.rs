@@ -14,7 +14,7 @@ const CHANGED: &str = "Not counted. This question has just changed.";
 const GONE: &str = "Not counted. This question is no longer open.";
 const COVERED: &str = "Not counted. Something covers the question.";
 const UNREAD: &str = "Not counted. The question is out of sight. Scroll up to read it.";
-const TYPING: &str = "Not counted. You were still typing when the question went away.";
+const BROKEN: &str = "Not counted. Your reply was interrupted. Press Esc to go on.";
 const DRAFT: &str = "This question has changed. Read it, then press Enter to send.";
 
 /// One version of one question.
@@ -45,6 +45,12 @@ struct Seen {
     /// It takes answers from this time on. No key moves it.
     from: f64,
 }
+/// A reply that news broke off.
+pub struct Broken {
+    id: String,
+    /// Empty if nothing was written, or if the workspace that it belonged to was closed.
+    pub text: String,
+}
 pub(super) struct Sight {
     /// Names the marker of this state, so a state that replaces another one starts unseen.
     nr: u64,
@@ -55,8 +61,9 @@ pub(super) struct Sight {
     read: HashMap<String, (Card, f64)>,
     /// The window itself is hidden, minimised or covered.
     hidden: bool,
-    /// News took the reply away from under the cursor. Until this time keys belong to that reply.
-    typing: Option<f64>,
+    /// News took the reply away from under the cursor. The keyboard stays with it until the person
+    /// says otherwise, however long that takes.
+    broken: Option<Broken>,
     /// Whoever walks to a question has chosen it and need not wait.
     walked: Option<Card>,
     /// What the snooze menu was opened for.
@@ -76,7 +83,7 @@ impl Default for Sight {
             last: None,
             read: HashMap::new(),
             hidden: false,
-            typing: None,
+            broken: None,
             walked: None,
             menu: None,
             drafts: HashMap::new(),
@@ -84,8 +91,8 @@ impl Default for Sight {
     }
 }
 
-/// Everything on the card that a decision rests on. Left out are the age, which ticks, the revision,
-/// which nobody sees, and the person's own ticks.
+/// Everything on the card that a decision rests on. Left out are the age, which ticks, the revision
+/// and who is asked, which nobody sees, and the person's own ticks.
 fn card(db: &Db, a: &Ask) -> Card {
     let Ask {
         id,
@@ -93,6 +100,7 @@ fn card(db: &Db, a: &Ask) -> Card {
         kind,
         from,
         to,
+        asked: _,
         at: _,
         q,
         cx,
@@ -294,8 +302,8 @@ impl State {
                 Act::SnoozeMenu(id) => self.sight.menu = self.card_of(id),
                 _ => {}
             }
-            // Keys never get here while somebody types, so this was a click or a field.
-            self.sight.typing = None;
+            // The keyboard is held back before it gets here, so this was a click.
+            self.go_on();
             return false;
         };
         match act {
@@ -332,37 +340,62 @@ impl State {
         self.kept = kept;
         self.arm(tx);
     }
-    /// Before news: the question whose reply has the cursor, and what is left of an earlier break-off.
-    pub(super) fn replying(&self) -> (Option<String>, Option<f64>) {
+    /// Before news: the question whose reply has the cursor, and a reply that was broken off earlier.
+    pub(crate) fn before_news(&mut self) -> (Option<String>, Option<Broken>) {
         let id = self.item.as_ref().filter(|_| !self.covered());
         let id = id.filter(|id| self.reply.get(*id).is_some_and(|t| t.focused));
-        (id.cloned(), self.sight.typing)
+        (id.cloned(), self.sight.broken.take())
     }
-    /// After news: whether they took that question away.
-    pub(super) fn broken_off(&mut self, was: (Option<String>, Option<f64>), now: f64) {
-        self.sight.typing = was.1;
-        if was.0.is_some() && (was.0 != self.item || self.locked.is_some()) {
-            self.sight.typing = Some(now + SETTLE);
+    /// After news: whether they broke a reply off. `closed`: the workspace closed, even if it is open
+    /// again and shows the same question.
+    pub(crate) fn after_news(
+        &mut self,
+        (was, before): (Option<String>, Option<Broken>),
+        closed: bool,
+    ) {
+        self.sight.broken = before;
+        if let Some(id) = was
+            && (closed || self.item.as_ref() != Some(&id))
+        {
+            let edit = self.reply.get_mut(&id);
+            let text = edit.map(|t| {
+                t.focused = false;
+                t.text.clone()
+            });
+            let text = text.unwrap_or_default();
+            self.sight.broken = Some(Broken { id, text });
+        }
+        if closed && let Some(b) = &mut self.sight.broken {
+            b.text.clear();
         }
     }
-    /// Any key at all. True: it was meant for a reply that news took away, so it does nothing. That
-    /// ends when the hands rest, or with a click. Every key starts the rest again, also one that goes
-    /// `through` to a field or the window.
-    pub fn typed(&mut self, through: bool, tx: &mut Tx) -> bool {
-        let now = tx.clock();
-        self.sight.typing.take_if(|until| now >= *until);
-        if self.sight.typing.is_none() {
-            return false;
-        }
-        self.sight.typing = Some(now + SETTLE);
-        if !through {
-            self.tell(TYPING, tx);
-        }
-        !through
+    /// The reply that holds the keyboard, and whether its question is gone.
+    pub fn broken(&self) -> Option<(&Broken, bool)> {
+        let b = self.sight.broken.as_ref()?;
+        Some((b, self.locked.is_none() && self.asked(&b.id).is_none()))
     }
-    /// The person has left the field.
-    pub fn done_typing(&mut self) {
-        self.sight.typing = None;
+    /// The person has let go of it. That decides nothing.
+    pub fn go_on(&mut self) {
+        self.sight.broken = None;
+        if self.toast.as_ref().is_some_and(|t| t.text == BROKEN) {
+            self.toast = None;
+        }
+    }
+    /// A key while a reply is broken off. It does nothing to what is on screen now.
+    pub fn held_back(&mut self, copy: bool, tx: &mut Tx) {
+        let text = self.sight.broken.as_ref().map(|b| b.text.clone());
+        let text = text.filter(|t| copy && !t.is_empty());
+        if let Some(text) = &text {
+            tx.copy(text.clone());
+        }
+        self.tell(
+            if text.is_some() {
+                "Text copied"
+            } else {
+                BROKEN
+            },
+            tx,
+        );
     }
     /// The window went out of sight or came back. True: draw the question anew, from here on it counts.
     pub(super) fn window(&mut self, visible: bool) -> bool {

@@ -60,6 +60,7 @@ impl Desk {
     fn wait(&mut self, secs: f64) {
         self.ui.frame(0.0);
         self.ui.frame(1.0 / 60.0);
+        self.ui.frame(0.0);
         self.ui.frame(secs);
         self.ui.frame(0.0);
     }
@@ -162,7 +163,7 @@ const GONE: &str = "no longer open";
 const COVERS: &str = "covers the question";
 const REREAD: &str = "Read it, then press Enter";
 const UNREAD: &str = "Scroll up to read it";
-const TYPING: &str = "still typing";
+const BROKEN: &str = "Press Esc to go on";
 
 #[test]
 fn whatever_the_card_says_belongs_to_the_question() {
@@ -588,91 +589,35 @@ fn a_press_that_does_not_count_costs_no_extra_wait() {
     assert_eq!(presses(18), [0, 2, 4, 6, 8]);
 }
 
-#[test]
-fn typing_that_loses_its_question_decides_nothing() {
-    let withdraw = |d: &mut Db| {
-        d.inbox.remove(0);
-    };
-    let mut d = Desk::new("i1");
-    d.keys("ryes");
-    d.sync(withdraw);
-    d.wait(0.0);
-    // The field is gone. E and 1 would dismiss and answer, H would open a menu, J and K would walk to
-    // another question, which then takes the next key at once.
-    for _ in 0..4 {
-        for c in ["t", "e", "1", "h", "j", "k", "j", "a"] {
-            d.keys(c);
-            assert_eq!(d.ui.state.item.as_deref(), Some("i2"), "{c}");
-            d.wait(0.15);
-        }
-        d.enter();
-        d.key(Key::Down);
+impl Desk {
+    /// Somebody else answers the first question. Nothing is drawn yet.
+    fn withdraw(&mut self) {
+        self.sync(|d| {
+            d.inbox.remove(0);
+        });
     }
-    d.ignored(TYPING);
-    assert!(d.ui.state.ov.is_none());
-    assert_eq!(d.ui.state.db.inbox.len(), 3);
-    d.wait(0.5);
-    d.keys("1");
-    d.answered("i2");
-
-    // Three keys, one frame each, and the last one would give out a key.
-    let mut d = Desk::new("i1");
-    d.keys("ryes");
-    d.sync(withdraw);
-    d.wait(0.0);
-    d.keys("ja");
-    d.enter();
-    d.ignored(TYPING);
-    assert_eq!(d.ui.state.item.as_deref(), Some("i2"));
-
-    // The hands have rested: J walks again.
-    d.wait(0.5);
-    d.keys("j");
-    assert_eq!(d.ui.state.item.as_deref(), Some("i3"));
-
-    // So has a click said that this question is meant.
-    let mut d = Desk::new("i1");
-    d.keys("ryes");
-    d.sync(withdraw);
-    d.wait(0.0);
-    d.keys("j");
-    d.click("item-i3");
-    d.keys("j");
-    assert_eq!(d.ui.state.item.as_deref(), Some("i4"));
-
-    // A click into the new field: the letters are a reply again, and Enter sends it.
-    let mut d = Desk::new("i1");
-    d.keys("ryes");
-    d.sync(withdraw);
-    d.wait(0.0);
-    d.keys("j");
-    d.click("reply");
-    d.keys("just do it");
-    d.wait(0.5);
-    d.enter();
-    assert_eq!(d.answered("i2")["reply"]["text"], "just do it");
-
-    // The question was the last one. There is nowhere to walk to.
-    let mut d = Desk::new("i4");
-    d.keys("ryes");
-    d.sync(withdraw);
-    d.wait(0.0);
-    d.keys("je");
-    d.enter();
-    assert_eq!(d.sent(), []);
+    /// A reply is being written, and its question goes away.
+    fn broken_off() -> Self {
+        let mut d = Self::new("i1");
+        d.keys("ryes");
+        d.withdraw();
+        d
+    }
+    /// The keyboard has done nothing to the question that is there now.
+    #[track_caller]
+    fn untouched(&mut self, what: &str) {
+        assert_eq!(self.sent(), [], "{what}");
+        let s = &self.ui.state;
+        assert_eq!(s.item.as_deref(), Some("i2"), "{what}");
+        assert!(s.screen == crate::state::Screen::Inbox, "{what}");
+        assert!(s.ov.is_none() && !s.team && !s.mini, "{what}");
+        assert_eq!(s.db.inbox.len(), 3, "{what}");
+        assert_eq!(s.reply["i1"].text, "yes", "{what}");
+    }
 }
 
 #[test]
-fn every_key_is_typing_until_the_hands_rest() {
-    let broken_off = || {
-        let mut d = Desk::new("i1");
-        d.keys("ryes");
-        d.sync(|d| {
-            d.inbox.remove(0);
-        });
-        d.wait(0.0);
-        d
-    };
+fn a_broken_off_reply_keeps_the_keyboard() {
     let (none, ctrl, alt, shift) = (
         Mods::default(),
         Mods {
@@ -725,28 +670,67 @@ fn every_key_is_typing_until_the_hands_rest() {
     for key in named {
         keys.extend([none, ctrl, alt, shift].map(|m| (key.clone(), m)));
     }
+    // Esc alone goes on.
+    keys.retain(|k| *k != (Key::Escape, none));
     let through = ['q', 'w', 'h', 'm'];
     let letters = ('a'..='z').filter(|c| !through.contains(c));
     keys.extend(letters.map(|c| (Key::Command(c), cmd)));
 
-    // J, the key, J, always 300 ms apart. If the key did not count, the second J would walk.
-    let mut d = broken_off();
-    d.keys("j");
-    for (key, mods) in keys {
-        for key in [key.clone(), Key::Text("j".into())] {
-            d.ui.state.toast = None;
-            d.press(key.clone(), mods);
-            d.next(0.3);
-            assert!(d.toast().contains(TYPING), "{key:?} {mods:?}");
-        }
-        let s = &d.ui.state;
-        let still = s.item.as_deref() == Some("i2") && s.screen == crate::state::Screen::Inbox;
-        assert!(still && s.ov.is_none() && !s.team, "{key:?} {mods:?}");
-    }
-    assert_eq!(d.sent(), []);
-    assert_eq!(d.ui.state.db.inbox.len(), 3);
+    let probe = ["j", "a"].map(|c| (Key::Text(c.into()), none));
+    let probe = probe.into_iter().chain([(Key::Enter, none)]);
 
-    // Only these go through, and they are typing too.
+    // Each key in a frame of its own, with a pause of ten seconds in the middle.
+    let mut d = Desk::broken_off();
+    d.wait(0.0);
+    for (n, (key, mods)) in keys.iter().enumerate() {
+        if n == keys.len() / 2 {
+            d.next(10.0);
+        }
+        d.press(key.clone(), *mods);
+        d.next(1.0 / 60.0);
+        d.untouched(&format!("{key:?} {mods:?}"));
+    }
+    d.wait(10.0);
+    for (key, mods) in probe.clone() {
+        d.press(key, mods);
+        d.next(1.0 / 60.0);
+    }
+    d.untouched("J A Enter after a pause");
+    d.ignored(BROKEN);
+
+    // The app hangs from the news on. All keys arrive with the first frame after that.
+    for stall in [0.0, 0.54, 10.0] {
+        let mut d = Desk::broken_off();
+        for (key, mods) in keys.iter().cloned().chain(probe.clone()) {
+            d.press(key, mods);
+        }
+        d.next(stall);
+        d.untouched("keys in one late frame");
+        d.wait(1.0);
+        d.keys("ja");
+        d.enter();
+        d.untouched("keys after a late frame");
+    }
+
+    // It hangs again and again between keys that came without a pause.
+    for (code, key) in [
+        (PhysicalKeyCode::Backspace, Key::Backspace),
+        (PhysicalKeyCode::Delete, Key::Delete),
+    ] {
+        let mut d = Desk::broken_off();
+        d.next(0.0);
+        for _ in 0..8 {
+            d.down(key.clone());
+            d.next(0.54);
+        }
+        d.hold(code, key.clone());
+        d.keys("ja");
+        d.next(0.54);
+        d.enter();
+        d.untouched("J A Enter after deleting");
+    }
+
+    // Only these go through, and they change nothing.
     let mut pass = vec![Key::CapsLock, Key::NumLock, Key::ScrollLock];
     pass.extend(through.map(Key::Command));
     for key in pass {
@@ -759,37 +743,171 @@ fn every_key_is_typing_until_the_hands_rest() {
         let mut used = true;
         d.ui.update(|s, tx| used = crate::keys::capture(s, &e, tx));
         assert!(!used, "{:?}", e.key);
-        d.next(0.3);
         d.keys("j");
-        assert_eq!(d.ui.state.item.as_deref(), Some("i2"), "{:?}", e.key);
-        d.next(0.3);
+        d.untouched(&format!("J after {:?}", e.key));
     }
+}
 
-    // The text that was meant to go is deleted, pressed or held, and typing goes on.
-    let erase = [
-        (PhysicalKeyCode::Backspace, Key::Backspace),
-        (PhysicalKeyCode::Delete, Key::Delete),
-    ];
-    for (code, key) in erase {
-        for hold in [false, true] {
-            let mut d = broken_off();
-            if hold {
-                d.hold(code, key.clone());
-            } else {
-                for _ in 0..8 {
-                    d.down(key.clone());
-                    d.next(0.11);
-                }
-            }
-            d.keys("ja");
-            d.enter();
-            d.ignored(TYPING);
-            assert_eq!(d.ui.state.item.as_deref(), Some("i2"), "{key:?}");
-            d.wait(0.5);
-            d.enter();
-            d.answered("i2");
-        }
+/// The app hangs while the workspace closes and opens again, so both arrive in one poll.
+#[test]
+fn a_workspace_that_closes_and_opens_at_once_breaks_a_reply_off() {
+    let mut typing = Desk::new("i2");
+    typing.keys("ryes");
+    let mut withdrawn = Desk::broken_off();
+    withdrawn.wait(1.0);
+    for (what, mut d) in [("typing", typing), ("withdrawn", withdrawn)] {
+        let closed = News::Locked("Signed out".into());
+        d.news.send((u64::MAX, closed, Frame::default())).unwrap();
+        d.sync(|_| {});
+        assert!(d.ui.state.locked.is_none(), "{what}");
+        assert_eq!(d.ui.state.item.as_deref(), Some("i2"), "{what}");
+        d.wait(1.0);
+
+        // What was written belonged to the workspace that closed.
+        let clip = rune::clipboard::memory();
+        d.ui.use_clipboard(&clip);
+        let cmd = Mods {
+            cmd: true,
+            ..Default::default()
+        };
+        d.press(Key::Command('c'), cmd);
+        d.wait(0.0);
+        assert!(clip.text().is_none(), "{what}");
+        assert!(d.ui.find("copy-reply").is_none(), "{what}");
+
+        d.keys("1ja");
+        d.enter();
+        d.ignored(BROKEN);
+        assert_eq!(d.ui.state.item.as_deref(), Some("i2"), "{what}");
+        d.key(Key::Escape);
+        d.enter();
+        d.answered("i2");
     }
+}
+
+#[test]
+fn a_broken_off_reply_ends_with_esc_or_a_click() {
+    let line = "The question you were on is closed. Copy your text before you go on.";
+    // Esc goes on and does nothing else. The question then takes its answer.
+    let mut d = Desk::broken_off();
+    d.wait(5.0);
+    d.keys("ja");
+    d.untouched("J A");
+    assert!(words(&mut d.ui).iter().any(|w| w == line));
+    d.key(Key::Escape);
+    d.untouched("Esc");
+    assert_eq!(d.toast(), "");
+    assert!(!words(&mut d.ui).iter().any(|w| w == line));
+    d.enter();
+    d.answered("i2");
+
+    // As always it takes none before it has been in sight for a moment.
+    let mut d = Desk::broken_off();
+    d.down(Key::Escape);
+    d.next(1.0 / 60.0);
+    d.enter();
+    d.ignored(APPEARED);
+
+    // Two questions go away one after the other. One Esc is enough.
+    let mut d = Desk::broken_off();
+    d.wait(1.0);
+    d.withdraw();
+    d.wait(1.0);
+    d.keys("ja");
+    d.enter();
+    assert_eq!(d.sent(), []);
+    assert_eq!(d.ui.state.item.as_deref(), Some("i3"));
+    d.key(Key::Escape);
+    d.enter();
+    d.answered("i3");
+
+    // A click on another question.
+    let mut d = Desk::broken_off();
+    d.wait(1.0);
+    d.keys("j");
+    d.ignored(BROKEN);
+    d.click("item-i3");
+    assert_eq!(d.toast(), "");
+    d.enter();
+    d.answered("i3");
+
+    // A click where the person was typing: the letters are a reply again.
+    let mut d = Desk::broken_off();
+    d.wait(1.0);
+    d.keys("j");
+    d.click("interrupted");
+    d.wait(0.0);
+    d.keys("just do it");
+    d.enter();
+    assert_eq!(d.answered("i2")["reply"]["text"], "just do it");
+
+    // The text can be copied, and the keyboard is still held back.
+    let mut d = Desk::broken_off();
+    d.wait(1.0);
+    let clip = rune::clipboard::memory();
+    d.ui.use_clipboard(&clip);
+    let cmd = Mods {
+        cmd: true,
+        ..Default::default()
+    };
+    d.press(Key::Command('c'), cmd);
+    d.wait(0.0);
+    assert_eq!(clip.text().unwrap().as_str(), "yes");
+    d.ignored("Text copied");
+    d.keys("ja");
+    d.untouched("J A after copying");
+
+    // So does a click on Copy. It does not go on.
+    let mut d = Desk::broken_off();
+    d.wait(1.0);
+    let clip = rune::clipboard::memory();
+    d.ui.use_clipboard(&clip);
+    d.click("copy-reply");
+    d.wait(0.0);
+    assert_eq!(clip.text().unwrap().as_str(), "yes");
+    d.ignored("Text copied");
+    d.keys("ja");
+    d.enter();
+    d.untouched("J A Enter after a click on Copy");
+    d.ignored(BROKEN);
+
+    // It was the last question. The line stands where the next one would be.
+    let mut d = Desk::new("i4");
+    d.keys("ryes");
+    d.withdraw();
+    d.wait(1.0);
+    assert!(words(&mut d.ui).iter().any(|w| w == line));
+    d.keys("je");
+    d.enter();
+    d.ignored(BROKEN);
+    d.click("interrupted");
+    assert!(d.ui.state.broken().is_none());
+    // It fades out.
+    d.wait(0.5);
+    assert!(!words(&mut d.ui).iter().any(|w| w == line));
+    assert_eq!(d.sent(), []);
+
+    // The workspace closes and opens again while somebody types.
+    let mut d = Desk::new("i2");
+    d.keys("ryes");
+    let closed = News::Locked("Signed out".into());
+    d.news.send((u64::MAX, closed, Frame::default())).unwrap();
+    d.ui.update(|s, tx| {
+        s.poll(tx.clock(), tx);
+    });
+    d.wait(1.0);
+    d.keys("ja");
+    d.enter();
+    d.ignored(BROKEN);
+    d.sync(|_| {});
+    d.wait(1.0);
+    d.keys("1ja");
+    d.enter();
+    d.ignored(BROKEN);
+    assert_eq!(d.ui.state.item.as_deref(), Some("i2"));
+    d.key(Key::Escape);
+    d.enter();
+    d.answered("i2");
 }
 
 #[test]

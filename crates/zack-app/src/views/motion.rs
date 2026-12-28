@@ -25,12 +25,15 @@ fn enter(pointer: bool, e: El, t: Transition, seconds: f32) -> El {
     }
 }
 
+// A layer that opens is there at once, and what it holds comes in. While a surface fades, the page
+// shows through it and two texts stand in each other. So these wrap the content, never the surface.
+
 /// The corner of a popover that touches what opened it.
 pub enum Corner {
     TopLeft,
     BottomLeft,
 }
-/// Grows out of its corner.
+/// What a popover holds grows out of its corner.
 pub fn pop(pointer: bool, e: El, from: Corner) -> El {
     let y = match from {
         Corner::TopLeft => 0.0,
@@ -43,12 +46,12 @@ pub fn pop(pointer: bool, e: El, from: Corner) -> El {
         SHORT,
     )
 }
-/// Comes in from the right edge.
+/// What a drawer holds comes in from the right.
 pub fn slide(pointer: bool, e: El) -> El {
     let t = Transition::offset(16.0, 0.0).combined(Transition::opacity());
     enter(pointer, e, t, SLIDE)
 }
-/// Rises from the lower edge.
+/// What a toast says rises from the lower edge.
 pub fn rise(pointer: bool, e: El) -> El {
     let t = Transition::offset(0.0, 8.0).combined(Transition::opacity());
     enter(pointer, e, t, TOAST)

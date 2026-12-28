@@ -93,7 +93,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             t,
             "Workspace closed",
             s.locked.as_deref().unwrap_or_default(),
-            None,
+            inbox::interrupted_alone(s),
         )
         .role("status"),
         // Every workspace has at least you in it. Until then nothing can be said about it.

@@ -150,7 +150,7 @@ fn rows_become_the_six_states() {
     let st = |id: &str| db.issue(id).unwrap().st;
     // An open question wins over in_progress, an open blocker over todo.
     assert_eq!((st("Z-42"), st("Z-44")), (St::Needs, St::Blocked));
-    assert_eq!(db.me, "leo");
+    assert_eq!((&*db.me, &*db.inbox[0].asked), ("leo", "leo"));
     assert_eq!(
         db.inbox[0].opts[0].label, "Germany",
         "the recommended answer comes first"

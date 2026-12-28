@@ -2,7 +2,8 @@
 //! `views/motion.rs` wraps comes in over a few frames, and only when the pointer asked for it.
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use std::collections::HashMap;
-use zack_app::state::State;
+use zack_app::model::{St, Stage};
+use zack_app::state::{Screen, State};
 use zack_app::{keys, views};
 
 const DT: f64 = 1.0 / 60.0;
@@ -45,6 +46,17 @@ impl Ui {
             self.send(Key::Text(c.to_string()));
             self.0.frame(DT);
         }
+    }
+    /// The project of the first contact, as a list or as a board.
+    fn contacts(&mut self, board: bool) {
+        self.0.update(move |s, tx| {
+            tx.instant();
+            let project = s.db.contacts[0].project.clone();
+            (s.screen, s.proj) = (Screen::Projects, Some(project));
+            (s.contacts.on, s.contacts.board) = (true, board);
+        });
+        self.0.frame(DT);
+        self.settle();
     }
     /// The middle of the element with this key or label.
     fn at(&self, name: &str) -> (f32, f32) {
@@ -207,12 +219,21 @@ fn an_action_lands_in_its_own_frame() {
 #[test]
 fn only_what_the_pointer_opened_comes_in() {
     type Step = fn(&mut Ui);
-    let steps: [(&str, Step, Step, &[&str]); 5] = [
+    let steps: [(&str, Step, Step, &[&str]); 6] = [
         (
             "an issue",
             |ui| ui.keys("ga"),
             |ui| ui.click("row-Z-42"),
             &["inspector"],
+        ),
+        (
+            "a contact",
+            |ui| ui.contacts(false),
+            |ui| {
+                let id = ui.0.state.db.contacts[0].id.clone();
+                ui.click(&format!("contact-{id}"));
+            },
+            &["contact"],
         ),
         (
             "a menu",
@@ -255,6 +276,20 @@ fn only_what_the_pointer_opened_comes_in() {
         for l in late.iter().filter(|l| !own(l)).take(6) {
             bad += &format!("{name} moves {l}\n");
         }
+        // The page never shows through a surface on its way in.
+        let shells = [
+            "inspector [",
+            "contact [",
+            "menu [",
+            "theme-popover [",
+            "toast-",
+        ];
+        for l in late
+            .iter()
+            .filter(|l| shells.iter().any(|s| l.starts_with(s)))
+        {
+            bad += &format!("{name}: the surface itself moves, {l}\n");
+        }
     }
     assert!(bad.is_empty(), "\n{bad}");
 }
@@ -265,7 +300,13 @@ fn only_the_row_of_a_new_agent_fades_in() {
     let mut ui = Ui::new();
     ui.keys("gk");
     ui.click("copy-prompt");
-    ui.0.frame(DT);
+    ui.settle();
+    let agents = |ui: &Ui| -> Vec<_> {
+        let all = ui.0.elements();
+        let rows = all.iter().filter_map(|e| Some((e.key.clone()?, e.rect)));
+        rows.filter(|(k, _)| k.starts_with("agent-")).collect()
+    };
+    let before = agents(&ui);
     let late = ui.late(|ui| {
         for _ in 0..300 {
             ui.0.update(|s, tx| {
@@ -281,6 +322,59 @@ fn only_the_row_of_a_new_agent_fades_in() {
     assert!(!late.is_empty(), "the row does not fade in");
     let own = "agent-claude-studio";
     assert!(late.iter().all(|l| l.contains(own)), "{late:#?}");
+    assert_eq!(
+        agents(&ui)[..before.len()],
+        before,
+        "the rows above it moved"
+    );
+}
+
+/// A dragged card is solid in the hand, leaves a hollow behind and keeps the cursor.
+#[test]
+fn a_dragged_card_leaves_a_hollow_and_keeps_the_cursor() {
+    for contacts in [false, true] {
+        let mut ui = Ui::new();
+        let (own, other) = if contacts {
+            ui.contacts(true);
+            let all = &ui.0.state.db.contacts;
+            let own = &all[0];
+            let mut rest = all.iter().filter(|c| c.project == own.project);
+            let other = rest.find(|c| c.stage != own.stage && c.stage != Stage::Lost);
+            (own.id.clone(), other.unwrap().id.clone())
+        } else {
+            ui.keys("gav");
+            let all = ui.0.state.ordered();
+            let first = |st| all.iter().find(|i| i.st == st && !i.draft).unwrap();
+            (first(St::Working).id.clone(), first(St::Todo).id.clone())
+        };
+        let card = |id: &str| format!("{}-{id}", if contacts { "contact" } else { "row" });
+        let see = |ui: &Ui| {
+            let all = ui.0.elements();
+            let own = all.iter().find(|e| e.key.as_ref() == Some(&card(&own)));
+            own.map(|e| e.opacity)
+        };
+        ui.hover(&card(&own));
+        ui.settle();
+        let (x, y) = ui.at(&card(&own));
+        let (tx, ty) = ui.at(&card(&other));
+        ui.0.pointer_down(x, y);
+        ui.0.frame(DT);
+        for (x, y) in [(x + 20.0, y + 20.0), (tx, ty)] {
+            ui.0.pointer_move(x, y);
+            ui.0.frame(DT);
+        }
+        let cur = if contacts {
+            &ui.0.state.contacts.cur
+        } else {
+            &ui.0.state.cur
+        };
+        assert_eq!(cur, &own, "the cursor went to what the card passes");
+        assert_eq!(see(&ui), Some(0.4), "{own} leaves no hollow");
+        ui.send(Key::Escape);
+        ui.0.pointer_up(tx, ty);
+        ui.settle();
+        assert_eq!(see(&ui), Some(1.0), "{own} is not back");
+    }
 }
 
 /// One file names curves and durations, so there is one place to read what moves.

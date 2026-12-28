@@ -503,6 +503,7 @@ pub(super) fn columns(key: &str) -> El {
         .padding(12.0)
         .gap(8.0)
         .scroll_x()
+        .child(several_lists())
 }
 
 fn board(s: &State, width: f32) -> El {
@@ -575,6 +576,27 @@ pub(super) fn blank_card(t: &Tokens) -> El {
         .py(11.0)
         .radius(8.0)
         .fill(t.elevated)
+}
+
+/// A card that can be dragged. In the hand it is solid, and the place it left is a hollow.
+pub(super) fn lifts(s: &State, e: El, id: &str) -> El {
+    let own = id.to_string();
+    let e = e
+        .drag_payload(own.clone())
+        .drag_preview_opacity(1.0)
+        .on_payload_drag_start(move |s: &mut State, _, tx| {
+            tx.instant();
+            s.lift = Some(own.clone());
+        })
+        .on_payload_drag_end(|s: &mut State, _, tx| {
+            tx.instant();
+            s.lift = None;
+        });
+    if s.lift.as_deref() == Some(id) {
+        e.opacity(0.4)
+    } else {
+        e
+    }
 }
 
 fn card(s: &State, i: &Issue, line: f32) -> El {

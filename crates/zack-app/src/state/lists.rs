@@ -262,7 +262,7 @@ fn number(i: &Issue) -> i64 {
         .and_then(|n| n.parse().ok())
         .unwrap_or(i64::MAX)
 }
-/// The place inside one priority. Nobody moved it as long as it is zero, then the number counts.
+/// The place in the one line of all issues. Nobody moved it as long as it is zero, then the number counts.
 fn seat(i: &Issue) -> f64 {
     if i.draft {
         f64::NEG_INFINITY
@@ -303,10 +303,10 @@ pub(crate) fn moved(rows: &[crate::store::Row], id: &str, patch: &Value) -> Opti
     if after.is_none() && patch["first"] != true {
         return None;
     }
-    let mine = &rows.iter().find(|r| r.id == id)?.data["priority"];
+    // One line for the whole workspace, whatever the priority.
     let near = || {
         rows.iter()
-            .filter(move |r| r.kind == "issue" && r.id != id && r.data["priority"] == *mine)
+            .filter(move |r| r.kind == "issue" && r.id != id)
     };
     let place = |r: &crate::store::Row| {
         let at = &r.data["position"];
@@ -864,14 +864,13 @@ impl State {
     /// The positions these get here until the server says which they are.
     fn seats(&self, ids: &[String], after: Option<&str>) -> Option<Vec<f64>> {
         let d = &self.db;
-        let prio = d.issue(ids.first()?)?.prio;
         let place = |i: &Issue| (seat(i), number(i));
         let above = match after {
             Some(a) => Some(place(d.issue(a)?)),
             None => None,
         };
         let rest = d.issues.iter();
-        let rest = rest.filter(|i| i.prio == prio && !i.draft && !ids.contains(&i.id));
+        let rest = rest.filter(|i| !i.draft && !ids.contains(&i.id));
         between(above.map(|x| x.0), below(rest.map(place), above), ids.len())
     }
     /// One step up or down inside the same priority of the same group.
@@ -1071,13 +1070,24 @@ impl State {
     /// The hand lets them fall here.
     pub fn drop_here(&mut self, over: &Over, tx: &mut Tx) {
         let aim = self.aim(&self.lists.held, over);
-        let id = format!("row-{}", self.lists.held.first().map_or("", |id| id));
+        let first = self.lists.held.first().cloned().unwrap_or_default();
+        let id = format!("row-{first}");
         self.let_go();
         self.pointer = true;
         tx.instant();
         if let Some(a) = aim {
-            self.sound(Sound::Drop);
+            // Some states ask something first, and the drop is heard once that is answered.
+            let asks = match &a.into {
+                Some(Part::Status(st)) => {
+                    self.landing = Some((first, *st));
+                    true
+                }
+                _ => false,
+            };
             self.run(a.act, tx);
+            if !asks {
+                self.sound(Sound::Drop);
+            }
             // They land where you see them, also in a column that is scrolled.
             if let Some(part) = a.into.filter(|_| self.is_board()) {
                 tx.scroll_into_view_in(format!("cards-{}", part.key()), id);

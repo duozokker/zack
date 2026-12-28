@@ -91,6 +91,17 @@ pub fn ic(i: &'static Icon, size: f32, c: Color) -> El {
 pub fn scroll(key: &str) -> El {
     pane(key).grow(1.0)
 }
+/// Goes with several virtual lists in one window, a board for one. Rune (fe9b5cf) skips what did not
+/// change between two frames, and looks up virtual lists there as if their nodes stood in the order
+/// they were made. After a list, a board and a list again they do not. A debug build then stops with
+/// "clean span own mismatch" (keep_scan.rs:526), a release build may keep an old picture. While
+/// anything in the window asks for its place on the screen, Rune looks at every node instead.
+pub fn several_lists() -> El {
+    el().absolute(0.0, 0.0)
+        .size(0.0, 0.0)
+        .inert()
+        .screen_box(true)
+}
 /// A scrolling column that keeps its own size. `grow(0.0)` would also zero its basis.
 pub fn pane(key: &str) -> El {
     col()
@@ -367,6 +378,8 @@ pub fn caps(t: &Tokens, keys: &str) -> Vec<El> {
         "" => vec![],
         "cmd" if cfg!(target_os = "macos") => vec![pair(&icons::CMD, "K")],
         "cmd" => vec![cap(t, Cap::T("Ctrl K"), false)],
+        "copy" if cfg!(target_os = "macos") => vec![pair(&icons::CMD, "C")],
+        "copy" => vec![cap(t, Cap::T("Ctrl C"), false)],
         "Shift V" if cfg!(target_os = "macos") => vec![pair(&icons::SHIFT, "V")],
         "Shift V" => vec![cap(t, Cap::T("Shift V"), false)],
         "ret" => vec![cap(t, Cap::I(&icons::REPLY), false)],
@@ -743,14 +756,17 @@ pub fn drawer(s: &State, key: &'static str, label: String, parts: [El; 3]) -> El
         .border_sides([0.0, 0.0, 0.0, 1.0], t.line2)
         .role("complementary")
         .label(label)
-        .children(parts);
+        .child(motion::slide(
+            s.pointer,
+            col().grow(1.0).min_h(0.0).children(parts),
+        ));
     for x in t.overlay_shadow() {
         e = e.box_shadow(x);
     }
     if t.glass() {
         e = e.backdrop_blur(t.overlay_blur());
     }
-    sheen(t, motion::slide(s.pointer, e))
+    sheen(t, e)
 }
 
 /// A property with its value. Pressing it opens the choices.

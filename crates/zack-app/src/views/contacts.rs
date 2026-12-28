@@ -1,6 +1,6 @@
 //! Contacts of a project: one line to add, a list or a board by stage, and the drawer of one contact.
 use super::inspector::{line, section};
-use super::issues::{Head, blank_card, clamp, columns, sticks, title_width};
+use super::issues::{Head, blank_card, clamp, columns, lifts, sticks, title_width};
 use super::widgets::*;
 use crate::icons;
 use crate::model::*;
@@ -167,6 +167,7 @@ fn list(s: &State, cx: &mut Cx<State>, lists: [Rows; 5]) -> El {
         .label("Contacts")
         .pb(72.0)
         .children(groups)
+        .child(several_lists())
 }
 
 /// Ring, words and day of the next step. Only a day that has passed is colored.
@@ -205,7 +206,8 @@ fn interactive(e: El, s: &State, c: &Contact) -> El {
         .checked(s.contacts.open.as_ref() == Some(&c.id))
         .on_hover_change(move |s: &mut State, on, tx| {
             tx.instant();
-            if on && s.ov.is_none() {
+            // A lifted card keeps the cursor instead of handing it to whatever it passes.
+            if on && s.ov.is_none() && s.lift.is_none() {
                 s.contacts.cur = over.clone();
             }
         })
@@ -280,10 +282,12 @@ fn board(s: &State, width: f32, lists: [Rows; 5]) -> El {
                 s.contacts.drop_on = None;
                 s.pointer = true;
                 tx.instant();
-                if s.db.contact(id).is_some_and(|c| c.stage != stage) {
+                let there = |s: &State| s.db.contact(id).is_some_and(|c| c.stage == stage);
+                let was = there(s);
+                s.run(act(ContactAct::ToStage(id.clone(), stage)), tx);
+                if !was && there(s) {
                     s.sound(Sound::Drop);
                 }
-                s.run(act(ContactAct::ToStage(id.clone(), stage)), tx);
                 // It lands where you see it, also in a column that is scrolled.
                 let deck = format!("stage-cards-{stage:?}");
                 tx.scroll_into_view_in(deck, format!("contact-{id}"));
@@ -324,10 +328,8 @@ fn card(s: &State, c: &Contact, next: Option<&Issue>, line: f32) -> El {
     if let Some(i) = next {
         e = e.child(step(s, c, i, META).mt(8.0));
     }
-    let e = e
-        .border(1.0, if cur { t.accent.mark } else { t.line })
-        .drag_payload(c.id.clone());
-    interactive(e, s, c)
+    let e = e.border(1.0, if cur { t.accent.mark } else { t.line });
+    interactive(lifts(s, e, &c.id), s, c)
 }
 
 // ── One contact ────────────────────────────────────────────────────────────

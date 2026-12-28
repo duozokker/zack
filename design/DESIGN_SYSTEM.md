@@ -178,13 +178,15 @@ An action lands whole in its own frame: every handler calls `tx.instant()`. Noth
 | Hover | fill in at once, out in 100 ms |
 | Small button held by pointer | scale 0.98, 120 ms |
 | Option, row, tab, segment, sidebar line held by pointer | `pressed` fill, no scale |
-| Popover, menu, team drawer by pointer | scale 0.97 and fade from the trigger corner, 120 ms |
+| Popover, menu, team drawer by pointer | content from scale 0.97 at the trigger corner and fade, 120 ms |
 | Chevron at "Handled" by pointer | turns a quarter, 120 ms. The rows are simply there |
 | Next question after an answer by pointer | 6 pt up and fade, 160 ms |
-| Issue inspector by pointer | 16 pt from the right and fade, 180 ms |
-| Toast | 8 pt up and fade, 200 ms, stays 7 s, a new toast replaces the old |
-| An agent connects while you watch | its row fades in once, 200 ms. Nothing around it glides |
+| Issue inspector by pointer | content 16 pt from the right and fade, 180 ms |
+| Toast | text 8 pt up and fade, 200 ms, stays 7 s, a new toast replaces the old |
+| An agent connects while you watch | its row comes last and fades in once, 200 ms. No other row moves |
 | Card in the hand | solid, and the place it left at 40 %. It lands without a glide |
+
+A layer that opens has its surface at once, and only what it holds comes in. A surface that fades lets the page show through, and two texts stand in each other.
 
 One curve: ease-out `cubic-bezier(.23, 1, .32, 1)`, no springs. `views/motion.rs` is the only file that names a curve or a duration, and a test says so. Reduced motion: fades only. No loops anywhere, including "working" states.
 
@@ -195,8 +197,8 @@ Five sounds, on by default, one switch "Sounds" under the accents (`S` while the
 | Moment | Sound |
 |---|---|
 | Your answer is sent, by pointer or key | short dry tap, 0.1 s |
-| An agent starts waiting for you | one soft note, 0.9 s, at most once in 10 s |
-| A card lands in another column | wooden tick, 0.1 s |
+| Somebody else asks you something | one soft note, 0.9 s, at most once in 10 s |
+| A card you dropped stands in another column, after what that column asks first | wooden tick, 0.1 s |
 | An agent connects | two rising notes, 0.7 s |
 | The server refuses a change | two low knocks, 0.6 s |
 
