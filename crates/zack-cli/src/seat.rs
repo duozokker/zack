@@ -885,22 +885,41 @@ mod tests {
     const OTHER: &str =
         "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n";
 
+    /// One of the two below, as a process of its own. No shell, so it is the same on every system.
+    fn helper(name: &str) -> Command {
+        let mut helper = Command::new(std::env::current_exe().unwrap());
+        let name = format!("seat::tests::{name}");
+        helper.args(["--exact", &name, "--ignored", "--nocapture"]);
+        helper
+    }
     #[test]
-    fn our_own_start_is_no_person() {
-        use std::os::unix::process::CommandExt;
+    #[ignore = "only a process for the test below"]
+    fn helper_that_waits() {
+        std::thread::sleep(Duration::from_secs(60));
+    }
+    #[test]
+    #[ignore = "only a process for the test below"]
+    fn helper_that_wraps() {
+        let mut client = helper("helper_that_waits")
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        println!("\nclient {}", client.id());
+        client.wait().unwrap();
+    }
+    #[tokio::test]
+    async fn our_own_start_is_no_person() {
         let config = std::env::temp_dir().join(format!("zack-open-{}", Id::new_v4()));
         fs::create_dir_all(config.join("sessions")).unwrap();
-        // A client behind a wrapper is not the process that Zack started, only in its group.
-        let mut wrapper = Command::new("/bin/sh");
-        wrapper
-            .args(["-c", "sleep 60 & echo $!; wait"])
-            .stdout(Stdio::piped());
-        let mut wrapper = wrapper.process_group(0).spawn().unwrap();
-        let mut client = String::new();
-        BufReader::new(wrapper.stdout.take().unwrap())
-            .read_line(&mut client)
+        // A client behind a wrapper is not the process that Zack started, only below it.
+        let mut wrapper = helper("helper_that_wraps");
+        wrapper.stdout(Stdio::piped());
+        let mut wrapper = os::own_group(&mut wrapper).spawn().unwrap();
+        let client: u32 = BufReader::new(wrapper.stdout.take().unwrap())
+            .lines()
+            .map_while(Result::ok)
+            .find_map(|line| line.strip_prefix("client ")?.trim().parse().ok())
             .unwrap();
-        let client: u32 = client.trim().parse().unwrap();
         let seat: Seat =
             serde_json::from_value(serde_json::json!({"host":"claude","session":"one",
             "dir":"/","config":config,"hosted":false,"machine":"","service":false}))
@@ -919,12 +938,14 @@ mod tests {
         assert!(seat.opened_beside(Some(&earlier)));
         open(std::process::id());
         assert!(seat.opened_beside(Some(&ours)));
-        let group = format!("-{}", wrapper.id());
-        let kill = Command::new("/bin/sh")
-            .args(["-c", "kill -s KILL -- \"$0\"", &group])
-            .status();
-        assert!(kill.unwrap().success());
+        os::end(wrapper.id(), true).await;
         wrapper.wait().unwrap();
+        // What it started ends with it.
+        let ended = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(20));
+            born(client).is_none()
+        });
+        assert!(ended && !runs(&ours));
         fs::remove_dir_all(config).unwrap();
     }
     #[test]
