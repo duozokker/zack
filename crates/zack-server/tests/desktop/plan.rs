@@ -195,6 +195,60 @@ async fn two_people_edit_one_project_at_once() {
     stored(&stack, &mut a, "both on the server", sql).await;
 }
 
+/// Somebody else renames the project while its name is being typed here. Theirs is not lost without a
+/// word. What they change next to the typed field is nothing to ask about.
+#[tokio::test]
+async fn a_name_that_changed_while_typing_is_asked_about() {
+    let stack = Stack::new().await;
+    let home = Temp::new();
+    let shop = project(&stack, "shop", "produkt").await;
+    let mut ui = open(&login(&stack).await, &home).await;
+    until(&mut ui, "the project", async |s| {
+        s.db.project("shop").is_some()
+    })
+    .await;
+    let theirs = async |rev: &str, name: &str| {
+        let input = json!({"id": shop, "expected": rev, "name": name, "slug": "shop",
+            "tier": "produkt", "health": "unknown", "archived": false});
+        stack.op("project.save", input).await;
+    };
+    let named = |s: &State, name: &str| s.db.project("shop").unwrap().name == name;
+
+    plan(&mut ui, Do::Name("shop".into()));
+    ui.state.plan.words.text = "Storefront".into();
+    theirs("1", "Market").await;
+    until(&mut ui, "their name", async |s| named(s, "Market")).await;
+    ui.state.commit_inspector();
+    until(
+        &mut ui,
+        "the question",
+        async |s| matches!(&s.ov, Some(Overlay::Conflict(p)) if p.input["name"] == "Storefront"),
+    )
+    .await;
+    let sql = "projects WHERE workspace_id=$1 AND name='Market'";
+    stored(&stack, &mut ui, "theirs until somebody decides", sql).await;
+    let Some(Overlay::Conflict(p)) = &ui.state.ov else {
+        panic!("no question")
+    };
+    let mine = Act::Retry(p.key.clone());
+    ui.state.apply(mine);
+    let sql = "projects WHERE workspace_id=$1 AND name='Storefront' AND rev=3";
+    stored(&stack, &mut ui, "mine", sql).await;
+    until(&mut ui, "all sent", async |s| {
+        s.queued == 0 && named(s, "Storefront")
+    })
+    .await;
+
+    plan(&mut ui, Do::Goal("shop".into()));
+    ui.state.plan.words.text = "Sell a chair.".into();
+    theirs("3", "Fair").await;
+    until(&mut ui, "their next name", async |s| named(s, "Fair")).await;
+    ui.state.commit_inspector();
+    let sql = "projects WHERE workspace_id=$1 AND name='Fair' AND goal='Sell a chair.'";
+    stored(&stack, &mut ui, "both", sql).await;
+    assert!(ui.state.ov.is_none());
+}
+
 #[tokio::test]
 async fn a_product_becomes_a_company_and_one_undo_brings_it_back() {
     let stack = Stack::new().await;

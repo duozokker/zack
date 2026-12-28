@@ -185,6 +185,9 @@ pub struct Local {
     pub archived: bool,
     pub earlier: bool,
     zoom: OnceCell<Zoom>,
+    /// What stood there when the field or the form opened. News that comes while a person types is
+    /// not what they changed.
+    seen: Option<sync::Seen>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Typing {
@@ -547,10 +550,16 @@ impl State {
             Typing::Name => (p.name.clone(), "plan-name"),
             Typing::Goal => (p.goal.clone(), "plan-goal"),
         };
+        let remote = p.remote.clone();
+        self.see(remote);
         self.plan.was.clone_from(&text);
         self.plan.words = TextEdit::new(text);
         self.plan.typing = Some((id, what));
         self.focus = Some(key);
+    }
+    fn see(&mut self, remote: Option<Remote>) {
+        let live = self.live.as_ref();
+        self.plan.seen = remote.and_then(|r| live.map(|h| h.seen(&r.id)));
     }
     /// Write back the name or the goal once the person leaves the field.
     pub(super) fn commit_project(&mut self) {
@@ -681,7 +690,8 @@ impl State {
                 f(p);
             }
         });
-        self.send("project.save", p.remote.clone(), patch);
+        let seen = self.plan.seen.take();
+        self.send_seen("project.save", p.remote.clone(), patch, seen);
     }
     fn save_milestone(&mut self, id: &str, msg: String, patch: Value, f: impl Fn(&mut Milestone)) {
         let Some(remote) = self.milestone(id).map(|(_, m)| m.remote.clone()) else {
@@ -694,7 +704,8 @@ impl State {
                 sort_milestones(p, all);
             }
         });
-        self.send("milestone.save", remote, patch);
+        let seen = self.plan.seen.take();
+        self.send_seen("milestone.save", remote, patch, seen);
     }
     fn save_cycle(&mut self, id: &str, msg: String, patch: Value, f: impl Fn(&mut Cycle)) {
         let Some(remote) = self.cycle(id).map(|c| c.remote.clone()) else {
@@ -709,7 +720,8 @@ impl State {
                 .for_each(f);
             db.cycles.sort_by_key(|c| (c.from, c.to));
         });
-        self.send("cycle.save", remote, patch);
+        let seen = self.plan.seen.take();
+        self.send_seen("cycle.save", remote, patch, seen);
     }
     /// The new kind. Issues of a product carry a side the server wants gone first.
     fn set_kind(&mut self, id: &str, to: Tier, clear: bool) {
@@ -1051,6 +1063,13 @@ impl State {
     fn sheet(&mut self, sheet: Sheet, text: String) {
         // The whole text is selected, so typing replaces it and Enter keeps it.
         self.plan.text = TextEdit::new(text);
+        let remote = match &sheet {
+            Sheet::Day { project, .. } => self.db.project(project).and_then(|p| p.remote.clone()),
+            Sheet::Milestone { id, .. } => self.milestone(id).and_then(|(_, m)| m.remote.clone()),
+            Sheet::Cycle { id, .. } => self.cycle(id).and_then(|c| c.remote.clone()),
+            _ => None,
+        };
+        self.see(remote);
         let end = self.plan.text.text.len();
         self.plan.text.set_selection(0, end);
         self.ov = Some(Overlay::Plan(sheet));
@@ -1073,6 +1092,9 @@ impl State {
     pub(super) fn plan(&mut self, act: Do) {
         if !matches!(act, Do::Name(_) | Do::Goal(_)) {
             self.commit_project();
+            if !matches!(act, Do::Save | Do::NoDay) {
+                self.plan.seen = None;
+            }
         }
         match act {
             Do::Name(id) => self.type_in(id, Typing::Name),
