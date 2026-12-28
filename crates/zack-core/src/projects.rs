@@ -1,7 +1,11 @@
 //! Projects and the small records that structure issues.
 
-use crate::access::{Cursor, Get, Viewer, db, json, object, page_size, person, total, wire};
+use crate::access::{
+    Cursor, Get, Viewer, accountable, db, json, object, page_size, person, total, wire, wrong,
+};
 use crate::backlinks::Around;
+use crate::issues::{Draft, propose};
+use crate::rights::{self, Saved};
 use crate::sync::{Audience, Frame, bump_epoch, diff};
 use crate::{Call, Tx};
 use sqlx::{Row, postgres::PgRow};
@@ -244,6 +248,27 @@ pub async fn project_list(
     })
 }
 
+/// What a suggested change would replace. None once the record is gone.
+pub async fn current(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    op: ProposalOp,
+    id: Id,
+) -> Result<Option<serde_json::Value>, ErrorCode> {
+    let found = match op {
+        ProposalOp::ProjectSave => projects(tx, viewer.workspace, &[id])
+            .await?
+            .pop()
+            .map(|p| json(&p)),
+        ProposalOp::LabelSave => labels(tx, viewer.workspace, &[id])
+            .await?
+            .pop()
+            .map(|l| json(&l)),
+        _ => None,
+    };
+    found.transpose()
+}
+
 /// Zero creates, a positive revision replaces exactly that version.
 pub(crate) fn guard(expected: Rev, current: Option<Rev>) -> Result<(), ErrorCode> {
     match (expected, current) {
@@ -255,7 +280,7 @@ pub(crate) fn guard(expected: Rev, current: Option<Rev>) -> Result<(), ErrorCode
     }
 }
 
-struct Saved<'a, T> {
+struct Entry<'a, T> {
     op: &'a str,
     kind: &'a str,
     id: Id,
@@ -266,7 +291,7 @@ struct Saved<'a, T> {
 async fn record<T: serde::Serialize>(
     tx: &mut Tx<'_>,
     call: Call<'_>,
-    saved: Saved<'_, T>,
+    saved: Entry<'_, T>,
 ) -> Result<(), ErrorCode> {
     let subject = object(saved.kind, saved.id);
     let before = saved.before.as_ref().map(json).transpose()?;
@@ -283,14 +308,20 @@ pub async fn project_save(
     tx: &mut Tx<'_>,
     call: Call<'_>,
     input: ProjectSaveInput,
-) -> Result<ProjectSaveOutput, ErrorCode> {
+) -> Result<Saved<ProjectSaveOutput>, ErrorCode> {
+    let viewer = Viewer::load(tx, call.auth).await?;
     let workspace = call.auth.workspace;
-    if input.side.is_some() && input.tier != Tier::Produkt
-        || input.name.trim().is_empty()
-        || input.slug.trim().is_empty()
-        || matches!((input.start_date,input.target_date),(Some(s),Some(t)) if t<s)
-    {
-        return Err(InvalidInput);
+    if input.side.is_some() && input.tier != Tier::Produkt {
+        return Err(wrong("side"));
+    }
+    if input.name.trim().is_empty() {
+        return Err(wrong("name"));
+    }
+    if input.slug.trim().is_empty() {
+        return Err(wrong("slug"));
+    }
+    if matches!((input.start_date,input.target_date),(Some(s),Some(t)) if t<s) {
+        return Err(wrong("target_date"));
     }
     let before = projects(tx, workspace, &[input.id]).await?.pop();
     guard(input.expected, before.as_ref().map(|p| p.rev))?;
@@ -299,7 +330,7 @@ pub async fn project_save(
     {
         person(tx, workspace, lead)
             .await
-            .map_err(|_| InvalidInput)?;
+            .map_err(|_| wrong("lead_id"))?;
     }
     // Issues keep a side only while their project is a product.
     if input.tier != Tier::Produkt {
@@ -312,8 +343,38 @@ pub async fn project_save(
         .await
         .map_err(db)?;
         if sided {
-            return Err(InvalidInput);
+            return Err(wrong("tier"));
         }
+    }
+    // Said now, not to somebody who already agreed to the suggestion.
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM projects WHERE workspace_id=$1 AND slug=$2 AND id<>$3)",
+    )
+    .bind(workspace)
+    .bind(&input.slug)
+    .bind(input.id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)?;
+    if taken {
+        return Err(wrong("slug"));
+    }
+    let subject = object("project", input.id);
+    let lead = before.as_ref().and_then(|p| p.lead_id);
+    if let Some(reviewer) =
+        rights::asks(tx, &viewer, call.waits, &subject, before.is_some(), lead).await?
+    {
+        let draft = Draft {
+            kind: ProposalKind::Suggestion,
+            op: ProposalOp::ProjectSave,
+            target: input.id,
+            base: input.expected,
+            reviewer,
+            evidence: input.evidence.clone(),
+            input: TypedInput::ProjectSave(input),
+            private: false,
+        };
+        return Ok(Saved::waiting(propose(tx, call, &viewer, draft).await?));
     }
     let slugs: Vec<&str> = before
         .iter()
@@ -351,7 +412,7 @@ pub async fn project_save(
     record(
         tx,
         call,
-        Saved {
+        Entry {
             op: "project.save",
             kind: "project",
             id: saved.id,
@@ -362,7 +423,7 @@ pub async fn project_save(
     )
     .await?;
     pages.stage_any(tx, call.auth).await?;
-    Ok(saved)
+    Ok(Saved::Done(saved))
 }
 
 pub async fn milestone_save(
@@ -394,7 +455,7 @@ pub async fn milestone_save(
     record(
         tx,
         call,
-        Saved {
+        Entry {
             op: "milestone.save",
             kind: "milestone",
             id: saved.id,
@@ -414,7 +475,7 @@ pub async fn cycle_save(
 ) -> Result<CycleSaveOutput, ErrorCode> {
     let workspace = call.auth.workspace;
     if input.start >= input.end {
-        return Err(InvalidInput);
+        return Err(wrong("end"));
     }
     if let Some(id) = input.project
         && projects(tx, workspace, &[id]).await?.is_empty()
@@ -441,7 +502,7 @@ pub async fn cycle_save(
     record(
         tx,
         call,
-        Saved {
+        Entry {
             op: "cycle.save",
             kind: "cycle",
             id: saved.id,
@@ -458,13 +519,30 @@ pub async fn label_save(
     tx: &mut Tx<'_>,
     call: Call<'_>,
     input: LabelSaveInput,
-) -> Result<LabelSaveOutput, ErrorCode> {
+) -> Result<Saved<LabelSaveOutput>, ErrorCode> {
+    let viewer = Viewer::load(tx, call.auth).await?;
     let workspace = call.auth.workspace;
     if input.color.trim().is_empty() {
-        return Err(InvalidInput);
+        return Err(wrong("color"));
     }
     let before = labels(tx, workspace, &[input.id]).await?.pop();
     guard(input.expected, before.as_ref().map(|l| l.rev))?;
+    let subject = object("label", input.id);
+    if let Some(reviewer) =
+        rights::asks(tx, &viewer, call.waits, &subject, before.is_some(), None).await?
+    {
+        let draft = Draft {
+            kind: ProposalKind::Suggestion,
+            op: ProposalOp::LabelSave,
+            target: input.id,
+            base: input.expected,
+            reviewer,
+            evidence: input.evidence.clone(),
+            input: TypedInput::LabelSave(input),
+            private: false,
+        };
+        return Ok(Saved::waiting(propose(tx, call, &viewer, draft).await?));
+    }
     let row = sqlx::query(
         "INSERT INTO labels(workspace_id,id,name,color) VALUES($1,$2,$3,$4)
          ON CONFLICT(workspace_id,id) DO UPDATE SET name=excluded.name,color=excluded.color,
@@ -481,7 +559,7 @@ pub async fn label_save(
     record(
         tx,
         call,
-        Saved {
+        Entry {
             op: "label.save",
             kind: "label",
             id: saved.id,
@@ -491,7 +569,7 @@ pub async fn label_save(
         },
     )
     .await?;
-    Ok(saved)
+    Ok(Saved::Done(saved))
 }
 
 pub async fn view_save(
@@ -516,9 +594,15 @@ pub async fn view_save(
     guard(input.expected, before.as_ref().map(|v| v.rev))?;
     if let Some(old) = &before {
         let own = old.owner == viewer.actor || viewer.reads_private_of(old.owner);
-        // Anyone may tune a shared view. Only its owner takes it private or publishes it.
-        if !own && (!viewer.human || old.visibility != input.visibility) {
+        // Anyone may tune a shared view. Only whose it is takes it private or publishes it.
+        if !own && !viewer.human {
             return Err(Forbidden);
+        }
+        if old.visibility != input.visibility {
+            let owner = accountable(tx, viewer.workspace, old.owner).await?;
+            if !viewer.decides_audience(owner) {
+                return Err(Forbidden);
+            }
         }
     }
     let row = sqlx::query(
@@ -555,7 +639,7 @@ pub async fn view_save(
     record(
         tx,
         call,
-        Saved {
+        Entry {
             op: "view.save",
             kind: "saved_view",
             id: saved.id,

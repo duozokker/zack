@@ -1,3 +1,4 @@
+pub mod card;
 pub mod dto;
 pub mod fixtures;
 pub mod fsm;

@@ -63,7 +63,7 @@ All tenant rows have workspace_id, globally random UUID id and created_at unless
 | 35 | one_use_secrets | request_id unique, recipient_connection_id, same envelope fields as secret_versions, expires_at, consumed_at |
 | 36 | connectors | provider, external account ID, typed config, private credential handle, enabled |
 | 37 | connector_deliveries | unique(connector_id,delivery_id), body_digest, received_at, attempts, state, safe payload |
-| 38 | pr_links | unique(connector_id,repo_id,pr_number,issue_id), state, head_sha, provider_updated_at |
+| 38 | pr_links | unique(connector_id,repo_id,pr_number,issue_id), state, head_sha, provider_updated_at, merged_at |
 | 39 | notification_outbox | unique(event_id,connector_id,destination), safe template args, available_at, claim_until, attempts, status, provider_receipt |
 | 40 | migration_map | unique(source_instance,source_table,source_id), target_ref, digest, imported_at |
 | 41 | api_tokens | v1 `zk_` tokens: actor_id, name, prefix unique, token_hash, app_session, last_used_at, revoked_at |
@@ -102,7 +102,7 @@ Let O = {triage, backlog, todo, in_progress, in_review}, C = {done, canceled}.
 | absent | create committed or accept draft | triage, allocate one number |
 | O | move to a distinct member of O | requested status, set expiry only for backlog |
 | O | finish, evidence present for agent, review satisfied if required | done, record proof |
-| O | cancel by authorized editor | canceled |
+| O | cancel by authorized editor. An agent gives evidence, and alone only for work that it holds and that no person made | canceled, notify creator and assignee |
 | C | reopen by authorized editor | todo |
 | backlog | renew_backlog by owner | backlog, reset deadline |
 | backlog | sweep when due | canceled, notify owner with undo |
@@ -113,13 +113,13 @@ Review-required work passes through in_review and a human finish. Reject start w
 
 | From | Event and guard | To and effect |
 |---|---|---|
-| absent | draft, agent commitment without explicit same-owner grant, or assignment requiring another person's consent | pending draft with recipient and frozen fields |
-| absent | agent edit of protected title, body or published page, or new agent page | pending suggestion with base revision, zero for new |
+| absent | draft, agent commitment that its owner restricted, or assignment requiring another person's consent | pending draft with recipient and frozen fields |
+| absent | agent edit of title or body somebody else wrote, of a published page, or of a project or label that belongs to another person, agent cancel of work that is not its own, or new agent page | pending suggestion with base revision, zero for new |
 | pending | human reviewer approves unchanged base and evidence before expiry | accepted, issue creation or exact patch/page save once |
 | pending | reviewer rejects | rejected |
 | pending | sweep when due | expired |
 
-Unreviewed proposals have no active issue number, compiled page, search document or downstream automation. Agent proposals require sourced evidence. Never split a protected patch to apply some fields early. An agent closing its own explicitly authorized work needs a one-line proof. Cross-owner reassignment is reviewed as a suggestion. The sweep selects pending proposals and backlog entries due seven days (168 h) after entry or explicit renewal. Run every hour and on startup, recheck under lock and use a stable (object, revision, deadline) key. No permanent deletion or incidental renewal on read.
+Unreviewed proposals have no active issue number, compiled page, search document or downstream automation. Agent proposals require sourced evidence. Never split a protected patch to apply some fields early. An agent closing work that is assigned to it needs a one-line proof other than the issue itself. Its owner can take that right away on `/agents`, see [Rights of an agent](API_CONTRACT.md#rights-of-an-agent). Cross-owner reassignment is reviewed as a suggestion. The sweep selects pending proposals and backlog entries due seven days (168 h) after entry or explicit renewal. Run every hour and on startup, recheck under lock and use a stable (object, revision, deadline) key. No permanent deletion or incidental renewal on read.
 
 ### Requests and handoffs
 
@@ -168,7 +168,7 @@ Whoever may approve in every collection of the batch may open the card and decid
 A person in a browser decides about keys. Nothing that lies on a computer does.
 
 - **A collection belongs to a person.** One that an agent makes belongs to the agent's person, who approves its releases. An agent without a person cannot make one, and an agent names nobody but its person and itself in it. An agent may add a new key where it is a writer. It never replaces, renames or revokes a stored key and never changes who sees, writes or approves. Those answers are 403 and name `/keys`, where a person makes and changes collections and sees who else can replace the keys of each one or ask for them. A collection whose owner is no active person can be changed by an owner of the workspace, who then owns it.
-- **The card shows everything, or nobody can approve it.** `/approve/{id}` lists every key by collection and says who receives the values: the name, the handle, whose agent it is and on which computer. The text about a request is cut when it does not fit, and the app shows the rest. When the names of the keys do not fit, they cannot be released there. The request can be rejected, and a handoff can go on without its keys. The card and the list on the home page ask one rule who may decide, `DECIDES` in `html.rs`. While a handoff waits, it decides about its keys and nobody else does.
+- **The card shows everything, or nobody can approve it.** `/approve/{id}` lists every key by collection and says who receives the values: the name, the handle, whose agent it is and on which computer. When a text or a name does not fit, the card is cut, says so and links to `?all=1`, which shows all of it. Until then nobody can agree there: no approval, no answer, no release with keys. Rejecting works, and a handoff can go on without its keys. The POST checks the same rule (`Decision::offer`), so a hand-made form gets no further. The card and the list on the home page ask one rule who may decide, `DECIDES` in `html.rs`. While a handoff waits, it decides about its keys and nobody else does.
 - **A cookie alone proves nothing.** A change with a session cookie needs our own `Origin` or `Sec-Fetch-Site: same-origin`, otherwise it is 403. Requests with a token are not concerned.
 
 The app keeps a person's sign-in and its proof key in a file. Every agent of the same user can read that file, so this sign-in proves no person where a key is at stake. A test puts every operation on one side of this table.

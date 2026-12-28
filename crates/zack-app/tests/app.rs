@@ -440,6 +440,158 @@ fn a_narrow_window_keeps_the_answer_whole() {
     }
 }
 
+/// A small and a large window, and both on a screen at 160 %.
+const WINDOWS: [(f32, f32, f32); 4] = [
+    (960.0, 600.0, 1.0),
+    (1440.0, 900.0, 1.0),
+    (960.0, 600.0, 1.6),
+    (900.0, 562.5, 1.6),
+];
+impl Ui {
+    /// The card and what is seen of it: every text has its last character in sight, once scrolled
+    /// to, and nothing sticks out. Returns the texts.
+    fn read_card(&mut self, what: &str) -> Vec<String> {
+        for w in self.0.overflow_warnings() {
+            let w = format!("{w:?}");
+            assert!(!w.contains("decision"), "{what}: {w}");
+        }
+        let on_card = |ui: &Ui| {
+            let all = ui.0.elements();
+            let on = |e: &rune::ElementInfo| {
+                e.path.contains("decision")
+                    && e.key.as_ref().is_some_and(|k| k.starts_with("text-"))
+            };
+            all.into_iter().filter(on).collect::<Vec<_>>()
+        };
+        let texts = on_card(self);
+        assert!(texts.len() > 3, "{what}: {} texts", texts.len());
+        for (n, text) in texts.iter().enumerate() {
+            let key = text.key.clone().unwrap();
+            self.0.update(move |_, tx| tx.scroll_into_view(key));
+            self.0.frame(0.0);
+            self.0.frame(1.0);
+            self.0.frame(1.0);
+            let all = self.0.elements();
+            let pane = all
+                .iter()
+                .find(|e| e.key.as_ref().is_some_and(|k| k.starts_with("card-")));
+            let [left, _, w, _] = pane.unwrap().rect;
+            let e = &on_card(self)[n];
+            let text = e.text.as_deref().unwrap();
+            let start = text.char_indices().last().unwrap().0;
+            let [_, y, _, h] = e.rect;
+            // Down the last line, from edge to edge: both halves of the last character are there.
+            let hit = |x: usize| {
+                let x = left + x as f32 * 0.5;
+                let hit = self.0.text_at_in("decision", x, y + h - 6.0, false)?;
+                (hit.path == e.path).then_some(hit.offset)
+            };
+            let seen: Vec<usize> = (0..(w * 2.0) as usize).filter_map(hit).collect();
+            assert!(
+                seen.contains(&start) && seen.contains(&text.len()),
+                "{what}: the end of “{text}” is not in sight, {:?} of {left} to {}",
+                e.rect,
+                left + w
+            );
+        }
+        texts.into_iter().filter_map(|e| e.text).collect()
+    }
+}
+
+#[test]
+fn every_card_shows_the_last_character_of_every_text() {
+    use serde_json::{Value, json};
+    use zack_proto::card::{Base, suggestion};
+    let word = "deliveriesinternationalcommunications".repeat(3);
+    let suggest = |op: &str, now: Value, input: Value| {
+        let card = suggestion(op, &input, Some(&now), Base::Same, &[]);
+        let x = Suggested::new(card, "/approve/x".into());
+        let mut s = State::mock();
+        s.db.inbox.truncate(1);
+        let a = &mut s.db.inbox[0];
+        a.kind = AskKind::Proposal;
+        a.opts = x.options();
+        a.suggested = Some(x);
+        s
+    };
+    let of = |name: &str| {
+        let mut s = State::mock();
+        scenes::SCENES.iter().find(|s| s.0 == name).unwrap().1(&mut s);
+        s
+    };
+    let only = |n: usize, f: &dyn Fn(&mut Ask)| {
+        let mut s = State::mock();
+        s.db.inbox = vec![s.db.inbox.swap_remove(n)];
+        f(&mut s.db.inbox[0]);
+        s.item = Some(s.db.inbox[0].id.clone());
+        s
+    };
+    let project = |end: u8| {
+        let slug = format!("{word}{end}");
+        let now = json!({"id": "x", "slug": slug, "name": "Widgets", "health": "unknown"});
+        let input = json!({"id": "x", "expected": "1", "slug": slug, "name": "Widgets",
+            "health": "at_risk"});
+        (suggest("project.save", now, input), slug)
+    };
+    let a63 = "A".repeat(63);
+    let (one, two) = (format!("{a63}1"), format!("{a63}2"));
+    for (w, h, scale) in WINDOWS {
+        let show = |what: &str, s: State, expected: &[&str]| {
+            let what = format!("{what} at {w}x{h}, {scale}");
+            let mut rt = Runtime::new(s, views::view, (w, h), Env::new(true, scale));
+            rt.frame(0.0);
+            let mut ui = Ui(rt);
+            ui.rest();
+            let texts = ui.read_card(&what);
+            for x in expected {
+                assert!(
+                    texts.iter().any(|t| t.contains(x)),
+                    "{what}: no “{x}”: {texts:?}"
+                );
+            }
+            // What wraps always fits. The way out through the browser is for windows without room.
+            let a = &ui.s().db.inbox[0];
+            assert!(!ui.s().cut(a), "{what}");
+        };
+        let (from, to) = ("Approve payment EUR 1000", "Approve payment EUR 1999");
+        show("price", of("card-price"), &[from, to]);
+        let now = json!({"id": "x", "number": 42, "title": "Old", "body": one});
+        let input = json!({"id": "x", "expected": "1", "patch": {"body": two}});
+        show(
+            "long word",
+            suggest("issue.update", now, input),
+            &[&one, &two],
+        );
+        for end in [1, 2] {
+            let (s, slug) = project(end);
+            show("project", s, &[&slug]);
+        }
+        let names = ["DELIVERIES_1", "international deliveries"];
+        show("handoff", of("card-handoff"), &names);
+        show(
+            "answers",
+            of("card-answers"),
+            &["example.com/0", "example.com/2"],
+        );
+        let keys = only(2, &|a| {
+            for k in &mut a.keys {
+                k.right = format!("vault/{word}/{}", k.name);
+            }
+        });
+        show("keys", keys, &["/NEON_BRANCH_KEY", "/SENTRY_AUTH_TOKEN"]);
+        let single = only(1, &|a| {
+            a.q = format!("Is it {word}1?");
+            a.opts[0].label = format!("{word}1");
+            a.opts[1].label = format!("{word}2");
+        });
+        let ends = [format!("{word}1"), format!("{word}2")];
+        show("answer", single, &[&ends[0], &ends[1]]);
+        for n in 0..4 {
+            show("demo", only(n, &|_| {}), &[]);
+        }
+    }
+}
+
 #[test]
 fn every_milestone_stands_on_its_date() {
     let ui = scene("projects-roadmap");

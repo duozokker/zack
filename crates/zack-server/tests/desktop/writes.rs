@@ -431,11 +431,16 @@ async fn desktop_writes() {
             .unwrap()
             .id
             .clone();
-        act!(if approve {
-            Act::Approve(draft_id)
+        if approve {
+            // The row shows a title only, so its button leads to the card.
+            ui.state.apply(Act::Approve(draft_id.clone()));
+            let card = draft_id.strip_prefix("draft-").unwrap();
+            assert_eq!(ui.state.item.as_deref(), Some(card));
+            assert!(ui.state.screen == Screen::Inbox);
+            act!(Act::Choose(card.into(), 0));
         } else {
-            Act::Discard(draft_id)
-        });
+            act!(Act::Discard(draft_id));
+        }
         assert_eq!(ui.state.db.issue("Z-2").is_some(), approve);
     }
     agent.state.apply(Act::Priority(vec![id.clone()], 1));
@@ -679,3 +684,4 @@ async fn send_proof(ui: &mut Window, outcome: &str) {
     .await;
 }
 mod recovery;
+mod suggestions;

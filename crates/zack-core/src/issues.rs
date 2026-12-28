@@ -1,10 +1,12 @@
 //! Issues, their relations and comments, and the review of proposed changes.
 
 use crate::access::{
-    Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, db, json, now, object,
-    page_size, person, redact, resolve, taken, total, unjson, visible, wire,
+    Cursor, Get, Viewer, accountable, actor_sees_issue, check_proof, concealed, db, json, now,
+    object, page_size, person, redact, resolve, taken, total, unjson, visible, wire, wrong,
 };
+use crate::access::{Why, because};
 use crate::backlinks::refresh;
+use crate::rights::{self, Saved};
 use crate::sync::{Audience, Frame, Origin, bump_epoch, diff};
 use crate::{Call, Tx, human_of, index, issue_visible};
 use sqlx::{Row, postgres::PgRow};
@@ -77,12 +79,42 @@ impl Loaded {
             || self.owner == viewer.owner
             || self.assignee_owner == Some(viewer.owner)
     }
-    /// People close shared work. An agent closes only what is assigned to itself, and only when its
-    /// owner allowed it to commit or, more narrowly, to complete work.
+    /// People close shared work. An agent hands in and finishes what is assigned to itself.
+    fn holds(&self, viewer: &Viewer) -> bool {
+        viewer.human || self.issue.assignee == Some(viewer.actor)
+    }
     fn completable(&self, viewer: &Viewer) -> bool {
+        self.holds(viewer) && viewer.allowed(rights::FINISH)
+    }
+    /// An agent gives up alone only what it created itself, as long as nobody else has it. The rest
+    /// was wanted by somebody, and they decide. Taking an issue first changes nothing about that.
+    fn cancelable(&self, viewer: &Viewer) -> bool {
         viewer.human
-            || self.issue.assignee == Some(viewer.actor)
-                && (viewer.granted("commit") || viewer.granted("complete"))
+            || self.issue.creator == viewer.actor
+                && self.issue.assignee.is_none_or(|a| a == viewer.actor)
+    }
+    /// Whoever an agent has to ask before it takes the issue away from its assignee. Work of its
+    /// own person it may take, but not what another agent is in the middle of.
+    fn keeper(&self, viewer: &Viewer) -> Option<Id> {
+        let side = self.assignee_owner.filter(|_| !viewer.human)?;
+        let busy = self.issue.status == Status::InProgress
+            && self
+                .issue
+                .assignee
+                .is_some_and(|a| a != side && a != viewer.actor);
+        (side != viewer.owner || busy).then_some(side)
+    }
+    /// Everybody with a stake in the issue, and the people behind them, except whoever is acting.
+    fn affected(&self, acting: Id) -> Vec<Id> {
+        let mut all: Vec<Id> = [Some(self.issue.creator), Some(self.owner)]
+            .into_iter()
+            .chain([self.issue.assignee, self.assignee_owner])
+            .flatten()
+            .filter(|id| *id != acting)
+            .collect();
+        all.sort();
+        all.dedup();
+        all
     }
     /// The acting owner of a backlog entry, if the viewer is one.
     fn holder(&self, viewer: &Viewer) -> Id {
@@ -570,11 +602,15 @@ pub async fn issue_get(
         },
         children,
         prs: prs.into_iter().map(|p| p.2).collect(),
+        proof: rights::vouched(tx, &viewer, id).await?,
     })
 }
 
 // ---- Writes ----
 
+fn titled(title: &str) -> bool {
+    !title.trim().is_empty() && title.chars().count() <= 180
+}
 /// Every reference an issue carries has to agree with the others, whichever field changed.
 async fn check(
     tx: &mut Tx<'_>,
@@ -584,8 +620,8 @@ async fn check(
     owner: Id,
 ) -> Result<(), ErrorCode> {
     let ws = viewer.workspace;
-    if i.title.trim().is_empty() || i.title.chars().count() > 180 {
-        return Err(InvalidInput);
+    if !titled(&i.title) {
+        return Err(wrong("title"));
     }
     let changed = |field: fn(&Issue) -> Option<Id>| {
         field(i).filter(|_| old.is_none_or(|o| field(o) != field(i)))
@@ -597,19 +633,21 @@ async fn check(
                 .await?
                 .pop()
                 .ok_or(NotFound)?;
-            if project.archived && changed(|i| i.project).is_some()
-                || i.side.is_some() && project.tier != Tier::Produkt
-            {
-                return Err(InvalidInput);
+            if project.archived && changed(|i| i.project).is_some() {
+                return Err(wrong("project"));
+            }
+            if i.side.is_some() && project.tier != Tier::Produkt {
+                return Err(wrong("side"));
             }
         }
-        None if i.side.is_some() || i.milestone.is_some() => return Err(InvalidInput),
+        None if i.side.is_some() => return Err(wrong("side")),
+        None if i.milestone.is_some() => return Err(wrong("milestone")),
         None => {}
     }
     if let Some(id) = i.milestone {
         let m = crate::projects::milestones(tx, ws, &[id], &[]).await?.pop();
-        if m.ok_or(NotFound)?.project != i.project.ok_or(InvalidInput)? {
-            return Err(InvalidInput);
+        if Some(m.ok_or(NotFound)?.project) != i.project {
+            return Err(wrong("milestone"));
         }
     }
     if let Some(id) = i.cycle {
@@ -618,7 +656,7 @@ async fn check(
             .project
             .is_some_and(|p| Some(p) != i.project)
         {
-            return Err(InvalidInput);
+            return Err(wrong("cycle"));
         }
     }
     if let Some(ids) = &i.labels
@@ -641,7 +679,7 @@ async fn check(
         }
         let parent = issues(tx, viewer, &[id]).await?.pop().ok_or(NotFound)?;
         if parent.project != i.project {
-            return Err(InvalidInput);
+            return Err(wrong("parent"));
         }
         if parent.scope == Some(Scope::Private)
             && (!private || accountable(tx, ws, parent.creator).await? != owner)
@@ -655,19 +693,34 @@ async fn check(
     if let Some(old) = old
         && (old.project != i.project || old.scope != i.scope)
     {
-        let conflict: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT FROM issues WHERE workspace_id=$1 AND parent_id=$2 AND archived_at IS NULL
-               AND (project_id IS DISTINCT FROM $3 OR ($4 AND scope='workspace')))",
-        )
+        // Whether there is a sub-issue in the way, and whether one of those is known to the viewer.
+        let conflict: Option<bool> = sqlx::query_scalar(concat!(
+            "SELECT bool_or(",
+            issue_visible!(),
+            ") FROM issues i WHERE i.workspace_id=$1 AND i.parent_id=$5 AND i.archived_at IS NULL
+               AND (i.project_id IS DISTINCT FROM $6 OR ($7 AND i.scope='workspace'))"
+        ))
         .bind(ws)
+        .bind(viewer.actor)
+        .bind(viewer.owner)
+        .bind(viewer.delegated)
         .bind(i.id)
         .bind(i.project)
         .bind(private)
         .fetch_one(&mut **tx)
         .await
         .map_err(db)?;
-        if conflict {
-            return Err(InvalidInput);
+        if let Some(known) = conflict {
+            let field = if old.project != i.project {
+                "project"
+            } else {
+                "scope"
+            };
+            let refused = wrong(field);
+            if known {
+                because(Why::Children(field));
+            }
+            return Err(refused);
         }
     }
     Ok(())
@@ -926,9 +979,28 @@ async fn record(
     before: Option<&Loaded>,
     after: &Loaded,
 ) -> Result<(), ErrorCode> {
+    record_with(tx, call, op, before, after, false).await
+}
+/// `cited`: this move brought its own proof. The history says so even if the words did not change.
+async fn record_with(
+    tx: &mut Tx<'_>,
+    call: Call<'_>,
+    op: &str,
+    before: Option<&Loaded>,
+    after: &Loaded,
+    cited: bool,
+) -> Result<(), ErrorCode> {
     let subject = object("issue", after.issue.id);
     let old = before.map(Loaded::snapshot).transpose()?;
-    let changes = diff(&subject, old.as_ref(), Some(&after.snapshot()?));
+    let mut changes = diff(&subject, old.as_ref(), Some(&after.snapshot()?));
+    if cited && !changes.iter().any(|c| c.field == "evidence") {
+        changes.push(Change {
+            subject: subject.clone(),
+            field: "evidence".into(),
+            before: before.and_then(|b| b.evidence.clone()),
+            after: after.evidence.clone(),
+        });
+    }
     // The stricter of both audiences keeps text written in private out of the shared history.
     let audience = match before {
         Some(b) if b.issue.scope == Some(Scope::Private) => b.audience(),
@@ -938,8 +1010,20 @@ async fn record(
         bump_epoch(tx, call.auth.workspace).await?;
     }
     let mut frame = Frame::default();
-    let event = frame.event(op, vec![subject], changes, true, audience);
+    let event = frame.event(op, vec![subject.clone()], changes, true, audience);
     frame.upsert("issue", after.issue.id, after.issue.rev);
+    // Work that somebody else ended is news to whoever wanted it or was at it.
+    let ended = |i: &Issue| i.status == Status::Canceled;
+    if ended(&after.issue) && before.is_some_and(|b| !ended(&b.issue)) {
+        frame.signal(
+            event,
+            SignalKind::Outcome,
+            subject,
+            Some(wire(&after.issue.status)),
+            after.affected(call.auth.actor),
+            None,
+        );
+    }
     frame.stage(tx, call.auth).await?;
     announce(
         tx,
@@ -966,24 +1050,57 @@ async fn consent(
     Ok(needed.then_some(assignee.owner))
 }
 
-struct Draft {
-    kind: ProposalKind,
-    op: ProposalOp,
-    target: Id,
-    base: Rev,
-    reviewer: Id,
-    input: TypedInput,
-    evidence: Option<Proof>,
-    /// The target is private, so its proof may be too.
+/// Who has to agree before an agent puts an issue under this parent. A sub-issue holds its parent in
+/// the project and in sight, so that is up to whoever the parent belongs to.
+async fn above(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    parent: Option<Id>,
     private: bool,
+) -> Result<Option<Id>, ErrorCode> {
+    let Some(parent) = parent.filter(|_| !viewer.human) else {
+        return Ok(None);
+    };
+    let parent = lock(tx, viewer, parent).await?;
+    if parent.editable(viewer) {
+        return Ok(None);
+    }
+    // They could not see what they are asked about.
+    if private {
+        return Err(wrong("parent"));
+    }
+    Ok(Some(parent.owner))
 }
-async fn propose(
+
+pub(crate) struct Draft {
+    pub kind: ProposalKind,
+    pub op: ProposalOp,
+    pub target: Id,
+    pub base: Rev,
+    pub reviewer: Id,
+    pub input: TypedInput,
+    pub evidence: Option<Proof>,
+    /// The target is private, so its proof may be too.
+    pub private: bool,
+}
+pub(crate) async fn propose(
     tx: &mut Tx<'_>,
     call: Call<'_>,
     viewer: &Viewer,
-    d: Draft,
+    mut d: Draft,
 ) -> Result<Proposal, ErrorCode> {
-    let proof = check_proof(tx, viewer, d.evidence.as_ref(), d.private).await?;
+    let mut proof = check_proof(tx, viewer, d.evidence.as_mut(), d.private).await?;
+    if let Some(cited) = &d.evidence {
+        // Nobody can agree to what they may not read, and the approval would fail on it.
+        let decides = viewer.as_person(d.reviewer);
+        if proof == Some(true) && concealed(tx, &decides, &cited.source_ref).await? {
+            proof = Some(false);
+        }
+        *frozen_proof(&mut d.input) = Some(cited.clone());
+    }
+    if proof == Some(false) || !viewer.human && proof.is_none() {
+        return Err(wrong("evidence"));
+    }
     let ctx = fsm::proposal::Ctx {
         auth: viewer.context(now(tx).await?, true, Rev::ZERO, Rev::ZERO),
         target_rev: d.base,
@@ -1028,7 +1145,10 @@ fn call_op(op: ProposalOp) -> &'static str {
     match op {
         ProposalOp::IssueCreate => "issue.create",
         ProposalOp::IssueUpdate => "issue.update",
+        ProposalOp::IssueTransition => "issue.transition",
         ProposalOp::PageSave => "page.save",
+        ProposalOp::ProjectSave => "project.save",
+        ProposalOp::LabelSave => "label.save",
     }
 }
 
@@ -1063,7 +1183,7 @@ pub(crate) async fn proposal_staged(
 pub async fn issue_create(
     tx: &mut Tx<'_>,
     call: Call<'_>,
-    input: IssueCreateInput,
+    mut input: IssueCreateInput,
 ) -> Result<IssueCreateOutput, ErrorCode> {
     let viewer = Viewer::load(tx, call.auth).await?;
     let held: Option<Option<Id>> = sqlx::query_scalar(
@@ -1085,10 +1205,20 @@ pub async fn issue_create(
     }
     let issue = from_fields(tx, &viewer, input.id, viewer.actor, &input.fields).await?;
     check(tx, &viewer, &issue, None, viewer.owner).await?;
-    let asked = consent(tx, &viewer, issue.assignee).await?;
     let private = issue.scope == Some(Scope::Private);
-    if input.mode == Mode::Draft || asked.is_some() || !viewer.granted("commit") {
+    let mut asked = consent(tx, &viewer, issue.assignee).await?;
+    if let Some(above) = above(tx, &viewer, issue.parent, private).await? {
+        if asked.is_some_and(|a| a != above) {
+            return Err(wrong("parent"));
+        }
+        asked = Some(above);
+    }
+    // Without the private grant an agent could not read back what it is about to write, so that
+    // stays a draft. An explicit grant asked for the direct way and gets the refusal below.
+    let alone = !call.waits && (!private || viewer.delegated || viewer.granted("commit"));
+    if input.mode == Mode::Draft || asked.is_some() || !alone {
         let evidence = input.evidence.clone();
+        let reviewer = rights::reviewer(tx, &viewer, asked.unwrap_or(viewer.owner)).await?;
         let proposal = propose(
             tx,
             call,
@@ -1098,7 +1228,7 @@ pub async fn issue_create(
                 op: ProposalOp::IssueCreate,
                 target: input.id,
                 base: Rev::ZERO,
-                reviewer: asked.unwrap_or(viewer.owner),
+                reviewer,
                 input: TypedInput::IssueCreate(input),
                 evidence,
                 private,
@@ -1111,7 +1241,10 @@ pub async fn issue_create(
     if private && !viewer.delegated {
         return Err(Forbidden);
     }
-    let proof = check_proof(tx, &viewer, input.evidence.as_ref(), private).await?;
+    let proof = check_proof(tx, &viewer, input.evidence.as_mut(), private).await?;
+    if proof == Some(false) {
+        return Err(wrong("evidence"));
+    }
     let auth = viewer.context(now(tx).await?, true, Rev::ZERO, Rev::ZERO);
     fsm::issue::step(
         None,
@@ -1129,13 +1262,18 @@ pub async fn issue_create(
     Ok(IssueOrProposal::Issue { value: saved.issue })
 }
 
-/// Apply a partial change. An explicit null clears, an absent field stays.
-async fn patched(
+/// The issue after a partial change. An explicit null clears, an absent field stays.
+///
+/// A suggestion goes through this as well, before anybody sees it: nobody should be asked for a yes
+/// that cannot be carried out. `decider` is whoever says that yes, and the fields are checked with the
+/// eyes of the author.
+async fn candidate(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
+    decider: &Viewer,
     old: &Loaded,
     p: &Patch,
-) -> Result<Loaded, ErrorCode> {
+) -> Result<Issue, ErrorCode> {
     let mut i = old.issue.clone();
     macro_rules! take {
         ($($field:ident)*) => { $(if let Some(v) = &p.$field { i.$field = v.clone(); })* };
@@ -1154,15 +1292,15 @@ async fn patched(
         && i.scope != Some(scope)
     {
         // Only the person who owns a record decides who else may read it.
-        if viewer.actor != old.owner {
+        if !decider.decides_audience(old.owner) {
             return Err(Forbidden);
         }
         i.scope = Some(scope);
     }
     if p.renew_backlog == Some(true) {
         let ctx = fsm::issue::Ctx {
-            auth: viewer.context(now(tx).await?, true, i.rev, i.rev),
-            owner: old.holder(viewer),
+            auth: decider.context(now(tx).await?, true, i.rev, i.rev),
+            owner: old.holder(decider),
             review_required: false,
             blocked: false,
             proof: None,
@@ -1175,13 +1313,22 @@ async fn patched(
         i.expires_at = next.expires_at;
     }
     check(tx, viewer, &i, Some(&old.issue), old.owner).await?;
-    store(tx, viewer, &i, old.evidence.as_ref()).await
+    Ok(i)
+}
+async fn patched(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    old: &Loaded,
+    p: &Patch,
+) -> Result<Loaded, ErrorCode> {
+    let issue = candidate(tx, viewer, viewer, old, p).await?;
+    store(tx, viewer, &issue, old.evidence.as_ref()).await
 }
 
 pub async fn issue_update(
     tx: &mut Tx<'_>,
     call: Call<'_>,
-    input: IssueUpdateInput,
+    mut input: IssueUpdateInput,
 ) -> Result<IssueUpdateOutput, ErrorCode> {
     let viewer = Viewer::load(tx, call.auth).await?;
     let old = lock(tx, &viewer, input.id).await?;
@@ -1189,22 +1336,43 @@ pub async fn issue_update(
         return Err(StaleRevision);
     }
     if json(&input.patch)?.as_object().is_none_or(|p| p.is_empty()) {
-        return Err(InvalidInput);
+        return Err(wrong("patch"));
+    }
+    if input.patch.title.as_ref().is_some_and(|t| !titled(t)) {
+        return Err(wrong("title"));
     }
     let private = old.issue.scope == Some(Scope::Private);
     let asked = match input.patch.assignee {
         Some(Some(id)) if Some(id) != old.issue.assignee => consent(tx, &viewer, Some(id)).await?,
         _ => None,
     };
+    // Words stay as their author wrote them. An agent corrects its own, and those of its person
+    // only with an explicit grant.
+    let rewords = !viewer.human
+        && (input.patch.title.is_some() || input.patch.body.is_some())
+        && !(viewer.granted("commit") && old.owner == viewer.owner)
+        && !(old.owner == viewer.owner && rights::own_words(tx, &viewer, input.id).await?);
+    // Taking work from somebody and finishing it would be a way around the assignment.
+    let moves = matches!(input.patch.assignee, Some(to) if to != old.issue.assignee);
+    let keeper = old.keeper(&viewer).filter(|_| moves);
     // The whole patch waits for review, no part of it applies early.
-    let protected = !viewer.human
-        && (!old.editable(&viewer)
-            || (input.patch.title.is_some() || input.patch.body.is_some())
-                && !(viewer.granted("commit") && old.owner == viewer.owner));
-    if protected || asked.is_some() {
-        if protected && asked.is_some_and(|a| a != old.owner) {
-            return Err(InvalidInput);
+    let protected = !viewer.human && !old.editable(&viewer) || rewords || keeper.is_some();
+    let mut decides = protected.then_some(keeper.unwrap_or(old.owner));
+    let parent = input.patch.parent.flatten();
+    let parent = parent.filter(|_| input.patch.parent != Some(old.issue.parent));
+    let hidden = private || input.patch.scope == Some(Scope::Private);
+    let above = above(tx, &viewer, parent, hidden).await?;
+    for (who, field) in [(asked, "assignee"), (above, "parent")] {
+        let Some(who) = who else { continue };
+        // One card has one reader. What somebody else decides needs a card of its own.
+        if decides.is_some_and(|d| d != who) {
+            return Err(wrong(field));
         }
+        decides = Some(who);
+    }
+    if let Some(who) = decides.or(call.waits.then_some(viewer.owner)) {
+        let who = rights::reviewer(tx, &viewer, who).await?;
+        candidate(tx, &viewer, &viewer.as_person(who), &old, &input.patch).await?;
         let evidence = input.evidence.clone();
         let proposal = propose(
             tx,
@@ -1215,7 +1383,7 @@ pub async fn issue_update(
                 op: ProposalOp::IssueUpdate,
                 target: input.id,
                 base: old.issue.rev,
-                reviewer: asked.unwrap_or(old.owner),
+                reviewer: who,
                 input: TypedInput::IssueUpdate(input),
                 evidence,
                 private,
@@ -1224,10 +1392,12 @@ pub async fn issue_update(
         .await?;
         return Ok(IssueOrProposal::Proposal { value: proposal });
     }
-    if check_proof(tx, &viewer, input.evidence.as_ref(), private).await? == Some(false) {
-        return Err(InvalidInput);
-    }
+    let proof = check_proof(tx, &viewer, input.evidence.as_mut(), private).await?;
     let saved = patched(tx, &viewer, &old, &input.patch).await?;
+    // After the fields: whoever sent a wrong one hears of that first. Nothing is committed yet.
+    if proof == Some(false) {
+        return Err(wrong("evidence"));
+    }
     record(tx, call, "issue.update", Some(&old), &saved).await?;
     Ok(IssueOrProposal::Issue { value: saved.issue })
 }
@@ -1235,13 +1405,24 @@ pub async fn issue_update(
 pub async fn issue_transition(
     tx: &mut Tx<'_>,
     call: Call<'_>,
-    input: IssueTransitionInput,
-) -> Result<IssueTransitionOutput, ErrorCode> {
+    mut input: IssueTransitionInput,
+) -> Result<Saved<IssueTransitionOutput>, ErrorCode> {
     use fsm::issue::Event;
     let viewer = Viewer::load(tx, call.auth).await?;
     let old = lock(tx, &viewer, input.id).await?;
     let closed = |s| matches!(s, Status::Done | Status::Canceled);
-    let event = match (old.issue.status, input.status) {
+    let finishes = !viewer.human && input.status == Status::Done;
+    let cancels = !viewer.human && input.status == Status::Canceled;
+    // A person finishes what needs a review, and everything if they said so. Until then finishing
+    // means handing in, with the proof.
+    let reviewed = !viewer.human && (old.review_required || !viewer.allowed(rights::FINISH));
+    let to_review = finishes && reviewed && old.issue.status != Status::InReview;
+    let status = if to_review {
+        Status::InReview
+    } else {
+        input.status
+    };
+    let event = match (old.issue.status, status) {
         (from, Status::Todo) if closed(from) => Event::Reopen,
         (_, Status::Done) => Event::Finish,
         (_, Status::Canceled) => Event::Cancel,
@@ -1262,41 +1443,98 @@ pub async fn issue_transition(
     .fetch_one(&mut **tx)
     .await
     .map_err(db)?;
+    let private = old.issue.scope == Some(Scope::Private);
+    // Whoever stops the work of somebody else could take the issue next. That is one act. Finishing
+    // it is refused to them anyway.
+    let stopped = old.keeper(&viewer).filter(|_| {
+        old.issue.status == Status::InProgress
+            && !matches!(status, Status::InProgress | Status::Done)
+            && !cancels
+    });
+    // Behind the switch only starting and handing in its own issue is left to an agent.
+    let waits = stopped.is_some()
+        || call.waits
+            && status != Status::Done
+            && !(old.holds(&viewer) && rights::moves_alone(&viewer, status));
+    let proof = check_proof(tx, &viewer, input.evidence.as_mut(), private).await?;
+    // Whichever way it asks: an agent hands in only what is assigned to it. Where a person has to
+    // finish, it says why. For a proof that has to be more than the issue it is about.
+    let hands_in = !viewer.human && status == Status::InReview;
+    if hands_in && !old.holds(&viewer) {
+        return Err(Forbidden);
+    }
+    if (hands_in && reviewed || cancels) && proof != Some(true) {
+        return Err(wrong("evidence"));
+    }
+    if !viewer.human
+        && matches!(status, Status::Done | Status::InReview)
+        && let Some(cited) = &input.evidence
+        && rights::proves_itself(tx, &viewer, input.id, cited).await?
+    {
+        return Err(wrong("evidence"));
+    }
     let ctx = fsm::issue::Ctx {
         auth: viewer.context(
             now(tx).await?,
-            old.editable(&viewer) && (input.status != Status::Done || old.completable(&viewer)),
+            // Anybody may suggest to cancel. What an agent does not hold ends as a proposal below,
+            // and so does every other move that has to wait.
+            cancels
+                || waits
+                || old.editable(&viewer) && (status != Status::Done || old.completable(&viewer)),
             input.expected,
             old.issue.rev,
         ),
         owner: old.holder(&viewer),
         review_required: old.review_required,
         blocked,
-        proof: check_proof(
-            tx,
-            &viewer,
-            input.evidence.as_ref(),
-            old.issue.scope == Some(Scope::Private),
-        )
-        .await?,
+        proof,
     };
     let state = fsm::issue::State {
         status: old.issue.status,
         expires_at: old.issue.expires_at,
     };
-    let (next, _) = fsm::issue::step(Some(state), event, ctx)?;
+    // The only input it judges is the proof.
+    let (next, _) = fsm::issue::step(Some(state), event, ctx).map_err(|code| match code {
+        InvalidInput => wrong("evidence"),
+        code => code,
+    })?;
+    if waits || cancels && !old.cancelable(&viewer) {
+        // Its own person says yes to what the agent could have done alone, otherwise the owner.
+        let decides = if let Some(keeper) = stopped {
+            keeper
+        } else if cancels || !old.editable(&viewer) {
+            old.owner
+        } else {
+            viewer.owner
+        };
+        let draft = Draft {
+            kind: ProposalKind::Suggestion,
+            op: ProposalOp::IssueTransition,
+            target: input.id,
+            base: old.issue.rev,
+            reviewer: rights::reviewer(tx, &viewer, decides).await?,
+            evidence: input.evidence.clone(),
+            input: TypedInput::IssueTransition(input),
+            private,
+        };
+        return Ok(Saved::waiting(propose(tx, call, &viewer, draft).await?));
+    }
     let mut issue = old.issue.clone();
     issue.status = next.status;
     issue.expires_at = next.expires_at;
-    // A reopened issue needs a new proof. Other moves keep what was recorded.
-    let evidence = match (&input.evidence, event) {
-        (Some(proof), _) => Some(json(proof)?),
-        (None, Event::Reopen) => None,
-        (None, _) => old.evidence.clone(),
+    // Handing in and closing need a proof of their own. Only what was handed in for review still
+    // counts when somebody accepts it. Moves between open states keep what was recorded.
+    let accepts = old.issue.status == Status::InReview && status == Status::Done;
+    let proves = closed(status) || status == Status::InReview;
+    let evidence = match &input.evidence {
+        Some(proof) => Some(json(proof)?),
+        None if accepts || !proves && !closed(old.issue.status) => old.evidence.clone(),
+        None => None,
     };
     let saved = store(tx, &viewer, &issue, evidence.as_ref()).await?;
-    record(tx, call, "issue.transition", Some(&old), &saved).await?;
-    Ok(saved.issue)
+    let cited = proves && input.evidence.is_some();
+    record_with(tx, call, "issue.transition", Some(&old), &saved, cited).await?;
+    Ok(Saved::Done(saved.issue))
 }
 
 pub async fn issue_relate(
@@ -1407,7 +1645,11 @@ pub(crate) async fn restore(
         .and_then(|v| v.remove("evidence"))
         .filter(|v| !v.is_null());
     let mut issue: Issue = unjson(value)?;
-    if issue.scope != old.issue.scope && viewer.actor != old.owner
+    // Undoing takes work away like any other write.
+    let stops = old.issue.status == Status::InProgress && issue.status != Status::InProgress;
+    let takes = stops || issue.assignee != old.issue.assignee;
+    if takes && old.keeper(viewer).is_some()
+        || issue.scope != old.issue.scope && !viewer.decides_audience(old.owner)
         || issue.status == Status::Done
             && old.issue.status != Status::Done
             && !old.completable(viewer)
@@ -1557,14 +1799,17 @@ async fn link_pr(
 pub async fn issue_comment(
     tx: &mut Tx<'_>,
     call: Call<'_>,
-    input: IssueCommentInput,
+    mut input: IssueCommentInput,
 ) -> Result<IssueCommentOutput, ErrorCode> {
     let viewer = Viewer::load(tx, call.auth).await?;
     let on = lock(tx, &viewer, input.issue).await?;
     let private = on.issue.scope == Some(Scope::Private);
-    let proof = check_proof(tx, &viewer, input.evidence.as_ref(), private).await?;
-    if input.body.trim().is_empty() || proof == Some(false) {
-        return Err(InvalidInput);
+    let proof = check_proof(tx, &viewer, input.evidence.as_mut(), private).await?;
+    if input.body.trim().is_empty() {
+        return Err(wrong("body"));
+    }
+    if proof == Some(false) {
+        return Err(wrong("evidence"));
     }
     let held: Option<Id> =
         sqlx::query_scalar("SELECT id FROM comments WHERE workspace_id=$1 AND id=$2")
@@ -1641,25 +1886,34 @@ fn proposal(row: &PgRow) -> Result<Proposal, ErrorCode> {
         input: Box::new(match op {
             ProposalOp::IssueCreate => TypedInput::IssueCreate(unjson(frozen)?),
             ProposalOp::IssueUpdate => TypedInput::IssueUpdate(unjson(frozen)?),
+            ProposalOp::IssueTransition => TypedInput::IssueTransition(unjson(frozen)?),
             ProposalOp::PageSave => TypedInput::PageSave(unjson(frozen)?),
+            ProposalOp::ProjectSave => TypedInput::ProjectSave(unjson(frozen)?),
+            ProposalOp::LabelSave => TypedInput::LabelSave(unjson(frozen)?),
         }),
         evidence: row.document("evidence")?,
         expires_at: row.get("expires_at"),
     })
 }
-/// A proposal as its readers see it. The frozen input repeats the proof, so both copies go.
+/// The frozen input repeats the proof of its proposal.
+fn frozen_proof(input: &mut TypedInput) -> &mut Option<Proof> {
+    match input {
+        TypedInput::IssueCreate(v) => &mut v.evidence,
+        TypedInput::IssueUpdate(v) => &mut v.evidence,
+        TypedInput::IssueTransition(v) => &mut v.evidence,
+        TypedInput::PageSave(v) => &mut v.evidence,
+        TypedInput::ProjectSave(v) => &mut v.evidence,
+        TypedInput::LabelSave(v) => &mut v.evidence,
+    }
+}
+/// A proposal as its readers see it, without a proof they may not read.
 pub(crate) async fn redact_proposal(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
     p: &mut Proposal,
 ) -> Result<(), ErrorCode> {
     redact(tx, viewer, &mut p.evidence).await?;
-    let frozen = match &mut *p.input {
-        TypedInput::IssueCreate(v) => &mut v.evidence,
-        TypedInput::IssueUpdate(v) => &mut v.evidence,
-        TypedInput::PageSave(v) => &mut v.evidence,
-    };
-    redact(tx, viewer, frozen).await
+    redact(tx, viewer, frozen_proof(&mut p.input)).await
 }
 async fn reviewed(
     tx: &mut Tx<'_>,
@@ -1770,10 +2024,19 @@ pub async fn proposal_resolve(
     .map_err(db)?;
     let p = proposal(&row)?;
     let target: Id = row.get("target_id");
-    let table = match p.op {
-        ProposalOp::PageSave => "pages",
-        _ => "issues",
+    let (kind, table) = rights::target_of(p.op);
+    // What this person may not see looks missing, whatever happened to it since.
+    let aim = rights::Aim {
+        kind,
+        id: target,
+        base: row.get("base_rev"),
     };
+    if input.decision == Review::Approve
+        && p.state == ProposalState::Pending
+        && !rights::aim_shown(tx, &viewer, &aim).await?
+    {
+        return Err(NotFound);
+    }
     let current: Option<i64> = sqlx::query_scalar(&format!(
         "SELECT rev FROM {table} WHERE workspace_id=$1 AND id=$2"
     ))
@@ -1793,7 +2056,7 @@ pub async fn proposal_resolve(
         auth: viewer.context(now(tx).await?, true, input.expected, p.rev),
         target_rev: Rev::new(current.unwrap_or(0))?,
         // Privacy of the source was settled at submission. Here it only has to still exist.
-        evidence: check_proof(tx, &viewer, p.evidence.as_ref(), true).await?,
+        evidence: check_proof(tx, &viewer, p.evidence.clone().as_mut(), true).await?,
         author_is_agent: author_kind == "agent",
     };
     let state = fsm::proposal::State {
@@ -1880,6 +2143,28 @@ pub async fn proposal_resolve(
             VersionedRef {
                 r#ref: object("issue", saved.issue.id),
                 rev: saved.issue.rev,
+            }
+        }
+        // From here on it is the reviewer's own write, with their rights and their name.
+        TypedInput::IssueTransition(v) => {
+            let saved = issue_transition(tx, call, v).await?.done()?;
+            VersionedRef {
+                r#ref: object("issue", saved.id),
+                rev: saved.rev,
+            }
+        }
+        TypedInput::ProjectSave(v) => {
+            let saved = crate::projects::project_save(tx, call, v).await?.done()?;
+            VersionedRef {
+                r#ref: object("project", saved.id),
+                rev: saved.rev,
+            }
+        }
+        TypedInput::LabelSave(v) => {
+            let saved = crate::projects::label_save(tx, call, v).await?.done()?;
+            VersionedRef {
+                r#ref: object("label", saved.id),
+                rev: saved.rev,
             }
         }
         TypedInput::PageSave(v) => {

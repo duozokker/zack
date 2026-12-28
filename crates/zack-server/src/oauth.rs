@@ -835,7 +835,7 @@ async fn end_connection(
 }
 
 /// One audited, sequenced change that did not come through an operation.
-async fn record(
+pub(crate) async fn record(
     tx: &mut Tx<'_>,
     workspace: Id,
     actor: Id,

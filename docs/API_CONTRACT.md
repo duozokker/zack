@@ -27,10 +27,10 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 7 | `event.list` | read | `subject?:Ref,P` | `List<Event>` | zack_workspace / execute |
 | 8 | `event.undo` | destructive | `event_id:Id` | `Event` | zack_workspace / apply |
 | 9 | `project.list` | read | `id?:Id,archived?:bool,P` | `List<ProjectDetail>` | zack_project / execute |
-| 10 | `project.save` | write | `S,name:str,slug:str,tier:Tier,side?:Side,goal?:str,lead_id?:Id,start_date?:Date,target_date?:Date,health:Health,archived:bool` | `Project` | zack_project / apply |
+| 10 | `project.save` | write | `S,name:str,slug:str,tier:Tier,side?:Side,goal?:str,lead_id?:Id,start_date?:Date,target_date?:Date,health:Health,archived:bool,evidence?:Proof` | `Project` | zack_project / apply |
 | 11 | `milestone.save` | write | `S,project:Id,name:str,due_on?:Date` | `Milestone` | zack_project / apply |
 | 12 | `cycle.save` | write | `S,project?:Id,name:str,start:Date,end:Date` | `Cycle` | zack_project / apply |
-| 13 | `label.save` | write | `S,name:str,color:str` | `Label` | zack_project / apply |
+| 13 | `label.save` | write | `S,name:str,color:str,evidence?:Proof` | `Label` | zack_project / apply |
 | 14 | `view.save` | write | `S,name:str,filter:Filter,layout:Layout,visibility:Scope` | `View` | zack_project / apply |
 | 15 | `contact.list` | read | `project?:Id,id?:Id,stage?:Stage,archived?:bool,P` | `List<ContactDetail>` | zack_project / execute |
 | 16 | `contact.save` | write | `S,project?:Id,name?:str,company?:str\|null,email?:str\|null,phone?:str\|null,stage?:Stage,owner?:Id\|null,next?:Id\|null,scope?:Scope,archived?:bool` | `Contact` | zack_project / apply |
@@ -128,19 +128,20 @@ Issue = Row + Fields + {number:uint,status:Status,creator:Id,expires_at?:Time,up
 Relation = blocks | relates | duplicate
 Edge = {from:Id,to:Id,relation:Relation,removed:bool}
 Comment = Row + {issue:Id,author:Id,body:str,evidence?:Proof,at:Time}
-IssueDetail = Issue + {relations:Edge[],comments:List<Comment>,children:Id[],prs:PrLink[]}
+IssueDetail = Issue + {relations:Edge[],comments:List<Comment>,children:Id[],prs:PrLink[],proof?:Vouched}
+Vouched = {by:pull_request|person|agent,who?:Id,note:str,source_ref:Ref,quote?:str,cites?:str}
 PrTarget = {connector:Id,repo_id:str,number:uint}
 PrLink = {repo_id:str,number:uint,url:str,state:open|closed|merged,head_sha:str}
 ProposalState = pending | accepted | rejected | expired
 Review = approve | reject
 Proposal = Row + {kind:draft|suggestion,state:ProposalState,author:Id,reviewer:Id,
-  op:issue.create|issue.update|page.save,input:TypedInput,evidence?:Proof,expires_at:Time}
+  op:issue.create|issue.update|issue.transition|page.save|project.save|label.save,input:TypedInput,evidence?:Proof,expires_at:Time}
 IssueOrProposal = issue(value:Issue) | proposal(value:Proposal)
 PageOrProposal = page(value:Page) | proposal(value:Proposal)
 Resolution = {proposal:Proposal,applied?:VersionedRef}
 ```
 
-A contact is a person or a company that a project talks to. `next` names the issue that is the next step, so its date and assignee are those of that issue. The step belongs to the project of the contact. A shared contact cannot be given a private issue, and when its step becomes private later, `next` is absent for everyone who may not see that issue, and their null leaves it alone. A private contact belongs to whoever added it, so nobody else can be its owner. Only a person or an agent that acts for one can make a contact private. No new contact goes into an archived project. An agent may add contacts and write notes wherever it can read, but it changes a contact only when that belongs to its own human or to nobody. In `contact.save` and `note.save` a field that is left out stays as it is and null clears it, so whoever knows only the stage sends only the stage. A new contact needs `project` and `name`, a new note `contact` and `text`. Without the rest a contact starts as a shared lead and a note as a plain one from now. `contact.list` carries the last note of each contact. With `id` it returns one contact, and `limit` and `cursor` page its notes, newest first. A note is as visible as its contact, holds up to 20,000 scalars, and `[[Z-12]]` or `[[page-name]]` in it are links. Only the author changes what a note says, where a person and their agents count as one. The author and the person who looks after the contact (its owner, without one whoever added it) may remove it. A removed note reaches nobody, comes back only as it was, and stays in the history. The author's side or whoever removed it brings it back. To undo the creation of a contact or note archives it under the same rules.
+A contact is a person or a company that a project talks to. `next` names the issue that is the next step, so its date and assignee are those of that issue. The step belongs to the project of the contact. A shared contact cannot be given a private issue, and when its step becomes private later, `next` is absent for everyone who may not see that issue, and their null leaves it alone. A private contact belongs to whoever added it, so nobody else can be its owner. Only a person or an agent that acts for one can add a private contact, and only the person whose contact it is changes its scope. No new contact goes into an archived project. An agent may add contacts and write notes wherever it can read, but it changes a contact only when that belongs to its own human or to nobody. In `contact.save` and `note.save` a field that is left out stays as it is and null clears it, so whoever knows only the stage sends only the stage. A new contact needs `project` and `name`, a new note `contact` and `text`. Without the rest a contact starts as a shared lead and a note as a plain one from now. `contact.list` carries the last note of each contact. With `id` it returns one contact, and `limit` and `cursor` page its notes, newest first. A note is as visible as its contact, holds up to 20,000 scalars, and `[[Z-12]]` or `[[page-name]]` in it are links. Only the author changes what a note says, where a person and their agents count as one. The author and the person who looks after the contact (its owner, without one whoever added it) may remove it. A removed note reaches nobody, comes back only as it was, and stays in the history. The author's side or whoever removed it brings it back. To undo the creation of a contact or note archives it under the same rules.
 
 `TypedInput` is the frozen input of the named op. A draft reserves its create ID. `Patch` allows null to clear optional fields except scope and priority. Defaults are workspace visibility, no labels and priority none. Each Stand field holds up to 300 scalars. Side is valid only on produkt projects. Cycle end is exclusive and after start. Project IDs on children, milestones and cycles must agree. Filters intersect across fields, OR inside status and priority, AND across labels. The view and supplied filter intersect. List issues by priority as declared, then number. Comments page by (at,id). Labels and saved views are available in the initial sync and delta stream. References on events and cards additionally allow the singular table object name plus UUID. Changes hold only safe fields projected from their named DTO.
 
@@ -206,6 +207,46 @@ Config = github(installation_id:str,repo_id:str,project:Id,on_open?:Status,on_me
 
 A collection belongs to a person: `key.collection` from an agent makes one for its person, who approves, and changes none. It names only this person and itself in `visible_to` and `writers`. `key.set` from an agent adds a new key and replaces none. Both refusals are `forbidden` and name `/keys`. Every person who approves in all collections of a batch may decide `key.grant`. Only ASCII uppercase identifier names with digits after the first character and underscores are valid env names. Collection slugs are immutable lowercase ASCII letters, digits and hyphens. Target selection always resolves a specific authenticated installation. `key.grant` uses the batch revision. `key.extend` and `key.revoke` use lease revisions. `key.receive` uses the one-use receipt revision. Require matching provider and config tag. See [connector configuration](CONNECTOR_SPEC.md) for event names and provider credential handling.
 
+## Rights of an agent
+
+An agent works for the person who owns it. It does its own work alone. What belongs to somebody else it suggests, as a proposal with evidence that this person decides. Everything it does alone is signed by the agent and can be undone. Once a Slack message about it went out, `event.undo` answers `invalid_transition` and says what works instead: reopen a finished issue, change the assignee, or cancel a new issue.
+
+| Agent does | Alone | Otherwise |
+|---|---|---|
+| finish an issue | assigned to this agent, with evidence. If the issue requires a review it goes to `in_review` instead of `done`. Moving it there directly also needs the assignment, and the evidence whenever a person has to finish it | `forbidden`, take it first |
+| take an issue | assigned to its person or to nobody and made on their side, also if a colleague assigned it to them. Assigned to another agent of the same person as long as that one has not started | suggestion: to the person of both agents if the other one is `in_progress`, to whoever holds it if that is somebody else's side, otherwise to the person behind the creator |
+| stop work, so move an issue out of `in_progress` | assigned to this agent, or to its person or nobody | the same suggestion as for taking it. Canceling has its own row |
+| change who may see something: the scope of a contact, issue or page, the visibility of a view | never, also with the private grant | `forbidden`, the person it belongs to does it. A page is a suggestion to them like every other text |
+| create an issue | in the workspace. A private one needs the private grant | draft for its person |
+| put an issue below another one | the upper one belongs to its person's side | suggestion to the owner of the upper one |
+| change title or body | only this agent wrote them, or `commit` is explicitly `true` and its person owns the issue | suggestion |
+| cancel an issue | made by this agent and assigned to it or to nobody. Evidence names the reason. Taking an issue first does not help | suggestion to the person behind the creator |
+| save a project or label | new, or it belongs to its person: the lead, otherwise whoever made it | suggestion to that person |
+| save a contact | new, or its person or nobody looks after it | `forbidden`, leave a note on it |
+
+The owner restricts an agent with an explicit `false` in its policy. A policy that is not set means yes. Only the signed-in owner can change it, on the page `/agents`. No operation reads or writes it, so no token can widen its own rights.
+
+`commit: false` is the switch "Require my approval". One gate checks it before every operation, and an operation that nobody opened is closed. The agent may still:
+
+- comment, ask and answer, and write a new note on a contact. A comment with `link_pr` only on an issue that is assigned to it,
+- start an issue that is assigned to it and hand it in for review, with evidence. `done` ends as `in_review` too,
+- take exactly these back with `event.undo`, a move only while the issue is still assigned to it,
+- deliver work and receive keys that a person released, request keys, and report that it is there.
+
+Every other write of `issue.create`, `issue.update`, `issue.transition`, `page.save`, `project.save` and `label.save` becomes a suggestion. The rest answers `forbidden` and names the switch and the page. `complete: false` alone leaves an agent all of the table but finishing, so what it finishes goes to `in_review`. `complete: true` beside `commit: false` lets it finish what is assigned to it.
+
+- The issue itself, also through a fact taken from it, is no evidence that it is done. It may carry the reason to cancel it.
+- Evidence proves only the step it came with: handing in for review, finishing or canceling. The same text counts again if it is sent again. What an issue was created on, or a note on another move, is no proof. Accepting a review keeps what was handed in, reopening clears the proof, and undoing that brings it back.
+- `proof.by` says who closed the issue or handed it in: `person` or `agent`, and `who` names them. Citing somebody does not make it their word. `cites` is the source as the reader may see it, with its author and the start of its text. `pull_request` means that GitHub reported the linked pull request as merged after the issue was last opened again. `proof` is absent for whoever may not read the source.
+- The source of a proof is stored as the record it names at that moment (`page:<id>` for `wiki:name`), because a name can mean another page later. Where only a name was stored, the proof is shown to those who may read every page that ever had that name.
+- A request belongs to those who take part in it, on an issue as well as without one: who asked, who was asked or picked it up, the people behind them, and while it is open everybody with its tag. What somebody writes on the issue as a comment is for every reader of the issue. Whoever takes part may cite the request in a comment, a move or a delivery. For everybody else that proof is absent. A proposal or a delivery is refused if the person who decides or asked could not read its source.
+- A second open proposal of the same author with the same op, source, title and base revision answers `invalid_transition` and names the first one. A change without a title counts as the same if the whole patch is.
+- A proposal for a version that is gone cannot be accepted. `proposal.resolve` answers `stale_revision` without a `current_rev`. Reject it and ask for a fresh one.
+- A card offers an approval only if it shows the whole change. Its first line names the existing record by what no second one shares: issue number, project slug or page address. The stored values are compared path by path, two texts that look the same are shown with their code points, spaces and line breaks are visible, and a long text has to be opened in full. What the card cannot say can only be rejected or opened. The app and `/approve/{id}` use the same function for this, `zack_proto::card`.
+- A change that could not be made is refused at once and not suggested. A sub-issue that keeps an issue from moving to another project or becoming private is named as the reason.
+- A refusal names the wrong field first. Only if every field is right and the write has to wait for a person does it ask for `evidence`.
+- Canceling signals `outcome` to the creator, the assignee and the people behind them.
+
 ## Errors
 
 Use the following closed ErrorCode set. Return a localized message with the safe offending field and a concrete next step with visible IDs substituted. The final column is the recovery template.
@@ -255,7 +296,7 @@ Split Streamable HTTP `/mcp/code` has 2 tools, 830 bytes, ceiling 1,000 bytes.
 
 - `execute` validates the whole array as reads first. Run independent reads concurrently on read-only connections with one 10 s wall deadline and cancellation. Return ordered `{results:[{data,seq}|{error}]}`. Rejection of one valid read leaves the others intact. Clients compute locally from JSON. The host accepts no source code.
 - `apply` validates and stages 1–20 writes as one ordered transaction. Use one stable key for the outer payload, reserve unique item keys from (outer key, index) under a separate namespace, and preserve the original caller identity. A single-item call uses the original key across transports. Check every member, target, revision and permission before committing any. No substitution from earlier results. Multiple items cannot write the same aggregate. A batch that would create a domain review must contain just that one item. Return `{results:[{data,seq,event_id}]}` or one `{pending:Card}`, or one error identifying the failed index in the message. Keep key requests and human decisions single-item so a native batch gets exactly one card. Reject mixed reviewers.
-- Each MCP mutation has a typed preview. Existing explicit policy may authorize a reversible action directly. Otherwise present the recipient, exact before/after fields, scope, target, expiry, actor and decision on one card. The human decision runs via the authenticated app or HTML form. Approval rechecks the digest, current authority of requester and approver, all versions and expiry inside the commit. Reject stale or altered payloads. A pending domain proposal, handoff release or key batch uses its own review, with no wrapper approval. Human-only actions remain human-only on every adapter. Grouped calls share the same checks.
+- Each MCP mutation has a typed preview. What an agent does alone is listed under [Rights of an agent](#rights-of-an-agent). Otherwise present the recipient, exact before/after fields, scope, target, expiry, actor and decision on one card. The human decision runs via the authenticated app or HTML form. Approval rechecks the digest, current authority of requester and approver, all versions and expiry inside the commit. Reject stale or altered payloads. A pending domain proposal, handoff release or key batch uses its own review, with no wrapper approval. Human-only actions remain human-only on every adapter. Grouped calls share the same checks.
 - Above 8,000 UTF-8 bytes for the whole tool result, store full JSON privately and return `{file,count,fields,preview_rows}` under the limit. Use a scoped MCP resource URI on HTTP, an owner-only file on stdio. Resource access, limits and deletion are in [Connector Spec](CONNECTOR_SPEC.md). Apply the threshold before JSON-RPC framing. A bundle offloads identically.
 
 Example tool arguments for a restart and an idempotent comment.

@@ -1,6 +1,7 @@
 //! The normalized workspace the views read. Both the demo data and the live replica become a [`Db`].
 use crate::theme::Bead;
 use std::collections::{HashMap, HashSet};
+use zack_proto::card::{Base, Card, Offer};
 
 /// The six states a person sees. Derived, never stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -308,6 +309,68 @@ pub enum AskKind {
     Single,
     Keys,
     Multi,
+    /// A change that somebody suggests. It is approved or rejected, never answered in words.
+    Proposal,
+}
+/// What pressing an option does. The label is only what it says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Does {
+    /// Answers with this option. What that means depends on the kind of the question.
+    Answer,
+    Approve,
+    Reject,
+    /// Shows a change in full. Only then it can be approved.
+    ShowAll,
+    /// Shows it on the server's own page, which knows fields that this version does not.
+    Open,
+}
+
+/// A suggested change, how much of it is on screen, and what may be done about it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Suggested {
+    pub card: Card,
+    pub full: bool,
+    /// Its page on the server.
+    pub page: String,
+}
+/// How much text the full view draws.
+const ROOM: usize = 200_000;
+impl Suggested {
+    pub fn new(card: Card, page: String) -> Self {
+        Self {
+            card,
+            full: false,
+            page,
+        }
+    }
+    pub fn offer(&self) -> Offer {
+        self.card.offer(self.full, ROOM)
+    }
+    pub fn options(&self) -> Vec<Opt> {
+        let yes = match self.offer() {
+            Offer::Approve => Opt::new("Approve", Does::Approve),
+            Offer::ShowAll => Opt::new("Show all", Does::ShowAll),
+            Offer::Never(_) => return self.unread(),
+        };
+        vec![yes, Opt::new("Reject", Does::Reject)]
+    }
+    /// What is left where the card cannot show the change.
+    pub fn unread(&self) -> Vec<Opt> {
+        let mut left = vec![Opt::new("Reject", Does::Reject)];
+        if self.card.base == Base::Same {
+            left.push(Opt::browser());
+        }
+        left
+    }
+}
+
+/// What stands behind a finished or canceled issue, and whose word it is, as the server judges it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Proof {
+    pub note: String,
+    pub quote: String,
+    pub by: String,
+    pub source: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -315,6 +378,20 @@ pub struct Opt {
     pub label: String,
     pub note: String,
     pub on: bool,
+    pub does: Does,
+}
+impl Opt {
+    fn new(label: &str, does: Does) -> Self {
+        Self {
+            label: label.into(),
+            note: String::new(),
+            on: false,
+            does,
+        }
+    }
+    pub fn browser() -> Self {
+        Self::new("Open in the browser", Does::Open)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -338,6 +415,8 @@ pub struct Ask {
     pub key: String,
     pub collection: String,
     pub opts: Vec<Opt>,
+    /// Only for a suggestion.
+    pub suggested: Option<Suggested>,
     pub keys: Vec<KeyAsk>,
     pub minutes: Option<u16>,
     pub remote: Option<Remote>,

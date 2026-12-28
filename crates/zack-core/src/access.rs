@@ -26,6 +26,43 @@ pub fn db(error: sqlx::Error) -> ErrorCode {
     }
 }
 
+/// Why a write was refused, where the code alone cannot say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// This field has to be corrected.
+    Field(&'static str),
+    /// The value is fine, but the sub-issues of the record stand against this field.
+    Children(&'static str),
+    /// The owner of the agent wants to approve what it does.
+    Switch,
+    /// The same, for a pull request on an issue that is not assigned to the agent.
+    Link,
+}
+tokio::task_local! {
+    static WHY: std::cell::Cell<Option<Why>>;
+}
+/// Runs one request, so that its refusal can be explained with [`why`].
+pub async fn explained<T>(request: impl Future<Output = T>) -> T {
+    WHY.scope(Default::default(), request).await
+}
+pub fn why() -> Option<Why> {
+    WHY.try_with(|w| w.get()).ok().flatten()
+}
+pub fn wrong_field() -> Option<&'static str> {
+    match why()? {
+        Why::Field(name) | Why::Children(name) => Some(name),
+        Why::Switch | Why::Link => None,
+    }
+}
+pub(crate) fn because(why: impl Into<Option<Why>>) {
+    let _ = WHY.try_with(|w| w.set(why.into()));
+}
+/// This field is why the input is refused.
+pub(crate) fn wrong(field: &'static str) -> ErrorCode {
+    because(Why::Field(field));
+    InvalidInput
+}
+
 pub fn wire<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(s)) => s,
@@ -163,6 +200,21 @@ impl Viewer {
         self.human || self.policy.get(policy) == Some(&serde_json::Value::Bool(true))
     }
 
+    /// What an agent does alone unless its owner said no.
+    pub fn allowed(&self, policies: &[&str]) -> bool {
+        self.human || crate::rights::allows(&self.policy, policies)
+    }
+    /// This person, looking at the same moment.
+    pub fn as_person(&self, person: Id) -> Self {
+        Self {
+            actor: person,
+            owner: person,
+            human: true,
+            delegated: true,
+            ..self.clone()
+        }
+    }
+
     /// The human whose private records are readable. Nil owns nothing.
     pub fn reader(&self) -> Id {
         if self.delegated {
@@ -170,6 +222,13 @@ impl Viewer {
         } else {
             Id::nil()
         }
+    }
+
+    /// Whether this is the person that a record belongs to. Only they decide who else may see it. An
+    /// agent that reads what they keep private does not publish it for them, and does not take away
+    /// what is shared.
+    pub fn decides_audience(&self, owner: Id) -> bool {
+        self.human && self.actor == owner
     }
 
     /// Whether this viewer reads what `human` keeps private.
@@ -243,11 +302,11 @@ macro_rules! contact_visible {
 #[macro_export]
 macro_rules! request_visible {
     () => {
-        "($2 IN (r.requester_id,r.target_id,r.claimed_by)
-          OR (r.state='open' AND r.target_id IS NULL AND r.body->>'capability' IN
-               (SELECT unnest(capabilities) FROM actors WHERE workspace_id=$1 AND id=$2))
-          OR ($4 AND EXISTS(SELECT FROM actors a WHERE a.workspace_id=$1 AND $3 IN (a.id,a.owner_id)
-               AND a.id IN (r.requester_id,r.target_id,r.claimed_by))))"
+        concat!(
+            "(",
+            zack_memory::takes_part!("r", "$2", "(CASE WHEN $4 THEN $3 END)"),
+            ")"
+        )
     };
 }
 
@@ -549,22 +608,22 @@ pub(crate) async fn canonical(
     }
 }
 
-/// Every page a stored name may have meant when it was written. A shared name is never reused, so it
-/// decides alone. Otherwise each private holder of the name counts.
+/// Every page that ever held this name. New proofs name the page itself. In an older one nobody can
+/// tell any more which of them was meant, because a private page can hold a name beside the shared one.
 async fn named_pages(tx: &mut Tx<'_>, workspace: Id, slug: &str) -> Result<Vec<Id>, ErrorCode> {
-    let held: Vec<(Id, bool)> = sqlx::query_as(
-        "SELECT page_id,scope='workspace' FROM page_aliases WHERE workspace_id=$1 AND slug=$2 ORDER BY 2 DESC,1",
+    let held: Vec<Id> = sqlx::query_scalar(
+        "SELECT page_id FROM page_aliases WHERE workspace_id=$1 AND slug=$2
+         UNION SELECT page_id FROM page_versions WHERE workspace_id=$1 AND slug=$2",
     )
     .bind(workspace)
     .bind(slug)
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
-    Ok(match held.first() {
-        Some((page, true)) => vec![*page],
-        Some(_) => held.into_iter().map(|h| h.0).collect(),
-        None => slug.parse().into_iter().collect(),
-    })
+    if held.is_empty() {
+        return Ok(slug.parse().into_iter().collect());
+    }
+    Ok(held)
 }
 
 /// The object a reference names and, through facts, everything that one rests on. Empty when nothing
@@ -683,12 +742,15 @@ pub(crate) async fn cited(
 ) -> Result<bool, ErrorCode> {
     sqlx::query_scalar(
         "WITH own(ref) AS (SELECT $2||':'||$3::uuid
+            UNION ALL SELECT 'Z-'||number FROM issues WHERE $2='issue' AND workspace_id=$1 AND id=$3
+            UNION ALL SELECT 'wiki:'||slug FROM page_aliases WHERE $2='page' AND workspace_id=$1 AND page_id=$3
             UNION ALL SELECT 'comment:'||id FROM comments WHERE $2='issue' AND workspace_id=$1 AND issue_id=$3
             UNION ALL SELECT 'request:'||id FROM requests WHERE $2='issue' AND workspace_id=$1 AND issue_id=$3
             UNION ALL SELECT 'fact:'||id FROM memory_facts WHERE $2='page' AND workspace_id=$1 AND page_id=$3
             UNION ALL SELECT 'contact_note:'||id FROM contact_notes WHERE $2='contact' AND workspace_id=$1 AND contact_id=$3)
          SELECT EXISTS(SELECT FROM memory_facts WHERE workspace_id=$1 AND source_ref IN (SELECT ref FROM own))
            OR EXISTS(SELECT FROM comments WHERE workspace_id=$1 AND evidence->>'source_ref' IN (SELECT ref FROM own))
+           OR EXISTS(SELECT FROM issues WHERE workspace_id=$1 AND evidence->>'source_ref' IN (SELECT ref FROM own))
            OR EXISTS(SELECT FROM proposals WHERE workspace_id=$1 AND evidence->>'source_ref' IN (SELECT ref FROM own))
            OR EXISTS(SELECT FROM requests WHERE workspace_id=$1 AND outcome->'evidence'->>'source_ref' IN (SELECT ref FROM own))
            OR EXISTS(SELECT FROM contacts WHERE $2='issue' AND workspace_id=$1 AND next_id=$3)
@@ -728,12 +790,17 @@ pub(crate) async fn taken(tx: &mut Tx<'_>, viewer: &Viewer, kind: &str, id: Id) 
     }
 }
 
-/// Structural provenance: a note, a readable source and a quote that occurs in it.
-/// Shared records cannot cite a private source, so `private` says whether the target is private.
+/// Structural provenance: a note, a readable source and a quote that occurs in it. The source is
+/// written back as the record it names now, because a name can mean another page tomorrow. So this
+/// comes before anything stores the proof.
+///
+/// Shared records cannot cite a private source, so `private` says whether the target is private. A
+/// request is the exception: whoever takes part may cite the work they do, and [`redact`] keeps the
+/// proof from everybody else.
 pub async fn check_proof(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
-    proof: Option<&Proof>,
+    proof: Option<&mut Proof>,
     private: bool,
 ) -> Result<Option<bool>, ErrorCode> {
     let Some(proof) = proof else { return Ok(None) };
@@ -745,11 +812,17 @@ pub async fn check_proof(
         Err(NotFound) => return Ok(Some(false)),
         Err(e) => return Err(e),
     };
+    let kind = if kind == "memory_fact" {
+        "fact".into()
+    } else {
+        kind
+    };
+    proof.source_ref = object(&kind, id);
     // Nobody would get to read what rests on something that was taken away.
     if concealed(tx, viewer, &object(&kind, id)).await? {
         return Ok(Some(false));
     }
-    if !private {
+    if !private && kind != "request" {
         // What nobody in particular cannot read is not for everybody.
         let anyone = Viewer {
             actor: Id::nil(),

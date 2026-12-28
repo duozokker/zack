@@ -340,12 +340,14 @@ async fn verify(
 async fn suggest(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
-    input: PageSaveInput,
+    mut input: PageSaveInput,
     stored: Option<Stored>,
     owner: Id,
 ) -> Result<Proposal, ErrorCode> {
     let evidence = input.evidence.as_ref().ok_or(ErrorCode::InvalidInput)?;
     let evidence = verify(tx, viewer, evidence, false).await?;
+    // The frozen input repeats the proof, so it names the source in the same way.
+    input.evidence = Some(evidence.clone());
     let preferred = stored.map_or(owner, |s| s.owner);
     let reviewer: Id = sqlx::query_scalar(
         "SELECT id FROM actors WHERE workspace_id=$1 AND id IN ($2,$3) AND kind='human' AND enabled

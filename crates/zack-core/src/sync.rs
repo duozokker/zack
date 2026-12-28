@@ -1319,7 +1319,7 @@ async fn rows(
         "proposal" => each!(crate::issues::proposals(tx, viewer, ids).await?, Proposal),
         "request" => each!(crate::requests::requests(tx, viewer, ids).await?, Request),
         "connector" => each!(
-            crate::connectors::connectors(tx, viewer.workspace, ids).await?,
+            crate::connectors::readable(tx, viewer.workspace, ids).await?,
             Connector
         ),
         "page" => each!(
@@ -1713,7 +1713,7 @@ async fn versions(
             |_: &_| everyone()
         ),
         "connector" => each!(
-            crate::connectors::connectors(tx, workspace, ids).await?,
+            crate::connectors::readable(tx, workspace, ids).await?,
             Connector,
             |_: &_| everyone()
         ),

@@ -1,5 +1,6 @@
 //! The phone companion: plain forms without script, each page far below 50 kB.
 //! GET only displays. POST checks origin, CSRF, identity, revision and expiry.
+mod agents;
 mod home;
 mod keys;
 
@@ -26,14 +27,17 @@ use serde::Deserialize;
 use serde_json::Value;
 use sqlx::Row;
 use std::{
+    collections::BTreeSet,
     fmt::Write,
     sync::{Arc, LazyLock},
 };
 use zack_core::access::{Viewer, open_sql, redact, standing_sql};
-use zack_core::{Deadline, Output, Tx};
+use zack_core::{Deadline, Output, Tx, projects, rights};
 use zack_proto::{
     ErrorCode, Id, Input, IssueGetInput, KeyGrantInput, Minutes, PageGetInput, Proof,
-    ProposalResolveInput, Ref, Reply, RequestAnswerInput, Rev, Review, Target, Time, operation,
+    ProposalResolveInput, Ref, Reply, RequestAnswerInput, Rev, Review, Target, Time,
+    card::{self, Base, Card, Named, Offer},
+    operation,
 };
 
 /// Every page stays strictly below this many uncompressed UTF-8 bytes.
@@ -82,6 +86,7 @@ pub fn routes() -> Router<Arc<App>> {
             "/wiki/{*slug}",
             routing::get(home::wiki).post(home::wiki_post),
         )
+        .route("/agents", routing::get(agents::show).post(agents::save))
         // The address of v1.
         .route(
             "/desktop-app",
@@ -168,11 +173,6 @@ pub(crate) fn esc(text: &str) -> String {
     }
     out
 }
-/// Characters that change what a proposed text says, so nobody approves one that has them here.
-fn unprintable(c: char) -> bool {
-    c.is_control() && !matches!(c, '\n' | '\r' | '\t')
-        || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
-}
 /// Escaped and cut, so no stored text can push a page over its limit.
 fn cut(text: &str, max: usize) -> String {
     esc(&short(text, max))
@@ -234,11 +234,21 @@ fn layout(status: u16, title: &str, attributes: &str, main: &str) -> Response {
 }
 /// `head` adds tags to the head, already escaped. Everything else uses `layout`.
 fn document(status: u16, title: &str, attributes: &str, head: &str, main: &str) -> Response {
+    sized(PAGE_LIMIT, status, title, attributes, head, main)
+}
+fn sized(
+    limit: usize,
+    status: u16,
+    title: &str,
+    attributes: &str,
+    head: &str,
+    main: &str,
+) -> Response {
     let mut html = format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content\"><meta name=\"robots\" content=\"noindex\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:light)\" content=\"#FAFAFB\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:dark)\" content=\"#0B0C0F\"><link rel=\"icon\" href=\"/favicon.ico\" sizes=\"48x48\"><link rel=\"icon\" type=\"image/svg+xml\" href=\"/icon.svg\"><link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\"><link rel=\"manifest\" href=\"/manifest.webmanifest\">{head}<title>{} · Zack</title><style>{CSS}</style></head><body{attributes}><header><a href=\"/\" title=\"Home\">{WORDMARK}</a></header><main>{main}</main></body></html>",
         esc(title)
     );
-    if html.len() >= PAGE_LIMIT {
+    if html.len() >= limit {
         tracing::error!(bytes = html.len(), "page over its limit");
         html =
             "<!doctype html><title>Zack</title><p>This page is too large. Open it in the Zack app."
@@ -339,6 +349,9 @@ struct Form {
     collection: String,
     name: String,
     value: Option<zack_proto::Secret>,
+    agent: Option<Id>,
+    /// Sent by the full view of a change only.
+    all: Option<String>,
 }
 
 /// The signed-in person. Agents and API tokens have no business on these pages.
@@ -978,15 +991,14 @@ struct Decision {
     target: Option<Target>,
     options: Vec<String>,
     recommended: Option<String>,
-    changes: Vec<(String, String, String)>,
-    /// A change to something this person cannot read, or that is gone.
-    unseen: bool,
-    /// The record moved on since the change was suggested. Core would refuse it.
-    stale: bool,
     /// What a question was answered with.
     said: Option<String>,
     /// Who decided about the keys: this person, or the name of another approver.
     by: Option<Decider>,
+    /// Where the record itself is shown on the web, and what it is called there.
+    record: Option<(String, &'static str)>,
+    /// What changes, and whether this card may approve it.
+    card: Card,
     expires: Option<Time>,
 }
 enum Decider {
@@ -1036,48 +1048,72 @@ impl Recipient {
         out
     }
 }
-/// What a card has room for: the names of the keys. What was written about them takes the rest.
+/// How much text of a change one page can draw.
+const ROOM: usize = 20_000;
+/// The view behind "Show all" may be this long. Only somebody who asked for all of it loads it.
+const WHOLE: usize = 200_000;
+/// What a card holds besides the texts to agree to: names, buttons and forms, at their longest.
+const REST: usize = 10_000;
+/// Where not everything fits: the names of the keys, and each other text.
 const KEYS: usize = 14_000;
-/// What the card shows of each value, of the list, and of all values together.
-const VALUE: usize = 600;
-const FIELDS: usize = 20;
-const VALUES: usize = 20_000;
-const TOO_LARGE: &str =
-    "Change too large for quick approval — review full diff in Zack desktop app";
-const STALE: &str = "This changed after the suggestion was made, so it cannot be approved any more. Reject it and ask for a new one.";
-const UNSEEN: &str =
-    "The current version is not available to you, so this cannot be approved here.";
-/// The app shows a handoff and a key request with all of their text.
-const MORE_WORDS: &str = "<p class=\"fine\">The rest of this text is in the Zack app.</p>";
-const TOO_MANY_KEYS: &str = "This asks for more than this page can show, so it cannot be approved here. Reject it and ask for fewer keys.";
+const PART: usize = 1_500;
+
+/// The rows of a change.
+fn lines(shown: &[card::Line]) -> String {
+    let mut out = String::new();
+    for line in shown {
+        let _ = write!(out, "<dt>{}</dt><dd class=\"exact\">", esc(&line.field));
+        if let Some(before) = &line.before {
+            let _ = write!(out, "<span class=\"fine\">{} becomes</span> ", esc(before));
+        }
+        let _ = write!(out, "{}</dd>", esc(&line.after));
+    }
+    out
+}
 
 impl Decision {
-    /// The changes that fit on the card, escaped, and whether that is all of them in
-    /// full. Nobody approves a change from a card that shows only a part of it.
-    fn shown(&self) -> (Vec<[String; 3]>, bool) {
-        let mut left = VALUES;
-        let mut whole = !self.unseen;
-        let mut rows = vec![];
-        for (name, before, after) in &self.changes {
-            let row = [cut(name, 40), cut(before, VALUE), cut(after, VALUE)];
-            let size: usize = row.iter().map(String::len).sum();
-            if rows.len() == FIELDS || size > left {
-                whole = false;
-                break;
-            }
-            left -= size;
-            whole &= name.chars().count() <= 40
-                && [before, after]
-                    .iter()
-                    .all(|v| v.chars().count() <= VALUE && !v.contains(unprintable));
-            rows.push(row);
+    /// The one rule for every card: nobody agrees to what it cuts. `full` is the view behind
+    /// "Show all".
+    fn offer(&self, full: bool) -> Offer {
+        let offer = self.card.offer(full, ROOM);
+        if matches!(offer, Offer::Never(_)) {
+            return offer;
         }
-        (rows, whole)
+        // The words of a change are escaped before they are counted, as they are when drawn.
+        if lines(&self.card.shown(true)).len() > ROOM || self.size(true) > WHOLE {
+            return Offer::Never(card::TOO_LARGE.into());
+        }
+        if self.size(full) > if full { WHOLE } else { CARD - REST } {
+            return Offer::ShowAll;
+        }
+        offer
     }
-    /// The names of all keys under their collections, and whether that is all of them.
-    /// Nobody releases a key that the card does not name.
-    fn named(&self) -> (String, bool) {
-        let (mut out, mut over) = (String::new(), "");
+    /// Whether this button agrees to what the card says. Saying no needs less, and so does the
+    /// release of work that keeps the keys back.
+    fn agrees(&self, action: &str) -> bool {
+        action != "reject" && !(action == "without_key" && !self.keys.is_empty())
+    }
+    /// The bytes of everything that a person agrees to.
+    fn size(&self, full: bool) -> usize {
+        // Around each text, at most: a button with its value.
+        const TAGS: usize = 80;
+        let texts = [&self.question].into_iter().chain(&self.context);
+        let texts = texts.chain(&self.options).map(String::as_str);
+        let texts = texts.chain(self.stand().map(|(_, text)| text));
+        texts.map(|text| esc(text).len() + TAGS).sum::<usize>()
+            + self.named(usize::MAX).len()
+            + lines(&self.card.shown(full)).len()
+    }
+    fn stand(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        let stand = self.issue.as_ref().and_then(|i| i.stand.as_ref());
+        [("Done", "done"), ("Next", "next")]
+            .into_iter()
+            .filter_map(move |(label, name)| Some((label, stand?[name].as_str()?)))
+            .filter(|(_, text)| !text.is_empty())
+    }
+    /// The names of the keys under their collections, as many as have room.
+    fn named(&self, room: usize) -> String {
+        let (mut out, mut over) = (Bounded::new(room), "");
         for key in &self.keys {
             let (collection, name) = key.split_once('/').unwrap_or(("", key));
             let mut row = String::new();
@@ -1086,51 +1122,26 @@ impl Decision {
                 over = collection;
             }
             let _ = write!(row, "<code>{}</code>", esc(name));
-            if out.len() + row.len() > KEYS {
-                return (out, false);
-            }
-            out.push_str(&row);
-        }
-        (out, true)
-    }
-    /// What was written about the request, as far as it fits. It never takes the place of a key
-    /// or of a button.
-    fn words(&self, room: usize) -> String {
-        const TAGS: usize = "<p>…</p>".len();
-        let whole = matches!(self.kind, Kind::Handoff | Kind::Key);
-        let mut left = room.saturating_sub(MORE_WORDS.len());
-        let (mut out, mut all) = (String::new(), true);
-        for text in &self.context {
-            // A few letters of a sentence help nobody.
-            if left < TAGS + 40 {
-                all = false;
+            if !out.push(&row) {
                 break;
             }
-            let (text, fits) = if whole {
-                fit(text, left - TAGS)
-            } else {
-                fit(&short(text, 1500), left - TAGS)
-            };
-            all &= fits;
-            left = left.saturating_sub(TAGS + text.len());
+        }
+        out.html
+    }
+    /// What was written about the request, as far as it fits.
+    fn words(&self, mut room: usize) -> String {
+        const TAGS: usize = "<p>…</p>".len();
+        let mut out = String::new();
+        for text in &self.context {
+            // A few letters of a sentence help nobody.
+            if room < TAGS + 40 {
+                break;
+            }
+            let (text, _) = fit(text, room - TAGS);
+            room = room.saturating_sub(TAGS + text.len());
             let _ = write!(out, "<p>{text}</p>");
         }
-        if whole && !all {
-            out.push_str(MORE_WORDS);
-        }
         out
-    }
-    /// Why this card may not offer an approval. A handoff can still be released without its keys.
-    fn blocked(&self) -> Option<&'static str> {
-        if !self.keys.is_empty() {
-            (!self.named().1).then_some(TOO_MANY_KEYS)
-        } else if self.unseen {
-            Some(UNSEEN)
-        } else if self.stale {
-            Some(STALE)
-        } else {
-            (!self.shown().1).then_some(TOO_LARGE)
-        }
     }
     fn open(&self) -> bool {
         let live = match self.kind {
@@ -1176,15 +1187,6 @@ impl Decision {
         .into()
     }
 }
-fn line(value: &Value) -> String {
-    match value {
-        Value::Null => "empty".into(),
-        Value::String(s) if s.is_empty() => "empty".into(),
-        Value::Array(items) if items.is_empty() => "empty".into(),
-        Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
-}
 // The inbox lists a decision under the question its card asks.
 const APPROVAL_QUESTION: &str = "Approve this change?";
 fn release_question(receiver: &str) -> String {
@@ -1194,10 +1196,16 @@ fn key_question(receiver: &str, keys: usize) -> String {
     let noun = if keys == 1 { "key" } else { "keys" };
     format!("Give {receiver} {keys} {noun}?")
 }
-fn proposal_question(op: &str, title: &str) -> String {
+fn proposal_question(op: &str, title: &str, status: Option<&str>) -> String {
     match op {
         "issue.create" => format!("Create the issue “{title}”?"),
         "issue.update" => "Change this issue?".into(),
+        "issue.transition" => match status {
+            Some("canceled") | None => "Cancel this issue?".into(),
+            Some(status) => format!("Move this issue to {}?", status.replace('_', " ")),
+        },
+        "project.save" => format!("Save the project “{title}”?"),
+        "label.save" => format!("Save the label “{title}”?"),
         _ => format!("Publish the page “{title}”?"),
     }
 }
@@ -1316,11 +1324,10 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         target: None,
         options: vec![],
         recommended: field("recommended"),
-        changes: vec![],
-        unseen: false,
-        stale: false,
         said: row.get("said"),
         by: None,
+        record: None,
+        card: Card::new(Base::Same),
         expires: row.get("deadline"),
     };
     if found.withheld {
@@ -1425,11 +1432,10 @@ async fn decision(app: &App, caller: &Caller, id: Id) -> Result<Option<Decision>
         Kind::Approval => {
             found.question = APPROVAL_QUESTION.into();
             for change in body["changes"].as_array().into_iter().flatten() {
-                found.changes.push((
-                    line(&change["field"]),
-                    line(&change["before"]),
-                    line(&change["after"]),
-                ));
+                let field = change["field"].as_str().unwrap_or("Change");
+                found
+                    .card
+                    .change(field, &change["before"], &change["after"]);
             }
         }
         Kind::Key => {
@@ -1518,12 +1524,18 @@ async fn fetch(app: &App, caller: &Caller, input: Input) -> Result<Value, ErrorC
 }
 /// What a proposal would write, and the record it would change.
 struct Draft {
-    fields: Value,
-    target: Option<Input>,
-    /// The revision it was written against.
-    base: i64,
-    /// A page is saved whole, so a project it leaves out is cleared.
-    replaces: bool,
+    op: String,
+    input: Value,
+    evidence: Option<Proof>,
+    target: Current,
+    outdated: bool,
+}
+enum Current {
+    /// The proposal creates the record.
+    None,
+    Read(Input),
+    /// Already loaded. None if the record is gone.
+    Found(Option<Value>),
 }
 /// Puts the current values next to the proposed ones. The reads check access. Core
 /// rejects an approval once the record moved past the revision of the proposal.
@@ -1533,36 +1545,72 @@ async fn compare(
     found: &mut Decision,
     draft: Draft,
 ) -> Result<(), ErrorCode> {
-    let mut current = Value::Null;
-    let update = draft.target.is_some() && found.open();
-    if let Some(input) = draft.target.filter(|_| update) {
-        match fetch(app, caller, input).await {
-            Ok(value) => {
-                found.stale = value["rev"].as_str() != Some(&draft.base.to_string());
-                current = value;
-            }
-            Err(ErrorCode::NotFound) => found.unseen = true,
+    let replaces = !matches!(draft.target, Current::None) && found.open();
+    let current = match draft.target {
+        Current::Read(input) if replaces => match fetch(app, caller, input).await {
+            Ok(value) => Some(value),
+            Err(ErrorCode::NotFound) => None,
             Err(code) => return Err(code),
-        }
+        },
+        Current::Found(value) => value,
+        _ => None,
+    };
+    let base = match &current {
+        None if replaces => Base::Unseen,
+        _ if draft.outdated => Base::Moved,
+        _ => Base::Same,
+    };
+    let current = current.as_ref().filter(|_| replaces);
+    let ids = card::ids(&draft.op, &draft.input, current);
+    let names = names(app, caller, ids).await?;
+    let mut card = card::suggestion(&draft.op, &draft.input, current, base, &names);
+    if let Some(proof) = draft.evidence {
+        card.note("Reason", &proof.note);
+        card.note("Quote", proof.quote.as_deref().unwrap_or_default());
     }
-    let update = update && !found.unseen;
-    let mut after = draft.fields;
-    if update && draft.replaces && after.get("project").is_none() {
-        after["project"] = Value::Null;
-    }
-    for (name, after) in after.as_object().into_iter().flatten() {
-        if matches!(name.as_str(), "id" | "expected" | "evidence") {
-            continue;
-        }
-        let (before, after) = (line(&current[name]), line(after));
-        // `renew_backlog` is an instruction and has no current value.
-        if !update || name == "renew_backlog" {
-            found.changes.push((name.clone(), String::new(), after));
-        } else if before != after {
-            found.changes.push((name.clone(), before, after));
-        }
-    }
+    found.card = card;
     Ok(())
+}
+/// What these ids are called, as far as this person may know, and everything that shares a name
+/// with one of them.
+async fn names(app: &App, caller: &Caller, ids: BTreeSet<String>) -> Result<Vec<Named>, ErrorCode> {
+    let ids: Vec<Id> = ids.iter().filter_map(|id| id.parse().ok()).collect();
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let (workspace, me) = (caller.principal.workspace, caller.principal.actor);
+    let mut tx = app.scoped(workspace, me).await?;
+    let viewer = Viewer::load(&mut tx, caller.principal).await?;
+    let rows = sqlx::query(&format!(
+        "WITH named AS (
+           SELECT 'actor' AS kind,id,name,handle FROM actors WHERE workspace_id=$1
+           UNION ALL SELECT 'project',id,name,slug FROM projects WHERE workspace_id=$1
+           UNION ALL SELECT 'label',id,name,'' FROM labels WHERE workspace_id=$1
+           UNION ALL SELECT 'milestone',m.id,m.name,p.slug FROM milestones m
+             JOIN projects p ON p.workspace_id=$1 AND p.id=m.project_id WHERE m.workspace_id=$1
+           UNION ALL SELECT 'cycle',c.id,c.name,p.slug FROM cycles c
+             JOIN projects p ON p.workspace_id=$1 AND p.id=c.project_id WHERE c.workspace_id=$1
+           UNION ALL SELECT 'issue',i.id,'Z-'||i.number||' '||i.title,'' FROM issues i
+             WHERE i.workspace_id=$1 AND i.id=ANY($5) AND {open})
+         SELECT n.kind,n.id,n.name,n.handle FROM named n WHERE EXISTS
+           (SELECT 1 FROM named x WHERE x.kind=n.kind AND x.id=ANY($5) AND lower(x.name)=lower(n.name))",
+        open = open_sql("'issue'", "i.id")
+    ))
+    .bind(workspace)
+    .bind(viewer.actor)
+    .bind(viewer.owner)
+    .bind(viewer.delegated)
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(db)?;
+    let named = |r: &sqlx::postgres::PgRow| Named {
+        kind: r.get("kind"),
+        id: r.get::<Id, _>("id").to_string(),
+        name: r.get("name"),
+        handle: r.get("handle"),
+    };
+    Ok(rows.iter().map(named).collect())
 }
 async fn proposal(
     tx: &mut Tx<'_>,
@@ -1588,8 +1636,8 @@ async fn proposal(
         "issue.update" => &input["patch"],
         _ => &input,
     };
-    let title = fields["title"].as_str().unwrap_or_default().to_owned();
-    let mut context = vec![];
+    let title = fields["title"].as_str().or(fields["name"].as_str());
+    let title = title.unwrap_or_default().to_owned();
     // Core decides about the reason as it does for every other reader of the proposal.
     let evidence: Option<Value> = row.get("evidence");
     let mut evidence: Option<Proof> = evidence
@@ -1597,10 +1645,7 @@ async fn proposal(
         .transpose()
         .map_err(|_| ErrorCode::Unavailable)?;
     redact(tx, viewer, &mut evidence).await?;
-    if let Some(proof) = evidence {
-        context.push(format!("Reason given: {}", proof.note));
-    }
-    let issue = if op == "issue.update" {
+    let issue = if matches!(op, "issue.update" | "issue.transition") {
         visible_issue(tx, viewer, row.get("target_id")).await?
     } else {
         None
@@ -1609,24 +1654,33 @@ async fn proposal(
         kind: kind.into(),
         id: row.get("target_id"),
     };
+    let target_id: Id = row.get("target_id");
+    let exists = row.get::<i64, _>("base_rev") != 0;
     let target = match op {
-        "issue.create" => None,
-        "issue.update" => Some(Input::IssueGet(Box::new(IssueGetInput {
-            r#ref: object("issue"),
-            limit: Some(1),
-            cursor: None,
-        }))),
-        _ if row.get::<i64, _>("base_rev") == 0 => None,
-        _ => Some(Input::PageGet(Box::new(PageGetInput {
+        "issue.create" => Current::None,
+        "issue.update" | "issue.transition" => {
+            Current::Read(Input::IssueGet(Box::new(IssueGetInput {
+                r#ref: object("issue"),
+                limit: Some(1),
+                cursor: None,
+            })))
+        }
+        _ if !exists => Current::None,
+        "project.save" | "label.save" => {
+            let op = serde_json::from_value(op.into()).map_err(|_| ErrorCode::Unavailable)?;
+            Current::Found(projects::current(tx, viewer, op, row.get("target_id")).await?)
+        }
+        _ => Current::Read(Input::PageGet(Box::new(PageGetInput {
             r#ref: object("page"),
             version: None,
         }))),
     };
     let draft = Draft {
-        fields: fields.clone(),
+        op: op.into(),
+        input: input.clone(),
+        evidence,
         target,
-        base: row.get("base_rev"),
-        replaces: op == "page.save",
+        outdated: rights::outdated(tx, viewer, id).await?,
     };
     let found = Decision {
         id,
@@ -1635,8 +1689,8 @@ async fn proposal(
         rev: row.get("rev"),
         state: row.get("state"),
         due: row.get("due"),
-        question: proposal_question(op, &title),
-        context,
+        question: proposal_question(op, &title, input["status"].as_str()),
+        context: vec![],
         requester: row.get("author"),
         receiver: None,
         gets: None,
@@ -1646,11 +1700,14 @@ async fn proposal(
         target: None,
         options: vec![],
         recommended: None,
-        changes: vec![],
-        unseen: false,
-        stale: false,
         said: None,
         by: None,
+        record: match op {
+            "issue.update" | "issue.transition" => Some((format!("/issues/{target_id}"), "issue")),
+            "page.save" if exists => Some((format!("/wiki/{target_id}"), "page")),
+            _ => None,
+        },
+        card: Card::new(Base::Same),
         expires: row.get("expires_at"),
     };
     Ok(Some((found, draft)))
@@ -1672,7 +1729,15 @@ fn withheld(status: u16) -> Response {
         "You cannot read that issue, so this request is not shown and cannot be decided here. Nothing was changed.",
     )
 }
-fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&str>) -> Response {
+/// `full` is the view behind "Show all".
+fn card(
+    app: &App,
+    caller: &Caller,
+    d: &Decision,
+    full: bool,
+    status: u16,
+    message: Option<&str>,
+) -> Response {
     if d.withheld {
         return withheld(status);
     }
@@ -1697,12 +1762,18 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
             cut(&issue.title, 60)
         );
     }
-    let _ = write!(out, "</div><h1>{}</h1>", cut(&d.question, 1000));
+    let path = format!("/approve/{}", d.id);
+    let offer = d.offer(full);
+    let whole = d.size(full) <= if full { WHOLE } else { CARD - REST };
+    let part = |max: usize| if whole { usize::MAX } else { max };
+    let _ = write!(out, "</div><h1>{}</h1>", fit(&d.question, part(PART)).0);
     // Everything that a decision needs comes first. The text gets the room that is left.
     let words = out.len();
     let finish = |mut out: String| {
-        out.insert_str(words, &d.words(CARD.saturating_sub(out.len())));
-        page(status, "Decision", &out)
+        out.insert_str(words, &d.words(part(CARD.saturating_sub(out.len()))));
+        let card = format!("<article class=\"card\">{out}</article>");
+        let limit = if full { WHOLE + PAGE_LIMIT } else { PAGE_LIMIT };
+        sized(limit, status, "Decision", "", "", &card)
     };
     if let Some(receiver) = d.receiver.as_ref().filter(|r| **r != d.requester) {
         let _ = write!(
@@ -1718,31 +1789,23 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
     }
     let mut rows = String::new();
     if !d.keys.is_empty() {
-        let _ = write!(rows, "<dt>Keys</dt><dd class=\"keys\">{}</dd>", d.named().0);
+        let names = d.named(part(KEYS));
+        let _ = write!(rows, "<dt>Keys</dt><dd class=\"keys\">{names}</dd>");
     }
-    let stand = d.issue.as_ref().and_then(|i| i.stand.as_ref());
-    for (label, name) in [("Done", "done"), ("Next", "next")] {
-        if let Some(text) = stand
-            .and_then(|s| s[name].as_str())
-            .filter(|s| !s.is_empty())
-        {
-            let _ = write!(rows, "<dt>{label}</dt><dd>{}</dd>", cut(text, 300));
-        }
+    for (label, text) in d.stand() {
+        let _ = write!(rows, "<dt>{label}</dt><dd>{}</dd>", fit(text, part(PART)).0);
     }
-    let shown = d.shown().0;
-    for [name, before, after] in &shown {
-        let _ = write!(rows, "<dt>{name}</dt><dd>");
-        if !before.is_empty() {
-            let _ = write!(rows, "<span class=\"fine\">{before} becomes</span> ");
-        }
-        let _ = write!(rows, "{after}</dd>");
-    }
-    if d.changes.len() > shown.len() {
-        let _ = write!(
-            rows,
-            "<dt>More</dt><dd>{} further fields. Open the app to see all.</dd>",
-            d.changes.len() - shown.len()
-        );
+    let shown = d.card.shown(full && offer == Offer::Approve);
+    // Only a change that nobody can approve here has more than this.
+    let mut room = Bounded::new(ROOM);
+    let drawn = shown
+        .iter()
+        .take_while(|line| room.push(&lines(std::slice::from_ref(*line))));
+    let drawn = drawn.count();
+    rows.push_str(&room.html);
+    if d.card.lines.len() > drawn {
+        let more = d.card.lines.len() - drawn;
+        let _ = write!(rows, "<dt>More</dt><dd>{more} further fields</dd>");
     }
     if let (true, Some(expires)) = (d.open(), d.expires) {
         let _ = write!(
@@ -1754,7 +1817,11 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
     if !rows.is_empty() {
         let _ = write!(out, "<dl>{rows}</dl>");
     }
+    let all = format!("<a class=\"p\" href=\"{path}?all=1\">Show all</a>");
     if !d.open() {
+        if !whole && !full && !matches!(offer, Offer::Never(_)) {
+            out.push_str(&all);
+        }
         if let Some(said) = &d.said {
             let _ = write!(out, "<blockquote>{}</blockquote>", cut(said, 1500));
         }
@@ -1766,14 +1833,36 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
         );
         return finish(out);
     }
-    let path = format!("/approve/{}", d.id);
     let form = format!(
-        "<form method=\"post\" action=\"{path}\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"rev\" value=\"{}\">",
+        "<form method=\"post\" action=\"{path}\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"rev\" value=\"{}\">{}",
         csrf(app, &holder(caller), &path),
-        d.rev
+        d.rev,
+        if full {
+            "<input type=\"hidden\" name=\"all\" value=\"1\">"
+        } else {
+            ""
+        }
     );
     out.push_str(&form);
-    if !d.keys.is_empty() {
+    let agreed = offer == Offer::Approve;
+    match &offer {
+        Offer::Approve => {}
+        Offer::ShowAll => {
+            let _ = write!(out, "<p role=\"status\">{SHOW_ALL}</p>{all}");
+        }
+        Offer::Never(_) if !d.keys.is_empty() => {
+            let _ = write!(out, "<p role=\"status\">{TOO_MANY_KEYS}</p>");
+        }
+        Offer::Never(why) => {
+            let app = if why == card::TOO_LARGE {
+                " The Zack app has room for more."
+            } else {
+                ""
+            };
+            let _ = write!(out, "<p role=\"status\">{}{app}</p>", esc(why));
+        }
+    }
+    if agreed && !d.keys.is_empty() {
         // The vault accepts only the requested time for a key card. A release
         // of work may choose another one.
         let fixed = d.kind == Kind::Key;
@@ -1797,56 +1886,52 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
         format!("<button class=\"{class}\" name=\"action\" value=\"{action}\">{label}</button>")
     };
     match d.kind {
-        Kind::Handoff if !d.keys.is_empty() => {
-            match d.blocked() {
-                Some(reason) => {
-                    let _ = write!(out, "<p role=\"status\">{reason}</p>");
-                }
-                None => out.push_str(&button(
-                    "p",
-                    "with_key",
-                    if d.keys.len() == 1 {
+        Kind::Handoff => {
+            if !d.keys.is_empty() {
+                if agreed {
+                    let label = if d.keys.len() == 1 {
                         "Release with key"
                     } else {
                         "Release with keys"
-                    },
-                )),
+                    };
+                    out.push_str(&button("p", "with_key", label));
+                }
+                out.push_str(&button("", "without_key", "Release without key"));
+            } else if agreed {
+                out.push_str(&button("p", "without_key", "Release"));
             }
-            out.push_str(&button("", "without_key", "Release without key"));
             out.push_str(&button("", "reject", "Reject"));
         }
-        Kind::Handoff => {
-            out.push_str(&button("p", "without_key", "Release"));
-            out.push_str(&button("", "reject", "Reject"));
-        }
-        Kind::Ask => {
-            for (n, option) in d.options.iter().enumerate().take(12) {
+        Kind::Ask if agreed => {
+            for (n, option) in d.options.iter().enumerate() {
                 let best = d.recommended.as_ref() == Some(option);
-                out.push_str(&button(
-                    if best { "p" } else { "" },
-                    &format!("option:{n}"),
-                    &cut(option, 300),
-                ));
+                let class = if best { "p" } else { "" };
+                out.push_str(&button(class, &format!("option:{n}"), &esc(option)));
             }
             // Its own form: Enter in the field must not press the first option.
             let _ = write!(out, "</form>{form}");
             out.push_str("<label class=\"f\">Or answer in your own words<textarea class=\"t\" name=\"answer\" rows=\"3\" maxlength=\"4000\"></textarea></label>");
             out.push_str(&button("", "answer", "Send answer"));
         }
+        // The answer needs the whole question, and there is no other button.
+        Kind::Ask => {}
         _ => {
-            match d.blocked() {
-                Some(reason) => {
-                    let _ = write!(out, "<p role=\"status\">{reason}</p>");
-                }
-                None => out.push_str(&button("p", "approve", "Approve")),
+            if agreed {
+                out.push_str(&button("p", "approve", "Approve"));
             }
             out.push_str(&button("", "reject", "Reject"));
+            let there = d.record.as_ref().filter(|_| d.card.base != Base::Unseen);
+            if let (Offer::Never(_), Some((path, what))) = (&offer, there) {
+                let _ = write!(out, "<a class=\"b\" href=\"{path}\">Open the {what}</a>");
+            }
         }
     }
     let _ = write!(out, "{}</form>{BACK}", signed_in_as(caller));
     finish(out)
 }
 
+const SHOW_ALL: &str = "Something here is cut. Look at all of it before you approve.";
+const TOO_MANY_KEYS: &str = "This asks for more than this page can show, so it cannot be approved here. Reject it and ask for fewer keys.";
 const APPROVE_INTRO: &str = "<h1>Sign in to decide</h1><p>Somebody is waiting for your decision. Details appear after you sign in.</p>";
 
 async fn approve(State(app): AppRef, Path(id): Path<String>, request: Request) -> Response {
@@ -1854,6 +1939,7 @@ async fn approve(State(app): AppRef, Path(id): Path<String>, request: Request) -
     let run = async {
         let id: Id = id.parse().map_err(|_| ErrorCode::NotFound)?;
         let path = format!("/approve/{id}");
+        let full = parts.uri.query() == Some("all=1");
         let Some(caller) = person(&app, &parts).await? else {
             return Ok(SignIn {
                 path: &path,
@@ -1868,7 +1954,7 @@ async fn approve(State(app): AppRef, Path(id): Path<String>, request: Request) -
         let found = decision(&app, &caller, id)
             .await?
             .ok_or(ErrorCode::NotFound)?;
-        Ok(card(&app, &caller, &found, 200, None))
+        Ok(card(&app, &caller, &found, full, 200, None))
     };
     run.await.unwrap_or_else(failed)
 }
@@ -1985,7 +2071,9 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
         if current.withheld {
             return Ok(withheld(403));
         }
-        let again = |status, message| Ok(card(&app, &caller, &current, status, Some(message)));
+        let full = form.all.is_some();
+        let again =
+            |status, message| Ok(card(&app, &caller, &current, full, status, Some(message)));
         if !valid {
             return again(
                 403,
@@ -2001,9 +2089,14 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
         if !current.open() {
             return again(410, "This is already closed. Your tap changed nothing.");
         }
-        let gives = matches!(form.action.as_str(), "approve" | "with_key");
-        if let Some(reason) = current.blocked().filter(|_| gives) {
-            return again(413, reason);
+        // A hand-made form does not get around the missing button.
+        if current.agrees(&form.action) {
+            let moved = current.card.base == Base::Moved;
+            match current.offer(full) {
+                Offer::Approve => {}
+                Offer::ShowAll => return again(413, SHOW_ALL),
+                Offer::Never(why) => return again(if moved { 409 } else { 413 }, &why),
+            }
         }
         let input = match command(&current, &form) {
             Ok(Some(input)) => input,
@@ -2058,6 +2151,7 @@ async fn approve_post(State(app): AppRef, Path(id): Path<String>, request: Reque
                     &app,
                     &caller,
                     &latest,
+                    full,
                     code.http_status(),
                     Some(message),
                 ))
@@ -2303,11 +2397,10 @@ mod tests {
             target: None,
             options: vec!["Yes".into()],
             recommended: None,
-            changes: vec![],
-            unseen: false,
-            stale: false,
             said: None,
             by: None,
+            record: None,
+            card: Card::new(Base::Same),
             expires: None,
         };
         let press = |d: &Decision, action: &str, minutes| {
@@ -2336,23 +2429,15 @@ mod tests {
         // Without a target there is nothing to grant.
         assert!(matches!(press(&d, "approve", None), Ok(None)));
 
-        // Only a change that is shown in full can be approved.
-        d.kind = Kind::Proposal;
-        let change = |n: usize, after: &str| vec![("body".into(), "a".into(), after.into()); n];
-        for (n, after, open) in [
-            (1, "x".repeat(VALUE), true),
-            (1, "x".repeat(VALUE + 1), false),
-            (1, "safe \u{202E}lave".into(), false),
-            (FIELDS, "x".into(), true),
-            (FIELDS + 1, "x".into(), false),
-            (FIELDS, "<".repeat(VALUE), false),
-        ] {
-            d.changes = change(n, &after);
-            assert_eq!(d.blocked().is_none(), open, "{n} of {}", after.len());
-        }
-        d.changes = change(1, "x");
-        d.unseen = true;
-        assert_eq!(d.blocked(), Some(UNSEEN));
+        // The page counts what it has to draw, so an escaped text needs more room.
+        d.card
+            .change("Text", &Value::Null, &"<".repeat(ROOM / 3).into());
+        assert_eq!(d.offer(true), Offer::Never(card::TOO_LARGE.into()));
+        d.card = Card::new(Base::Same);
+        d.card
+            .change("Text", &Value::Null, &"x".repeat(ROOM / 3).into());
+        assert_eq!(d.offer(false), Offer::ShowAll);
+        assert_eq!(d.offer(true), Offer::Approve);
     }
     #[test]
     fn the_browser_tells_the_computer() {

@@ -16,7 +16,12 @@ use axum::{
 use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
-use zack_core::{Deadline, Envelope, Output};
+use zack_core::{
+    Deadline, Envelope, Output,
+    access::{Viewer, Why, why, wrong_field},
+    audit,
+    rights::{self, Outline},
+};
 use zack_proto::{
     ApiError, ApiReply, Card, CardKind, Change, ErrorCode, Id, Input, Kind, List, OpChannel,
     OpSpec, Operation, OpsInput, Proposal, Ref, Rev, Seq, TypedInput, list_ops, operation,
@@ -62,7 +67,15 @@ fn review(mut value: Value) -> Result<Value, ErrorCode> {
             "Suggested change".into(),
             serde_json::to_value(&v.patch),
         ),
+        TypedInput::IssueTransition(v) => (
+            "issue",
+            v.id,
+            "Suggested to cancel".into(),
+            serde_json::to_value(v),
+        ),
         TypedInput::PageSave(v) => ("page", v.id, v.title.clone(), serde_json::to_value(v)),
+        TypedInput::ProjectSave(v) => ("project", v.id, v.name.clone(), serde_json::to_value(v)),
+        TypedInput::LabelSave(v) => ("label", v.id, v.name.clone(), serde_json::to_value(v)),
     };
     let subject = Ref::Object {
         kind: kind.into(),
@@ -248,9 +261,10 @@ async fn ops(State(app): AppRef, request: Request) -> Result<Response, Problem> 
 
 /// Names the offending field without repeating any submitted value.
 pub(crate) fn explain(op: &Operation, body: &[u8]) -> ApiError {
-    let sent: BTreeSet<String> = serde_json::from_slice::<serde_json::Value>(body)
-        .ok()
-        .and_then(|v| Some(v.as_object()?.keys().cloned().collect()))
+    let value: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    let sent: BTreeSet<String> = value
+        .as_object()
+        .map(|v| v.keys().cloned().collect())
         .unwrap_or_default();
     let schema = op.spec().input_schema;
     let known = schema.get("properties").and_then(|p| p.as_object());
@@ -267,20 +281,44 @@ pub(crate) fn explain(op: &Operation, body: &[u8]) -> ApiError {
             .filter(plain)
             .find(|name| !known.contains_key(*name))
     });
-    let detail = match (missing, unknown) {
-        (Some(name), _) => format!("{} needs the field {name}.", op.name),
-        (None, Some(name)) => format!("{} has no field {name}.", op.name),
+    let odd = misfit(&value).filter(|_| missing.is_none() && unknown.is_none());
+    let detail = match (missing, unknown, odd) {
+        (Some(name), ..) => format!("{} needs the field {name}.", op.name),
+        (_, Some(name), _) => format!("{} has no field {name}.", op.name),
+        (.., Some(name)) => format!("{} does not accept this value for {name}.", op.name),
         _ => format!(
             "A field of {} has the wrong type, value or a duplicate.",
             op.name
         ),
     };
     let mut error = problem(ErrorCode::InvalidInput, Some(detail));
-    error.next_step = format!(
-        "Read ops with name {} and correct the named field.",
-        op.name
-    );
+    let named = missing.is_some() || unknown.is_some() || odd.is_some();
+    let step = if named {
+        "correct the named field"
+    } else {
+        "check every field"
+    };
+    error.next_step = format!("Read ops with name {} and {step}.", op.name);
     error
+}
+/// The text of a write that is empty or too long, by the limits that all operations share.
+fn misfit(sent: &serde_json::Value) -> Option<&'static str> {
+    let long = |v: &serde_json::Value, max| v.as_str().is_some_and(|t| t.chars().count() > max);
+    let blank = |v: &serde_json::Value| v.as_str().is_some_and(|t| t.trim().is_empty());
+    for part in [sent, &sent["fields"], &sent["patch"]] {
+        let short = ["title", "name", "slug", "color"];
+        if let Some(name) = short
+            .into_iter()
+            .find(|n| blank(&part[*n]) || long(&part[*n], 180))
+        {
+            return Some(name);
+        }
+        if long(&part["body"], 4000) {
+            return Some("body");
+        }
+    }
+    let note = &sent["evidence"]["note"];
+    (blank(note) || long(note, 4000)).then_some("evidence")
 }
 /// Core only reports the code. The revision is readable for whoever got this
 /// far, because a hidden object answers not_found instead.
@@ -290,8 +328,33 @@ pub(crate) async fn failure(
     (op, needs): (&Operation, Needs),
     code: ErrorCode,
     id: Option<Id>,
+    wanted: Option<&Outline>,
 ) -> ApiError {
     let mut error = problem(code, None);
+    if code == ErrorCode::InvalidInput {
+        (error.message, error.next_step) = match why() {
+            Some(Why::Children(field)) => (
+                format!("This issue has sub-issues, so its {field} cannot change alone."),
+                format!(
+                    "Change the {field} of the sub-issues first, or take them out of this issue."
+                ),
+            ),
+            Some(Why::Field(field)) => (
+                format!("{} does not accept this value for {field}.", op.name),
+                format!("Correct {field} and send the write again."),
+            ),
+            _ => (
+                error.message,
+                format!("Read ops with name {} and check every field.", op.name),
+            ),
+        };
+    }
+    if code == ErrorCode::InvalidTransition {
+        repeated(app, caller, wanted, &mut error).await;
+    }
+    if !caller.human {
+        refused(app, op, code, &mut error);
+    }
     if code == ErrorCode::Forbidden && !caller.meets(needs) {
         let origin = &app.core.public_origin;
         let (message, next) = match (needs, op.name, id) {
@@ -345,7 +408,12 @@ pub(crate) async fn failure(
             _ => format!("Ask a person to do it in the browser: {page}"),
         };
     }
+    if code == ErrorCode::InvalidTransition && op.name == "event.undo" {
+        error.message = stuck(app, caller, id).await.into();
+    }
     let told = match (op.name, code) {
+        // The switch decides before any rule about the record does.
+        _ if matches!(why(), Some(Why::Switch | Why::Link)) => None,
         ("contact.save", ErrorCode::Forbidden) if !caller.meets(Needs::Person) => Some((
             "An agent changes only contacts of its own person and ones without an owner, and only whoever added a contact decides who sees it.",
             "Leave a note on the contact with note.save.",
@@ -377,6 +445,12 @@ pub(crate) async fn failure(
         error.next_step = next.into();
     }
     if code != ErrorCode::StaleRevision {
+        return error;
+    }
+    // The card is as it was. What moved on is the record it would change.
+    if op.name == "proposal.resolve" && outdated(app, caller, id).await {
+        error.message = "The record changed after this was suggested.".into();
+        error.next_step = "Reject this proposal and ask for a fresh one.".into();
         return error;
     }
     let table = match op.name {
@@ -411,9 +485,95 @@ pub(crate) async fn failure(
     }
     error
 }
+async fn outdated(app: &App, caller: &Caller, proposal: Option<Id>) -> bool {
+    let p = caller.principal;
+    let Some(id) = proposal else { return false };
+    let Ok(mut tx) = app.scoped(p.workspace, p.actor).await else {
+        return false;
+    };
+    let viewer = Viewer::load(&mut tx, p).await;
+    match viewer {
+        Ok(viewer) => rights::outdated(&mut tx, &viewer, id)
+            .await
+            .unwrap_or(false),
+        Err(_) => false,
+    }
+}
+/// Why an undo is refused, and what still works. The app shows this sentence as it is.
+async fn stuck(app: &App, caller: &Caller, event: Option<Id>) -> &'static str {
+    let p = caller.principal;
+    let told = async {
+        let mut tx = app.scoped(p.workspace, p.actor).await?;
+        match event {
+            Some(event) => audit::told(&mut tx, p.workspace, event).await,
+            None => Ok(None),
+        }
+    };
+    let Ok(Some((about, op))) = told.await else {
+        return "Could not undo. The current state does not allow it.";
+    };
+    match (about.as_deref(), op.as_str()) {
+        (Some("issue.done"), _) => "The message is out. Reopen the issue instead.",
+        (Some("issue.assigned"), "issue.create") => "The message is out. Cancel the issue instead.",
+        (Some("issue.assigned"), _) => "The message is out. Change the assignee instead.",
+        _ => "The message is out, so this cannot be undone.",
+    }
+}
+/// Who suggests the same twice hears of the first one.
+async fn repeated(app: &App, caller: &Caller, wanted: Option<&Outline>, error: &mut ApiError) {
+    let p = caller.principal;
+    let Some(wanted) = wanted else { return };
+    let Ok(mut tx) = app.scoped(p.workspace, p.actor).await else {
+        return;
+    };
+    if let Ok(Some(first)) = rights::twin(&mut tx, p, wanted).await {
+        error.message = format!("You already suggested this. Proposal {first} is still open.");
+        error.next_step = format!("Wait for the decision on proposal {first}.");
+    }
+}
+/// What an agent has to do instead, where the bare code would leave it guessing.
+fn refused(app: &App, op: &Operation, code: ErrorCode, error: &mut ApiError) {
+    if code == ErrorCode::Forbidden && why() == Some(Why::Switch) {
+        error.message =
+            "Your person turned on “Require my approval” for you, and this cannot wait for one."
+                .into();
+        error.next_step = format!(
+            "Ask them to do it, or to change the switch at {}/agents.",
+            app.core.public_origin
+        );
+        return;
+    }
+    if why() == Some(Why::Link) {
+        error.message = "While “Require my approval” is on, an agent links a pull request only on an issue that is assigned to it.".into();
+        error.next_step =
+            "Send the comment without link_pr, or ask your person to assign the issue to you."
+                .into();
+        return;
+    }
+    let (message, next) = match (code, op.name) {
+        // A wrong field was named already. What is missing here is something a person can judge by.
+        (ErrorCode::InvalidInput, _) if wrong_field() != Some("evidence") => return,
+        (ErrorCode::InvalidInput, "issue.transition") => (
+            "An agent needs evidence to hand in, finish or cancel an issue. The issue itself is no proof that it is done.",
+            "Send evidence with a note and a source_ref. Cite a comment on the issue with the result, or the reason to cancel.",
+        ),
+        (ErrorCode::InvalidInput, _) => (
+            "A person has to agree to this, and it has no valid evidence.",
+            "Send evidence with a note for that person and a source_ref you can read.",
+        ),
+        (ErrorCode::Forbidden, "issue.transition") => (
+            "An agent hands in and finishes only what is assigned to it. What was handed in for review is finished by a person.",
+            "Take the issue first: issue.update with yourself as the assignee. Otherwise comment with the result.",
+        ),
+        _ => return,
+    };
+    error.message = message.into();
+    error.next_step = next.into();
+}
 pub(crate) fn object_id(body: &[u8]) -> Option<Id> {
     #[derive(Deserialize)]
     struct Object {
+        #[serde(alias = "event_id")]
         id: Id,
     }
     serde_json::from_slice::<Object>(body).ok().map(|o| o.id)
@@ -502,6 +662,7 @@ async fn op(
     };
     let deadline = Deadline::now() + DEADLINE;
     let needs = auth::needs(&input);
+    let wanted = rights::outline(&input);
     match run(
         &app,
         &caller,
@@ -514,7 +675,10 @@ async fn op(
     .await
     {
         Ok(reply) => success(reply),
-        Err(code) => Err(Problem(failure(&app, &caller, (op, needs), code, id).await)),
+        Err(code) => {
+            let error = failure(&app, &caller, (op, needs), code, id, wanted.as_ref());
+            Err(Problem(error.await))
+        }
     }
 }
 /// Private request bytes are cleared as soon as the typed input exists.

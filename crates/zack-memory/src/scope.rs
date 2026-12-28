@@ -53,6 +53,45 @@ impl Viewer {
     }
 }
 
+/// Whether somebody takes part in the request `$r`: they asked, were asked or picked it up, or it is
+/// still open to everybody with the tag they carry. The issue it hangs on changes nothing about that.
+/// `$actor` is the caller, `$reader` the human whose private records the caller reads, or null.
+#[macro_export]
+macro_rules! takes_part {
+    ($r:literal,$actor:literal,$reader:literal) => {
+        concat!(
+            "coalesce(",
+            $actor,
+            " IN (",
+            $r,
+            ".requester_id,",
+            $r,
+            ".target_id,",
+            $r,
+            ".claimed_by),false)
+          OR coalesce(",
+            $r,
+            ".state='open' AND ",
+            $r,
+            ".target_id IS NULL AND ",
+            $r,
+            ".body->>'capability' IN
+               (SELECT unnest(capabilities) FROM actors WHERE workspace_id=$1 AND id=",
+            $actor,
+            "),false)
+          OR EXISTS(SELECT FROM actors _t WHERE _t.workspace_id=$1 AND ",
+            $reader,
+            " IN (_t.id,_t.owner_id)
+               AND _t.id IN (",
+            $r,
+            ".requester_id,",
+            $r,
+            ".target_id,",
+            $r,
+            ".claimed_by))"
+        )
+    };
+}
 /// Two verdicts about one record: whether it is closed to the reader, and whether it was taken away.
 macro_rules! level {
     ($closed:expr, $gone:expr) => {
@@ -118,7 +157,12 @@ const OWN: &str = concat!(
         WHERE _c.workspace_id=$1 AND _c.id={id})
     WHEN 'request' THEN (SELECT greatest(coalesce((SELECT ",
     made_level!("_i"),
-    " FROM issues _i WHERE _i.workspace_id=$1 AND _i.id=_r.issue_id),0),(_r.archived_at IS NOT NULL)::int)
+    " FROM issues _i WHERE _i.workspace_id=$1 AND _i.id=_r.issue_id),0),(_r.archived_at IS NOT NULL)::int,
+        CASE WHEN ",
+    takes_part!("_r", "{actor}", "{reader}"),
+    " OR EXISTS(SELECT FROM key_batches _b JOIN actors _a ON _a.workspace_id=$1 AND _a.id=_b.target_actor_id
+            WHERE _b.workspace_id=$1 AND _b.id=_r.id AND (_a.id={actor} OR {reader} IN (_a.id,_a.owner_id)))
+          THEN 0 ELSE 2 END)
         FROM requests _r WHERE _r.workspace_id=$1 AND _r.id={id})
     WHEN 'contact' THEN (SELECT ",
     made_level!("_k"),
@@ -157,8 +201,12 @@ const OWN: &str = concat!(
 /// it is as open as the worst link of its chain. Projects and people hold nothing private, and
 /// archiving only marks them, so those stay 0.
 ///
+/// A request stays between those who take part, with or without an issue, and closes with the issue it
+/// hangs on. Whoever gets a key through it takes part as well. An answer that was written on the issue
+/// as a comment is a comment, and as open as the issue.
+///
 /// `reader` is the human whose private records the caller reads, null or nil for nobody. `actor`
-/// only matters for saved views, which an agent can own itself.
+/// only matters for saved views and requests, where an agent can take part itself.
 ///
 /// Whoever shows a text, a quote or a reference wants 0. An entry of the history is about something
 /// that may be gone, so it only asks for less than 2.

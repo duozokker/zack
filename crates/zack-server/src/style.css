@@ -21,6 +21,7 @@ dt,dd{padding:10px 12px;border-top:1px solid var(--line);min-width:0;overflow-wr
 dt{color:var(--ink3);padding-right:0;overflow-wrap:normal;max-width:36vw}dt:first-of-type,dd:first-of-type{border-top:0}
 code,pre{font:400 13px/20px "Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
 dd code{display:block}
+.exact,.exact .fine{white-space:pre-wrap}
 pre{background:var(--plate);border-radius:8px;padding:12px;margin-top:12px;overflow-x:auto}
 fieldset{border:0;padding:0;margin-top:20px}
 legend{padding:0;font-size:14px;color:var(--ink3);margin-bottom:8px}
@@ -37,7 +38,7 @@ label.c input{width:20px;height:20px;flex:none;margin:1px 0 0}
 input.t,select.t,textarea.t{display:block;width:100%;min-height:48px;margin-top:6px;padding:0 12px;border:1px solid var(--field);border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:16px}
 textarea.t{padding:12px;line-height:24px;resize:vertical;field-sizing:content;max-height:50dvh}
 input.code{font-size:20px;letter-spacing:.2em;font-variant-numeric:tabular-nums}
-button,a.p{display:block;width:100%;min-height:48px;margin-top:10px;padding:10px 16px;border:1px solid var(--field);border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-weight:500;text-align:center;text-decoration:none;cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button,a.p,a.b{display:block;width:100%;min-height:48px;margin-top:10px;padding:10px 16px;border:1px solid var(--field);border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-weight:500;text-align:center;text-decoration:none;cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 button.p,a.p{background:var(--solid);border-color:transparent;color:#fff}
 button:active,.seg input:active+span{background:var(--sel)}
 button.p:active,a.p:active{background:var(--solid2)}

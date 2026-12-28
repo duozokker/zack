@@ -1,7 +1,8 @@
 //! What the person has in front of them. A decision counts only for exactly that, and only once it has
 //! been visible for a moment. [`State::run`] asks here before every act, whichever way it came.
 use super::*;
-use rune::El;
+use rune::text::{RichLayoutOptions, measure_with};
+use rune::{Color, El, TextStyle};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -15,6 +16,9 @@ const GONE: &str = "Not counted. This question is no longer open.";
 const COVERED: &str = "Not counted. Something covers the question.";
 const UNREAD: &str = "Not counted. The question is out of sight. Scroll up to read it.";
 const BROKEN: &str = "Not counted. Your reply was interrupted. Press Esc to go on.";
+const CUT: &str = "Not counted. This window is too small to show all of the question.";
+const REST: &str = "Not counted. You have not seen all of the question. Read on first.";
+const END: &str = "Not counted. The end of the question has only just come into sight.";
 const DRAFT: &str = "This question has changed. Read it, then press Enter to send.";
 
 /// One version of one question.
@@ -45,6 +49,23 @@ struct Seen {
     /// It takes answers from this time on. No key moves it.
     from: f64,
 }
+/// A text on the card as layout drew it.
+#[derive(Default)]
+struct Line {
+    /// x, y, width and height in the window. None until layout has reported.
+    rect: Option<[f32; 4]>,
+    /// Some character is wider than the line.
+    wide: bool,
+    /// It was cut off, so other answers took its place. It counts for this question until there is
+    /// another width. Otherwise the answers would swap back and forth.
+    gone: bool,
+    /// The parts of its height that were in sight, from top to bottom.
+    seen: Vec<[f32; 2]>,
+    /// All of it was in sight, and from this time on that counts.
+    from: Option<f64>,
+}
+/// The version of the card and the place on it.
+type Slot = (u64, String);
 /// A reply that news broke off.
 pub struct Broken {
     id: String,
@@ -59,6 +80,15 @@ pub(super) struct Sight {
     /// The version of each question whose words were in sight, and from when on that counts. Whoever
     /// has read them may scroll on to the answers.
     read: HashMap<String, (Card, f64)>,
+    /// Every text on the card, and the part of the window it can be seen in.
+    lines: HashMap<Slot, Line>,
+    pane: Option<[f32; 4]>,
+    /// Some text is cut off.
+    cut: bool,
+    /// Some text has not been in sight yet.
+    unread: bool,
+    /// The version of each question of which every text was in sight, and from when on that counts.
+    done: HashMap<String, (Card, f64)>,
     /// The window itself is hidden, minimised or covered.
     hidden: bool,
     /// News took the reply away from under the cursor. The keyboard stays with it until the person
@@ -82,6 +112,11 @@ impl Default for Sight {
             seen: None,
             last: None,
             read: HashMap::new(),
+            lines: HashMap::new(),
+            pane: None,
+            cut: false,
+            unread: false,
+            done: HashMap::new(),
             hidden: false,
             broken: None,
             walked: None,
@@ -92,7 +127,8 @@ impl Default for Sight {
 }
 
 /// Everything on the card that a decision rests on. Left out are the age, which ticks, the revision,
-/// which nobody sees, and the person's own ticks.
+/// which nobody sees, and the person's own ticks. For a suggestion the revision counts: approving one
+/// applies exactly that version.
 fn card(db: &Db, a: &Ask) -> Card {
     let Ask {
         id,
@@ -108,7 +144,8 @@ fn card(db: &Db, a: &Ask) -> Card {
         opts,
         keys,
         minutes,
-        remote: _,
+        remote,
+        suggested,
         target,
     } = a;
     let mut h = DefaultHasher::new();
@@ -130,6 +167,11 @@ fn card(db: &Db, a: &Ask) -> Card {
     }
     for k in keys {
         (&k.name, &k.right).hash(&mut h);
+    }
+    if let Some(s) = suggested {
+        // Its debug text names every line and what the card left unsaid.
+        let rev = remote.as_ref().map(|r| &r.rev);
+        (rev, s.full, format!("{:?}", s.card)).hash(&mut h);
     }
     db.name(from).hash(&mut h);
     // Where the key goes and what it may do there.
@@ -192,10 +234,13 @@ impl State {
             .key(key)
             .on_mount(move |s: &mut State, tx: &mut Tx| {
                 // A screen reader has a hidden window built too, but nobody sees that.
+                let was = (s.sight.cut, s.sight.unread);
                 if tx.window_visible() {
                     s.sight.appear(card.clone(), tx.clock());
                 }
-                tx.live_only();
+                if was == (s.sight.cut, s.sight.unread) {
+                    tx.live_only();
+                }
             })
             .on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
                 if !on {
@@ -210,6 +255,66 @@ impl State {
                 s.sight.gone();
                 tx.live_only();
             })
+    }
+    /// What draws the texts of this version of a question.
+    pub fn sheet(&self, a: &Ask) -> Sheet<'_> {
+        Sheet {
+            s: self,
+            print: self.card(a).print,
+        }
+    }
+    /// The pane that the card scrolls in. Beyond its edges nobody sees anything.
+    pub fn frame(&self, pane: El) -> El {
+        pane.on_layout_tx(|s: &mut State, rect, tx: &mut Tx| {
+            let wide = |r: [f32; 4]| [r[0], r[2]];
+            if s.sight.pane.map(wide) != Some(wide(rect)) {
+                s.sight.lines.retain(|_, l| !l.gone);
+            }
+            s.sight.pane = Some(rect);
+            s.reported(None, tx);
+        })
+    }
+    /// After a report: what is in sight now, and whether a text is cut off. If that has changed, other
+    /// answers stand there, and no key that was on its way to the ones before may hit them.
+    fn reported(&mut self, new: Option<&Slot>, tx: &mut Tx) {
+        let was = (self.sight.cut, self.sight.unread);
+        if !self.covered() && tx.window_visible() {
+            self.sight.look(new, tx.clock() + SETTLE);
+        }
+        self.sight.judge();
+        if self.sight.cut != was.0 {
+            self.sight.swapped(tx.clock());
+        } else if self.sight.unread == was.1 {
+            tx.live_only();
+        }
+    }
+    /// Some of the question on screen has not been in sight yet. Until then Enter reads on.
+    pub fn unread(&self) -> bool {
+        self.sight.unread
+    }
+    /// Brings the first text that has not been in sight near the upper edge. What was at the lower
+    /// edge stays in sight, so the eye finds its place.
+    pub fn read_on(&mut self, tx: &mut Tx) {
+        let next = self.sight.lines().filter_map(|(at, l)| {
+            let ([_, y, _, _], from) = (l.rect?, l.unseen()?);
+            Some((y + from, from, at))
+        });
+        let next = next.min_by(|a, b| a.0.total_cmp(&b.0));
+        if let (Some((_, from, at)), Some(pane)) = (next, self.sight.pane) {
+            tx.scroll_key_to(key(at), pane[3] * 0.1 - from);
+        }
+    }
+    /// Not all of this question can be read here.
+    pub fn cut(&self, a: &Ask) -> bool {
+        self.sight.cut && self.item.as_ref() == Some(&a.id)
+    }
+    /// The answers that stand on the card. What cannot be read cannot be approved.
+    pub fn offered(&self, a: &Ask) -> Vec<Opt> {
+        match &a.suggested {
+            _ if !self.cut(a) => a.opts.clone(),
+            Some(s) => s.unread(),
+            None => vec![Opt::browser()],
+        }
     }
     /// The guard for any card in the Inbox: whether the words of exactly this one, passed through
     /// [`State::watch`], have been in sight for a moment, and if not, what to say. `State::run` asks it
@@ -240,6 +345,21 @@ impl State {
         edit
     }
 
+    /// Whether this lets something happen. Turning a question down, putting it away and looking
+    /// closer do not.
+    fn settles(&self, act: &Act) -> bool {
+        let Act::Choose(id, n) = act else {
+            return matches!(act, Act::Reply(_));
+        };
+        let Some(a) = self.ask(id) else {
+            return false;
+        };
+        match (self.offered(a).get(*n).map(|o| o.does), a.kind) {
+            (Some(Does::Answer), AskKind::Keys) => *n == 0,
+            (Some(Does::Answer), AskKind::Handoff) => *n == 0 || (*n == 1 && !a.key.is_empty()),
+            (does, _) => matches!(does, Some(Does::Answer | Does::Approve)),
+        }
+    }
     /// Why this act does not count.
     fn refusal(&self, act: &Act, now: f64) -> Option<&'static str> {
         if let (Act::MenuRun(n), Some(Overlay::Menu(m))) = (act, &self.ov)
@@ -268,12 +388,25 @@ impl State {
             if self.reply.get(id).is_none_or(|t| t.text.trim().is_empty()) {
                 return None;
             }
+            if self.ask(id).is_some_and(|a| self.cut(a)) {
+                return Some(CUT);
+            }
             let bound = self.sight.drafts.get(id);
             if !bound.is_some_and(|(c, from)| *c == card && now >= *from) {
                 return Some(DRAFT);
             }
         }
-        self.shown(&card, now).err()
+        if let Err(why) = self.shown(&card, now) {
+            return Some(why);
+        }
+        if !self.settles(act) {
+            return None;
+        }
+        match self.sight.done.get(id).filter(|d| d.0 == card) {
+            Some(d) if now >= d.1 => None,
+            Some(_) => Some(END),
+            None => Some(REST),
+        }
     }
     /// Why the open snooze menu no longer holds.
     fn stale_menu(&self) -> Option<&'static str> {
@@ -408,6 +541,105 @@ impl State {
         true
     }
 }
+fn key((print, slot): &Slot) -> String {
+    format!("text-{print:x}-{slot}")
+}
+/// Draws the texts of one version of a question.
+pub struct Sheet<'a> {
+    pub s: &'a State,
+    print: u64,
+}
+impl Sheet<'_> {
+    /// A text that a decision rests on. It is drawn to its last character: it wraps, and a word that
+    /// is too long breaks inside. Layout reports where it went and when it moved, which tells what of
+    /// it was in sight. `slot` names its place on the card. A new version starts unseen.
+    pub fn text(&self, slot: &str, words: &str, style: TextStyle, ink: Color) -> El {
+        let mut h = DefaultHasher::new();
+        words.hash(&mut h);
+        let at: Slot = (self.print, format!("{slot}-{:x}", h.finish()));
+        let (new, left, text) = (at.clone(), at.clone(), words.to_owned());
+        let on = self.s.item.clone();
+        rune::text(words.to_owned())
+            .font(style)
+            .color(ink)
+            .wrap_anywhere()
+            .shrink()
+            .key(key(&at))
+            .on_mount(move |s: &mut State, tx: &mut Tx| {
+                s.sight.lines.insert(new.clone(), Line::default());
+                tx.live_only();
+            })
+            .on_layout_tx(move |s: &mut State, rect: [f32; 4], tx: &mut Tx| {
+                let l = s.sight.lines.entry(at.clone()).or_default();
+                let size = |r: [f32; 4]| [r[2], r[3]];
+                let first = l.rect.is_none();
+                if l.rect.map(size) != Some(size(rect)) {
+                    let how = RichLayoutOptions::new().wrap_anywhere();
+                    let need = measure_with(&text, &[], style, Some(rect[2]), how).0;
+                    l.wide = need > rect[2] + 1.0;
+                    // The lines break at other places now.
+                    l.seen.clear();
+                }
+                l.rect = Some(rect);
+                s.reported(first.then_some(&at), tx);
+            })
+            .on_unmount(move |s: &mut State, tx: &mut Tx| {
+                let (stays, pane) = (s.item == on, s.sight.pane);
+                if let Some(l) = s.sight.lines.get_mut(&left) {
+                    l.gone = true;
+                    if !stays || !l.cut(pane) {
+                        s.sight.lines.remove(&left);
+                    }
+                }
+                tx.live_only();
+            })
+    }
+}
+impl Line {
+    fn cut(&self, pane: Option<[f32; 4]>) -> bool {
+        let (Some([x, _, w, _]), Some([left, _, room, _])) = (self.rect, pane) else {
+            return self.wide;
+        };
+        self.wide || x < left - 1.0 || x + w > left + room + 1.0
+    }
+    /// Where the first part begins that has not been in sight.
+    fn unseen(&self) -> Option<f32> {
+        if self.from.is_some() {
+            return None;
+        }
+        let mut at = 0.0_f32;
+        for [a, b] in &self.seen {
+            if *a > at + 1.0 {
+                break;
+            }
+            at = at.max(*b);
+        }
+        self.rect
+            .is_none_or(|[_, _, _, h]| at < h - 1.0)
+            .then_some(at)
+    }
+    /// Takes in what is in sight now. If that was the rest of it, it counts `from` then on.
+    fn look(&mut self, [_, top, _, room]: [f32; 4], from: f64) {
+        let Some([_, y, _, h]) = self.rect.filter(|_| self.from.is_none()) else {
+            return;
+        };
+        let part = [(top - y).max(0.0), (top + room - y).min(h)];
+        if part[0] < part[1] {
+            self.seen.push(part);
+            self.seen.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            self.seen.dedup_by(|next, l| {
+                let joins = next[0] <= l[1] + 1.0;
+                if joins {
+                    l[1] = l[1].max(next[1]);
+                }
+                joins
+            });
+        }
+        if self.unseen().is_none() {
+            self.from = Some(from);
+        }
+    }
+}
 impl Sight {
     fn appear(&mut self, card: Card, now: f64) {
         let last = self.last.take();
@@ -419,6 +651,57 @@ impl Sight {
             chosen,
             card,
         });
+        // What it says beside that moment is in sight right away.
+        self.lines.retain(|_, l| !l.gone);
+        self.look(None, 0.0);
+        self.judge();
+    }
+    /// The card on screen, also while something covers it.
+    fn on_screen(&self) -> Option<&Card> {
+        self.seen.as_ref().map(|s| &s.card).or(self.last.as_ref())
+    }
+    /// The texts of that card.
+    fn lines(&self) -> impl Iterator<Item = (&Slot, &Line)> {
+        let print = self.on_screen().map(|c| c.print);
+        self.lines.iter().filter(move |(at, _)| Some(at.0) == print)
+    }
+    /// Every text that is in sight now. One that was so from the start costs no wait of its own.
+    fn look(&mut self, new: Option<&Slot>, from: f64) {
+        let (Some(pane), Some(print)) = (self.pane, self.on_screen().map(|c| c.print)) else {
+            return;
+        };
+        for (at, l) in self.lines.iter_mut().filter(|(at, _)| at.0 == print) {
+            l.look(pane, if new == Some(at) { 0.0 } else { from });
+        }
+    }
+    fn judge(&mut self) {
+        let Some(card) = self.on_screen().cloned() else {
+            return;
+        };
+        let cut = self.lines().any(|(_, l)| l.cut(self.pane));
+        // None if one is missing. No text at all means that none has been reported yet.
+        let all: Option<Vec<f64>> = self.lines().map(|(_, l)| l.from).collect();
+        let all = all.and_then(|a| a.into_iter().reduce(f64::max));
+        let known = |s: &Self| s.done.get(&card.id).is_some_and(|d| d.0 == card);
+        if let Some(from) = all
+            && !cut
+            && !known(self)
+        {
+            self.done.insert(card.id.clone(), (card.clone(), from));
+        }
+        self.unread = !cut
+            && !known(self)
+            && self
+                .lines()
+                .any(|(_, l)| l.rect.is_some() && l.from.is_none());
+        self.cut = cut;
+    }
+    /// Other answers took the place of those that stood there.
+    fn swapped(&mut self, now: f64) {
+        if let Some(s) = &mut self.seen {
+            s.changed = true;
+            s.from = now + SETTLE;
+        }
     }
     /// Its words came into sight.
     fn read(&mut self, card: &Card, now: f64) {

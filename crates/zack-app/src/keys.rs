@@ -367,8 +367,9 @@ fn inbox(s: &mut State, k: &K, tx: &mut Tx) -> bool {
     let Some(ask) = s.ask(&id).cloned() else {
         return false;
     };
+    let (opts, cut) = (s.offered(&ask).len(), s.cut(&ask));
     match k {
-        K::Char("r" | "R") => {
+        K::Char("r" | "R") if ask.kind != AskKind::Proposal => {
             tx.instant();
             tx.focus("reply", false);
             true
@@ -379,9 +380,14 @@ fn inbox(s: &mut State, k: &K, tx: &mut Tx) -> bool {
             tx.instant();
             true
         }
-        K::Enter if !ask.opts.is_empty() => go(s, Act::Choose(id, 0)),
-        _ => match digit(k).filter(|n| *n <= ask.opts.len()) {
-            Some(n) if ask.kind == AskKind::Multi => go(s, Act::Tick(id, n - 1)),
+        K::Enter if s.unread() => {
+            s.pointer = false;
+            s.read_on(tx);
+            true
+        }
+        K::Enter if opts > 0 => go(s, Act::Choose(id, 0)),
+        _ => match digit(k).filter(|n| *n <= opts) {
+            Some(n) if ask.kind == AskKind::Multi && !cut => go(s, Act::Tick(id, n - 1)),
             Some(n) => go(s, Act::Choose(id, n - 1)),
             None => false,
         },
