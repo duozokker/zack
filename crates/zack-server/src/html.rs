@@ -108,6 +108,7 @@ pub fn routes() -> Router<Arc<App>> {
 }
 /// Icons and the manifest. Browsers may keep them for a day. scripts/desktop/icons.py makes the
 /// pictures. Pages name favicon.ico only: a tab would shrink the SVG into a blur.
+/// Whoever names a picture adds `?v=2`. A new drawing gets the next number, so no browser keeps the old one.
 fn files() -> Router<Arc<App>> {
     const FILES: [(&str, &str, &[u8]); 6] = [
         ("/icon.svg", "image/svg+xml", ICON.as_bytes()),
@@ -231,7 +232,7 @@ fn layout(status: u16, title: &str, attributes: &str, main: &str) -> Response {
 /// `head` adds tags to the head, already escaped. Everything else uses `layout`.
 fn document(status: u16, title: &str, attributes: &str, head: &str, main: &str) -> Response {
     let mut html = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content\"><meta name=\"robots\" content=\"noindex\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:light)\" content=\"#FAFAFB\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:dark)\" content=\"#0B0C0F\"><link rel=\"icon\" href=\"/favicon.ico\" sizes=\"16x16 32x32 48x48\"><link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\"><link rel=\"manifest\" href=\"/manifest.webmanifest\">{head}<title>{} · Zack</title><style>{CSS}</style></head><body{attributes}><header><a href=\"/\" title=\"Home\">{WORDMARK}</a></header><main>{main}</main></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content\"><meta name=\"robots\" content=\"noindex\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:light)\" content=\"#FAFAFB\"><meta name=\"theme-color\" media=\"(prefers-color-scheme:dark)\" content=\"#0B0C0F\"><link rel=\"icon\" href=\"/favicon.ico?v=2\" sizes=\"16x16 32x32 48x48\"><link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png?v=2\"><link rel=\"manifest\" href=\"/manifest.webmanifest\">{head}<title>{} · Zack</title><style>{CSS}</style></head><body{attributes}><header><a href=\"/\" title=\"Home\">{WORDMARK}</a></header><main>{main}</main></body></html>",
         esc(title)
     );
     if html.len() >= PAGE_LIMIT {
@@ -2217,7 +2218,7 @@ fn release(app: &App) -> Option<(String, String)> {
 /// What a link preview shows. Only for pages that anybody may open.
 fn social(app: &App, title: &str) -> String {
     format!(
-        "<meta property=\"og:title\" content=\"{}\"><meta property=\"og:description\" content=\"Where your team and your agents wait for each other less.\"><meta property=\"og:image\" content=\"{}/icon-512.png\">",
+        "<meta property=\"og:title\" content=\"{}\"><meta property=\"og:description\" content=\"Where your team and your agents wait for each other less.\"><meta property=\"og:image\" content=\"{}/icon-512.png?v=2\">",
         esc(title),
         esc(&app.core.public_origin)
     )

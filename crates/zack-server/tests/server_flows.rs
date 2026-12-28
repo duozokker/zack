@@ -3712,10 +3712,13 @@ async fn old_addresses_and_icons_answer() {
         ("/icon.svg".to_owned(), "image/svg+xml"),
         ("/manifest.webmanifest".into(), "application/manifest+json"),
         ("/favicon.ico".into(), "image/x-icon"),
-        ("/apple-touch-icon.png".into(), "image/png"),
+        ("/favicon.ico?v=2".into(), "image/x-icon"),
+        ("/apple-touch-icon.png?v=2".into(), "image/png"),
     ];
     for icon in manifest.json()["icons"].as_array().unwrap() {
-        files.push((icon["src"].as_str().unwrap().into(), "image/png"));
+        let src = icon["src"].as_str().unwrap();
+        assert!(src.ends_with(".png?v=2"), "{src}");
+        files.push((src.into(), "image/png"));
     }
     for (path, kind) in files {
         let file = lab.get(&path, "").await.is(200);
@@ -3747,9 +3750,9 @@ async fn pages_fit_a_phone_and_travel_compressed() {
         "viewport-fit=cover",
         "(prefers-color-scheme:light)\" content=\"#FAFAFB\"",
         "(prefers-color-scheme:dark)\" content=\"#0B0C0F\"",
-        "href=\"/apple-touch-icon.png\"",
+        "href=\"/apple-touch-icon.png?v=2\"",
         // Drawn for these sizes. With an SVG beside it, a browser would take that one.
-        "<link rel=\"icon\" href=\"/favicon.ico\" sizes=\"16x16 32x32 48x48\">",
+        "<link rel=\"icon\" href=\"/favicon.ico?v=2\" sizes=\"16x16 32x32 48x48\">",
         "href=\"/manifest.webmanifest\"",
         "env(safe-area-inset-bottom)",
         // The wordmark leads home from everywhere.

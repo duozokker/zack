@@ -948,7 +948,7 @@ impl Worker {
             let restored = error["code"] == "cursor_expired";
             let decision = stale && write.is_decision();
             if restored || write.reviewable(stale) {
-                self.tell(News::Rejected {
+                let rejection = News::Rejected {
                     write,
                     before: local.get("before").filter(|b| b.is_object()).cloned(),
                     stale,
@@ -961,7 +961,15 @@ impl Worker {
                         "Not saved. Review your edit."
                     }
                     .into(),
-                });
+                };
+                // On restart the refusal can already be on disk while the
+                // replica still belongs to the previous restore generation.
+                if restored {
+                    self.stale = true;
+                    self.rejected.push(rejection);
+                } else {
+                    self.tell(rejection);
+                }
             }
         }
         match self.store.drafts() {
@@ -1133,7 +1141,14 @@ impl Worker {
             // Deliver the comparison after the refreshed projection. A locked
             // window will recover it from SQLite only after readmission.
             for rejection in std::mem::take(&mut self.rejected) {
-                if self.shown {
+                if !self.shown {
+                    continue;
+                }
+                // Retry copies the restore counter from the replica. Let
+                // the person review the replacement only once it arrived.
+                if !ok && matches!(rejection, News::Rejected { restored: true, .. }) {
+                    self.rejected.push(rejection);
+                } else {
                     self.tell(rejection);
                 }
             }

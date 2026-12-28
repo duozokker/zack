@@ -1275,9 +1275,18 @@ async fn editing_the_body_while_the_title_is_in_flight_preserves_both() {
 
 #[tokio::test]
 async fn offline_creations_need_consent_after_a_restore() {
+    review_creations(false).await;
+}
+
+#[tokio::test]
+async fn offline_creations_wait_for_the_restored_snapshot() {
+    review_creations(true).await;
+}
+
+async fn review_creations(interrupt: bool) {
     let stack = Stack::new().await;
     let (project, contact, note) = (Id::new_v4(), Id::new_v4(), Id::new_v4());
-    let (mut login, _) = intercept(&stack).await;
+    let (mut login, rules) = intercept(&stack).await;
     let upstream = login.origin.clone();
     let (port, proxy) = relay(&upstream, 0).await;
     login.origin = format!("http://127.0.0.1:{port}");
@@ -1316,11 +1325,15 @@ async fn offline_creations_need_consent_after_a_restore() {
     .execute(&stack.pool)
     .await
     .unwrap();
+    if interrupt {
+        // The refusals make it to disk, but the new restore counter does not.
+        rules.lock().unwrap().block = Some("/sync");
+    }
     let (_, proxy) = relay(&upstream, port).await;
     let cache = Store::open(Some(&file)).unwrap();
     let mut ui = window(&login, &file);
     until(&mut ui, "restore", |s| {
-        !s.offline && s.queued == 0 && cache.conflicts().unwrap().len() == 3
+        s.offline == interrupt && s.queued == 0 && cache.conflicts().unwrap().len() == 3
     })
     .await;
     assert_eq!(
@@ -1329,8 +1342,24 @@ async fn offline_creations_need_consent_after_a_restore() {
             .await,
         0
     );
+    let gate = Arc::new(Notify::new());
+    if interrupt {
+        assert!(!matches!(ui.state.ov, Some(Overlay::Conflict(_))));
+        let mut r = rules.lock().unwrap();
+        r.block = None;
+        r.hold_pull = Some(gate.clone());
+    }
     drop(ui);
     let mut ui = window(&login, &file);
+    if interrupt {
+        until(&mut ui, "first pull after restart", |s| {
+            !s.db.who.is_empty() && rules.lock().unwrap().waiting > 0
+        })
+        .await;
+        assert!(!matches!(ui.state.ov, Some(Overlay::Conflict(_))));
+        rules.lock().unwrap().hold_pull = None;
+        gate.notify_one();
+    }
     for (op, _) in writes {
         until(&mut ui, op, |s| {
             !s.offline && matches!(&s.ov,Some(Overlay::Conflict(p)) if p.op==op)
