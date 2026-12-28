@@ -227,6 +227,10 @@ pub struct Draft {
     pub target: String,
 }
 
+/// How long a question is on screen before it takes an answer. The second half of a double click
+/// and a key typed ahead were meant for whatever was there before.
+const SETTLE: f64 = 0.4;
+
 pub const ACCESS: [u16; 5] = [15, 30, 60, 480, 1440];
 pub fn access_label(min: u16) -> String {
     if min < 60 {
@@ -344,6 +348,8 @@ pub struct State {
     ids: u64,
     pending: Vec<(f64, Timer)>,
     timers: Vec<(f64, Timer)>,
+    /// The question on screen takes answers from this time on.
+    settled: f64,
     chord: Option<f64>,
     prefs: Option<std::path::PathBuf>,
 }
@@ -445,6 +451,7 @@ impl State {
             ids: 0,
             pending: vec![],
             timers: vec![],
+            settled: 0.0,
             chord: None,
             prefs: None,
         };
@@ -541,6 +548,14 @@ impl State {
     }
     pub fn ask(&self, id: &str) -> Option<&Ask> {
         self.db.inbox.iter().find(|a| a.id == id)
+    }
+    /// What an answer would hit right now: the question in sight and its choices.
+    fn card(&self) -> Option<(String, String, Vec<String>)> {
+        let hidden =
+            self.screen != Screen::Inbox || !matches!(self.ov, None | Some(Overlay::Peek { .. }));
+        let a = self.ask(self.item.as_ref().filter(|_| !hidden)?)?;
+        let opts = a.opts.iter().map(|o| o.label.clone()).collect();
+        Some((a.id.clone(), a.key.clone(), opts))
     }
     /// Access time picked on a card: 8 h for a handoff, 1 h for a key request.
     pub fn access_of(&self, a: &Ask) -> u16 {
@@ -1201,6 +1216,16 @@ impl State {
 
     /// Run an action and arm its timers.
     pub fn run(&mut self, act: Act, tx: &mut Tx) {
+        let now = tx.clock();
+        if let Act::Choose(id, _) | Act::Tick(id, _) | Act::TickKey(id, _) | Act::Dismiss(id) = &act
+            && now < self.settled
+            && self.ask(id).is_some()
+        {
+            return;
+        }
+        // Whoever walks to a question with J and K has chosen it.
+        let walked = matches!(act, Act::Item(_));
+        let card = self.card();
         if let Act::CopyLink(id) = &act {
             let draft = self.db.issue(id).is_some_and(|i| i.draft);
             tx.copy(format!(
@@ -1236,6 +1261,9 @@ impl State {
             _ => None,
         };
         self.apply(act);
+        if self.card() != card {
+            self.settled = if walked { now } else { now + SETTLE };
+        }
         let field = self.field();
         if confirm {
             tx.focus_when_shown("keep", true);
@@ -1291,6 +1319,7 @@ impl State {
         for (_, t) in Vec::<(f64, Timer)>::from_iter(due as Vec<_>) {
             changed |= self.fire(t);
         }
+        let card = self.card();
         let mut news = vec![];
         if let Some(live) = &mut self.live {
             news = live.drain();
@@ -1384,6 +1413,9 @@ impl State {
             }
         }
         self.offer_conflict();
+        if self.card() != card {
+            self.settled = now + SETTLE;
+        }
         self.arm(tx);
         changed
     }

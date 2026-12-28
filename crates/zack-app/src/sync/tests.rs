@@ -812,6 +812,58 @@ fn the_client_follows_no_redirect_and_downgrades_nothing() {
     assert!(fake.lock().unwrap().seen.is_empty());
 }
 
+#[test]
+fn a_question_that_sync_brings_into_sight_waits_before_it_takes_an_answer() {
+    let (tx, _cmds) = chan::unbounded_channel();
+    let (news, rx) = mpsc::channel();
+    let handle = Handle {
+        origin: "https://zack.test".into(),
+        bound: false,
+        legacy: vec![],
+        tx,
+        rx,
+        sent: 0,
+        reported_stop: false,
+    };
+    let env = rune::Env::new(true, 1.0);
+    let mut ui = rune::Runtime::new(
+        State::live(handle),
+        crate::views::view,
+        (1440.0, 900.0),
+        env,
+    );
+    let show = |ui: &mut Window, db: Db| {
+        news.send((u64::MAX, News::Db(Box::new(db)))).unwrap();
+        ui.update(|s, tx| {
+            s.poll(tx.clock(), tx);
+        });
+    };
+    let choose = |ui: &mut Window, id: &str| {
+        ui.update(|s, tx| s.run(Act::Choose(id.into(), 0), tx));
+        ui.state.ask(id).is_none()
+    };
+    let mut db = crate::demo::db();
+    show(&mut ui, db.clone());
+    ui.frame(1.0);
+
+    // Somebody else answered the first question, and the second one moves up under the finger.
+    db.inbox.remove(0);
+    show(&mut ui, db.clone());
+    assert_eq!(ui.state.item.as_deref(), Some("i2"));
+    assert!(!choose(&mut ui, "i2"));
+    ui.frame(0.5);
+
+    // Same question, other choices: what was read no longer holds.
+    db.inbox[0].opts[0].label = "Delete them".into();
+    show(&mut ui, db.clone());
+    assert!(!choose(&mut ui, "i2"));
+    ui.frame(0.5);
+
+    // The same rows again change nothing.
+    show(&mut ui, db);
+    assert!(choose(&mut ui, "i2"));
+}
+
 // ── Whom the server says we are ────────────────────────────────────────────
 
 fn edit(title: &str) -> Value {

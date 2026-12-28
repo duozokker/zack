@@ -46,6 +46,11 @@ fn digit(k: &K) -> Option<usize> {
 /// `on_key_capture`: true means the key is used up.
 pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     let k = key(e);
+    // A held key may move and type, never act: Enter would answer one question after the other.
+    let moves = step(&k) != 0 || matches!(k, K::Left | K::Right | K::Tab | K::Other);
+    if tx.key_repeat() && !tx.text_focused() && !moves {
+        return true;
+    }
     let mut go = |s: &mut State, a: Act| {
         s.pointer = false;
         tx.instant();
