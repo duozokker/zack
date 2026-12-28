@@ -77,6 +77,25 @@ jobs:
         run: cargo test --locked --workspace --no-fail-fast -- --test-threads=4
         env:
           DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
+      # The programs just built, in the schema the tests left: two agents work through every case.
+      - name: Two agents in the lab
+        timeout-minutes: 3
+        env:
+          DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
+        run: |
+          lab=$RUNNER_TEMP/lab
+          trap 'scripts/lab-env.sh stop "$lab"' EXIT
+          for step in start probe verify; do
+            scripts/lab-env.sh $step "$lab" > "$RUNNER_TEMP/$step.txt" 2>&1 || {
+              cat "$RUNNER_TEMP/$step.txt"
+              echo "::error title=lab-env.sh $step::$(grep -A1 -E '^(FAIL|lab-env:)' "$RUNNER_TEMP/$step.txt" | tr -s '\n ' ' ')"
+              exit 1
+            }
+          done
+          cat "$RUNNER_TEMP/verify.txt"
+      - run: cargo test --locked -p zack-cli --features migration
+        env:
+          DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
       # Whoever tries out a branch takes the programs this job tested instead of building them again.
       # That is a service, so its failure never decides about the pull request.
       - name: Collect the programs
