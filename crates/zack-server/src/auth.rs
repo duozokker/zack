@@ -8,6 +8,7 @@
 use crate::{
     App, AppRef, Problem, db, fields, is_json, is_loopback, json,
     keys::{b64, random, same, sha256, unb64},
+    mail::{self, Mail},
     nearest, not_json, peer_ip,
     private::Owner,
     read, text,
@@ -671,7 +672,7 @@ pub(crate) fn throttle(app: &App, parts: &Parts, what: &str, max: u32) -> Result
 
 // Email sign-in
 
-fn address(email: &str) -> Result<String, ErrorCode> {
+pub(crate) fn address(email: &str) -> Result<String, ErrorCode> {
     let email = email.trim().to_lowercase();
     let valid = email.len() <= 254
         && !email.chars().any(|c| c.is_whitespace() || c.is_control())
@@ -708,12 +709,7 @@ pub(crate) async fn start_login(
         }
     }
     let console = app.core.dev_mode && is_loopback(&app.core.public_origin);
-    let mailer = app
-        .config
-        .resend_api_key
-        .clone()
-        .zip(app.config.mail_from.clone());
-    if !console && mailer.is_none() {
+    if !console && !mail::ready(app) {
         tracing::error!("sign-in mail needs RESEND_API_KEY and RESEND_FROM");
         return Err(ErrorCode::Unavailable);
     }
@@ -781,43 +777,15 @@ pub(crate) async fn start_login(
         }
         return Ok(id);
     }
-    // Sent in the background. Waiting here would reveal who is a member.
-    if let Some((key, from)) = mailer {
-        tokio::spawn(send_code(key, from, email, code, link, id));
-    }
-    Ok(id)
-}
-async fn send_code(
-    key: String,
-    from: String,
-    to: String,
-    code: String,
-    link: Option<String>,
-    id: Id,
-) {
-    let link = link.map_or(String::new(), |l| {
-        format!("\n\nOr open this link once:\n{l}")
-    });
-    let body = serde_json::json!({
-        "from": from, "to": [to], "subject": format!("{code} is your Zack code"),
-        "text": format!("Your Zack sign-in code is {code}. It works once, for 10 minutes.{link}\n\nIf you did not ask for it, ignore this mail."),
-    });
-    let sent = async {
-        reqwest::Client::builder()
-            .timeout(Duration::from_secs(15))
-            .build()?
-            .post("https://api.resend.com/emails")
-            .bearer_auth(key)
-            .header("Idempotency-Key", id.to_string())
-            .json(&body)
-            .send()
-            .await?
-            .error_for_status()
+    let code_mail = Mail {
+        subject: &format!("{code} is your Zack code"),
+        title: &code,
+        line: "Your code for Zack. It works once, for 10 minutes. Not you? Ignore this mail.",
+        button: "Sign in",
+        link: link.as_deref().unwrap_or(&app.core.public_origin),
     };
-    if let Err(error) = sent.await {
-        let error = error.without_url();
-        tracing::error!(%error, challenge = %id, "sign-in mail failed");
-    }
+    mail::send(app, id, &email, &code_mail);
+    Ok(id)
 }
 
 /// The person behind an address, or the first person of an empty development
@@ -1073,7 +1041,7 @@ pub(crate) fn handle(name: &str) -> String {
     }
 }
 
-async fn open_browser_session(
+pub(crate) async fn open_browser_session(
     app: &App,
     parts: &Parts,
     tx: &mut Tx<'_>,

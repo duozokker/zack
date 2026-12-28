@@ -214,6 +214,7 @@ pub(super) async fn home(State(app): AppRef, request: Request) -> Response {
                 Ok(page(200, "Signed in as you", &body))
             }
             Some(caller) => overview(&app, &caller).await,
+            None if crate::people::waiting(&app).await? => Ok(people::nobody_yet()),
             None => Ok(front("/").show(&app, &parts, 200, None)),
         }
     };
@@ -263,7 +264,7 @@ async fn overview(app: &App, caller: &Caller) -> Result<Response, ErrorCode> {
     let computers = computers(app, &mut tx, caller, 5_000).await?;
     drop(tx);
     let main = format!(
-        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/agents\">Agents</a><a href=\"/slack\">Slack</a><form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
+        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/people\">People</a><a href=\"/agents\">Agents</a><a href=\"/slack\">Slack</a><form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
 <section class=\"card\"><h1>Needs you</h1>{needs}</section>
 <section class=\"card\"><h2>Open issues</h2>{issues}</section>
 <section class=\"card\"><h2>Wiki</h2>{pages}</section>

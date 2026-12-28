@@ -765,7 +765,7 @@ async fn proven(
 
 /// Always before a token family. A reconnect holds the workspace while it ends the
 /// connection it replaces, so the other order can deadlock with it.
-async fn lock_workspace(tx: &mut Tx<'_>, workspace: Id) -> Result<(), ErrorCode> {
+pub(crate) async fn lock_workspace(tx: &mut Tx<'_>, workspace: Id) -> Result<(), ErrorCode> {
     sqlx::query("SELECT id FROM workspaces WHERE id=$1 FOR UPDATE")
         .bind(workspace)
         .execute(&mut **tx)
@@ -911,7 +911,7 @@ async fn finish(app: &App, mut tx: Tx<'_>, family: &Family, op: &str) -> Result<
     app.core.publish_hint(hint);
     Ok(())
 }
-async fn end_connection(
+pub(crate) async fn end_connection(
     tx: &mut Tx<'_>,
     workspace: Id,
     family: Id,
@@ -1001,7 +1001,7 @@ pub(crate) async fn record(
 }
 impl App {
     /// Drops private memory of a connection that lost access.
-    fn forget(&self, connection: Id) {
+    pub(crate) fn forget(&self, connection: Id) {
         self.mcp.forget_connection(connection);
     }
 }

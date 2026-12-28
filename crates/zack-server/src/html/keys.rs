@@ -4,6 +4,7 @@
 use super::*;
 use std::collections::{HashMap, HashSet};
 use zack_proto::{KeyCollectionInput, KeyName, KeySetInput};
+use zack_vault::store::MAY_CHANGE;
 
 const PATH: &str = "/keys";
 const COLLECTIONS: &str = "/keys/collections";
@@ -164,8 +165,8 @@ async fn version(app: &App, caller: &Caller, key: &KeyName) -> Result<Option<i64
     .map_err(db)
 }
 
-/// A collection this person decides about: their own, or one without an active person for an
-/// owner of the workspace. The vault holds the same rule.
+/// A collection this person decides about, by the rule of the vault: their own, or one they may
+/// take over.
 struct Mine {
     id: Id,
     rev: i64,
@@ -178,14 +179,11 @@ struct Mine {
 async fn mine(app: &App, caller: &Caller, first: &str) -> Result<Vec<Mine>, ErrorCode> {
     let p = caller.principal;
     let mut tx = app.scoped(p.workspace, p.actor).await?;
-    let rows = sqlx::query(
+    let rows = sqlx::query(&format!(
         "SELECT id,rev,slug,purpose,visible_to,writers,approvers FROM key_collections c
-         WHERE workspace_id=$1 AND archived_at IS NULL AND (owner_id=$2
-           OR EXISTS(SELECT FROM actors me WHERE me.workspace_id=$1 AND me.id=$2 AND me.role='owner')
-             AND NOT EXISTS(SELECT FROM actors o WHERE o.workspace_id=$1 AND o.id=c.owner_id
-               AND o.kind='human' AND o.enabled AND o.archived_at IS NULL))
-         ORDER BY slug<>$3,slug LIMIT 100",
-    )
+         WHERE workspace_id=$1 AND archived_at IS NULL AND {MAY_CHANGE}
+         ORDER BY slug<>$3,slug LIMIT 100"
+    ))
     .bind(p.workspace)
     .bind(p.actor)
     .bind(first)

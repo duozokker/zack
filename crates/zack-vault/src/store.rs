@@ -201,6 +201,23 @@ pub async fn get(
     meta(&row)
 }
 
+/// Whether the person `$2` decides about the collection `c` of the workspace `$1`, for every query
+/// that has to know. The one it belongs to does: its owner, or whose agent owns it.
+///
+/// Once that person is gone, somebody who approves its keys may take it over, and somebody who
+/// only writes may do so when nobody is left who approves. So nobody gets more than they had. To
+/// own the workspace is no reason, and one without such a person stays closed.
+pub const MAY_CHANGE: &str = "coalesce((SELECT CASE WHEN p.id IS NOT NULL THEN p.id=$2
+      ELSE EXISTS(SELECT FROM actors me WHERE me.workspace_id=$1 AND me.id=$2 AND me.kind='human'
+          AND me.enabled AND me.archived_at IS NULL)
+        AND ($2=ANY(c.approvers) OR $2=ANY(c.writers) AND NOT EXISTS(SELECT FROM actors a
+          WHERE a.workspace_id=$1 AND a.id=ANY(c.approvers) AND a.kind='human' AND a.enabled
+            AND a.archived_at IS NULL)) END
+    FROM actors o LEFT JOIN actors p ON p.workspace_id=o.workspace_id
+      AND p.id=CASE WHEN o.kind='human' THEN o.id ELSE o.owner_id END
+      AND p.kind='human' AND p.enabled AND p.archived_at IS NULL
+    WHERE o.workspace_id=$1 AND o.id=c.owner_id),false)";
+
 /// Makes a collection or changes who may do what with its keys.
 ///
 /// A collection belongs to a person, and only a person decides about it. An agent may make one
@@ -251,22 +268,18 @@ pub async fn collection(
     let removed = if input.expected == Rev::ZERO {
         Vec::new()
     } else {
-        let row = sqlx::query(
-            "SELECT owner_id,slug,rev,owner_id||visible_to||writers||approvers AS members,
-              EXISTS(SELECT FROM actors a WHERE a.workspace_id=c.workspace_id AND a.id=c.owner_id
-                AND a.kind='human' AND a.enabled AND a.archived_at IS NULL) AS owned
-            FROM key_collections c WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL FOR
-                UPDATE",
-        )
+        let row = sqlx::query(&format!(
+            "SELECT slug,rev,owner_id||visible_to||writers||approvers AS members,{MAY_CHANGE} AS decides
+            FROM key_collections c WHERE workspace_id=$1 AND id=$3 AND archived_at IS NULL FOR UPDATE"
+        ))
         .bind(auth.workspace)
+        .bind(auth.actor)
         .bind(input.id)
         .fetch_optional(&mut **tx)
         .await
         .map_err(db)?
         .ok_or(NotFound)?;
-        // Without a person who owns it, an owner of the workspace takes it over.
-        let orphan = !row.get::<bool, _>("owned");
-        if row.get::<Id, _>("owner_id") != auth.actor && !(orphan && caller.owner) {
+        if !row.get::<bool, _>("decides") {
             return Err(Forbidden);
         }
         if row.get::<i64, _>("rev") != input.expected.get() {
