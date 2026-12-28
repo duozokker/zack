@@ -342,7 +342,7 @@ Keep v1 stopped, with its database and volume, for at least 30 days. Then take a
 
 ## Desktop and CLI releases
 
-A tag `v2-desktop-<version>` that matches the workspace version runs [desktop-release.yml](../.github/workflows/desktop-release.yml) and opens a **draft** prerelease on GitHub. A person publishes it. The workflow has no access to the v1 R2 bucket, and v1 apps read another feed with another key.
+A tag `v2-desktop-<version>` that matches the workspace version runs [desktop-release.yml](../.github/workflows/desktop-release.yml) and opens a **draft** release on GitHub. A person publishes it, and that makes it the latest one. The workflow has no access to the v1 R2 bucket, and v1 apps read another feed with another key.
 
 | File | Content |
 |---|---|
@@ -354,6 +354,7 @@ A tag `v2-desktop-<version>` that matches the workspace version runs [desktop-re
 | `Zack-windows-x64.zip` | The same files, for updates |
 | `Zack-linux-x64.tar.zst`, `latest.json` | For the updater only |
 | `zack-<target>` | The bare command, which `/install.sh` uses on a Linux machine without a screen. For Windows it ends in `.exe` |
+| `install.sh`, `install.ps1` | The scripts that a server gives out, without the address of one. The app asks for it on its first screen. Only in a release that is signed |
 | `SHA256SUMS` | Checksums of all of them |
 | `SHA256SUMS.sig`, `SHA256SUMS.sshsig` | Their Ed25519 signature when the key is set, for OpenSSL 3 and for `ssh-keygen`, because a stock Mac and Windows have no OpenSSL that knows Ed25519 |
 

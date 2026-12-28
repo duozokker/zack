@@ -2504,6 +2504,7 @@ fn script(app: &App, text: &str) -> String {
     text.replace("@BASE@", &base)
         .replace("@KEY@", &key)
         .replace("@SSH_KEY@", &ssh_key(&key).unwrap_or_default())
+        .replace("@FROM@", &app.core.public_origin)
         .replace("@ORIGIN@", &app.core.public_origin)
 }
 

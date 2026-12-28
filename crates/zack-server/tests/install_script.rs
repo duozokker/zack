@@ -106,6 +106,7 @@ fi"#;
             .replace("@BASE@", "https://release.example")
             .replace("@KEY@", pem.trim_end())
             .replace("@SSH_KEY@", &format!("ssh-ed25519 {ssh}"))
+            .replace("@FROM@", "https://zack.example")
             .replace("@ORIGIN@", "https://zack.example");
         fs::write(&lab.script, text).unwrap();
         lab
@@ -206,6 +207,38 @@ fn the_new_command_installs_and_connects_and_the_app_opens() {
     let install = setup(&lab, "new/Zack.app", ".zprofile");
     let open = format!("open -a {}/apps/Zack.app", lab.dir.display());
     assert_eq!(calls(&lab), ["zack --version", &install, CONNECT, &open]);
+}
+/// The scripts beside the files of a release know no server, so the app asks for one.
+#[test]
+fn without_a_server_the_app_opens_and_nobody_signs_in() {
+    let lab = Lab::new("Linux");
+    let fill = format!("'{ROOT}/scripts/desktop/release-scripts.py'");
+    sh(
+        &lab.dir,
+        &format!(
+            "openssl pkey -in key.pem -pubout >key.pub
+             python3 {fill} https://release.example https://newest.example key.pub ."
+        ),
+    );
+    let install = |from| {
+        let all = setup(&lab, from, ".profile");
+        all.replace(" --origin https://zack.example", "")
+    };
+    lab.ok(&[], &SCREEN);
+    let app = format!("nohup {}/home/.local/bin/zack-app", lab.dir.display());
+    assert_eq!(calls(&lab), ["zack --version", &install("Zack"), &app]);
+
+    let said = lab.ok(&[], &[("SSH_CONNECTION", "1 2 3 4")]);
+    assert!(said.contains("zack connect --url"), "{said}");
+    let command = install("zack-x86_64-unknown-linux-gnu");
+    assert_eq!(calls(&lab), ["zack --version", &command]);
+
+    for name in ["install.sh", "install.ps1"] {
+        let text = fs::read_to_string(lab.dir.join(name)).unwrap();
+        assert!(text.contains(&format!("https://newest.example/{name} |")));
+        let marks = ["@BASE@", "@FROM@", "@KEY@", "@SSH_KEY@", "@ORIGIN@"];
+        assert!(!marks.iter().any(|mark| text.contains(mark)), "{name}");
+    }
 }
 #[test]
 fn linux_on_arm_gets_the_command_also_with_a_screen() {

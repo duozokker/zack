@@ -1,6 +1,8 @@
-# Installs Zack for this user and signs in. Running it again updates in place.
-#   irm @ORIGIN@/install.ps1 | iex
-#   & ([scriptblock]::Create((irm @ORIGIN@/install.ps1))) -Uninstall
+# Installs Zack for this user, signs in and opens it. Running it again updates in place.
+#   irm @FROM@/install.ps1 | iex
+#   & ([scriptblock]::Create((irm @FROM@/install.ps1))) -Uninstall
+# A server gives it out, and it lies beside the files of a release. From there it knows no server,
+# and the app asks for one.
 # Nothing is installed unless the checksum list carries a valid signature of the pinned key.
 # It needs no administrator and works in Windows PowerShell 5.1 and in PowerShell 7.
 param([switch]$Uninstall)
@@ -35,7 +37,7 @@ param([switch]$Uninstall)
       $why = $_.Exception.GetBaseException()
       # Smart App Control, a rule of a company, the virus scanner.
       if ($why.NativeErrorCode -notin 4551, 1260, 225) { throw }
-      throw "Windows does not let Zack run: $($why.Message.TrimEnd('.')). Zack has no certificate for Windows yet. Until then, use it in the browser: $Origin"
+      throw "Windows does not let Zack run: $($why.Message.TrimEnd('.')). Zack has no certificate for Windows yet.$(if ($Origin) { " Until then, use it in the browser: $Origin" })"
     }
     if ($Quiet) {
       $out, $err = $run.StandardOutput.ReadToEndAsync(), $run.StandardError.ReadToEndAsync()
@@ -82,8 +84,8 @@ param([switch]$Uninstall)
 
   function Install-Zack {
     if (-not ($Base -and $SshKey)) { throw "this server has no signed release yet. See $Origin/setup.md" }
-    if ($env:OS -ne 'Windows_NT') { throw "this command is for Windows. See $Origin/download" }
-    if (-not [Environment]::Is64BitOperatingSystem) { throw "there is no build for 32-bit Windows. See $Origin/download" }
+    if ($env:OS -ne 'Windows_NT') { throw 'this command is for Windows' }
+    if (-not [Environment]::Is64BitOperatingSystem) { throw 'there is no build for 32-bit Windows' }
     # An older Windows PowerShell asks for TLS 1.0 only.
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
     Get-Release $Setup
@@ -92,12 +94,12 @@ param([switch]$Uninstall)
     if ($new.Failed) { throw "the installer ended with an error, so nothing was installed. $($new.Said -replace '^zack-app: ')" }
     $at = Get-Place
     if (-not $at) { throw 'the installer ended, but the app is not there. Run this again' }
-    if ((Invoke-Program "$at\zack.exe" "setup install `"$at`" --origin $Origin").Failed) {
-      throw 'Zack is installed, but does not know its server yet. See above, then run this again'
+    if ((Invoke-Program "$at\zack.exe" "setup install `"$at`"$(if ($Origin) { " --origin $Origin" })").Failed) {
+      throw 'Zack is installed, but not everything is in its place yet. See above, then run this again'
     }
     # Only for people who install for somebody else, and for tests.
     if ($env:ZACK_NO_CONNECT) { return }
-    $connected = Invoke-Program "$at\zack.exe" "connect --url $Origin"
+    $connected = if ($Origin) { Invoke-Program "$at\zack.exe" "connect --url $Origin" }
     # Over SSH nobody sees a window.
     if (-not $env:SSH_CONNECTION) { Start-Process "$at\zack-app.exe" -WorkingDirectory $env:USERPROFILE }
     if ($connected.Failed) { throw 'Zack is installed, but this computer is not connected yet. See above, then run this again' }

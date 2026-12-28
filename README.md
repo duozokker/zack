@@ -6,6 +6,22 @@ One workspace for people and AI agents: issues, wiki, facts, handoffs and keys. 
 - **Keys never enter a chat.** A handoff can ask for keys. Releasing it grants them to one installation, for 15 minutes to 24 hours, in the same transaction.
 - **Every fact has a source.** Agents propose, people accept, and nothing is overwritten without a trace.
 
+## Install the app
+
+On a Mac or Linux, in a terminal:
+
+```sh
+curl -fsSL https://github.com/duozokker/zack/releases/latest/download/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/duozokker/zack/releases/latest/download/install.ps1 | iex
+```
+
+It checks the signature, installs Zack for your user and opens it. Look around with sample data, or enter the address of your server.
+
 ## Quickstart
 
 You need Docker, and Rust 1.100.1 for the command line and the app.

@@ -4136,6 +4136,10 @@ async fn the_command_notes_its_server_and_forgets_it() {
     fs::create_dir(&folder).unwrap();
     let app = bench.home.write("Zack/zack-app.exe", "the app");
     let install = ["setup", "install", folder.to_str().unwrap()];
+    // From the release itself nobody knows a server.
+    let output = run(&install).await;
+    assert!(output.status.success(), "{}", err(&output));
+    assert!(root.join("receipt.json").exists() && !root.join("server").exists());
     for _ in 0..2 {
         let output = run(&[&install[..], &["--origin", origin]].concat()).await;
         assert!(output.status.success(), "{}", err(&output));

@@ -128,11 +128,16 @@ def publish(work, packages, cli):
     tls.load_cert_chain(work / "tls.pem", work / "tls.key")
     files.socket = tls.wrap_socket(files.socket, server_side=True)
     threading.Thread(target=files.serve_forever, daemon=True).start()
-    return f"https://localhost:{files.server_address[1]}", sh("openssl", "pkey", "-in", key, "-pubout")
+    address, public = f"https://localhost:{files.server_address[1]}", sh("openssl", "pkey", "-in", key, "-pubout")
+    (work / "release.pub").write_text(public)
+    # As the release workflow does it, for people without a server.
+    sh(sys.executable, REPO / "scripts/desktop/release-scripts.py", address, address, work / "release.pub", release)
+    return address, public
 
 
 class Website:
     def __init__(self, work, server, base, key):
+        self.release = base
         self.log, self.cookie, workspace = work / "server.log", "", str(uuid.uuid4())
         db = os.environ["DATABASE_URL"]
         role = db + ("&" if "?" in db else "?") + "options[role]=zack_runtime"
@@ -362,6 +367,24 @@ def line(site, work, *args, good=True):
     return text, asked
 
 
+def without_a_server(site, work, before):
+    """The line from the front page of the project. The app asks for a server on its first screen."""
+    def go(*args):
+        command = f"curl -fsSL {site.release}/install.sh | sh -s -- {' '.join(args)}"
+        print(f"\n$ {command}", flush=True)
+        done = run("sh", "-c", command, env=person(CURL_CA_BUNDLE=str(work / "tls.pem")))
+        print(done.stdout + done.stderr, flush=True)
+        check(done.returncode == 0, f"the line without a server ends well (status {done.returncode})")
+    go()
+    app_runs("opened by the line without a server")
+    check(not (ROOT / "server").exists() and not (ROOT / "default-profile").exists(), "nobody is signed in anywhere")
+    go()
+    quit_app()
+    go("--uninstall")
+    left = differ(before, tree())
+    check(not left, f"everything is as it was before{left}")
+
+
 def over_ssh(site, work, cli):
     """The person sits at another computer, so nothing listens on this one. In a home of its own."""
     home = work / "far"
@@ -507,6 +530,7 @@ def prove(work, packages, server, cli):
         soon("the listener is gone", gone)
         check(not programs("zack"), "no listener runs any more")
         check(run(*SHELL, "command -v zack", env=person()).returncode != 0, "a new terminal knows no zack")
+        without_a_server(site, work, before)
     except BaseException:
         print(f"\nThe server said last:\n{quiet(site.log.read_text())[-3000:]}")
         raise

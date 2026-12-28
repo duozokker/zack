@@ -41,9 +41,9 @@ pub struct Install {
     from: PathBuf,
     #[command(flatten)]
     places: Places,
-    /// The server this release came from.
+    /// The server this release came from. Without one, the app asks for it on its first screen.
     #[arg(long)]
-    origin: String,
+    origin: Option<String>,
 }
 /// Where the installer puts what it installs. The setup program for Windows does that itself.
 #[derive(Args)]
@@ -146,7 +146,7 @@ async fn install(store: &Store, home: &Path, new: &Install) -> Result<()> {
 fn place(receipt: &Receipt, store: &Store, home: &Path, new: &Install) -> Result<()> {
     receipt.clear()?;
     if cfg!(windows) {
-        return remember(receipt, store, &new.origin);
+        return remember(receipt, store, new.origin.as_deref());
     }
     let bundle = new.from.extension().is_some_and(|x| x == "app");
     let command = new.places.bin.join("zack");
@@ -198,7 +198,7 @@ fn place(receipt: &Receipt, store: &Store, home: &Path, new: &Install) -> Result
         commands::print_line(&format!("Installed {}", command.display()))?;
     }
     on_path(receipt, &new.places.shell, &new.places.bin)?;
-    remember(receipt, store, &new.origin)
+    remember(receipt, store, new.origin.as_deref())
 }
 fn place_viewer(receipt: &Receipt, home: &Path, viewer: &Viewer, from: &Path) -> Result<()> {
     // `LINUX_AROUND` itself is the app's own.
@@ -483,7 +483,10 @@ fn take_line(
     receipt.note(|list| list.lines.remove(shell))
 }
 /// The app and the command sign in at the server they came from.
-fn remember(receipt: &Receipt, store: &Store, origin: &str) -> Result<()> {
+fn remember(receipt: &Receipt, store: &Store, origin: Option<&str>) -> Result<()> {
+    let Some(origin) = origin else {
+        return Ok(());
+    };
     let path = store.root().join(connect::SERVER_FILE);
     let text = format!("{origin}\n");
     match receipt.place(What::Server, &path, text.as_bytes(), 0o600) {

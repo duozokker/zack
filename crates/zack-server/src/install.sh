@@ -1,13 +1,16 @@
 #!/bin/sh
-# Installs Zack for this user and signs in. Running it again updates in place.
-#   curl -fsSL @ORIGIN@/install.sh | sh
-#   curl -fsSL @ORIGIN@/install.sh | sh -s -- --uninstall
+# Installs Zack for this user, signs in and opens it. Running it again updates in place.
+#   curl -fsSL @FROM@/install.sh | sh
+#   curl -fsSL @FROM@/install.sh | sh -s -- --uninstall
+# A server gives it out, and it lies beside the files of a release. From there it knows no server,
+# and the app asks for one.
 # Nothing is installed unless the checksum list carries a valid signature of the pinned key.
 set -eu
 
 BASE='@BASE@'
 KEY='@KEY@'
 SSH_KEY='@SSH_KEY@'
+FROM='@FROM@'
 ORIGIN='@ORIGIN@'
 BIN="${ZACK_BIN_DIR:-$HOME/.local/bin}"
 APPS="${ZACK_APPS_DIR:-/Applications}"
@@ -21,7 +24,7 @@ platform() {
   case "$(uname -s)" in
     Darwin) os=apple-darwin ;;
     Linux) os=unknown-linux-gnu ;;
-    *) fail "this command is for Mac and Linux. On Windows, open PowerShell and run: irm $ORIGIN/install.ps1 | iex" ;;
+    *) fail "this command is for Mac and Linux. On Windows, open PowerShell and run: irm $FROM/install.ps1 | iex" ;;
   esac
   arch=$(uname -m)
   # A terminal under Rosetta calls an Apple silicon Mac x86_64.
@@ -29,7 +32,7 @@ platform() {
   case "$arch" in
     arm64 | aarch64) arch=aarch64 ;;
     x86_64 | amd64) arch=x86_64 ;;
-    *) fail "there is no build for $arch yet. See $ORIGIN/download" ;;
+    *) fail "there is no build for $arch yet" ;;
   esac
   # A person sits at this computer, so the app makes sense.
   screen=
@@ -80,7 +83,7 @@ download() {
 install() {
   "$1" --version >/dev/null 2>&1 ||
     fail "the download does not run in $tmp. Set TMPDIR to a folder where programs may run, then run this again"
-  "$1" setup install "$2" --bin "$BIN" --apps "$APPS" --shell "$profile" --origin "$ORIGIN" </dev/null || exit 1
+  "$1" setup install "$2" --bin "$BIN" --apps "$APPS" --shell "$profile" ${ORIGIN:+--origin "$ORIGIN"} </dev/null || exit 1
 }
 install_mac() {
   download Zack-macos.zip
@@ -191,7 +194,8 @@ main() {
   if [ "$os" = apple-darwin ]; then install_mac; else install_linux; fi
   # Only for people who install for somebody else, and for tests.
   [ -z "${ZACK_NO_CONNECT:-}" ] || exit 0
-  "$BIN/zack" connect --url "$ORIGIN" || failed=1
+  if [ -n "$ORIGIN" ]; then "$BIN/zack" connect --url "$ORIGIN" || failed=1
+  elif [ -z "$screen" ]; then say 'Connect this computer: zack connect --url <the address of your Zack server>'; fi
   if [ -n "$screen" ]; then open_app; fi
   [ -z "${failed:-}" ] || exit 1
 }
