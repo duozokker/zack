@@ -156,7 +156,7 @@ fn roadmap(s: &State) -> El {
 
     let title = |w: f32, l: &str| {
         let name = format!("head-{}", l.to_lowercase().replace(' ', "-"));
-        txt(l, META, t.ink3).w(w).test_id(&name)
+        txt(l, META, t.ink3).w(w).test_id(name)
     };
     let names = col()
         .child(

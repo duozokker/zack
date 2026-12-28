@@ -504,7 +504,7 @@ fn facts(s: &State, a: &Ask, tight: bool) -> El {
                     .child(txt(k, BODY, t.ink3).test_id(".label")),
             );
             let e = e.child(v.grow(1.0).min_w(0.0));
-            let e = e.test_id(&format!("facts-{}", k.to_lowercase()));
+            let e = e.test_id(format!("facts-{}", k.to_lowercase()));
             if n > 0 {
                 e.border_sides([1.0, 0.0, 0.0, 0.0], t.line)
             } else {

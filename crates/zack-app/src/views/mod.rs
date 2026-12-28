@@ -227,7 +227,7 @@ fn nav(s: &State, i: &'static Icon, name: &str, keys: &str, active: bool, act: A
             .on_press(on(act)),
         t,
     )
-    .test_id(&format!("nav-{}", name.to_lowercase().replace(' ', "-")))
+    .test_id(format!("nav-{}", name.to_lowercase().replace(' ', "-")))
 }
 
 fn sidebar(s: &State) -> El {

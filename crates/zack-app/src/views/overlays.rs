@@ -513,7 +513,7 @@ fn prop(s: &State, p: Prop, g: El, l: &str) -> El {
     let e = e
         .child(g)
         .child(txt(l, META_M, t.ink2).test_id(".label"))
-        .test_id(&format!("new-{}", format!("{p:?}").to_lowercase()))
+        .test_id(format!("new-{}", format!("{p:?}").to_lowercase()))
         .key(format!("new-{p:?}"))
         .role("button")
         .label(format!("{p:?}: {l}"));

@@ -531,7 +531,7 @@ fn capsule(s: &State) -> El {
     let b = |l: &str, p: Prop| {
         button(t, Kind::Quiet, None, l, "", Act::BulkMenu(p))
             .key(format!("bulk-{p:?}"))
-            .test_id(&format!("bulk-{}", format!("{p:?}").to_lowercase()))
+            .test_id(format!("bulk-{}", format!("{p:?}").to_lowercase()))
     };
     let bar = row()
         .key("capsule")

@@ -443,7 +443,7 @@ fn detail(
         .child(
             txt(name, META.lh(20.0), t.ink3)
                 .w(72.0)
-                .test_id(&format!("{key}-label")),
+                .test_id(format!("{key}-label")),
         )
         .child(input.grow(1.0).min_w(0.0))
 }

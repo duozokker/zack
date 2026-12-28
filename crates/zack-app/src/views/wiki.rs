@@ -231,7 +231,7 @@ fn editable(s: &State, e: El, n: usize, label: &str) -> El {
     e.cursor(rune::Cursor::Text)
         .radius(4.0)
         .role("button")
-        .test_id(&format!("block-{}", label.replace(' ', "-")))
+        .test_id(format!("block-{}", label.replace(' ', "-")))
         .label(format!("Edit {label}"))
         .key(format!("block-{}-{n}", s.page))
         .on_press(on(Act::Edit(n)))

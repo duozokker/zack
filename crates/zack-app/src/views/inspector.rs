@@ -243,7 +243,7 @@ pub(super) fn prop_chip(s: &State, key: String, name: String, g: El, l: &str, ac
         .hover_fill(t.hover)
         .child(g)
         .child(txt(l, META_M, t.ink2).test_id(".label"))
-        .test_id(&key.to_lowercase());
+        .test_id(key.to_lowercase());
     focusable(e.key(key).role("button").label(name).on_press(on(act)), t)
 }
 
@@ -322,7 +322,7 @@ pub fn stand(s: &State, x: &Stand, full: bool) -> El {
                         .min_w(0.0)
                         .test_id(".text"),
                 )
-                .test_id(&format!("stand-{}", k.to_lowercase()))
+                .test_id(format!("stand-{}", k.to_lowercase()))
         }))
 }
 
