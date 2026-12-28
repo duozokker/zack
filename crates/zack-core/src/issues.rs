@@ -999,7 +999,7 @@ async fn place(tx: &mut Tx<'_>, viewer: &Viewer, i: &mut Issue) -> Result<(), Er
         return Ok(());
     };
     if !wanted.is_finite() || wanted.abs() > FARTHEST {
-        return Err(InvalidInput);
+        return Err(wrong("position"));
     }
     let priority = wire(&i.priority.unwrap_or(Priority::None));
     let (taken, before, after): (bool, Option<f64>, Option<f64>) = sqlx::query_as(
