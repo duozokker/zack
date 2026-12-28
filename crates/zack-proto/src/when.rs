@@ -1,10 +1,14 @@
-//! Reads a day out of a sentence, German and English. The grammar is closed: whatever it does not
-//! know stays text, and a phrase it only half understands is left alone. A missing date is typed
-//! in a second, a wrong one is found too late.
+//! Reads a day out of a sentence, German and English. A day anywhere in a sentence can be
+//! anything, so only a deadline counts:
 //!
-//! Words such as "tomorrow" or "next week" count anywhere. A weekday or a calendar date counts at
-//! the start or the end of the text, and in the middle only after a word such as "by" or "am".
-//! Digits with a point and no full year, as in "1.2.", always need such a word.
+//! - The words of the day end the text, in German a verb may follow ("bis Freitag abschicken"),
+//!   or they start it with a colon ("Morgen: ...").
+//! - A calendar date needs a word such as "by" or "am" in front.
+//! - A weekday on its own follows a word with a small first letter: "report friday", not
+//!   "Mrs Friday".
+//! - What is only half understood is left whole, and questions, ranges and negations have no date.
+//!
+//! A missing date is typed in a second, a wrong one is found too late.
 
 use crate::Date;
 use chrono::{Datelike, Days, Weekday};
@@ -19,64 +23,50 @@ pub struct Found {
     pub rest: String,
 }
 
-/// The last day a text names, never one before `today`.
+/// The day a text is due, never one before `today`.
 pub fn find(text: &str, today: Date) -> Option<Found> {
     let words = words(text);
-    let mut found: Vec<Match> = vec![];
-    let mut i = 0;
-    while i < words.len() {
-        let Some(mut m) = core(&words, i, today) else {
-            i += 1;
-            continue;
-        };
-        i = m.last + 1;
-        m.first = lead(&words, m.first, m.last);
-        m.led = led(&words, m.at);
-        // Two dates side by side are one only if they agree, as in "Friday, 8 Jan".
-        let beside = |p: &Match| {
-            // The dot that ends "9.1." belongs to the date, not to a sentence.
-            let punct = words[p.last].punct.as_str();
-            let joined = matches!(punct, "" | ",") || punct == "." && p.end > words[p.last].end;
-            let next_to = p.last + 1 >= m.first
-                || p.last + 2 == m.first && among(&words[p.last + 1].text, "to - –");
-            // In "Release 1.2 bis Freitag" the first is a version, not another day.
-            let a_number = p.kind == Kind::Point && !p.led && m.first < m.at;
-            next_to && joined && !a_number && !doubtful(&words, p, true)
-        };
-        if found.last().is_some_and(beside)
-            && let Some(p) = found.pop()
-        {
-            let agree = p.day == m.day
-                || m.exact && p.weekday.is_some() && m.day.map(|d| d.weekday()) == p.weekday;
-            if !agree {
-                continue;
-            }
-            m.first = p.first;
-            m.led |= p.led;
-            // A weekday that agrees says as much as "am" does.
-            if m.kind == Kind::Point && p.weekday.is_some() {
-                m.kind = Kind::Named;
-            }
-        }
-        found.push(m);
+    if text.contains(['?', '？']) || negated(&words) || spans(&words) {
+        return None;
     }
-    let stands = |m: &Match| match m.kind {
-        Kind::Soon | Kind::Period => true,
-        Kind::Named => {
-            m.led || m.first == 0 || words[m.last + 1..].iter().all(|w| w.text.is_empty())
-        }
-        Kind::Point => m.led,
+    // What could be read from each place on, with the words that lead up to it.
+    let phrases = || {
+        (0..words.len()).filter_map(|at| {
+            let phrase = phrase(&words, at, today)?;
+            Some(Phrase {
+                first: lead(&words, at),
+                ..phrase
+            })
+        })
     };
-    let m = found
-        .into_iter()
-        .rev()
-        .find(|m| m.day.is_some_and(|d| d >= today) && stands(m) && !doubtful(&words, m, false))?;
-    let range = cut(text, words[m.first].start, m.end);
+    let written = words.iter().rposition(|w| !w.text.is_empty())?;
+    let ends = |p: &Phrase| {
+        let one_more = p.last + 1 == written;
+        p.last >= written
+            || one_more && german(&words[p.first..=p.last]) && verb(text, &words[written])
+    };
+    let opens = |p: &Phrase| p.first == 0 && words[p.last].punct.starts_with(':');
+    // The first place is the longest phrase: a shorter part of a refused one never counts.
+    let taken = |p: Phrase| {
+        let day = p.day.filter(|d| *d >= today)?;
+        meant(text, &words, &p).then_some((p.first, p.end, day))
+    };
+    let (first, end, day) = phrases()
+        .find(ends)
+        .and_then(taken)
+        .or_else(|| phrases().find(opens).and_then(taken))?;
+    let range = cut(text, words[first].start, end);
     Some(Found {
-        day: m.day?,
+        day,
         rest: [&text[..range.start], &text[range.end..]].concat(),
         range,
     })
+}
+
+/// "Friday", or the next one from the weekend on.
+pub fn end_of_week(today: Date) -> Option<Date> {
+    let weekdays = u64::from(today.weekday().num_days_from_monday());
+    after(today, (11 - weekdays) % 7)
 }
 
 struct Word {
@@ -85,34 +75,6 @@ struct Word {
     end: usize,
     text: String,
     punct: String,
-}
-
-struct Match {
-    /// Where the date itself starts, and where the phrase does: "am" before "3. Mai".
-    at: usize,
-    first: usize,
-    last: usize,
-    end: usize,
-    /// None for a date that cannot be meant, such as one that just passed.
-    day: Option<Date>,
-    weekday: Option<Weekday>,
-    /// Written with its day of the month.
-    exact: bool,
-    /// A word such as "by" or "am" stands in front.
-    led: bool,
-    kind: Kind,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
-    /// "today", "next week", "in 3 days".
-    Soon,
-    /// "end of the month".
-    Period,
-    /// A weekday, or a date that says its month or its full year.
-    Named,
-    /// Digits with a point and no full year: a version or a price looks the same.
-    Point,
 }
 
 fn words(text: &str) -> Vec<Word> {
@@ -129,6 +91,30 @@ fn words(text: &str) -> Vec<Word> {
             }
         })
         .collect()
+}
+
+/// The words of a day.
+struct Phrase {
+    /// Where the day itself starts, and where the phrase does: "am" before "3. Mai".
+    at: usize,
+    first: usize,
+    last: usize,
+    end: usize,
+    /// None for a day that cannot be meant, such as one that just passed.
+    day: Option<Date>,
+    kind: Kind,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    /// "today", "next week", "in 3 days".
+    Soon,
+    /// "friday" with nothing that makes it a day: it may be a name.
+    Bare,
+    /// "next friday", "diesen Freitag".
+    Weekday,
+    /// A day of a month.
+    Date,
 }
 
 #[derive(Clone, Copy)]
@@ -178,7 +164,8 @@ const PHRASES: [(&str, Rule); 8] = [
 const NEXT: &str =
     "next nächsten naechsten nächster naechster nächste kommenden kommender this diesen";
 
-fn weekday(word: &str) -> Option<Weekday> {
+/// `short` also takes "fri". "sat" and "sun" are words, so that needs a word asking for a day.
+fn weekday(word: &str, short: bool) -> Option<Weekday> {
     use Weekday::*;
     [
         (Mon, "monday montag"),
@@ -190,7 +177,10 @@ fn weekday(word: &str) -> Option<Weekday> {
         (Sun, "sunday sonntag"),
     ]
     .into_iter()
-    .find_map(|(day, names)| among(word, names).then_some(day))
+    .find_map(|(day, names)| {
+        let shortened = short && word.len() == 3 && names.starts_with(word);
+        (shortened || among(word, names)).then_some(day)
+    })
 }
 
 /// "Friday after next" is left alone, "übernächsten Freitag" is read.
@@ -198,32 +188,8 @@ const AFTER_NEXT: &str = "übernächsten übernächste übernächster übernäch
     uebernaechste uebernaechster uebernaechstes";
 
 /// What may follow a weekday and put it in the week after this one.
-const NEXT_WEEKS: [&str; 8] = [
-    "of next week",
-    "next week",
-    "nächster woche",
-    "nächste woche",
-    "naechster woche",
-    "naechste woche",
-    "kommender woche",
-    "kommende woche",
-];
-
-/// "sat" and "sun" are words, so a short weekday needs a word before it that asks for a day.
-fn short_weekday(word: &str) -> Option<Weekday> {
-    use Weekday::*;
-    [
-        (Mon, "mon"),
-        (Tue, "tue"),
-        (Wed, "wed"),
-        (Thu, "thu"),
-        (Fri, "fri"),
-        (Sat, "sat"),
-        (Sun, "sun"),
-    ]
-    .into_iter()
-    .find_map(|(day, name)| (word == name).then_some(day))
-}
+const NEXT_WEEKS: &str = "of next week|next week|nächster woche|nächste woche|naechster woche|\
+    naechste woche|kommender woche|kommende woche";
 
 const MONTHS: [&str; 12] = [
     "jan january januar jänner",
@@ -300,30 +266,25 @@ fn yearless(today: Date, month: u32, day: u32) -> Option<Date> {
     }
 }
 
-/// The date that starts at word `i`.
-fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
+/// The words of a day that start at word `i`.
+fn phrase(words: &[Word], i: usize, today: Date) -> Option<Phrase> {
     // Word `i + k`, if no punctuation parts it from word `i`.
-    let at = |k: usize| {
+    let word = |k: usize| {
         let joined = words.get(i..i + k)?.iter().all(|w| w.punct.is_empty());
-        words.get(i + k).filter(|_| joined)
+        words.get(i + k).filter(|_| joined).map(|w| w.text.as_str())
     };
-    let word = |k| at(k).map(|w: &Word| w.text.as_str());
     let found = |k: usize, kind, day| {
-        Some(Match {
+        Some(Phrase {
             at: i,
             first: i,
             last: i + k,
             end: words[i + k].end,
             day,
-            weekday: None,
-            exact: false,
-            led: false,
             kind,
         })
     };
-    let exact = |k, day| found(k, Kind::Named, day).map(|m| Match { exact: true, ..m });
     let w = &words[i];
-    let weekdays = today.weekday().num_days_from_monday() as u64;
+    let weekdays = u64::from(today.weekday().num_days_from_monday());
     let next_monday = 7 - weekdays;
 
     let phrases = PHRASES
@@ -337,20 +298,14 @@ fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
         let day = match rule {
             Rule::In(n) => after(today, n),
             Rule::NextWeek => after(today, next_monday),
-            Rule::EndOfWeek => after(today, (11 - weekdays) % 7),
+            Rule::EndOfWeek => end_of_week(today),
             Rule::EndOfNextWeek => after(today, next_monday + 4),
-            Rule::EndOfMonth => {
-                let first = today
-                    .with_day(1)?
-                    .checked_add_months(chrono::Months::new(1))?;
-                first.pred_opt()
-            }
+            Rule::EndOfMonth => today
+                .with_day(1)?
+                .checked_add_months(chrono::Months::new(1))?
+                .pred_opt(),
         };
-        let kind = match rule {
-            Rule::In(_) | Rule::NextWeek => Kind::Soon,
-            Rule::EndOfWeek | Rule::EndOfNextWeek | Rule::EndOfMonth => Kind::Period,
-        };
-        return found(phrase.split(' ').count() - 1, kind, day);
+        return found(phrase.split(' ').count() - 1, Kind::Soon, day);
     }
 
     // "friday", "next fri", "diesen Freitag", "übernächsten Mittwoch"
@@ -360,17 +315,15 @@ fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
     let asked = k == 1
         || i.checked_sub(1)
             .is_some_and(|p| among(&words[p].text, "by due until till bis"));
-    if let Some(on) =
-        word(k).and_then(|t| weekday(t).or_else(|| asked.then(|| short_weekday(t)).flatten()))
-    {
-        let gap = (on.num_days_from_monday() as u64 + 7 - weekdays) % 7;
+    if let Some(on) = word(k).and_then(|t| weekday(t, asked)) {
+        let gap = (u64::from(on.num_days_from_monday()) + 7 - weekdays) % 7;
         // A weekday means the next one. Only "this" may mean today.
         let this = matches!(w.text.as_str(), "this" | "diesen");
         let gap = if gap == 0 && !this { 7 } else { gap };
-        let mut last = k;
+        let mut last = i + k;
         let mut day = after(today, gap + if after_next { 7 } else { 0 });
         // "Tuesday of next week", "Freitag nächster Woche"
-        let tail = NEXT_WEEKS.iter().find(|tail| {
+        let tail = NEXT_WEEKS.split('|').find(|tail| {
             tail.split(' ')
                 .enumerate()
                 .all(|(n, p)| word(k + 1 + n) == Some(p))
@@ -380,10 +333,27 @@ fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
             day = after(today, next_monday + u64::from(on.num_days_from_monday()))
                 .filter(|_| !after_next);
         }
-        return found(last, Kind::Named, day).map(|m| Match {
-            weekday: Some(on),
-            ..m
-        });
+        // "Freitag, 8. Januar", "Freitag den 15.1.": one day said twice has to be one day.
+        if matches!(words[last].punct.as_str(), "" | ",") {
+            let article = words
+                .get(last + 1)
+                .is_some_and(|w| among(&w.text, "den the") && w.punct.is_empty());
+            let date = last + 1 + usize::from(article);
+            if let Some(date) = words.get(date).and_then(|_| calendar(words, date, today)) {
+                // "übernächsten" and "next week" say which Friday, a weekday alone does not.
+                let exactly = after_next || tail.is_some();
+                let agrees =
+                    |d: &Date| d.weekday() == on && (!exactly || day.is_some_and(|x| x == *d));
+                return Some(Phrase {
+                    at: i,
+                    first: i,
+                    day: date.day.filter(agrees),
+                    ..date
+                });
+            }
+        }
+        let kind = if k == 0 { Kind::Bare } else { Kind::Weekday };
+        return found(last - i, kind, day);
     }
 
     // "in 3 days", "in einer Woche"
@@ -398,12 +368,29 @@ fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
         return found(2, Kind::Soon, after(today, n * unit));
     }
 
+    calendar(words, i, today)
+}
+
+/// A day of a month that starts at word `i`.
+fn calendar(words: &[Word], i: usize, today: Date) -> Option<Phrase> {
+    let w = &words[i];
+    let found = |k: usize, day| {
+        Some(Phrase {
+            at: i,
+            first: i,
+            last: i + k,
+            end: words[i + k].end,
+            day,
+            kind: Kind::Date,
+        })
+    };
+
     // "2027-01-09"
     let iso: Vec<&str> = w.text.split('-').collect();
     if let [y, m, d] = iso[..]
         && let (Some(y), Some(m), Some(d)) = (year(y), number(m, 2), number(d, 2))
     {
-        return exact(0, Date::from_ymd_opt(y, m, d));
+        return found(0, Date::from_ymd_opt(y, m, d));
     }
 
     // "9.1.", "9.1", "9.1. 2027", "15.01.2027", "5.1.27"
@@ -411,12 +398,6 @@ fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
     if let [d, m, rest @ ..] = &dotted[..]
         && let (Some(d), Some(m)) = (number(d, 2), number(m, 2))
     {
-        let point = |k, day| {
-            exact(k, day).map(|x| Match {
-                kind: Kind::Point,
-                ..x
-            })
-        };
         return match rest {
             [] => {
                 let apart = words
@@ -424,15 +405,16 @@ fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
                     .filter(|_| matches!(w.punct.as_str(), "" | "."))
                     .and_then(|next| year_apart(&next.text, today));
                 match apart {
-                    Some(y) => exact(1, Date::from_ymd_opt(y, m, d)),
-                    None => point(0, yearless(today, m, d)).map(|x| Match {
+                    Some(y) => found(1, Date::from_ymd_opt(y, m, d)),
+                    // The dot that ends "9.1." belongs to the date.
+                    None => found(0, yearless(today, m, d)).map(|x| Phrase {
                         end: w.end + usize::from(w.punct.starts_with('.')),
                         ..x
                     }),
                 }
             }
-            [y] if y.len() == 2 => point(0, Date::from_ymd_opt(2000 + number(y, 2)? as i32, m, d)),
-            [y] => exact(0, Date::from_ymd_opt(year(y)?, m, d)),
+            [y] if y.len() == 2 => found(0, Date::from_ymd_opt(2000 + number(y, 2)? as i32, m, d)),
+            [y] => found(0, Date::from_ymd_opt(year(y)?, m, d)),
             _ => None,
         };
     }
@@ -446,167 +428,143 @@ fn core(words: &[Word], i: usize, today: Date) -> Option<Match> {
                 .is_some_and(|w| matches!(w.punct.as_str(), "" | "," | "."))
         });
         match tail.and_then(|t| year_apart(&t.text, today)) {
-            Some(y) => exact(k + 1, Date::from_ymd_opt(y, m, d)),
-            None => exact(k, yearless(today, m, d)),
+            Some(y) => found(k + 1, Date::from_ymd_opt(y, m, d)),
+            None => found(k, yearless(today, m, d)),
         }
     };
+    let next = words
+        .get(i + 1)
+        .filter(|_| matches!(w.punct.as_str(), "" | "."));
     if let Some(d) = day_of_month(&w.text) {
-        let next = words
-            .get(i + 1)
-            .filter(|_| matches!(w.punct.as_str(), "" | "."))?;
+        let next = next?;
         if next.text == "of" && next.punct.is_empty() {
             return dated(2, month(&words.get(i + 2)?.text)?, d);
         }
         return dated(1, month(&next.text)?, d);
     }
-    let m = month(&w.text)?;
-    let next = words
-        .get(i + 1)
-        .filter(|_| matches!(w.punct.as_str(), "" | "."))?;
-    dated(1, m, day_of_month(&next.text)?)
+    dated(1, month(&w.text)?, day_of_month(&next?.text)?)
 }
 
-const LEADS: &str = "on by until till due bis am zum vor before fällig faellig spätestens \
-    spaetestens einschließlich";
+/// Words that lead up to a day and leave with it.
+const LEADS: &str = "bis am zum by on until till due fällig faellig spätestens spaetestens \
+    einschließlich";
+/// Of those, the ones that ask for a day. A calendar date needs one.
+const ASKS: &str = "bis am zum by on until till due";
+const ARTICLES: &str = "the der die das den dem";
+const BETWEEN: &str = "spätestens spaetestens einschließlich";
 
-/// Where the phrase starts once the words that belong to the date are counted in: "bis", "due on".
-fn lead(words: &[Word], mut first: usize, last: usize) -> usize {
-    let at_end = last + 1 == words.len();
+/// Where the phrase starts once the words that belong to the day are counted in: "bis", "due on".
+fn lead(words: &[Word], mut first: usize) -> usize {
     loop {
         let back = |n: usize| {
-            let w = words.get(first.checked_sub(n)?)?;
-            w.punct.is_empty().then_some(w.text.as_str())
+            let w = first.checked_sub(n).map(|p| &words[p]);
+            w.filter(|w| w.punct.is_empty())
+                .map_or("", |w| w.text.as_str())
         };
-        let leads = |w: &str| among(w, LEADS) || at_end && among(w, "for für fuer");
-        first -= match (back(1), back(2)) {
-            (Some(w), _) if leads(w) => 1,
-            (Some("the" | "dem" | "den"), Some(w)) if leads(w) => 2,
-            (Some("der"), Some("in")) => 2,
-            // "Freitag den 15.1." says one day twice.
-            (Some("the" | "den"), _) if first >= 2 && weekday(&words[first - 2].text).is_some() => {
-                1
-            }
-            (Some("of"), Some("end")) => 2,
-            _ => return first,
+        first -= if among(back(1), LEADS) {
+            1
+        } else if among(back(1), ARTICLES) && among(back(2), LEADS)
+            || back(1) == "der" && back(2) == "in"
+        {
+            2
+        } else {
+            return first;
         };
     }
 }
 
-/// Whether the word right in front of the date at `at` is one that asks for a day. "at", "to" or
-/// "version" are not.
-fn led(words: &[Word], at: usize) -> bool {
-    let mut back = words[..at]
-        .iter()
-        .rev()
-        .map(|w| {
-            if w.punct.is_empty() {
-                w.text.as_str()
-            } else {
-                ""
-            }
-        })
-        .skip_while(|w| among(w, "the den dem of end"));
-    match back.next() {
-        Some("zum") => back.next() == Some("bis"),
-        Some(w) => among(w, "am bis vor on by due until till before"),
-        None => false,
+/// In front of the words of a day, these make it the past, a habit, a thing or a part of
+/// something longer.
+const NOT_A_DEADLINE: &str = "about über ueber version for für fuer at with mit \
+    of from von vom since seit after nach before vor last previous letzte letzten letzter \
+    letztes letztem vergangene vergangenen vergangener vorige vorigen voriger war waren was \
+    were yesterday gestern vorgestern every each other jeden jede jedes jedem jeder zweiten \
+    alle immer wie as like than als discussed agreed said if whether ob falls wenn to or oder \
+    and und mid late anfang mitte innerhalb week woche ab starting beginning an auf bei um zu \
+    wegen re regarding";
+/// "enjoy the friday" and "our Sunday" are about the day, not due on it.
+const OF_A_THING: &str = "the der die das den dem a an my your his her our their ein eine einen";
+
+/// Whether a phrase in a deadline's place is meant as one.
+fn meant(text: &str, words: &[Word], p: &Phrase) -> bool {
+    let spoken = |k: Option<usize>| k.map_or("", |k| words[k].text.as_str());
+    let before = |k: usize| k.checked_sub(1);
+    // The word that the phrase hangs on: "über den nächsten Montag" hangs on "über".
+    let mut front = before(p.first);
+    while among(spoken(front), ARTICLES) {
+        front = front.and_then(before);
     }
-}
-
-// What may stand before a date and turn it into something else: the past, a habit, a question,
-// a name.
-const NOT_THAT_DAY: &str = "since last past previous every each other after not no black good \
-    from of mid middle late was were within yesterday mr mrs ms dr prof if whether des ob falls \
-    wenn seit letzte letzten letzter letztes letztem vergangene vergangenen vergangener vorige \
-    vorigen voriger jeden jede jedes jedem jeder zweiten alle immer nach ab von vom nicht kein \
-    keine keinen innerhalb herr herrn hr frau familie mitte anfang war waren gestern vorgestern \
-    wie as discussed agreed said or oder about über ueber wegen zu re regarding version v build nr never \
-    nie week woche";
-/// After a date these make it another one, or add a time of day, which is not read.
-const GOES_ON: &str = "früh morgen mittag vormittag nachmittag abend nacht morning noon afternoon \
-    evening night week ago war waren was were besprochen vereinbart gesagt discussed agreed";
-/// After a weekday or a calendar date these say it was something else: a time, an amount, a
-/// street, another week.
-const NOT_A_DAY_BEFORE: &str = "uhr euro eur € $ mio mrd tsd million millionen prozent percent \
-    stück pm h hours stunden days tage tagen mal times copies street straße strasse road avenue \
-    of next nächster nächsten nächste naechster naechsten naechste kommender kommende after before \
-    vor nach";
-/// "two days before friday" is not friday.
-const SPANS: &str = "day days week weeks month months hour hours tag tage tagen woche wochen \
-    monat monate monaten stunde stunden";
-/// "am Morgen" is the morning.
-const MORNING: &str = "am guten schönen der den dem ein einen einem diesen heute";
-
-/// Words around a date that say it is not meant as a day to come. `dated`: another date follows,
-/// so what comes after is its business.
-fn doubtful(words: &[Word], m: &Match, dated: bool) -> bool {
-    let spoken = |k: usize| words.get(k).map_or("", |w| w.text.as_str());
-    let back = |from: usize, n: usize| from.checked_sub(n).map_or("", spoken);
-    // "nicht bis zum Freitag" is as doubtful as "nicht Freitag".
-    let article = among(back(m.first, 1), "the dem den der");
-    let prior = back(m.first, 1 + usize::from(article));
-    let (near, next, then) = (back(m.at, 1), spoken(m.last + 1), spoken(m.last + 2));
-    // What follows a full stop or a comma does not belong to the date. Its own dot is no stop.
-    let runs_on = words[m.last].punct.is_empty() || m.end > words[m.last].end;
-    let follows = if runs_on { next } else { "" };
-    let number = |w: &str| w.starts_with(|c: char| c.is_ascii_digit());
-    let named = matches!(m.kind, Kind::Named | Kind::Point);
-    // "Montag bis Freitag" and "vom 2. bis 6. Januar" span days. "Release 1.2 bis Freitag" does
-    // not.
-    let month_named = (m.at..=m.last).any(|k| month(spoken(k)).is_some());
-    let is_day = |k: Option<usize>| {
-        k.and_then(|k| words.get(k)).is_some_and(|w| {
-            let counted = w.text.matches('.').count() == 2
-                || w.punct.starts_with('.')
-                || month_named
-                || day_of_month(&w.text).is_some() && !w.text.bytes().all(|b| b.is_ascii_digit());
-            weekday(&w.text).is_some() || month(&w.text).is_some() || number(&w.text) && counted
-        })
-    };
-    let span = among(spoken(m.first), "bis till until") && is_day(m.first.checked_sub(1))
-        || among(prior, "to - – und and &")
-            && is_day(m.first.checked_sub(2 + usize::from(article)));
-    // "vor dem Freitag" is a deadline, "vor morgen" and "two days before Friday" are not.
-    let before = words[m.first..m.at]
-        .iter()
-        .any(|w| among(&w.text, "vor before"));
-    let too_early = before && (m.kind == Kind::Soon || among(prior, SPANS));
-    // "the today view": an article makes a thing of the word.
-    let a_thing = m.kind == Kind::Soon
-        && m.first == m.last
+    let word = spoken(front);
+    let hangs = front.is_some_and(|k| words[k].punct.is_empty()) && among(word, NOT_A_DEADLINE);
+    // "Montag bis Freitag", "9.1. Freitag", "heute morgen": half of what was said.
+    let number_date = front.is_some_and(|k| {
+        words[k].punct.starts_with('.') && word.starts_with(|c: char| c.is_ascii_digit())
+    });
+    let half = weekday(word, false).is_some()
+        || month(word).is_some()
+        || among(word, "today heute tomorrow")
+        || number_date
+            && (matches!(p.kind, Kind::Bare | Kind::Weekday)
+                || among(&words[p.first].text, "bis till until"));
+    // "am Morgen" is the morning.
+    let morning = words[p.at].text == "morgen"
         && among(
-            back(m.first, 1),
-            "the der die das dem den ein eine einen einem",
+            spoken(before(p.at)),
+            "am guten schönen der den dem ein einen einem diesen heute",
         );
-    // "bis heute nicht" means "still not".
-    let so_far = among(near, "bis until till")
-        && among(spoken(m.last), "heute today")
-        && among(next, "nicht kein keine noch nie not no");
-    // "may 3 people join", "ask Jan 3 questions": a month that is also a word or a name needs a
-    // lead, a year or the end of the line.
-    let other_word = (m.at..=m.last).any(|k| among(spoken(k), "may march"))
-        || spoken(m.at) == "jan" && words[m.at].punct.is_empty();
-    let unclear = other_word
-        && year(spoken(m.last)).is_none()
-        && m.first == m.at
-        && m.last + 1 != words.len();
-    among(prior, NOT_THAT_DAY)
-        || among(prior, AFTER_NEXT)
-        || article && prior == "in"
-        || among(follows, GOES_ON)
-        || named && !dated && (number(follows) || among(follows, NOT_A_DAY_BEFORE))
-        || among(next, "or oder")
-        || follows == "after" && then == "next"
-        // "heute vor einem Jahr" is a year ago.
-        || follows == "vor" && count(then).is_some()
-        // "Passt Freitag?" asks, it does not set a day.
-        || named && !m.led && words[m.last].punct.contains('?')
-        || spoken(m.last) == "morgen" && among(near, MORNING)
-        || too_early
-        || a_thing
-        || so_far
-        || span
-        || unclear
+    // "Call Mrs Friday" is a name.
+    let named = p.kind == Kind::Bare
+        && p.first == p.at
+        && before(p.at)
+            .is_some_and(|k| !small(text, &words[k]) || among(spoken(Some(k)), OF_A_THING));
+    // "bis spätestens den 15.1." asks with "bis".
+    let mut asked = before(p.at);
+    while among(spoken(asked), ARTICLES) || among(spoken(asked), BETWEEN) {
+        asked = asked.and_then(before);
+    }
+    // "raise it by 2.5" is an amount: digits without a year need a German word.
+    let digits = p.last == p.at && words[p.at].text.split('.').count() == 2;
+    let asks = if digits { "bis am zum" } else { ASKS };
+    let dated = p.kind != Kind::Date
+        || asked.is_some_and(|k| words[k].punct.is_empty()) && among(spoken(asked), asks);
+    !(hangs || half || morning || named) && dated
+}
+
+fn small(text: &str, word: &Word) -> bool {
+    text[word.start..].starts_with(char::is_lowercase)
+}
+
+/// The one word that may follow a German deadline. An infinitive, so no unit and no noun.
+fn verb(text: &str, word: &Word) -> bool {
+    small(text, word)
+        && (word.text == "fertig" || word.text.ends_with('n') && word.text.chars().count() > 3)
+}
+
+fn german(phrase: &[Word]) -> bool {
+    const GERMAN: &str = "bis am zum heute morgen übermorgen uebermorgen montag dienstag \
+        mittwoch donnerstag freitag samstag sonnabend sonntag woche wochen tag tage tagen ende \
+        monats monatsende januar jänner februar märz maerz mai juni juli oktober dezember";
+    phrase.iter().any(|w| among(&w.text, GERMAN))
+}
+
+fn negated(words: &[Word]) -> bool {
+    words.iter().any(|w| {
+        w.text.ends_with("n't")
+            || w.text.ends_with("n’t")
+            || among(
+                &w.text,
+                "nicht kein keine keinen keinem keiner keines nie ohne außer ausser no not never \
+                 dont avoid without except",
+            )
+    })
+}
+
+/// "vom 2. bis 6. Januar", "from monday to friday": the end of a range is not a deadline.
+fn spans(words: &[Word]) -> bool {
+    words
+        .iter()
+        .skip_while(|w| !among(&w.text, "von vom from between zwischen"))
+        .any(|w| among(&w.text, "bis to till until und and - –"))
 }
 
 /// The bytes to take out: the words of the day with the space and the comma that went with them.
