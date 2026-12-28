@@ -168,11 +168,11 @@ $name = 'Jörg Müller'
 $public = 'C:\Users\Public\zack-proof'
 New-Item -ItemType Directory -Force $public | Out-Null
 Copy-Item $Setup "$public\setup.exe"; Copy-Item $PSCommandPath "$public\prove.ps1"
-$word = ConvertTo-SecureString "Aa1!$([Guid]::NewGuid())" -AsPlainText -Force
-New-LocalUser $name -Password $word | Out-Null
-Add-LocalGroupMember Users $name
+# At most 14 letters, or `net` asks whether an old Windows matters.
+$word = "Aa1!$("$([Guid]::NewGuid())".Substring(24, 10))"
+net user $name $word /add | Out-Null
 icacls $public /grant "${name}:(OI)(CI)M" | Out-Null
-$who = New-Object Management.Automation.PSCredential "$env:COMPUTERNAME\$name", $word
+$who = New-Object Management.Automation.PSCredential "$env:COMPUTERNAME\$name", (ConvertTo-SecureString $word -AsPlainText -Force)
 $p = Start-Process pwsh -Credential $who -LoadUserProfile -WorkingDirectory $public -PassThru -RedirectStandardError "$public\error.txt" -RedirectStandardOutput "$public\output.txt" `
   -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$public\prove.ps1", "$public\setup.exe", "$public\out", '-Person'
 $null = $p.Handle

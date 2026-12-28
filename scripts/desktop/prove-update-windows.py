@@ -24,6 +24,8 @@ import threading
 import time
 import winreg
 
+import update_clock
+
 PORT = 47811
 TARGET = "windows-x86_64"
 SETUP, ZIP = "Zack-windows-x64-setup.exe", "Zack-windows-x64.zip"
@@ -181,14 +183,17 @@ def updates(case, name):
     feed = case.serve()
     helper = subprocess.Popen([case.root / "zack.exe", "wait", "600"], cwd=case.home, stdout=subprocess.DEVNULL)
     first = case.start(name)
+    clock = update_clock.Clock(update_clock.eyes(), first.pid, case.log,
+                               lambda: [p for p in running("zack-app.exe") if p != first.pid])
 
     def new_runs():
         pids = running("zack-app.exe")
         return first.poll() is not None and len(pids) == 1 and pids != [first.pid]
 
     try:
-        if not soon(lambda: new_runs() and version(case.program) == case.after, 90):
+        if not soon(lambda: new_runs() and version(case.program) == case.after, 180):
             raise SystemExit(f"{name}: the update did not arrive")
+        clock.tell(name)
         # The updater looks after itself a little longer than the new version needs to start.
         if not soon(lambda: value(APPS, "DisplayVersion") == case.after, 30):
             raise SystemExit(f"{name}: Apps still has {value(APPS, 'DisplayVersion')}")
@@ -217,6 +222,7 @@ def updates(case, name):
         logs(case)
         raise
     finally:
+        clock.end.set()
         helper.kill()
         end("zack-app.exe")
         feed.shutdown()

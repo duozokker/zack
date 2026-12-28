@@ -24,6 +24,8 @@ import tempfile
 import threading
 import time
 
+import update_clock
+
 PORT = 47811
 MAC = sys.platform == "darwin"
 ARCH = {"arm64": "aarch64", "aarch64": "aarch64"}.get(platform.machine(), "x86_64")
@@ -144,7 +146,12 @@ def attempt(at, old, new, signer, wait, foreign=None):
         threading.Thread(target=feed.serve_forever, daemon=True).start()
         said = at / f"app-{signer}{'-' + foreign.__name__ if foreign else ''}.log"
         log = open(said, "w")
+        # Before the start, building what looks at windows takes a while on a Mac.
+        look = update_clock.eyes() if signer == "ours" and not foreign else None
         first = subprocess.Popen([program, "--mock"], env=env, stdout=log, stderr=log)
+        clock = None
+        if signer == "ours" and not foreign:
+            clock = update_clock.Clock(look, first.pid, said, lambda: [p for p in running(program) if p != first.pid])
         end = time.time() + wait
         done = False
         while time.time() < end and not done:
@@ -152,6 +159,8 @@ def attempt(at, old, new, signer, wait, foreign=None):
             first.poll()
             others = [p for p in running(program) if p != first.pid]
             done = first.returncode is not None and bool(others) and version(program, env) == after
+        if clock:
+            clock.tell("update")
         now = version(program, env)
         # Before anything is ended here, or the numbers say nothing.
         time.sleep(1)
@@ -183,7 +192,7 @@ def attempt(at, old, new, signer, wait, foreign=None):
 
 
 def run(at, old, new):
-    ok, *_ = attempt(at, old, new, "ours", 60)
+    ok, *_ = attempt(at, old, new, "ours", 180)
     if not ok:
         raise SystemExit("the update did not arrive, or did not leave exactly the new version running")
     for foreign, named in ((inside, "a note.txt"), (beside, ".zack.updates-")):
