@@ -2,6 +2,7 @@
 //! and follows no link. A path that changes meanwhile cannot move a read or write elsewhere.
 use crate::error::{Context, Error, Result};
 use std::{
+    cell::RefCell,
     ffi::{CStr, CString, OsStr, OsString, c_int, c_uint},
     fs::{self, File, Metadata, OpenOptions, Permissions},
     io::{self, Read, Write},
@@ -160,6 +161,26 @@ impl Dir {
     /// The result only serves to reach entries. It cannot be synced.
     pub fn trusted(path: &Path) -> Result<Self> {
         Self::walk(path, &Trust::new(Below::Profile))
+    }
+    /// The same walk for a person whose umask of 002 leaves folders writable for a group that
+    /// only this person is in. The home folder is accepted like that. `close` is for
+    /// `zack connect`: folders below the home, such as ~/.config, lose that right. Returns them.
+    pub fn trusted_at_home(
+        path: &Path,
+        home: &Path,
+        accounts: &Accounts,
+        close: bool,
+    ) -> Result<(Self, Vec<PathBuf>)> {
+        let mut trust = Trust::new(Below::Profile);
+        trust.alone = Some(Alone {
+            home: fs::canonicalize(home).at(home.display())?,
+            accounts,
+            close,
+            closed: RefCell::default(),
+        });
+        let dir = Self::walk(path, &trust)?;
+        let closed = trust.alone.map(|a| a.closed.into_inner());
+        Ok((dir, closed.unwrap_or_default()))
     }
     /// The same walk for the directory of an export, which refuses every link. Missing
     /// directories are created with 0755 at most, whatever the umask is, so that the next
@@ -437,6 +458,37 @@ impl Dir {
         file.write_all(bytes).at(what.display())?;
         file.sync_all().at(what.display())
     }
+    /// Copies bytes to a new private file of this name, or of the next free one. Whatever has a
+    /// name already stays, also with the same bytes. `ready` hears the name before the file is
+    /// there. Returns it once the copy was read back.
+    pub fn keep(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        ready: impl Fn(&str) -> Result<()>,
+    ) -> Result<String> {
+        let mut free = name.to_owned();
+        for n in 2.. {
+            if self.entry(&free).is_err() {
+                ready(&free)?;
+                match self.create_new(&free, bytes, 0o600) {
+                    Ok(()) => break,
+                    Err(e) if e.is_taken() => {}
+                    Err(e) => {
+                        // Whatever has this name now is the unfinished copy.
+                        let _ = self.remove(&free);
+                        return Err(e);
+                    }
+                }
+            }
+            free = format!("{name}.{n}");
+        }
+        if *self.read_private(&free)? != bytes {
+            return Err(Error::invalid("The copy could not be read back."));
+        }
+        self.handle.sync_all().at(self.path.display())?;
+        Ok(free)
+    }
     /// Refuses to put a file in place of a link or a directory.
     pub fn check_replaceable(&self, name: impl AsRef<OsStr>) -> Result<()> {
         let path = self.path.join(name.as_ref());
@@ -446,29 +498,36 @@ impl Dir {
             Err(e) => Err(e).at(path.display()),
         }
     }
-    /// `check` runs after the sibling is durable, right before the rename.
-    pub fn replace(
+    /// `check` runs after the sibling `temp` is durable, right before the rename.
+    pub(super) fn replace_through(
+        &self,
+        temp: &OsStr,
+        name: &OsStr,
+        bytes: &[u8],
+        mode: u32,
+        check: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        let result = self
+            .create_new(temp, bytes, mode)
+            .and_then(|()| check())
+            .and_then(|()| self.rename(temp, name).at(self.path.join(name).display()));
+        if result.is_err() {
+            let _ = self.remove(temp);
+            return result;
+        }
+        self.handle.sync_all().at(self.path.display())
+    }
+    /// For `door::own` and `door::export`. Everything else on this computer goes through `door::put`.
+    pub(super) fn replace(
         &self,
         name: impl AsRef<OsStr>,
         bytes: &[u8],
         mode: u32,
         check: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
-        let name = name.as_ref();
-        let unique = uuid::Uuid::new_v4().simple();
+        let (name, unique) = (name.as_ref(), uuid::Uuid::new_v4().simple());
         let temp = OsString::from(format!(".{}.{unique}.tmp", name.display()));
-        let result = self
-            .create_new(&temp, bytes, mode)
-            .and_then(|()| check())
-            .and_then(|()| self.rename(&temp, name).at(self.path.join(name).display()));
-        if result.is_err() {
-            let _ = self.remove(&temp);
-            return result;
-        }
-        self.handle.sync_all().at(self.path.display())
-    }
-    pub fn write(&self, name: impl AsRef<OsStr>, bytes: &[u8], mode: u32) -> Result<()> {
-        self.replace(name, bytes, mode, || Ok(()))
+        self.replace_through(&temp, name, bytes, mode, check)
     }
     fn rename(&self, from: &OsStr, to: &OsStr) -> io::Result<()> {
         let (from, to) = (entry_name(from)?, entry_name(to)?);
@@ -482,11 +541,11 @@ impl Dir {
         done(unsafe { sys::unlinkat(self.handle.as_raw_fd(), name.as_ptr(), flags) })
     }
     /// Removes a file or a link.
-    pub fn remove(&self, name: impl AsRef<OsStr>) -> io::Result<()> {
+    pub(super) fn remove(&self, name: impl AsRef<OsStr>) -> io::Result<()> {
         self.unlink(name.as_ref(), 0)
     }
     /// Removes a directory with everything in it. Links inside go, their targets stay.
-    pub fn remove_tree(&self, name: impl AsRef<OsStr>) -> Result<()> {
+    pub(super) fn remove_tree(&self, name: impl AsRef<OsStr>) -> Result<()> {
         let name = name.as_ref();
         let child = self.child(name)?;
         for inner in child.names()? {
@@ -507,24 +566,6 @@ impl Dir {
             .and_then(|entries| entries.map(|e| Ok(e?.file_name())).collect())
             .at(self.path.display())
     }
-}
-
-/// Replaces a file outside the store, such as a client's configuration. The directory may be
-/// reached through links. From then on its handle counts.
-pub fn atomic_replace(
-    path: &Path,
-    bytes: &[u8],
-    mode: u32,
-    check: impl FnOnce() -> Result<()>,
-) -> Result<()> {
-    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
-        return Err(Error::invalid(format!("{} is no file.", path.display())));
-    };
-    let dir = fs::canonicalize(dir).at(dir.display())?;
-    Dir::open(&dir)?.replace(name, bytes, mode, check)
-}
-pub fn atomic_write(path: &Path, bytes: &[u8], mode: u32) -> Result<()> {
-    atomic_replace(path, bytes, mode, || Ok(()))
 }
 
 fn check_type(path: &Path, meta: &Metadata, dir: bool) -> Result<()> {
@@ -578,17 +619,87 @@ impl Below {
     }
 }
 /// Who may own the directories above the store or an export, and with which modes.
-struct Trust {
+struct Trust<'a> {
     below: Below,
     me: u32,
     hidden: Option<u32>,
+    alone: Option<Alone<'a>>,
 }
-impl Trust {
+struct Alone<'a> {
+    home: PathBuf,
+    accounts: &'a Accounts,
+    close: bool,
+    closed: RefCell<Vec<PathBuf>>,
+}
+/// The accounts and groups of this computer, in the form of /etc/passwd and /etc/group.
+#[derive(Default)]
+pub struct Accounts {
+    pub passwd: String,
+    pub group: String,
+}
+impl Accounts {
+    pub fn here() -> Self {
+        let read = |path| fs::read_to_string(path).unwrap_or_default();
+        Self {
+            passwd: read("/etc/passwd"),
+            group: read("/etc/group"),
+        }
+    }
+    /// Whether this group has the user's own name and no other member. A group or user that these
+    /// files do not list, for example one from a directory service, does not count.
+    pub fn only(&self, uid: u32, gid: u32) -> bool {
+        let field = |line: &str, n: usize| line.split(':').nth(n).unwrap_or_default().to_owned();
+        let (uid, gid) = (uid.to_string(), gid.to_string());
+        let users: Vec<&str> = self.passwd.lines().collect();
+        let Some(me) = users.iter().find(|l| field(l, 2) == uid) else {
+            return false;
+        };
+        let me = field(me, 0);
+        let mut groups = self.group.lines().filter(|l| field(l, 2) == gid);
+        let Some(group) = groups.next().filter(|_| groups.next().is_none()) else {
+            return false;
+        };
+        let members = field(group, 3);
+        let mut members = members.split(',').map(str::trim).filter(|m| !m.is_empty());
+        !me.is_empty()
+            && field(group, 0) == me
+            && members.all(|m| m == me)
+            && users
+                .iter()
+                .all(|l| field(l, 3) != gid || field(l, 0) == me)
+    }
+}
+impl Alone<'_> {
+    /// Whether only the user can have used the group's right to this directory.
+    fn accepts(&self, dir: &Dir, meta: &Metadata) -> Result<bool> {
+        let mine = meta.uid() == effective_uid() && self.accounts.only(meta.uid(), meta.gid());
+        if !mine || meta.mode() & 0o002 != 0 {
+            return Ok(false);
+        }
+        // How the home itself is set up is not for Zack to change.
+        if dir.path == self.home {
+            return Ok(true);
+        }
+        if !self.close || !dir.path.starts_with(&self.home) {
+            return Ok(false);
+        }
+        // The handle of a walk cannot change anything.
+        let flags = sys::O_RDONLY | sys::O_DIRECTORY;
+        let path = dir.path.display();
+        let handle = dir.open_raw(c".", flags, 0).at(&path)?;
+        let mode = Permissions::from_mode(meta.mode() & 0o7777 & !0o020);
+        handle.set_permissions(mode).at(&path)?;
+        self.closed.borrow_mut().push(dir.path.clone());
+        Ok(true)
+    }
+}
+impl Trust<'_> {
     fn new(below: Below) -> Self {
         Self {
             below,
             me: effective_uid(),
             hidden: hidden_root(),
+            alone: None,
         }
     }
     fn owner(&self, meta: &Metadata, path: &Path) -> Result<()> {
@@ -612,6 +723,11 @@ impl Trust {
         self.owner(&meta, &dir.path)?;
         let mode = meta.mode();
         if mode & 0o1000 == 0 && mode & 0o022 != 0 {
+            if let Some(alone) = &self.alone
+                && alone.accepts(dir, &meta)?
+            {
+                return Ok(());
+            }
             return Err(Error::invalid(format!(
                 "Other accounts can replace the {} below {path}. Run: chmod go-w {path}",
                 self.below.name()

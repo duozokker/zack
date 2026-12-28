@@ -1,5 +1,6 @@
 //! End-to-end flows against a local HTTP server that checks every installation proof.
 //! Homes and stores are temporary. Nothing here reads or writes the real user configuration.
+#![allow(clippy::disallowed_methods)]
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde_json::{Value, json};
@@ -18,15 +19,17 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 use zack_cli::{
-    adapters::{self, Homes, Launch, Outcome, backup_path},
+    adapters::{self, Homes, Launch, Outcome},
     client::{Client, REFRESH_BUDGET, Reply},
     connect, daemon,
-    dir::{Access, Dir},
+    dir::{Access, Accounts, Dir},
+    door,
     error::Error,
     export,
     keys::{Scrubber, dangerous_env},
     profile::{Profile, Store},
     proof::ProofKey,
+    receipt::{Gone, Receipt},
 };
 use zack_proto::{Id, Secret, SecretMap, Seq};
 
@@ -523,6 +526,123 @@ fn group_writable_ancestors_are_refused_before_anything_changes() {
     assert!(refused(&home.0.join("a/zack")).contains("too many symbolic links"));
 }
 
+/// The accounts of a computer where the user of this test has a group of the same name.
+fn accounts(gid: u32, members: &str, others: &str) -> Accounts {
+    let uid = zack_cli::dir::effective_uid();
+    Accounts {
+        passwd: format!(
+            "root:x:0:0::/root:/bin/sh\nada:x:{uid}:{gid}::/home/ada:/bin/sh\n{others}"
+        ),
+        group: format!("root:x:0:\nada:x:{gid}:{members}\n"),
+    }
+}
+#[test]
+fn setup_closes_a_folder_that_only_the_users_own_group_could_write() {
+    let temp = Temp::new();
+    let home = temp.0.join("home");
+    let config = home.join(".config");
+    fs::create_dir_all(&config).unwrap();
+    chmod(&home, 0o755);
+    chmod(&config, 0o775);
+    let root = config.join("zack");
+    let gid = fs::metadata(&config).unwrap().gid();
+    let alone = accounts(gid, "", "");
+    let open = |home: &Path, who: &Accounts, close| Store::open_at_home(&root, home, who, close);
+    let setup = |home: &Path, who: &Accounts| open(home, who, true);
+
+    // Somebody else is in the group, by membership or as their first group.
+    let eve = format!("eve:x:4242:{gid}::/home/eve:/bin/sh\n");
+    for shared in [
+        accounts(gid, "eve", ""),
+        accounts(gid, "ada,eve", ""),
+        accounts(gid, "", &eve),
+    ] {
+        let why = setup(&home, &shared).err().unwrap();
+        assert!(why.to_string().contains("chmod go-w"), "{why}");
+    }
+    // A group of another name, or one that this computer cannot look up.
+    let mut staff = accounts(gid, "", "");
+    staff.group = staff.group.replace("ada:", "staff:");
+    for unknown in [staff, Accounts::default()] {
+        assert!(setup(&home, &unknown).is_err());
+    }
+    // Everybody can write, or the folder is not below the home.
+    chmod(&config, 0o777);
+    assert!(setup(&home, &alone).is_err());
+    chmod(&config, 0o775);
+    let elsewhere = temp.0.join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    assert!(setup(&elsewhere, &alone).is_err());
+    // Only setup changes anything.
+    assert!(open(&home, &alone, false).is_err());
+    assert_eq!(mode(&config), 0o775, "nothing changed so far");
+    assert!(!root.exists());
+    assert!(Store::open(&root).is_err());
+
+    // Alone in the group. The folder closes once, and every other command works from then on.
+    let store = setup(&home, &accounts(gid, "ada", "")).unwrap();
+    let real = fs::canonicalize(&config).unwrap();
+    assert_eq!(store.closed(), [real]);
+    assert_eq!((mode(&config), mode(&root)), (0o755, 0o700));
+    let store = setup(&home, &alone).unwrap();
+    assert!(store.closed().is_empty());
+    Store::open(&root).unwrap();
+
+    // The home itself is accepted like that, also by every other command, and stays as it is.
+    chmod(&home, 0o775);
+    for close in [true, false] {
+        assert!(open(&home, &alone, close).unwrap().closed().is_empty());
+        assert!(open(&home, &accounts(gid, "eve", ""), close).is_err());
+        assert!(open(&home, &accounts(gid, "", &eve), close).is_err());
+    }
+    assert_eq!(mode(&home), 0o775);
+    chmod(&home, 0o777);
+    assert!(setup(&home, &alone).is_err(), "everybody can write");
+}
+/// The command itself, with the accounts of this computer.
+#[tokio::test]
+async fn connect_gets_a_home_with_umask_002_through() {
+    let bench = Bench::new();
+    let home = bench.home.0.join("person");
+    let config = home.join(".config");
+    fs::create_dir_all(&config).unwrap();
+    chmod(&home, 0o755);
+    chmod(&config, 0o775);
+    let mock = Mock::start(None, |call| match &*call.target {
+        "/oauth/device/code" => device(&format!("http://{}", call.headers["host"])),
+        "/oauth/token" => tokens(1),
+        "/api/v1/op/prime" => ok(brief(41)),
+        "/api/v1/op/directory" => ok(json!({"items":[{"name":"test laptop"}]})),
+        _ => refused(404, "not_found"),
+    })
+    .await;
+    let run = async |args: &[&str]| {
+        let mut command = bench.command(args);
+        command
+            .env("ZACK_HOME", config.join("zack"))
+            .env("ZACK_TEST_HOME", &home);
+        command.output().await.unwrap()
+    };
+    let output = run(&["prime"]).await;
+    assert!(err(&output).contains("chmod go-w"), "{}", err(&output));
+    let output = run(&["connect", "--url", &mock.origin, "--no-daemon"]).await;
+    let meta = fs::metadata(&config).unwrap();
+    if !Accounts::here().only(meta.uid(), meta.gid()) {
+        // For example a Mac, where every account has the group staff.
+        assert!(err(&output).contains("chmod go-w"), "{}", err(&output));
+        return;
+    }
+    assert!(output.status.success(), "{}", err(&output));
+    let said = out(&output);
+    let line = format!(
+        "{} was open to your group. Now only you can write there.\n",
+        config.display()
+    );
+    assert_eq!(said.matches(&line).count(), 1, "{said}");
+    assert_eq!(mode(&config), 0o755);
+    assert!(run(&["prime"]).await.status.success());
+}
+
 #[tokio::test]
 async fn a_lock_reads_and_writes_in_the_directory_it_locked() {
     let bench = Bench::new();
@@ -906,6 +1026,20 @@ async fn writes_keep_one_key_through_retries() {
 
 // Client configuration
 
+fn install_clients(homes: &Homes, store: &Store, launch: &Launch) -> Vec<adapters::Report> {
+    adapters::install_clients(homes, &Receipt::of(store).unwrap(), launch)
+}
+fn install_skills(homes: &Homes, store: &Store) -> Vec<adapters::Report> {
+    adapters::install_skills(homes, &Receipt::of(store).unwrap())
+}
+fn remove_clients(store: &Store) -> Vec<Gone> {
+    adapters::remove_clients(&Receipt::of(store).unwrap()).unwrap()
+}
+/// Where the file is as it was before Zack.
+fn copy_of(bench: &Bench, path: &Path) -> PathBuf {
+    let dir = bench.store.root().join("config-backup");
+    dir.join(path.file_name().unwrap())
+}
 fn launch(id: &str, code: bool) -> Launch {
     Launch::new(Path::new("/opt/zack/bin/zack"), id, code).unwrap()
 }
@@ -931,7 +1065,7 @@ fn adapters_merge_into_every_client_and_keep_the_rest() {
     fs::set_permissions(&files[0].0, fs::Permissions::from_mode(0o644)).unwrap();
     let homes = Homes::at(&home.0);
     let first = launch(PROFILE, false);
-    let reports = adapters::install_clients(&homes, &bench.store, &first);
+    let reports = install_clients(&homes, &bench.store, &first);
     let names: Vec<_> = reports.iter().map(|r| r.name).collect();
     assert_eq!(
         names,
@@ -975,8 +1109,8 @@ fn adapters_merge_into_every_client_and_keep_the_rest() {
         "key order stays"
     );
     for (path, before) in &files {
-        assert_eq!(fs::read_to_string(backup_path(path)).unwrap(), *before);
-        assert_eq!(mode(&backup_path(path)), 0o600);
+        assert_eq!(fs::read_to_string(copy_of(&bench, path)).unwrap(), *before);
+        assert_eq!(mode(&copy_of(&bench, path)), 0o600);
     }
     assert_eq!(mode(&files[0].0), 0o644, "the file keeps its own mode");
 
@@ -988,7 +1122,7 @@ fn adapters_merge_into_every_client_and_keep_the_rest() {
     };
     let before = snapshot();
     assert!(
-        adapters::install_clients(&homes, &bench.store, &first)
+        install_clients(&homes, &bench.store, &first)
             .iter()
             .all(|r| r.outcome == Outcome::Unchanged)
     );
@@ -1003,7 +1137,7 @@ fn adapters_merge_into_every_client_and_keep_the_rest() {
         ),
     )
     .unwrap();
-    let reports = adapters::install_clients(&homes, &bench.store, &launch("other-0a1b2c3d", true));
+    let reports = install_clients(&homes, &bench.store, &launch("other-0a1b2c3d", true));
     assert!(
         reports.iter().all(|r| r.outcome == Outcome::Updated),
         "{reports:?}"
@@ -1024,14 +1158,13 @@ fn foreign_entries_and_broken_files_stay_untouched() {
     let v1 = r#"{"mcpServers":{"zack":{"command":"zack","args":["mcp","--profile","default"]}}}"#;
     let files = [
         home.write(".claude.json", v1),
-        home.write(".codex/config.toml", "[mcp_servers.zack]\ncommand = \"/usr/bin/node\"\nargs = [\"/x/zack\", \"mcp\", \"--profile\", \"default\"]\n"),
+        home.write(".codex/config.toml", "[mcp_servers.zack]\ncommand = \"/usr/bin/node\"\nargs = [\"/x/my-zack.js\", \"mcp\", \"--profile\", \"default\"]\n"),
         home.write(".cursor/mcp.json", r#"{"mcpServers":{"zack":{"url":"https://zack.example/mcp"}}}"#),
         home.write(".gemini/antigravity/mcp_config.json", "{ broken"),
         home.write(".config/opencode/opencode.json", r#"{"mcp":{"zack":{"type":"remote","url":"u"}}}"#),
     ];
     let before: Vec<_> = files.iter().map(|p| fs::read(p).unwrap()).collect();
-    let reports =
-        adapters::install_clients(&Homes::at(&home.0), &bench.store, &launch(PROFILE, false));
+    let reports = install_clients(&Homes::at(&home.0), &bench.store, &launch(PROFILE, false));
     for (i, report) in reports.iter().enumerate() {
         match &report.outcome {
             Outcome::Collision(entry) if i != 3 => {
@@ -1041,9 +1174,173 @@ fn foreign_entries_and_broken_files_stay_untouched() {
             other => panic!("{}: {other:?}", report.name),
         }
         assert_eq!(fs::read(&files[i]).unwrap(), before[i]);
-        assert!(!backup_path(&files[i]).exists());
+        assert!(!copy_of(&bench, &files[i]).exists());
     }
     assert_eq!(reports.len(), 5);
+}
+
+fn why(reports: &[adapters::Report], name: &str) -> String {
+    match &reports.iter().find(|r| r.name == name).unwrap().outcome {
+        Outcome::Failed(why) => why.clone(),
+        other => panic!("{name}: {other:?}"),
+    }
+}
+#[test]
+fn a_link_to_a_missing_file_stops_only_its_own_client() {
+    let bench = Bench::new();
+    let home = &bench.home;
+    let homes = Homes::at(&home.0);
+    // Dotfiles that are not there yet, for example a disk that is not mounted.
+    let missing = home.0.join("dotfiles/mcp.json");
+    let cursor = home.0.join(".cursor/mcp.json");
+    let opencode = home.0.join(".config/opencode");
+    // The skill file can be such a link too.
+    let skill = home.0.join(".codex/skills/zack/SKILL.md");
+    for link in [&cursor, &opencode.join("opencode.jsonc"), &skill] {
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&missing, link).unwrap();
+    }
+    let reports = install_clients(&homes, &bench.store, &launch(PROFILE, false));
+    let text = "it is a link to a file that is missing";
+    assert_eq!(why(&reports, "Cursor"), text);
+    assert_eq!(why(&reports, "OpenCode"), text);
+    let codex = fs::read_to_string(home.0.join(".codex/config.toml")).unwrap();
+    assert!(codex.contains(PROFILE), "the others go on");
+    let skills = install_skills(&homes, &bench.store);
+    assert_eq!(why(&skills, "Codex skill"), text);
+    for link in [&cursor, &opencode.join("opencode.jsonc"), &skill] {
+        assert_eq!(fs::read_link(link).unwrap(), missing);
+    }
+    assert!(!missing.exists() && !opencode.join("opencode.json").exists());
+}
+
+#[test]
+fn a_read_only_file_stops_only_its_own_client() {
+    let bench = Bench::new();
+    let homes = Homes::at(&bench.home.0);
+    let codex = bench.home.write(".codex/config.toml", CODEX);
+    let cursor = bench.home.write(".cursor/mcp.json", CURSOR);
+    let set = |mode| fs::set_permissions(&codex, fs::Permissions::from_mode(mode)).unwrap();
+    let install = || install_clients(&homes, &bench.store, &launch(PROFILE, false));
+    set(0o444);
+    let reports = install();
+    assert_eq!(why(&reports, "Codex"), "the file is read-only");
+    assert!(fs::read_to_string(&cursor).unwrap().contains(PROFILE));
+    assert_eq!(fs::read_to_string(&codex).unwrap(), CODEX);
+    assert_eq!(mode(&codex), 0o444);
+    assert!(!copy_of(&bench, &codex).exists());
+
+    // An entry that could not be taken back is still known when the file can be written again.
+    set(0o644);
+    install();
+    set(0o444);
+    let gone = remove_clients(&bench.store);
+    let codex_stays = |g: &Gone| g.stays && g.text.starts_with("Codex still has");
+    assert_eq!(
+        gone.iter().filter(|g| codex_stays(g)).count(),
+        1,
+        "{gone:?}"
+    );
+    assert_eq!(fs::read_to_string(&cursor).unwrap(), CURSOR);
+    set(0o644);
+    remove_clients(&bench.store);
+    assert_eq!(fs::read_to_string(&codex).unwrap(), CODEX);
+}
+
+#[test]
+fn disconnect_leaves_every_file_byte_for_byte_as_it_was() {
+    let windows = |text: &str| text.replace('\n', "\r\n");
+    let hermes = "name: x\nmcp_servers: # mine\n  other:\n    url: https://x.test\n";
+    let sets = [
+        [
+            "{\n  \"theme\": \"dark\",\n  \"mcpServers\": {}\n}\n",
+            "# top\nmodel = \"o3\"\n",
+            hermes,
+            "{\n  \"mcp\": {} // none\n}\n",
+        ],
+        ["{\"mcpServers\":{}}", "model = \"o3\"", "a: 1", "{}"],
+        [CURSOR, CODEX, "", OPENCODE],
+        [
+            "{\n  \"mcpServers\": {\n  }\n}",
+            "",
+            "a: 1\n\n",
+            "{\"theme\":1}\n",
+        ],
+    ];
+    for set in sets {
+        for text in [set.map(str::to_owned), set.map(windows)] {
+            let bench = Bench::new();
+            let homes = Homes::at(&bench.home.0);
+            let names = [
+                ".cursor/mcp.json",
+                ".codex/config.toml",
+                ".hermes/config.yaml",
+                ".config/opencode/opencode.jsonc",
+            ];
+            let files: Vec<_> = names
+                .iter()
+                .zip(&text)
+                .map(|(name, text)| bench.home.write(name, text))
+                .collect();
+            // Claude Code has no file yet.
+            fs::create_dir_all(bench.home.0.join(".claude")).unwrap();
+            // The second connect changes the entry that the first one wrote.
+            for code in [false, true] {
+                let launch = launch(PROFILE, code);
+                let reports = install_clients(&homes, &bench.store, &launch);
+                assert!(reports.iter().all(|r| r.ok()), "{reports:?}");
+            }
+            for (path, before) in files.iter().zip(&text) {
+                let now = fs::read_to_string(path).unwrap();
+                assert!(now.contains(PROFILE), "{now}");
+                if before.contains("\r\n") {
+                    let bare = now.replace("\r\n", "").contains('\n');
+                    assert!(!bare, "only its own line endings: {now:?}");
+                }
+            }
+            remove_clients(&bench.store);
+            for (path, before) in files.iter().zip(&text) {
+                assert_eq!(fs::read_to_string(path).unwrap(), *before);
+                assert!(!copy_of(&bench, path).exists());
+            }
+            assert!(!bench.home.0.join(".claude.json").exists());
+        }
+    }
+
+    // What the person changed in the meantime stays.
+    let bench = Bench::new();
+    let homes = Homes::at(&bench.home.0);
+    let path = bench
+        .home
+        .write(".cursor/mcp.json", "{\n  \"mcpServers\": {}\n}\n");
+    install_clients(&homes, &bench.store, &launch(PROFILE, false));
+    let text = fs::read_to_string(&path).unwrap();
+    let more = text.replace("\"mcpServers\"", "\"theme\": 1,\n  \"mcpServers\"");
+    fs::write(&path, more).unwrap();
+    remove_clients(&bench.store);
+    let text = fs::read_to_string(&path).unwrap();
+    assert_eq!(text, "{\n  \"theme\": 1,\n  \"mcpServers\": {\n  }\n}\n");
+}
+
+/// A listener of version 1 marked its table with a comment, also in files with Windows line ends.
+#[test]
+fn the_comment_of_version_one_goes_with_its_table() {
+    let table =
+        "[mcp_servers.zack]\ncommand = \"/n/bin/node\"\nargs = [\"/n/bin/zack\", \"mcp\"]\n";
+    let text = format!("# top\nmodel = \"o3\"\n\n# zack connect: MCP\n{table}");
+    for windows in [false, true] {
+        let ends = |t: &str| match windows {
+            true => t.replace('\n', "\r\n"),
+            false => t.to_owned(),
+        };
+        let bench = Bench::new();
+        let homes = Homes::at(&bench.home.0);
+        let path = bench.home.write(".codex/config.toml", &ends(&text));
+        install_clients(&homes, &bench.store, &launch(PROFILE, false));
+        remove_clients(&bench.store);
+        let left = fs::read_to_string(&path).unwrap();
+        assert_eq!(left, ends("# top\nmodel = \"o3\"\n"));
+    }
 }
 
 #[test]
@@ -1072,7 +1369,7 @@ fn a_custom_wrapper_named_zack_is_a_collision() {
     let read = || files.each_ref().map(|p| fs::read_to_string(p).unwrap());
     let before = read();
     for code in [false, true] {
-        let reports = adapters::install_clients(&homes, &bench.store, &launch(PROFILE, code));
+        let reports = install_clients(&homes, &bench.store, &launch(PROFILE, code));
         assert_eq!(reports.len(), 5);
         assert!(
             reports
@@ -1086,7 +1383,7 @@ fn a_custom_wrapper_named_zack_is_a_collision() {
     // Our own entry is recorded. Once someone changes it, it is theirs.
     fs::write(&files[2], "{}").unwrap();
     let cursor = |code| {
-        let reports = adapters::install_clients(&homes, &bench.store, &launch(PROFILE, code));
+        let reports = install_clients(&homes, &bench.store, &launch(PROFILE, code));
         reports
             .into_iter()
             .find(|r| r.name == "Cursor")
@@ -1094,10 +1391,7 @@ fn a_custom_wrapper_named_zack_is_a_collision() {
             .outcome
     };
     assert_eq!(cursor(false), Outcome::Installed);
-    assert_eq!(
-        mode(&bench.store.root().join("installed-clients.json")),
-        0o600
-    );
+    assert_eq!(mode(&bench.store.root().join("receipt.json")), 0o600);
     assert_eq!(cursor(true), Outcome::Updated);
     let ours = fs::read_to_string(&files[2]).unwrap();
     fs::write(
@@ -1114,7 +1408,7 @@ fn switching_the_surface_keeps_comments_inside_argv() {
     let homes = Homes::at(&bench.home.0);
     let codex = bench.home.write(".codex/config.toml", "");
     let opencode = bench.home.write(".config/opencode/opencode.jsonc", "{}");
-    adapters::install_clients(&homes, &bench.store, &launch(PROFILE, false));
+    install_clients(&homes, &bench.store, &launch(PROFILE, false));
     let with = |path: &Path, note: &str| {
         let id = format!("\"{PROFILE}\"");
         let text = fs::read_to_string(path).unwrap();
@@ -1122,7 +1416,7 @@ fn switching_the_surface_keeps_comments_inside_argv() {
     };
     with(&codex, "# my profile");
     with(&opencode, "// my profile");
-    let reports = adapters::install_clients(&homes, &bench.store, &launch(PROFILE, true));
+    let reports = install_clients(&homes, &bench.store, &launch(PROFILE, true));
     assert!(
         reports.iter().all(|r| r.outcome == Outcome::Updated),
         "{reports:?}"
@@ -1139,13 +1433,13 @@ fn base_skill_is_installed_byte_for_byte() {
     let home = &bench.home;
     let homes = Homes::at(&home.0);
     assert!(
-        adapters::install_skills(&homes, &bench.store).is_empty(),
+        install_skills(&homes, &bench.store).is_empty(),
         "no client, no files"
     );
     home.write(".claude/settings.json", "{}");
     home.write(".gemini/x", "");
     let mine = home.write(".codex/skills/zack/SKILL.md", "my own skill");
-    let reports = adapters::install_skills(&homes, &bench.store);
+    let reports = install_skills(&homes, &bench.store);
     assert_eq!(
         reports
             .iter()
@@ -1165,7 +1459,7 @@ fn base_skill_is_installed_byte_for_byte() {
         assert_eq!(bytes.len(), 847);
         assert_eq!(bytes, zack_proto::BASE_SKILL_MD.as_bytes());
     }
-    let again = adapters::install_skills(&homes, &bench.store);
+    let again = install_skills(&homes, &bench.store);
     assert_eq!(
         again
             .iter()
@@ -1175,7 +1469,7 @@ fn base_skill_is_installed_byte_for_byte() {
     );
     // A copy the user edited after installation is theirs.
     fs::write(&claude, "edited").unwrap();
-    adapters::install_skills(&homes, &bench.store);
+    install_skills(&homes, &bench.store);
     assert_eq!(fs::read_to_string(&claude).unwrap(), "edited");
 }
 
@@ -1598,6 +1892,60 @@ async fn mcp_handshake_and_catalogs_are_frozen_bytes() {
     .await;
     assert!(lines[0].contains(zack_cli::mcp_stdio::VERSIONS[0]));
     assert!(result(&lines, 2).0.contains("zack connect --url"));
+}
+
+/// A session starts with what waits, and without it when the server is slow, away or has nothing.
+#[tokio::test]
+async fn a_session_starts_with_what_waits() {
+    let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+        "protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}});
+    let ids: Vec<String> = (1..=5).map(|n| Id::from_u128(n).to_string()).collect();
+    let instructions = |lines: Vec<String>| {
+        let hello: Value = serde_json::from_str(&lines[0]).unwrap();
+        assert_eq!(hello["result"]["serverInfo"]["name"], "zack");
+        hello["result"]["instructions"].clone()
+    };
+    for (open, unread, slow, expected) in [
+        (0, 0, false, Value::Null),
+        (4, 1, true, Value::Null),
+        (
+            4,
+            1,
+            false,
+            json!(format!(
+                "Waiting in Zack: 1 unread request (request.list): {}. 4 open issues assigned to you (issue.get): {}, {}, {}.",
+                ids[0], ids[0], ids[1], ids[2]
+            )),
+        ),
+    ] {
+        let bench = Bench::new();
+        let (open, unread) = (ids[..open].to_vec(), ids[..unread].to_vec());
+        let mock = bench
+            .mock(move |_| {
+                if slow {
+                    return Answer::Hangup;
+                }
+                ok(
+                    json!({"actor":Id::from_u128(2),"through":"9","open":open,"unread":unread,
+                    "changes":[],"more":false}),
+                )
+            })
+            .await;
+        bench.sign_in(&mock.origin, 900);
+        let start = Instant::now();
+        let lines = rpc(&bench, &["mcp"], std::slice::from_ref(&init)).await;
+        assert_eq!(instructions(lines), expected);
+        assert!(start.elapsed() < Duration::from_secs(8));
+        // Reading what waits is no acknowledgement and moves no cursor.
+        assert!(
+            mock.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|c| c.target.ends_with("/prime"))
+        );
+        assert_eq!(bench.store.load(PROFILE).unwrap().briefing_seq, Seq::ZERO);
+    }
 }
 
 #[tokio::test]
@@ -2033,12 +2381,14 @@ async fn a_large_batch_result_is_read_before_its_session_ends() {
 
 fn options(url: &str, home: &Temp, second: Duration) -> connect::Options {
     connect::Options {
-        url: url.into(),
+        url: Some(url.into()),
+        mode: connect::Mode::Connect,
         code: false,
         daemon: true,
         label: Some("test laptop".into()),
         exe: BIN.into(),
         homes: Homes::at(&home.0),
+        json: false,
         second,
     }
 }
@@ -2083,6 +2433,8 @@ async fn connect_runs_the_whole_device_flow_and_reuses_the_profile() {
     .unwrap();
 
     let start = mock.to("/oauth/device/code")[0].form();
+    // The page names the computer that asks.
+    assert!(!start["host"].is_empty());
     let polls = mock.to("/oauth/token");
     assert_eq!(polls.len(), 4);
     assert_eq!(
@@ -2416,10 +2768,7 @@ async fn word_commands_reach_their_operations() {
     assert!(out(&run(&["issue", "update", "--help"]).await).contains("--title <value>"));
     assert!(err(&run(&["issue", "nope"]).await).contains("transition"));
     assert!(err(&run(&["conect"]).await).contains("zack --help"));
-    assert!(
-        out(&run(&["--help"]).await)
-            .starts_with("Start with zack connect --url https://zack.artesiana.de")
-    );
+    assert!(out(&run(&["--help"]).await).starts_with("Start with zack connect\n"));
     assert_eq!(
         mock.calls.lock().unwrap().len(),
         before,
@@ -2746,16 +3095,16 @@ fn export_writes_through_the_directory_it_opened() {
     let moved = home.0.join("moved");
     fs::rename(&out, &moved).unwrap();
     symlink(&outside, &out).unwrap();
-    root.write("late.md", b"late", 0o644).unwrap();
+    door::export(&root, "late.md", b"late").unwrap();
     nested.child_or_new("new", 0o777).unwrap();
-    nested.write("late.md", b"late", 0o644).unwrap();
+    door::export(&nested, "late.md", b"late").unwrap();
     assert!(moved.join("late.md").exists() && moved.join("a/late.md").exists());
     assert!(moved.join("a/new").is_dir());
     assert_eq!(fs::read_dir(&outside).unwrap().count(), 1);
     for name in ["../x", "/tmp/x", "a/x", "..", ".", ""] {
-        assert!(root.write(name, b"x", 0o644).is_err(), "{name}");
+        assert!(door::export(&root, name, b"x").is_err(), "{name}");
         assert!(root.child_or_new(name, 0o777).is_err(), "{name}");
-        assert!(root.remove(name).is_err(), "{name}");
+        assert!(door::own::remove(&root, name).is_err(), "{name}");
     }
     assert!(Dir::open(&out).is_err(), "a link is no root");
 }
@@ -3183,4 +3532,516 @@ async fn readiness_needs_the_expected_listener() {
         error.contains("something other than the listener"),
         "{error}"
     );
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let to = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &to);
+        } else {
+            fs::copy(entry.path(), to).unwrap();
+        }
+    }
+}
+/// Every file below, with its bytes.
+fn tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut open = vec![root.to_path_buf()];
+    while let Some(dir) = open.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                open.push(path);
+            } else {
+                let bytes = fs::read(&path).unwrap();
+                found.insert(path.strip_prefix(root).unwrap().to_owned(), bytes);
+            }
+        }
+    }
+    found
+}
+/// A home as version 1 left it, mixed with the person's own entries.
+fn v1_home(home: &Path, root: &Path) {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/v1-home");
+    for (name, to) in [
+        ("claude", ".claude"),
+        ("codex", ".codex"),
+        ("cursor", ".cursor"),
+        ("gemini", ".gemini"),
+        ("agents", ".agents"),
+        ("hermes", ".hermes"),
+        ("opencode", ".config/opencode"),
+    ] {
+        copy_tree(&from.join(name), &home.join(to));
+    }
+    fs::copy(from.join("claude.json"), home.join(".claude.json")).unwrap();
+    // Its list has the digest of each block that it wrote.
+    let files = [
+        ".cursor/rules/zack.mdc",
+        ".claude/CLAUDE.md",
+        ".gemini/GEMINI.md",
+        ".codex/AGENTS.md",
+    ];
+    let entries = files.map(|file| {
+        let text = fs::read_to_string(home.join(file)).unwrap();
+        // The rule for Cursor is a whole file.
+        let start = match file {
+            ".cursor/rules/zack.mdc" => 0,
+            _ => text.find("<!-- zack:begin").unwrap(),
+        };
+        let end = text.find("<!-- zack:end -->\n").unwrap() + "<!-- zack:end -->\n".len();
+        let hash = hex::encode(Sha256::digest(&text[start..end]));
+        json!({"id":"standing block","path":home.join(file),"hash":hash})
+    });
+    let list = root.join("connect-install.json");
+    fs::write(&list, json!({"schema":1,"entries":entries}).to_string()).unwrap();
+    fs::set_permissions(list, fs::Permissions::from_mode(0o600)).unwrap();
+}
+
+#[test]
+fn a_version_one_home_is_cleaned_and_connected() {
+    let bench = Bench::new();
+    let home = &bench.home.0;
+    v1_home(home, bench.store.root());
+    let before = tree(home);
+    let homes = Homes::at(home);
+    let run = || {
+        let reports = install_clients(&homes, &bench.store, &launch(PROFILE, false));
+        let cleaned = zack_cli::legacy::clean(&homes, &Receipt::of(&bench.store).unwrap());
+        let skills = install_skills(&homes, &bench.store);
+        (reports, cleaned, skills)
+    };
+    let (reports, cleaned, skills) = run();
+    let names: Vec<_> = reports.iter().map(|r| r.name).collect();
+    assert_eq!(
+        names,
+        [
+            "Claude Code",
+            "Codex",
+            "Cursor",
+            "Antigravity",
+            "Gemini CLI",
+            "OpenCode",
+            "Hermes"
+        ]
+    );
+    assert!(reports.iter().chain(&skills).all(|r| r.ok()), "{reports:?}");
+    assert!(cleaned.iter().all(|c| c.kept.is_empty()), "{cleaned:?}");
+    let text = |path: &str| fs::read_to_string(home.join(path)).unwrap();
+    let after = tree(home);
+    for (path, bytes) in &after {
+        let old = String::from_utf8_lossy(bytes).contains("/.nvm/");
+        let backup = path.to_string_lossy().contains("config-backup");
+        assert!(backup || !old, "{} still starts version 1", path.display());
+    }
+    // Every changed file is in Zack's own folder as it was, and nothing is next to it.
+    let root = bench.store.root();
+    let names = Receipt::of(&bench.store).unwrap().list().copies.clone();
+    assert!(names.len() > 7, "{names:?}");
+    let real = fs::canonicalize(home).unwrap();
+    for (place, name) in &names {
+        let copy = root.join("config-backup").join(&name.name);
+        let old = &before[place.strip_prefix(&real).unwrap()];
+        assert_eq!(&fs::read(&copy).unwrap(), old, "{}", place.display());
+        assert_eq!(mode(&copy), 0o600);
+    }
+    // What the person wrote is still there, down to the byte where only removals happened.
+    assert_eq!(
+        text(".claude/CLAUDE.md"),
+        "# My rules\n\nWrite short commits.\n\nNever touch `vendor/`.\n"
+    );
+    assert_eq!(text(".gemini/GEMINI.md"), "Answer in German.\n");
+    assert!(!home.join(".codex/AGENTS.md").exists());
+    assert!(!home.join(".cursor/rules/zack.mdc").exists());
+    assert!(!home.join(".agents/skills/zack-handoff").exists());
+    assert!(!home.join(".claude/skills/zack-handoff").exists());
+    let mine = Path::new(".claude/skills/mine/SKILL.md");
+    assert_eq!(after[mine], before[mine]);
+    let settings = text(".claude/settings.json");
+    let kept: Vec<&str> = std::str::from_utf8(&before[Path::new(".claude/settings.json")])
+        .unwrap()
+        .lines()
+        .filter(|l| {
+            ["guard.sh", "is my cat", "afplay", "line.sh", "Read("]
+                .iter()
+                .any(|k| l.contains(k))
+        })
+        .collect();
+    assert_eq!(kept.len(), 5);
+    assert!(
+        kept.iter().all(|line| settings.contains(line)),
+        "{settings}"
+    );
+    let value = zack_cli::jsonc::parse(&settings).unwrap().to_value();
+    let events: Vec<_> = value["hooks"].as_object().unwrap().keys().collect();
+    assert_eq!(events, ["PreToolUse", "Stop", "UserPromptSubmit"]);
+    let claude = zack_cli::jsonc::parse(&text(".claude.json"))
+        .unwrap()
+        .to_value();
+    assert_eq!(
+        claude["mcpServers"]["zack"]["command"],
+        "/opt/zack/bin/zack"
+    );
+    assert_eq!(
+        claude["projects"]["/home/ada/work/shop"]["mcpServers"]["zack"]["command"], "make",
+        "another project's own server"
+    );
+    assert!(text(".gemini/config/hooks.json").contains("npm run lint"));
+    assert!(text(".codex/hooks.json").contains("notify-send Codex done"));
+    assert!(text(".hermes/config.yaml").contains("  zack:\n    command: \"/opt/zack/bin/zack\"\n"));
+
+    // Again: nothing to do, no byte changes.
+    let (reports, cleaned, skills) = run();
+    assert!(
+        reports
+            .iter()
+            .chain(&skills)
+            .all(|r| r.outcome == Outcome::Unchanged)
+    );
+    assert!(cleaned.is_empty(), "{cleaned:?}");
+    assert_eq!(tree(home), after);
+
+    // Taking everything back leaves the person's files and nothing of ours.
+    let reports = remove_clients(&bench.store);
+    let gone = |g: &&Gone| g.text.contains(" disconnected");
+    assert_eq!(reports.iter().filter(gone).count(), 7, "{reports:?}");
+    assert!(reports.iter().all(|g| !g.stays), "{reports:?}");
+    let left = tree(home);
+    for (path, bytes) in &left {
+        let name = path.to_string_lossy();
+        assert!(
+            before.contains_key(path) || name.starts_with("z/"),
+            "{name}"
+        );
+        assert!(!name.ends_with(".zack.bak"), "{name}");
+        assert!(
+            !String::from_utf8_lossy(bytes).contains("/opt/zack"),
+            "{name}"
+        );
+    }
+    let hermes = Path::new(".hermes/config.yaml");
+    assert_eq!(left[hermes], before[hermes]);
+    // Only the comma that JSONC allows after a last entry may differ.
+    let name = Path::new(".config/opencode/opencode.jsonc");
+    let plain = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("}, // docs", "} // docs");
+    assert_eq!(plain(&left[name]), plain(&before[name]));
+}
+
+#[test]
+fn an_edited_old_skill_and_a_foreign_hook_stay() {
+    let bench = Bench::new();
+    let home = &bench.home.0;
+    v1_home(home, bench.store.root());
+    let skill = home.join(".claude/skills/zack-handoff/SKILL.md");
+    fs::write(&skill, "my own version").unwrap();
+    let hooks = r#"{"hooks":{"Stop":[{"hooks":[{"command":"node /x/zack-report hook"}]}]}}"#;
+    let codex = bench.home.write(".codex/hooks.json", hooks);
+    let ledger = r#"{"skills":{"../../work":{"a":"0"}}}"#;
+    bench
+        .home
+        .write(".agents/skills/.zack-skills-ledger.json", ledger);
+    let work = bench.home.write("work/a", "mine");
+    let cleaned = zack_cli::legacy::clean(&Homes::at(home), &Receipt::of(&bench.store).unwrap());
+    let claude = cleaned.iter().find(|c| c.name == "Claude Code").unwrap();
+    assert!(claude.kept[0].contains("zack-handoff") && claude.kept[0].contains("changed"));
+    assert_eq!(fs::read_to_string(skill).unwrap(), "my own version");
+    assert_eq!(fs::read_to_string(&codex).unwrap(), hooks);
+    assert_eq!(fs::read_to_string(work).unwrap(), "mine");
+}
+
+/// A build from source knows no server. Nothing is asked until somebody names one.
+#[tokio::test]
+async fn without_a_named_server_connect_asks_for_the_address() {
+    assert_eq!(
+        std::env::var("HTTPS_PROXY").as_deref(),
+        Ok("http://127.0.0.1:9"),
+        "tests have no way out, see .cargo/config.toml"
+    );
+    let bench = Bench::new();
+    assert_eq!(connect::home_server(&bench.store), None);
+    let output = bench.zack(&["connect"], "").await;
+    assert!(!output.status.success());
+    let text = err(&output);
+    assert!(text.contains("Which Zack server?"), "{text}");
+    assert!(
+        text.contains("zack connect --url https://zack.example.com"),
+        "{text}"
+    );
+
+    // The installer leaves the address of the server it came from.
+    let mock = Mock::start(None, |_| refused(400, "access_denied")).await;
+    fs::write(bench.store.root().join("server"), &mock.origin).unwrap();
+    fs::set_permissions(
+        bench.store.root().join("server"),
+        fs::Permissions::from_mode(0o600),
+    )
+    .unwrap();
+    bench.zack(&["connect"], "").await;
+    assert_eq!(mock.to("/oauth/device/code").len(), 1);
+    fs::write(bench.store.root().join("server"), "ftp://x").unwrap();
+    assert_eq!(connect::home_server(&bench.store), None);
+}
+
+const V1_UNIT: &str = "[Unit]\nDescription=Zack background runner\n[Service]\nType=simple\nUMask=0077\nEnvironment=\"ZACK_PROFILE=default\"\nExecStart=:\"/n/node\" \"/n/zack\" \"runner\" \"start\"\n[Install]\nWantedBy=default.target\n";
+
+/// The whole command with a stand-in for systemctl, because a test home contacts none.
+#[tokio::test]
+async fn connect_ends_the_runner_of_version_one_and_keeps_its_files() {
+    let bench = Bench::new();
+    let home = &bench.home;
+    let units = ".config/systemd/user";
+    let unit = home.write(&format!("{units}/zack-runner-default.service"), V1_UNIT);
+    let foreign = home.write(
+        &format!("{units}/zack-runner-mine.service"),
+        "[Service]\nExecStart=/x/mine\n",
+    );
+    let key = "0123456789abcdef01234567";
+    let root = bench.store.root();
+    let caches = [format!("ops-{key}.json"), format!("version-{key}-20449")];
+    for name in &caches {
+        fs::write(root.join(name), name).unwrap();
+    }
+    for name in ["config.json", "ops-notes.json", "version-2"] {
+        fs::write(root.join(name), "mine").unwrap();
+    }
+    let log = home.0.join("calls");
+    let refuse = home.0.join("refuse");
+    let systemctl = home.write(
+        "bin/systemctl",
+        &format!(
+            "#!/bin/sh\necho \"$@\" >>'{}'\n[ ! -e '{}' ] || {{ echo no bus >&2; exit 1; }}\n",
+            log.display(),
+            refuse.display()
+        ),
+    );
+    fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755)).unwrap();
+    let mock = Mock::start(None, |call| match &*call.target {
+        "/oauth/device/code" => device(&format!("http://{}", call.headers["host"])),
+        "/oauth/token" => tokens(1),
+        "/oauth/revoke" => Answer::Json(200, json!({})),
+        "/api/v1/op/prime" => ok(brief(41)),
+        _ => refused(404, "not_found"),
+    })
+    .await;
+    let run = async |args: &[&str]| {
+        let mut command = bench.command(args);
+        command
+            .env_clear()
+            .env("HOME", &home.0)
+            .env("ZACK_HOME", root)
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", home.0.join("bin").display()),
+            );
+        out(&command.output().await.unwrap())
+    };
+
+    // Without a service manager it still runs, so its unit stays and the report says so.
+    fs::write(&refuse, "").unwrap();
+    let connect = ["connect", "--url", &mock.origin, "--no-daemon"];
+    let text = run(&connect).await;
+    assert!(
+        text.contains("version 1 is still set up in") && text.contains("no bus"),
+        "{text}"
+    );
+    assert!(unit.exists());
+
+    fs::remove_file(&refuse).unwrap();
+    fs::remove_file(&log).unwrap();
+    let text = run(&connect).await;
+    let kept = root.join("v1-backup");
+    let line = format!(
+        "The background runner of version 1 is stopped and removed. Its files are in {}\n",
+        kept.display()
+    );
+    assert!(text.contains(&line), "{text}");
+    assert_eq!(
+        fs::read_to_string(&log).unwrap(),
+        "--user disable --now zack-runner-default.service\n--user daemon-reload\n"
+    );
+    assert!(!unit.exists() && foreign.exists());
+    assert_eq!(mode(&kept), 0o700);
+    let copy = kept.join("zack-runner-default.service");
+    assert_eq!(fs::read_to_string(&copy).unwrap(), V1_UNIT);
+    assert_eq!(mode(&copy), 0o600);
+    for name in &caches {
+        assert!(!root.join(name).exists());
+        assert_eq!(fs::read_to_string(kept.join(name)).unwrap(), *name);
+    }
+    for name in ["config.json", "ops-notes.json", "version-2"] {
+        assert_eq!(fs::read_to_string(root.join(name)).unwrap(), "mine");
+    }
+
+    // Nothing left to say, and signing out keeps the copies.
+    assert!(!run(&connect).await.contains("version 1"));
+    let text = run(&["disconnect"]).await;
+    assert!(text.contains("Files of version 1 stay in"), "{text}");
+    assert!(copy.exists());
+}
+
+/// Without a refresh token the access token still works until it expires, so it ends as well.
+#[tokio::test]
+async fn disconnect_also_ends_a_sign_in_that_has_only_an_access_token() {
+    let bench = Bench::new();
+    let mock = bench.mock(|_| Answer::Json(200, json!({}))).await;
+    bench.sign_in(&mock.origin, 900);
+    let mut profile = bench.store.load(PROFILE).unwrap();
+    profile.refresh_token.clear();
+    bench.store.save(&profile).unwrap();
+    let output = bench.zack(&["disconnect"], "").await;
+    assert!(output.status.success(), "{}", err(&output));
+    let sent = mock.to("/oauth/revoke");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].form()["token"], profile.access_token);
+}
+
+/// Uses the launchd of this Mac, with a label of its own, and cleans up.
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_mac_brings_the_listener_back_until_disconnect() {
+    let bench = Bench::new();
+    let mock = bench.mock(|_| refused(404, "not_found")).await;
+    bench.sign_in(&mock.origin, 900);
+    let id = format!("proof-{:08x}", std::process::id());
+    let mut profile = bench.store.load(PROFILE).unwrap();
+    profile.profile_id = id.clone();
+    bench.store.save(&profile).unwrap();
+    let mut homes = Homes::at(&bench.home.0);
+    homes.isolated = false;
+    let socket = bench.store.socket(&id);
+    let pid = async || {
+        let status = daemon::ask(&socket, &json!({"type":"status"})).await.ok()?;
+        status["pid"].as_u64()
+    };
+    // One that a sign-in over SSH had started makes way.
+    daemon::start_detached(&bench.store, &id, Path::new(BIN), None)
+        .await
+        .unwrap();
+    let detached = pid().await.unwrap();
+    connect::install_listener(&bench.store, &id, Path::new(BIN), &homes)
+        .await
+        .unwrap();
+    daemon::ensure_running(&bench.store, &id, Path::new(BIN), &homes, false)
+        .await
+        .unwrap();
+    let first = pid().await.unwrap();
+    assert_ne!(first, detached);
+    let label = format!("io.github.duozokker.zack.listener.{id}");
+    let plist = bench
+        .home
+        .0
+        .join(format!("Library/LaunchAgents/{label}.plist"));
+    let lint = std::process::Command::new("plutil")
+        .arg("-lint")
+        .arg(&plist)
+        .status();
+    assert!(lint.unwrap().success());
+
+    // Killed, launchd starts it again. That it also starts at sign-in is `RunAtLoad`.
+    std::process::Command::new("kill")
+        .args(["-9", &first.to_string()])
+        .status()
+        .unwrap();
+    let mut again = None;
+    for _ in 0..300 {
+        again = pid().await.filter(|now| *now != first);
+        if again.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(again.is_some(), "launchd did not start it again");
+
+    let gone = || {
+        fs::remove_file(&plist).unwrap();
+        Ok(())
+    };
+    daemon::end_service(&id, &homes, gone).unwrap();
+    daemon::stop(&bench.store, &id).await;
+    assert!(!plist.exists());
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    assert_eq!(pid().await, None);
+}
+
+#[tokio::test]
+async fn connect_reports_as_json_and_takes_everything_back() {
+    let bench = Bench::new();
+    let home = &bench.home;
+    v1_home(&home.0, bench.store.root());
+    let mock = Mock::start(None, |call| match &*call.target {
+        "/oauth/device/code" => device(&format!("http://{}", call.headers["host"])),
+        "/oauth/token" => tokens(1),
+        "/oauth/revoke" => Answer::Json(200, json!({})),
+        "/api/v1/op/prime" => ok(brief(41)),
+        "/api/v1/op/directory" => ok(json!({"items":[{"name":"test laptop"}]})),
+        _ => refused(404, "not_found"),
+    })
+    .await;
+    // Version 1 ran where the person's own shell finds it. Nothing here starts it.
+    let args = ["connect", "--url", &mock.origin, "--json", "--no-daemon"];
+    let output = bench.zack(&args, "").await;
+    assert!(output.status.success(), "{}", err(&output));
+    let events: Vec<Value> = out(&output)
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let kinds: Vec<_> = events
+        .iter()
+        .map(|e| e["event"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds[..2], ["waiting", "signed_in"]);
+    assert_eq!(kinds[2..9], ["client"; 7]);
+    assert_eq!(kinds[9..], ["done"]);
+    assert!(events[0]["device_code"].is_string() && events[0]["link"].is_string());
+    assert_eq!(events[2]["name"], "Claude Code");
+    assert_eq!(events[2]["text"], "connected, 13 old entries removed");
+    assert!(
+        !out(&output).contains("at-1"),
+        "no token leaves the profile"
+    );
+
+    // Repairing needs no sign-in and says when there is nothing to do.
+    let output = bench.zack(&["doctor"], "").await;
+    assert!(
+        out(&output).contains("Claude Code  already connected\n"),
+        "{}",
+        out(&output)
+    );
+    // The end says what to do now, to a person and to an agent that reads only the last line.
+    let args = ["connect", "--url", &mock.origin, "--no-daemon"];
+    let ask = "ay to your agent: What is waiting for me in Zack?";
+    for new in [false, true] {
+        let next = if new {
+            fs::remove_file(bench.home.0.join(".cursor/mcp.json")).unwrap();
+            format!("Restart Cursor. Then s{ask}")
+        } else {
+            format!("S{ask}")
+        };
+        let output = bench.zack(&args, "").await;
+        let said = out(&output);
+        assert!(said.contains(&format!("\n\n{next}\n")), "{said}");
+        let last: Value = serde_json::from_str(said.lines().last().unwrap()).unwrap();
+        assert_eq!(last["next"], next);
+        assert!(last["through"].is_string(), "{said}");
+    }
+    assert_eq!(mock.to("/oauth/device/code").len(), 1);
+
+    // A listener without a service manager ends too, or it would outlive the sign-in.
+    let id = bench.store.list().unwrap().remove(0);
+    let args = ["--profile", &id, "daemon", "--foreground"];
+    let mut child = bench.command(&args).spawn().unwrap();
+    let socket = bench.store.socket(&id);
+    until("listener", || socket.exists()).await;
+    let output = bench.zack(&["disconnect"], "").await;
+    assert!(output.status.success(), "{}", err(&output));
+    let ended = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
+    assert!(ended.expect("the listener ends").unwrap().success());
+    assert!(out(&output).ends_with("This computer is signed out of Zack.\n"));
+    assert_eq!(mock.to("/oauth/revoke").len(), 1);
+    assert!(bench.store.list().unwrap_or_default().is_empty());
+    let output = bench.zack(&["doctor"], "").await;
+    assert!(!output.status.success() && err(&output).contains("zack connect"));
 }

@@ -234,6 +234,7 @@ fn by_field(op: &str) -> bool {
     op != "page.save" && whole(op).is_some()
 }
 
+type Fields = serde_json::Map<String, Value>;
 /// A local write waiting for the server.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pending {
@@ -371,12 +372,19 @@ impl Pending {
         Some(fields)
     }
 
+    /// The commands in this write. Both ways to name a place are the same one.
+    fn commands(&self) -> Vec<&'static str> {
+        let patch = &self.input["patch"];
+        let asked = COMMANDS
+            .into_iter()
+            .filter(|c| self.op == "issue.update" && patch.get(c).is_some());
+        asked
+            .map(|c| if c == "first" { "after" } else { c })
+            .collect()
+    }
     /// A new place in the list and nothing else. The neighbour it names says where on any version.
     fn only_moves(&self) -> bool {
-        let patch = &self.input["patch"];
-        self.op == "issue.update"
-            && (patch.get("after").is_some() || patch.get("first").is_some())
-            && self.patch().is_some_and(|fields| fields.is_empty())
+        self.commands() == ["after"] && self.patch().is_some_and(|fields| fields.is_empty())
     }
 
     /// `patch` of a queued write. A field that a whole save leaves out is empty on purpose.
@@ -867,10 +875,20 @@ impl Store {
         let Some((false, before)) = queued else {
             return Ok(Resolution::Done);
         };
+        let later = self.later(p)?;
+        // No row shows whether a command was carried out. Only a later one of its kind makes it void.
+        let commands = p.commands();
+        let void = commands
+            .iter()
+            .all(|c| later.iter().any(|(next, _)| next.commands().contains(c)));
         if rev.is_some() && p.only_moves() {
-            return Ok(Resolution::Rebase);
+            return Ok(if void {
+                Resolution::Done
+            } else {
+                Resolution::Rebase
+            });
         }
-        let Some(mut fields) = p.stored().filter(|m| !m.is_empty()) else {
+        let Some(mut fields) = p.stored().filter(|m| !m.is_empty() || !commands.is_empty()) else {
             return Ok(Resolution::Compare);
         };
         if by_field(&p.op)
@@ -883,7 +901,11 @@ impl Store {
                 return Ok(Resolution::Compare);
             };
             if fields.iter().all(|(k, v)| current[k] == *v) {
-                return Ok(Resolution::Done);
+                return Ok(if void {
+                    Resolution::Done
+                } else {
+                    Resolution::Rebase
+                });
             }
             // Old queues have no saved base. Never guess what the user saw.
             if (replacement(&p.op) == Some("issue")
@@ -899,28 +921,37 @@ impl Store {
                 return Ok(Resolution::Rebase);
             }
         }
+        // One later edit that sets all of these fields again.
+        let again = later.iter().any(|(_, newer)| {
+            newer
+                .as_ref()
+                .is_some_and(|newer| fields.keys().all(|k| newer.contains_key(k)))
+        });
+        let superseded = void && (fields.is_empty() || again);
+        Ok(if superseded {
+            Resolution::Done
+        } else {
+            Resolution::Compare
+        })
+    }
+
+    /// The edits of the same object that wait behind this one, each with the fields it stands for.
+    fn later(&self, p: &Pending) -> Result<Vec<(Pending, Option<Fields>)>> {
         let mut later = self.db.prepare_cached(
             "SELECT key,op,input,base_rev,before_json FROM pending WHERE order_no >
              (SELECT order_no FROM pending WHERE key=?1) AND json_extract(input,'$.id')=?2
              AND json_type(input,'$.evidence') IS NULL AND undo_after=0",
         )?;
         let later = later.query_map(params![p.key, p.subject()], |r| {
-            Ok((pending_row(r)?, r.get::<_, Option<String>>(4)?.map(json)))
-        })?;
-        for next in later {
-            let (next, before) = next?;
+            let (next, before) = (pending_row(r)?, r.get::<_, Option<String>>(4)?.map(json));
             // A newer whole save carries every field, but it only stands for those it changed.
             let newer = match before {
                 Some(Value::Object(touched)) if by_field(&next.op) => Some(touched),
                 _ => next.stored(),
             };
-            if let Some(newer) = newer
-                && fields.keys().all(|k| newer.contains_key(k))
-            {
-                return Ok(Resolution::Done);
-            }
-        }
-        Ok(Resolution::Compare)
+            Ok((next, newer))
+        })?;
+        later.collect()
     }
 
     /// The server took a change of ours back because we asked. Its receipt names no revision, so the
@@ -2110,6 +2141,61 @@ mod tests {
             let row = s.rows().unwrap().pop().unwrap();
             assert_eq!(row.rev, "3");
             assert!(row.data.get("after").is_none() && row.data.get("first").is_none());
+        }
+    }
+
+    /// No row shows whether a command was carried out, so equal fields next to it prove nothing.
+    #[test]
+    fn a_command_is_only_done_when_a_later_one_replaces_it() {
+        for (name, command, other) in [
+            ("renew_backlog", json!(true), ("renew_backlog", json!(true))),
+            ("after", json!(B), ("first", json!(true))),
+            ("first", json!(true), ("after", json!(B))),
+        ] {
+            let mut s = Store::open(None).unwrap();
+            let at = |rev: &str, priority: &str| {
+                let mut r = row(A, rev);
+                r.data["priority"] = json!(priority);
+                r
+            };
+            s.replace(MAIN, &[at("1", "none")], "1", "1").unwrap();
+            let mut patch = json!({"priority": "high"});
+            patch[name] = command.clone();
+            let p = issue_edit("both", "1", patch);
+            s.push(&p).unwrap();
+            // Somebody else already chose the same priority.
+            s.replace(MAIN, &[at("2", "high")], "2", "1").unwrap();
+            let on = |s: &Store| s.resolve(&p, Some("2")).unwrap();
+            assert!(matches!(on(&s), Resolution::Rebase), "{name}");
+            // A later edit of the priority alone says nothing about the command.
+            s.push(&issue_edit("later", "1", json!({"priority": "low"})))
+                .unwrap();
+            assert!(matches!(on(&s), Resolution::Rebase), "{name}");
+            assert!(matches!(s.resolve(&p, None).unwrap(), Resolution::Compare));
+            let mut patch = json!({});
+            patch[other.0] = other.1;
+            s.push(&issue_edit("again", "1", patch)).unwrap();
+            assert!(matches!(on(&s), Resolution::Done), "{name}");
+            assert!(matches!(s.resolve(&p, None).unwrap(), Resolution::Done));
+        }
+    }
+
+    /// The neighbour of the first move is gone by the time it is sent. The second move says where.
+    #[test]
+    fn a_move_with_a_later_one_behind_it_asks_nothing() {
+        let mut s = Store::open(None).unwrap();
+        s.replace(MAIN, &[row(A, "1")], "1", "1").unwrap();
+        let first = issue_edit("first", "1", json!({"after": B}));
+        s.push(&first).unwrap();
+        assert!(matches!(
+            s.resolve(&first, None).unwrap(),
+            Resolution::Compare
+        ));
+        s.push(&issue_edit("second", "1", json!({"first": true})))
+            .unwrap();
+        // Refused because of the neighbour, or because the issue changed.
+        for rev in [None, Some("2")] {
+            assert!(matches!(s.resolve(&first, rev).unwrap(), Resolution::Done));
         }
     }
 

@@ -197,6 +197,7 @@ impl Lab {
             home: Default::default(),
             limiter: Default::default(),
             mcp: Default::default(),
+            taps: Default::default(),
             core,
             slack: Api { base, ..Api::new() },
             config: ServerConfig {
@@ -332,6 +333,7 @@ impl Lab {
             .router()
             .oneshot(
                 Request::post(path)
+                    .header("content-type", "application/json")
                     .header("x-slack-request-timestamp", now)
                     .header(
                         "x-slack-signature",
@@ -486,6 +488,7 @@ async fn oauth_cutover_blocker_and_one_tap_answer() {
         .oneshot(
             Request::post("/slack")
                 .header("cookie", &l.cookie)
+                .header("sec-fetch-site", "same-origin")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(body))
                 .unwrap(),
@@ -585,6 +588,7 @@ async fn restricted_rollout_quiet_hours_and_private_cards() {
         l.router().oneshot(
             Request::post("/slack")
                 .header("cookie", &l.cookie)
+                .header("sec-fetch-site", "same-origin")
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(Body::from(body))
                 .unwrap(),

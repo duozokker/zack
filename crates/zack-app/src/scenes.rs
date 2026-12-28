@@ -1,5 +1,6 @@
 //! Named still states for `--scene`. Each one is reached through the same actions a person would use.
 use crate::model::Project;
+use crate::signin::{Agent, Step};
 use crate::state::contacts::ContactAct;
 use crate::state::plan::{Do, End, Part, Tier, Zoom};
 use crate::state::*;
@@ -69,6 +70,36 @@ fn light(s: &mut State) {
     s.toast = None;
 }
 
+/// The first screen, without a workspace behind it.
+fn welcome(s: &mut State, step: Step) {
+    let t = s.t;
+    *s = State::welcome(Some("https://zack.example".into()), None);
+    s.t = t;
+    if let Some(w) = &mut s.welcome {
+        w.step = step;
+    }
+    s.freeze();
+}
+fn approve() -> Step {
+    Step::Approve {
+        link: "https://zack.example/connect/K7Q4-M2XD".into(),
+        code: "K7Q4-M2XD".into(),
+    }
+}
+fn agents(note: Option<&str>) -> Step {
+    let agent = |name: &str, text: &str| Agent {
+        name: name.into(),
+        text: text.into(),
+        ok: true,
+    };
+    let found = vec![
+        agent("Claude Code", "connected, 13 old entries removed"),
+        agent("Codex", "connected, 7 old entries removed"),
+        agent("Cursor", "already connected"),
+        agent("OpenCode", "connected"),
+    ];
+    Step::Agents(found, note.map(String::from))
+}
 fn contacts(s: &mut State, acts: impl IntoIterator<Item = ContactAct>) {
     at(s, [Act::OpenProject("checkout".into())]);
     let acts = [ContactAct::Tab(true)].into_iter().chain(acts);
@@ -234,6 +265,34 @@ pub static SCENES: &[Scene] = &[
         projects(s, PTab::Cycles);
     }),
     ("vault-dark", |s| at(s, [Act::OpenVault])),
+    ("welcome-dark", |s| welcome(s, Step::Ready)),
+    ("welcome-light", |s| {
+        theme(s, Theme::Light);
+        welcome(s, Step::Ready);
+    }),
+    ("welcome-address", |s| {
+        *s = State::welcome(None, None);
+        s.freeze();
+    }),
+    ("welcome-approve", |s| welcome(s, approve())),
+    ("welcome-agents", |s| welcome(s, agents(None))),
+    ("welcome-agents-switched", |s| {
+        let note = "Your agents act for you now, no longer for Mara.";
+        welcome(s, agents(Some(note)));
+    }),
+    ("welcome-failed", |s| {
+        let why = "The code expired before it was approved.";
+        welcome(s, Step::Failed(why.into()));
+    }),
+    ("agents-unknown", |s| {
+        at(s, [Act::Go(Screen::Inbox)]);
+        s.agents_open =
+            Some("The agents on this computer may still belong to somebody else.".into());
+    }),
+    ("welcome-sample", |s| {
+        *s = State::demo();
+        at(s, [Act::Go(Screen::Inbox)]);
+    }),
     ("contacts-list", |s| contacts(s, [])),
     ("contacts-board", |s| contacts(s, [ContactAct::Board(true)])),
     ("contacts-open", |s| {

@@ -4,8 +4,9 @@ use crate::{
     App, AppRef, Problem,
     api::{self, DEADLINE, Reply},
     auth::{self, Caller, allowed_origin},
-    json,
+    is_json, json,
     keys::sha256,
+    not_json,
     private::Store,
     problem, read,
     stream::{Feed, sse},
@@ -280,6 +281,9 @@ fn framed(id: &Value, outcome: Result<String, RpcError>) -> String {
 }
 
 async fn post(State(app): AppRef, surface: Surface, request: Request) -> Result<Response, Problem> {
+    if !is_json(request.headers()) {
+        return Ok(not_json());
+    }
     let (parts, body) = read(request).await?;
     let peer = peer(&app, surface, &parts, &body).await?;
     let batch = body.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'[');
@@ -935,6 +939,7 @@ async fn grouped(
     }
     let deadline = Deadline::now() + DEADLINE;
     let id = api::object_id(raw.as_bytes());
+    let needs = auth::needs(&input);
     match api::run(
         app,
         caller,
@@ -950,7 +955,7 @@ async fn grouped(
             value: entry(reply)?,
             ops: vec![op.name],
         }),
-        Err(code) => Err(api::failure(app, caller, op, code, id).await),
+        Err(code) => Err(api::failure(app, caller, (op, needs), code, id).await),
     }
 }
 fn check_key(key: Option<&str>) -> Result<(), ApiError> {
@@ -1070,26 +1075,21 @@ async fn apply(app: &App, caller: &Caller, arguments: &str) -> Result<Answer, Ap
             error.next_step = "Send reads through execute.".into();
             return Err(error);
         }
-        if !caller.permits(op) || !caller.may_send(&input) {
-            return Err(at(api::failure(
-                app,
-                caller,
-                op,
-                ErrorCode::Forbidden,
-                None,
-            )
-            .await));
+        let id = api::object_id(item.input.get().as_bytes());
+        let needs = auth::needs(&input);
+        if !caller.permits(op) || !caller.meets(needs) {
+            let code = ErrorCode::Forbidden;
+            return Err(at(api::failure(app, caller, (op, needs), code, id).await));
         }
         if total > 1 && alone(op, &input) {
             let mut error = at(invalid(format!("{} needs its own call.", op.name)));
             error.next_step = "Send this item alone with its own idempotency_key.".into();
             return Err(error);
         }
-        let id = api::object_id(item.input.get().as_bytes());
         if id.is_some_and(|id| !touched.insert(id)) {
             return Err(at(invalid("Two items change the same object.")));
         }
-        parsed.push((op, input, id));
+        parsed.push(((op, needs), input, id));
     }
     let ops: Vec<_> = parsed.iter().map(|(op, ..)| *op).collect();
     let ids: Vec<_> = parsed.iter().map(|(.., id)| *id).collect();
@@ -1117,7 +1117,7 @@ async fn apply(app: &App, caller: &Caller, arguments: &str) -> Result<Answer, Ap
         Ok(outputs) => outputs,
         Err((n, code)) => return Err(rejected(app, caller, (n, total), ops[n], code, ids[n]).await),
     };
-    let names = ops.iter().map(|op| op.name).collect();
+    let names = ops.iter().map(|(op, _)| op.name).collect();
     let mut results = Vec::with_capacity(total);
     for (n, output) in outputs.into_iter().enumerate() {
         let reply = api::written(app, caller, output, &key(n)).await?;
@@ -1142,11 +1142,11 @@ async fn rejected(
     app: &App,
     caller: &Caller,
     (n, total): (usize, usize),
-    op: &Operation,
+    (op, needs): (&Operation, auth::Needs),
     code: ErrorCode,
     id: Option<Id>,
 ) -> ApiError {
-    let mut error = api::failure(app, caller, op, code, id).await;
+    let mut error = api::failure(app, caller, (op, needs), code, id).await;
     let mut saved = "Nothing was applied.";
     match code {
         // The answer to a commit can get lost, so only a retry tells.

@@ -1,6 +1,7 @@
 //! Keyboard. Every shortcut ends in the same [`Act`] a click would send, and lands in the next frame.
 use crate::actions;
 use crate::model::*;
+use crate::signin::Step;
 use crate::state::contacts::ContactAct;
 use crate::state::*;
 use crate::theme::{Accent, Theme};
@@ -135,6 +136,20 @@ fn passes(e: &KeyEvent, tx: &Tx) -> bool {
 /// `on_key_capture`: true means the key is used up.
 pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     let k = key(e);
+    if s.ov.is_none()
+        && let Some(w) = &s.welcome
+    {
+        let idle = matches!(w.step, Step::Ready | Step::Failed(_));
+        let act = match k {
+            K::Enter if idle && tx.focused().is_none() => Act::SignIn,
+            K::Esc if !idle || s.live.is_some() => Act::SignInCancel,
+            _ => return false,
+        };
+        s.pointer = false;
+        tx.instant();
+        s.run(act, tx);
+        return true;
+    }
     if s.broken().is_some() && !passes(e, tx) {
         if matches!(k, K::Esc) && e.mods == Mods::default() && !tx.key_repeat() {
             tx.instant();
@@ -357,7 +372,6 @@ fn overlay(s: &mut State, ov: Overlay, k: &K, e: &KeyEvent, tx: &mut Tx) -> bool
         Overlay::NewIssue
         | Overlay::Capture
         | Overlay::NewProject
-        | Overlay::AddKey { .. }
         | Overlay::Connect
         | Overlay::Conflict(_)
         | Overlay::Evidence
@@ -535,9 +549,6 @@ fn list(s: &mut State, k: &K, shift: bool, tx: &mut Tx) -> bool {
         }
         K::Enter => go(s, Act::Open(cur)),
         K::Char("x" | "X") => go(s, Act::Pick(cur)),
-        K::Char("s" | "S") => go(s, Act::PropMenu(Prop::Status, cur)),
-        K::Char("p" | "P") => go(s, Act::PropMenu(Prop::Priority, cur)),
-        K::Char("a" | "A") => go(s, Act::PropMenu(Prop::Who, cur)),
         K::Char("f" | "F") if s.can_filter() => go(s, Act::FilterMenu),
         K::Char("v" | "V") if s.screen != Screen::Projects => go(s, Act::Board(!s.board)),
         _ => false,

@@ -1,0 +1,1361 @@
+//! Who may touch keys, and what the pages say about it. A person in a browser decides about keys,
+//! nothing that lies on a computer does.
+use super::*;
+
+const LAPTOP: &str = "198.51.100.7:4000";
+const ELSEWHERE: &str = "203.0.113.9:4000";
+
+struct Person {
+    id: Id,
+    cookie: String,
+}
+impl Person {
+    async fn new(lab: &Lab, name: &str, role: &str) -> Self {
+        let (id, email) = lab.human(name, role).await;
+        let cookie = lab.sign_in(&email).await;
+        Self { id, cookie }
+    }
+}
+
+fn from(mut request: Request<Body>, peer: &str) -> Request<Body> {
+    let peer = ConnectInfo(peer.parse::<SocketAddr>().unwrap());
+    request.extensions_mut().insert(peer);
+    request
+}
+
+impl Lab {
+    async fn ask_as(
+        &self,
+        key: &Ed25519KeyPair,
+        label: &str,
+        host: Option<&str>,
+        peer: &str,
+    ) -> Res {
+        let challenge = keys::b64(&keys::sha256(VERIFIER.as_bytes()));
+        let key = keys::b64(key.public_key().as_ref());
+        let mut fields = vec![
+            ("client_id", "zack-cli"),
+            ("label", label),
+            ("proof_public_key", key.as_str()),
+            ("code_challenge", &challenge),
+        ];
+        fields.extend(host.map(|host| ("host", host)));
+        let request = Request::post("/oauth/device/code").header(header::CONTENT_TYPE, FORM);
+        let request = request.body(Body::from(form(&fields))).unwrap();
+        self.send(from(request, peer)).await
+    }
+    async fn get_from(&self, peer: &str, path: &str, cookie: &str) -> Res {
+        let request = Request::get(path).header(header::COOKIE, cookie);
+        self.send(from(request.body(Body::empty()).unwrap(), peer))
+            .await
+    }
+    async fn submit_from(
+        &self,
+        peer: &str,
+        path: &str,
+        cookie: &str,
+        fields: &[(&str, &str)],
+    ) -> Res {
+        let request = Request::post(path)
+            .header(header::CONTENT_TYPE, FORM)
+            .header(header::COOKIE, cookie)
+            .header(header::ORIGIN, "null")
+            .header("sec-fetch-site", "same-origin");
+        self.send(from(request.body(Body::from(form(fields))).unwrap(), peer))
+            .await
+    }
+    /// An agent of this person on a computer with a name.
+    async fn on(&self, person: &Person, label: &str, host: &str) -> Device {
+        let key = keypair();
+        let asked = self.ask_as(&key, label, Some(host), "127.0.0.1:4000").await;
+        let asked = asked.is(200).json();
+        let path = link(&asked);
+        let csrf = self.get(&path, &person.cookie).await.is(200).hidden("csrf");
+        let press = [("csrf", csrf.as_str()), ("action", "approve")];
+        self.submit(&path, &person.cookie, &press).await.is(303);
+        let code = asked["device_code"].as_str().unwrap();
+        let tokens = self.poll(&key, "zack-cli", code, VERIFIER).await.is(200);
+        let tokens = tokens.json();
+        Device { key, tokens }
+    }
+    /// A collection as a person's own page would save it.
+    async fn shared(&self, by: &Person, slug: &str, sees: &[Id], approvers: &[Id]) -> Id {
+        let id = Id::new_v4();
+        let input = json!({ "id": id, "expected": "0", "slug": slug, "purpose": "", "visible_to": sees,
+            "writers": [], "approvers": approvers });
+        self.browser_op(&by.cookie, "key.collection", &input)
+            .await
+            .is(200);
+        id
+    }
+    async fn stored(&self, by: &Person, key: &str) {
+        let done = self.add_key(&by.cookie, key, CANARY).await;
+        assert!([200, 303].contains(&done.status.as_u16()), "{}", done.body);
+    }
+    /// Writes many keys at once. Nobody opens them, only their names matter.
+    async fn named(&self, collection: Id, names: &[String]) {
+        sqlx::query(
+            "INSERT INTO secrets(workspace_id,collection_id,name,current_version)
+             SELECT $1,$2,name,1 FROM unnest($3::text[]) name",
+        )
+        .bind(self.ws)
+        .bind(collection)
+        .bind(names)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+    async fn rights(&self, slug: &str) -> (Id, i64, Vec<Id>, Vec<Id>, Vec<Id>) {
+        sqlx::query_as(
+            "SELECT owner_id,rev,visible_to,writers,approvers FROM key_collections
+             WHERE workspace_id=$1 AND slug=$2",
+        )
+        .bind(self.ws)
+        .bind(slug)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+    async fn version_of(&self, name: &str) -> Option<i64> {
+        sqlx::query_scalar("SELECT current_version FROM secrets WHERE workspace_id=$1 AND name=$2")
+            .bind(self.ws)
+            .bind(name)
+            .fetch_optional(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+/// Asks for these keys and returns the path of the card.
+async fn wants(lab: &Lab, agent: &Device, keys: &[String]) -> String {
+    let refs: Vec<Value> = keys
+        .iter()
+        .map(|key| json!({ "ref": key, "version": "1" }))
+        .collect();
+    let input = json!({ "refs": refs, "minutes": 60, "reason": "To deploy",
+        "target": { "actor": agent.text("actor_id"), "connection": agent.text("connection_id") } });
+    let idem = format!("wants-{}", Id::new_v4());
+    let batch = agent.op(lab, "key.request", input, &idem).await.is(200);
+    format!("/approve/{}", batch.json()["data"]["id"].as_str().unwrap())
+}
+async fn press(lab: &Lab, path: &str, cookie: &str, page: &Res, action: &str) -> Res {
+    let (csrf, rev) = (page.hidden("csrf"), page.hidden("rev"));
+    let fields = [
+        ("csrf", csrf.as_str()),
+        ("rev", &rev),
+        ("action", action),
+        ("minutes", "60"),
+    ];
+    lab.submit(path, cookie, &fields).await
+}
+
+// 1. A collection belongs to a person
+
+#[tokio::test]
+async fn an_agent_makes_a_collection_for_its_person() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let noor = Person::new(&lab, "noor", "member").await;
+    let agent = lab.on(&mara, "Codex", "studio").await;
+    let me = agent.id("actor_id");
+    let make = |slug: &str, approvers: &[Id]| {
+        json!({ "id": Id::new_v4(), "expected": "0", "slug": slug, "purpose": "Deploys",
+            "visible_to": [], "writers": [], "approvers": approvers })
+    };
+    for (slug, approvers) in [("bare", vec![]), ("named", vec![mara.id])] {
+        let made = make(slug, &approvers);
+        let idem = format!("collection-{slug}-01");
+        agent.op(&lab, "key.collection", made, &idem).await.is(200);
+        let (owner, _, _, writers, approvers) = lab.rights(slug).await;
+        assert_eq!(owner, mara.id, "{slug}");
+        assert_eq!(approvers, [mara.id], "{slug}");
+        // It goes on working with what it made.
+        assert_eq!(writers, [me], "{slug}");
+        let key = json!({ "ref": format!("{slug}/FRESH"), "expected": "0", "value": CANARY });
+        let idem = format!("first-key-{slug}-01");
+        agent.op(&lab, "key.set", key, &idem).await.is(200);
+    }
+    // Nobody but its person approves, or the agent would choose who releases keys to it.
+    for (n, approvers) in [vec![me], vec![noor.id], vec![mara.id, noor.id]]
+        .iter()
+        .enumerate()
+    {
+        let made = make(&format!("other-{n}"), approvers);
+        let idem = format!("collection-other-{n}");
+        let refused = agent.op(&lab, "key.collection", made, &idem).await.is(403);
+        assert!(refused.body.contains(&format!("{ORIGIN}/keys")));
+    }
+    // It names nobody else in any list. Whoever may write replaces what is stored there later.
+    let bot = lab.on(&noor, "Codex", "laptop").await.id("actor_id");
+    let own = lab.on(&mara, "Claude", "studio").await.id("actor_id");
+    let legacy = lab.v1_token(me).await;
+    let there = format!("mara can add people on the Keys page: {ORIGIN}/keys");
+    for list in ["visible_to", "writers", "approvers"] {
+        for other in [noor.id, bot, own] {
+            let mut made = make("smuggled", &[mara.id]);
+            made[list] = json!([mara.id, other]);
+            let idem = format!("smuggled-{}", Id::new_v4());
+            let proof = agent.op(&lab, "key.collection", made.clone(), &idem).await;
+            let token = lab.bare_op(&legacy, "key.collection", &made).await;
+            for refused in [proof, token] {
+                assert!(refused.is(403).body.contains(&there), "{list}");
+            }
+        }
+    }
+    let mut both = make("both", &[mara.id]);
+    both["visible_to"] = json!([mara.id, me]);
+    both["writers"] = json!([me, mara.id]);
+    lab.bare_op(&legacy, "key.collection", &both).await.is(200);
+    let all = "SELECT count(*) FROM key_collections WHERE workspace_id=$1";
+    assert_eq!(lab.count(all).await, 3);
+}
+
+/// Whoever stores a key sees first who else can do something with it.
+#[tokio::test]
+async fn the_keys_page_says_who_else_has_rights_in_a_collection() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let noor = Person::new(&lab, "noor", "member").await;
+    let gone = Person::new(&lab, "gone", "member").await;
+    let agent = lab.on(&noor, "Codex", "studio").await.id("actor_id");
+    lab.shared(&mara, "alone", &[], &[mara.id]).await;
+    let input = json!({ "id": Id::new_v4(), "expected": "0", "slug": "shared", "purpose": "",
+        "visible_to": [agent], "writers": [noor.id, agent, gone.id], "approvers": [mara.id, noor.id] });
+    let saved = lab.browser_op(&mara.cookie, "key.collection", &input).await;
+    saved.is(200);
+    lab.shared(&noor, "theirs", &[mara.id], &[noor.id]).await;
+    sqlx::query("UPDATE actors SET enabled=false WHERE workspace_id=$1 AND id=$2")
+        .bind(lab.ws)
+        .bind(gone.id)
+        .execute(&lab.pool)
+        .await
+        .unwrap();
+    let page = lab.get("/keys", &mara.cookie).await.is(200);
+    check_page("keys, who else", &page);
+    for says in [
+        "<b>alone</b><small>Nobody else can replace its keys or ask for them.</small>",
+        // An agent adds keys and replaces none.
+        "<b>shared</b><small>Can replace keys: noor (@noor)</small><small>Can ask for keys: noor (@noor), Codex (@codex, noor's agent)</small><small>Approves: you, noor (@noor)</small>",
+    ] {
+        assert!(page.body.contains(says), "{says}: {}", page.body);
+    }
+    assert!(!page.body.contains("<b>theirs</b>") && !page.body.contains("@gone"));
+    let page = lab.get("/keys", &noor.cookie).await.is(200);
+    assert!(page.body.contains("Can replace keys: mara (@mara)"));
+
+    // One that is asked for stands first and is chosen. An unknown name chooses nothing.
+    let page = lab.get("/keys?collection=shared", &mara.cookie).await;
+    assert!(page.body.contains("value=\"shared\" required checked"));
+    assert_eq!(page.body.matches(" checked").count(), 1);
+    let page = lab.get("/keys?collection=theirs", &mara.cookie).await;
+    assert!(page.body.contains("You cannot store keys in theirs."));
+    assert!(!page.body.contains(" checked"));
+
+    // More than the page can list: it says so, and every one of them can still be reached.
+    sqlx::query(
+        "INSERT INTO key_collections(workspace_id,id,slug,owner_id,purpose,visible_to,writers,approvers)
+         SELECT $1,gen_random_uuid(),'team-'||lpad(n::text,3,'0'),$2,repeat('&',300),$3,$3,$3
+         FROM generate_series(1,130) n",
+    )
+    .bind(lab.ws)
+    .bind(mara.id)
+    .bind(vec![mara.id, noor.id, agent])
+    .execute(&lab.pool)
+    .await
+    .unwrap();
+    let page = lab.get("/keys", &mara.cookie).await.is(200);
+    check_page("keys, many collections", &page);
+    assert!(page.body.contains("Some collections are not listed"));
+    let page = lab.get("/keys?collection=team-130", &mara.cookie).await;
+    check_page("keys, one of many", &page);
+    assert!(page.body.contains("value=\"team-130\" required checked"));
+    assert!(page.body.contains("?change=team-130"));
+}
+
+/// The hole that was found: an agent changed the collection it had made, and took the person out.
+#[tokio::test]
+async fn an_agent_changes_neither_rights_nor_a_saved_key() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let agent = lab.on(&mara, "Codex", "studio").await;
+    let me = agent.id("actor_id");
+    let id = Id::new_v4();
+    let made = json!({ "id": id, "expected": "0", "slug": "deploy", "purpose": "", "visible_to": [me],
+        "writers": [me], "approvers": [mara.id] });
+    agent
+        .op(&lab, "key.collection", made, "collection-deploy-1")
+        .await
+        .is(200);
+    lab.stored(&mara, "deploy/TOKEN").await;
+    let before = lab.rights("deploy").await;
+
+    let legacy = lab.v1_token(me).await;
+    let there = format!("{ORIGIN}/keys");
+    let refused = |door: &str, status: u16, body: &str| {
+        assert_eq!(status, 403, "{door}: {body}");
+        assert!(body.contains(&there), "{door}: {body}");
+        assert!(!body.contains(CANARY));
+    };
+    let take = json!({ "id": id, "expected": before.1.to_string(), "slug": "deploy", "purpose": "",
+        "visible_to": [me], "writers": [me], "approvers": [me] });
+    // It also may not hand the same rights back unchanged, which is still a decision.
+    let mut same = take.clone();
+    same["approvers"] = json!([mara.id]);
+    for (n, input) in [&take, &same].into_iter().enumerate() {
+        let idem = format!("agent-changes-{n:04}");
+        let reply = agent.op(&lab, "key.collection", input.clone(), &idem).await;
+        refused("op", reply.status.as_u16(), &reply.body);
+        let reply = lab.bare_op(&legacy, "key.collection", input).await;
+        refused("v1 token", reply.status.as_u16(), &reply.body);
+        let write = json!({ "op": "key.collection", "input": input });
+        // The harmless half of a batch does not carry the other half through.
+        let label = json!({ "op": "label.save", "input": { "id": Id::new_v4(), "expected": "0",
+            "name": format!("Deploy {n}"), "color": "#6B84A8" } });
+        for (writes, door) in [
+            (json!([write]), "one write"),
+            (json!([label, write]), "a batch"),
+        ] {
+            let call = json!({ "writes": writes, "idempotency_key": format!("mcp-changes-{}", Id::new_v4()) });
+            let (reply, failed) = agent.tool(&lab, "/mcp/code", "apply", call).await;
+            assert!(failed, "{door}: {reply}");
+            let text = reply.to_string();
+            assert!(text.contains("forbidden"), "{door}: {text}");
+        }
+        let mut call = input.clone();
+        call["action"] = json!("collection");
+        call["idempotency_key"] = json!(format!("grouped-changes-{n}"));
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": "zack_key", "arguments": call } });
+        let reply = agent.mcp(&lab, "/mcp", body).await;
+        assert!(reply.body.contains("error") || reply.body.contains("isError\":true"));
+    }
+    assert_eq!(lab.rights("deploy").await, before);
+
+    // A new key is welcome. One that is there stays, whoever saved it.
+    let set = |name: &str, expected: &str| json!({ "ref": format!("deploy/{name}"), "expected": expected, "value": CANARY });
+    agent
+        .op(&lab, "key.set", set("EXTRA", "0"), "agent-adds-000001")
+        .await
+        .is(200);
+    for (n, (name, expected)) in [("TOKEN", "1"), ("TOKEN", "0"), ("EXTRA", "1")]
+        .into_iter()
+        .enumerate()
+    {
+        let idem = format!("agent-replaces-{n:04}");
+        let reply = agent.op(&lab, "key.set", set(name, expected), &idem).await;
+        refused("key.set", reply.status.as_u16(), &reply.body);
+        let old = lab.bare_op(&legacy, "key.set", &set(name, expected)).await;
+        assert_eq!(old.status.as_u16(), 403);
+        assert_eq!(lab.version_of(name).await, Some(1), "{name}");
+    }
+    // Its person still replaces it.
+    let page = lab.add_key(&mara.cookie, "deploy/TOKEN", CANARY).await;
+    let page = page.is(409);
+    let (csrf, rev) = (page.hidden("csrf"), page.hidden("rev"));
+    let fields = [
+        ("csrf", csrf.as_str()),
+        ("action", "save"),
+        ("collection", "deploy"),
+        ("name", "TOKEN"),
+        ("value", CANARY),
+        ("rev", &rev),
+    ];
+    lab.submit("/keys", &mara.cookie, &fields).await;
+    assert_eq!(lab.version_of("TOKEN").await, Some(2));
+}
+
+#[tokio::test]
+async fn a_person_makes_and_changes_a_collection_in_the_browser() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let noor = Person::new(&lab, "noor", "member").await;
+    let agent = lab.on(&mara, "Codex", "studio").await;
+    let me = agent.id("actor_id");
+    let page = lab.get("/keys", &mara.cookie).await.is(200);
+    check_page("keys, none yet", &page);
+    assert!(page.body.contains("New collection"));
+    assert!(!page.body.contains("Ask your agent"), "{}", page.body);
+
+    let save = async |by: &Person, page: &Res, name: &str, more: &[(String, &str)]| {
+        let hidden = ["csrf", "id", "rev", "shown"].map(|n| (n, page.hidden(n)));
+        let mut fields: Vec<(&str, &str)> = hidden.iter().map(|(n, v)| (*n, v.as_str())).collect();
+        fields.extend([("name", name), ("purpose", "Cards")]);
+        fields.extend(more.iter().map(|(n, v)| (n.as_str(), *v)));
+        lab.submit("/keys/collections", &by.cookie, &fields).await
+    };
+    // Only a name. The approver is the person who makes it.
+    let form = lab.get("/keys/collections", &mara.cookie).await.is(200);
+    check_page("keys, new collection", &form);
+    let approver = format!("name=\"ok:{}\" value=\"1\" checked", mara.id);
+    assert!(form.body.contains(&approver), "{}", form.body);
+    let own = (format!("ok:{}", mara.id), "1");
+    let done = save(&mara, &form, "Card payments", std::slice::from_ref(&own)).await;
+    assert!(done.is(303).header("location").starts_with("/keys"));
+    let (owner, rev, sees, writers, approvers) = lab.rights("card-payments").await;
+    assert_eq!((owner, rev, approvers), (mara.id, 1, vec![mara.id]));
+    assert!(sees.is_empty() && writers.is_empty());
+    let page = lab.get("/keys", &mara.cookie).await.is(200);
+    assert!(page.body.contains("value=\"card-payments\" required"));
+
+    // The owner changes it with the same form. Nobody may ask before, the agent may after.
+    let change = "/keys/collections?change=card-payments";
+    let form = lab.get(change, &mara.cookie).await.is(200);
+    check_page("keys, change a collection", &form);
+    let more = [
+        own.clone(),
+        (format!("see:{me}"), "1"),
+        (format!("add:{}", noor.id), "1"),
+        (format!("ok:{}", noor.id), "1"),
+    ];
+    save(&mara, &form, "Card payments", &more).await.is(303);
+    let (_, rev, sees, writers, approvers) = lab.rights("card-payments").await;
+    assert_eq!((rev, sees, writers), (2, vec![me], vec![noor.id]));
+    let approvers: HashSet<Id> = approvers.into_iter().collect();
+    assert_eq!(approvers, HashSet::from([mara.id, noor.id]));
+    // The form that was open before says so and changes nothing.
+    save(&mara, &form, "Card payments", std::slice::from_ref(&own))
+        .await
+        .is(409);
+    // Somebody has to be able to approve, and an agent cannot.
+    let form = lab.get(change, &mara.cookie).await.is(200);
+    save(&mara, &form, "Card payments", &[]).await.is(400);
+    save(&mara, &form, "Card payments", &[(format!("ok:{me}"), "1")])
+        .await
+        .is(400);
+    assert_eq!(lab.rights("card-payments").await.1, 2);
+
+    // Others do not get the form, and a member who is no owner cannot send it.
+    lab.get(change, &noor.cookie).await.is(404);
+    let theirs = lab.get("/keys/collections", &noor.cookie).await.is(200);
+    let foreign = [
+        ("csrf", theirs.hidden("csrf")),
+        ("id", form.hidden("id")),
+        ("rev", "2".into()),
+        ("shown", String::new()),
+        ("name", "Card payments".into()),
+        ("purpose", String::new()),
+        ("ok", String::new()),
+    ];
+    let mut foreign: Vec<_> = foreign.iter().map(|(n, v)| (*n, v.as_str())).collect();
+    let ok = format!("ok:{}", noor.id);
+    foreign.push((&ok, "1"));
+    let refused = lab
+        .submit("/keys/collections", &noor.cookie, &foreign)
+        .await;
+    assert!([403, 404].contains(&refused.status.as_u16()));
+    assert_eq!(lab.rights("card-payments").await.1, 2);
+}
+
+/// An agent whose person is gone keeps what it owns, and an owner of the workspace takes over.
+#[tokio::test]
+async fn an_orphaned_collection_belongs_to_whoever_takes_it_over() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let noor = Person::new(&lab, "noor", "admin").await;
+    let bob = Person::new(&lab, "bob", "member").await;
+    let agent = lab.on(&bob, "Codex", "studio").await.id("actor_id");
+    let id = lab
+        .shared(&mara, "legacy", &[agent, noor.id], &[noor.id])
+        .await;
+    lab.exec_with(
+        "UPDATE key_collections SET owner_id=$2 WHERE workspace_id=$1",
+        agent,
+    )
+    .await;
+    lab.exec_with(
+        "UPDATE actors SET enabled=false WHERE workspace_id=$1 AND id=$2",
+        bob.id,
+    )
+    .await;
+    let input = json!({ "id": id, "expected": "1", "slug": "legacy", "purpose": "", "visible_to": [],
+        "writers": [], "approvers": [mara.id] });
+    lab.browser_op(&noor.cookie, "key.collection", &input)
+        .await
+        .is(403);
+    let page = lab.get("/keys", &mara.cookie).await.is(200);
+    assert!(page.body.contains("change=legacy"), "{}", page.body);
+    lab.browser_op(&mara.cookie, "key.collection", &input)
+        .await
+        .is(200);
+    assert_eq!(lab.rights("legacy").await.0, mara.id);
+}
+
+// 2. The card shows everything or cannot be approved
+
+#[tokio::test]
+async fn a_key_card_shows_every_name_or_cannot_be_approved() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let agent = lab.on(&mara, "Codex", "studio").await;
+    let me = agent.id("actor_id");
+    let names = |start: &str, n: usize| -> Vec<String> {
+        (0..n).map(|i| format!("{start}_{i:03}")).collect()
+    };
+    let (first, second) = (names("ALPHA", 60), names("BETA", 40));
+    let long = names(&"L".repeat(400), 100);
+    let mut asked = vec![];
+    for (slug, names) in [("front", &first), ("back", &second), ("wide", &long)] {
+        let id = lab.shared(&mara, slug, &[me], &[mara.id]).await;
+        lab.named(id, names).await;
+        asked.push(
+            names
+                .iter()
+                .map(|name| format!("{slug}/{name}"))
+                .collect::<Vec<_>>(),
+        );
+    }
+    let leases = "SELECT count(*) FROM key_leases WHERE workspace_id=$1";
+
+    let hundred = [asked[0].clone(), asked[1].clone()].concat();
+    let path = wants(&lab, &agent, &hundred).await;
+    let page = lab.get(&path, &mara.cookie).await.is(200);
+    check_page("approve, a hundred keys", &page);
+    let approve = page.body.find("value=\"approve\"").expect("a button");
+    for name in first.iter().chain(&second) {
+        let at = page.body.find(&format!(">{name}<")).expect(name);
+        assert!(at < approve, "{name} comes after the button");
+    }
+    // Every collection is named once, over its keys.
+    for slug in ["front", "back"] {
+        assert_eq!(page.body.matches(&format!(">{slug}<")).count(), 1, "{slug}");
+    }
+    assert!(!page.body.contains(" more<"), "{}", page.body);
+    press(&lab, &path, &mara.cookie, &page, "approve")
+        .await
+        .is(303);
+    assert_eq!(lab.count(leases).await, 1);
+
+    // More text than the page can hold: it says so, and a press decides nothing.
+    let path = wants(&lab, &agent, &asked[2]).await;
+    let page = lab.get(&path, &mara.cookie).await.is(200);
+    check_page("approve, too many keys", &page);
+    assert!(page.body.contains("cannot be approved"), "{}", page.body);
+    assert!(!page.body.contains("value=\"approve\""));
+    press(&lab, &path, &mara.cookie, &page, "approve")
+        .await
+        .is(413);
+    assert_eq!(lab.count(leases).await, 1);
+    press(&lab, &path, &mara.cookie, &page, "reject")
+        .await
+        .is(303);
+}
+
+// 3. The card says who gets it
+
+#[tokio::test]
+async fn a_key_card_says_who_receives_the_values() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let bob = Person::new(&lab, "bob", "member").await;
+    let own = lab.on(&mara, "deploy-bot", "studio").await;
+    let other = lab.on(&bob, "deploy-bot", "alice-laptop").await;
+    let lone = lab.on(&bob, "Codex", "alice-laptop").await;
+    Person::new(&lab, "claude", "member").await;
+    let like = lab.on(&bob, "Claude", "alice-laptop").await;
+    let sees = [&own, &other, &lone, &like].map(|d| d.id("actor_id"));
+    lab.shared(&mara, "deploy", &sees, &[mara.id]).await;
+    lab.stored(&mara, "deploy/TOKEN").await;
+    lab.stored(&mara, "deploy/SECOND").await;
+    let (one, two) = (
+        vec!["deploy/TOKEN".to_owned()],
+        vec!["deploy/SECOND".to_owned(), "deploy/TOKEN".to_owned()],
+    );
+    for (agent, keys, says, twins) in [
+        (
+            &other,
+            &two,
+            "<b>deploy-bot</b> (@deploy-bot-2), bob's agent on alice-laptop, receives these values.",
+            Some("agent"),
+        ),
+        (
+            &own,
+            &one,
+            "<b>deploy-bot</b> (@deploy-bot), your agent on studio, receives this value.",
+            Some("agent"),
+        ),
+        (
+            &lone,
+            &one,
+            "<b>Codex</b> (@codex), bob's agent on alice-laptop, receives this value.",
+            None,
+        ),
+        (
+            &like,
+            &one,
+            "bob's agent on alice-laptop, receives this value.",
+            Some("person"),
+        ),
+    ] {
+        let path = wants(&lab, agent, keys).await;
+        let page = lab.get(&path, &mara.cookie).await.is(200);
+        check_page("approve, who receives", &page);
+        assert!(page.body.contains(says), "{says}: {}", page.body);
+        for kind in ["agent", "person"] {
+            let warns = page
+                .body
+                .contains(&format!("Another {kind} has the same name"));
+            assert_eq!(warns, twins == Some(kind), "{kind}: {}", page.body);
+        }
+        assert!(!page.body.contains("stays in the vault"));
+    }
+}
+
+// 4. Without an origin no decision
+
+#[tokio::test]
+async fn a_cookie_decides_nothing_without_an_origin() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let agent = lab.on(&mara, "Codex", "studio").await;
+    lab.shared(&mara, "deploy", &[agent.id("actor_id")], &[mara.id])
+        .await;
+    lab.stored(&mara, "deploy/TOKEN").await;
+    let path = wants(&lab, &agent, &["deploy/TOKEN".into()]).await;
+    let page = lab.get(&path, &mara.cookie).await.is(200);
+    let (csrf, rev) = (page.hidden("csrf"), page.hidden("rev"));
+    let approve = form(&[
+        ("csrf", &csrf),
+        ("rev", &rev),
+        ("action", "approve"),
+        ("minutes", "60"),
+    ]);
+    let issue = json!({ "id": Id::new_v4(), "fields": { "title": "From nowhere" } }).to_string();
+    let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }).to_string();
+    let kind = "application/json";
+    let doors = [
+        (path.as_str(), FORM, approve),
+        ("/logout", FORM, form(&[("csrf", &csrf)])),
+        ("/keys", FORM, form(&[("csrf", &csrf)])),
+        ("/api/v1/op/issue.create", kind, issue),
+        ("/mcp", kind, list.clone()),
+        ("/mcp/code", kind, list),
+        ("/oauth/revoke", FORM, String::new()),
+    ];
+    let send = async |path: &str, kind: &str, body: &str, extra: &[(&str, &str)]| {
+        let mut request = Request::post(path)
+            .header(header::COOKIE, &mara.cookie)
+            .header(header::CONTENT_TYPE, kind)
+            .header("idempotency-key", format!("nowhere-{}", Id::new_v4()));
+        for (name, value) in extra {
+            request = request.header(*name, *value);
+        }
+        lab.send(request.body(Body::from(body.to_owned())).unwrap())
+            .await
+    };
+    for (path, kind, body) in &doors {
+        for extra in [
+            &[][..],
+            &[("origin", "null")],
+            &[("origin", "https://evil.example")],
+            &[("sec-fetch-site", "cross-site")],
+            &[("sec-fetch-site", "same-site")],
+            &[("sec-fetch-site", "none")],
+        ] {
+            let reply = send(path, kind, body, extra).await;
+            assert_eq!(
+                reply.status.as_u16(),
+                403,
+                "{path} {extra:?}: {}",
+                reply.body
+            );
+        }
+    }
+    let nothing = "SELECT (SELECT count(*) FROM key_leases WHERE workspace_id=$1)
+        +(SELECT count(*) FROM issues WHERE workspace_id=$1)";
+    assert_eq!(lab.count(nothing).await, 0);
+    lab.get("/api/v1/ops", &mara.cookie).await.is(200);
+    // Either proof is enough. A token needs none.
+    let (path, kind, body) = &doors[3];
+    for extra in [("origin", ORIGIN), ("sec-fetch-site", "same-origin")] {
+        let reply = send(path, kind, body, &[extra]).await;
+        assert_ne!(reply.status.as_u16(), 403, "{extra:?}: {}", reply.body);
+    }
+    agent.op(&lab, "key.list", json!({}), "").await.is(200);
+    // A page that is not ours does not sign its visitor in as somebody else either.
+    let request =
+        Request::post("/api/auth/verify").header(header::CONTENT_TYPE, "application/json");
+    let body = json!({ "token": "x" }).to_string();
+    lab.send(request.body(Body::from(body)).unwrap())
+        .await
+        .is(403);
+}
+
+#[tokio::test]
+async fn doors_for_json_take_nothing_else() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let agent = lab.on(&mara, "Codex", "studio").await;
+    let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }).to_string();
+    for (path, body) in [
+        ("/api/v1/op/key.list", "{}"),
+        ("/mcp", ping.as_str()),
+        ("/mcp/code", ping.as_str()),
+        ("/api/auth/email", "{\"email\":\"mara@example.test\"}"),
+        ("/api/auth/verify", "{\"token\":\"x\"}"),
+    ] {
+        for kind in [
+            None,
+            Some("text/plain"),
+            Some("text/plain;charset=UTF-8, application/json"),
+            Some(FORM),
+            Some("multipart/form-data; boundary=x"),
+        ] {
+            let mut request = Request::post(path)
+                .header(header::AUTHORIZATION, agent.bearer())
+                .header(header::ACCEPT, "application/json, text/event-stream")
+                .header(header::ORIGIN, ORIGIN);
+            if let Some(kind) = kind {
+                request = request.header(header::CONTENT_TYPE, kind);
+            }
+            let request = request.body(Body::from(body.to_owned())).unwrap();
+            let reply = lab.send(request).await;
+            assert_eq!(
+                reply.status.as_u16(),
+                415,
+                "{path} {kind:?}: {}",
+                reply.body
+            );
+        }
+        let request = Request::post(path)
+            .header(header::AUTHORIZATION, agent.bearer())
+            .header(header::ACCEPT, "application/json, text/event-stream")
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::CONTENT_TYPE, "Application/JSON; charset=utf-8");
+        let reply = lab
+            .send(request.body(Body::from(body.to_owned())).unwrap())
+            .await;
+        assert_ne!(reply.status.as_u16(), 415, "{path}: {}", reply.body);
+    }
+}
+
+// 5. Connecting somebody else's computer
+
+#[tokio::test]
+async fn a_computer_on_another_network_needs_the_code_it_shows() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let state = async |asked: &Value| -> String {
+        sqlx::query_scalar("SELECT state FROM auth_challenges WHERE lookup_digest=$1")
+            .bind(keys::sha256(asked["device_code"].as_str().unwrap().as_bytes()).as_slice())
+            .fetch_one(&lab.pool)
+            .await
+            .unwrap()
+    };
+    let ask = async |host: Option<&str>| {
+        let asked = lab.ask_as(&keypair(), "Codex", host, LAPTOP).await;
+        asked.is(200).json()
+    };
+
+    // The same network: one press, and the page names the computer.
+    let near = ask(Some("alice-laptop")).await;
+    let (path, code) = (link(&near), near["user_code"].as_str().unwrap());
+    assert!(!path.contains(code), "the link carries the code");
+    let page = lab.get_from(LAPTOP, &path, &mara.cookie).await.is(200);
+    check_page("connect, same network", &page);
+    assert!(page.body.contains("alice-laptop") && page.body.contains(code));
+    assert!(!page.body.contains("name=\"code\""));
+    let csrf = page.hidden("csrf");
+    let approve = [("csrf", csrf.as_str()), ("action", "approve")];
+    let done = lab.submit_from(LAPTOP, &path, &mara.cookie, &approve).await;
+    done.is(303);
+    assert_eq!(state(&near).await, "authorized");
+
+    // Another network: the page says so, and asks for what stands on the other screen.
+    let far = ask(Some("mallory-box")).await;
+    let (path, code) = (link(&far), far["user_code"].as_str().unwrap());
+    let page = lab.get_from(ELSEWHERE, &path, &mara.cookie).await.is(200);
+    check_page("connect, another network", &page);
+    for text in ["mallory-box", "another network", "name=\"code\""] {
+        assert!(page.body.contains(text), "{text}: {}", page.body);
+    }
+    assert!(!page.body.contains(code), "the page gives the code away");
+    let csrf = page.hidden("csrf");
+    for typed in [None, Some(""), Some("BCDF-0000")] {
+        let mut press = vec![("csrf", csrf.as_str()), ("action", "approve")];
+        press.extend(typed.map(|typed| ("code", typed)));
+        let again = lab
+            .submit_from(ELSEWHERE, &path, &mara.cookie, &press)
+            .await;
+        let again = again.is(403);
+        assert!(!again.body.contains(code));
+        assert_eq!(state(&far).await, "pending", "{typed:?}");
+    }
+    let typed = code.to_lowercase().replace('-', " ");
+    let press = [
+        ("csrf", csrf.as_str()),
+        ("action", "approve"),
+        ("code", &typed),
+    ];
+    let done = lab
+        .submit_from(ELSEWHERE, &path, &mara.cookie, &press)
+        .await;
+    done.is(303);
+    assert_eq!(state(&far).await, "authorized");
+
+    // Saying no needs no code. A computer without a name is called that.
+    let unnamed = ask(None).await;
+    let path = link(&unnamed);
+    let page = lab.get_from(ELSEWHERE, &path, &mara.cookie).await.is(200);
+    assert!(page.body.contains("did not say its name"), "{}", page.body);
+    let csrf = page.hidden("csrf");
+    let deny = [("csrf", csrf.as_str()), ("action", "deny")];
+    let done = lab.submit_from(ELSEWHERE, &path, &mara.cookie, &deny).await;
+    done.is(303);
+    assert_eq!(state(&unnamed).await, "denied");
+
+    // The address goes with the decision.
+    let kept = "SELECT count(*) FROM auth_challenges WHERE workspace_id=$1 AND purpose LIKE '%198.51.100.7%'";
+    assert_eq!(lab.count(kept).await, 0);
+}
+
+/// Typed on our own page, the code is not asked for a second time.
+#[tokio::test]
+async fn a_typed_code_is_typed_once() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let ask = async |host: &str| {
+        let asked = lab.ask_as(&keypair(), "Codex", Some(host), LAPTOP).await;
+        asked.is(200).json()
+    };
+    let asked = ask("server-1").await;
+    let code = asked["user_code"].as_str().unwrap();
+    let typed = [("code", code)];
+    let moved = lab.submit_from(ELSEWHERE, "/connect", &mara.cookie, &typed);
+    let moved = moved.await.is(303);
+    let path = moved.header("location").to_owned();
+    assert_eq!(path, link(&asked));
+    let both = format!("{}; {}", mara.cookie, moved.cookie());
+    let page = lab.get_from(ELSEWHERE, &path, &both).await.is(200);
+    assert!(!page.body.contains("name=\"code\""), "{}", page.body);
+    // Not for the one who only got the link, and not for another request.
+    let page = lab.get_from(ELSEWHERE, &path, &mara.cookie).await.is(200);
+    assert!(page.body.contains("name=\"code\""));
+    let second = link(&ask("server-2").await);
+    let page = lab.get_from(ELSEWHERE, &second, &both).await.is(200);
+    assert!(page.body.contains("name=\"code\""));
+    // A link that carries the code is not somebody who typed it.
+    for given in [format!("/connect/{code}"), format!("/connect?code={code}")] {
+        let mut page = lab.get_from(ELSEWHERE, &given, &mara.cookie).await;
+        assert!(page.header("set-cookie").is_empty());
+        if page.status.as_u16() == 303 {
+            let to = page.header("location").to_owned();
+            page = lab.get_from(ELSEWHERE, &to, &mara.cookie).await;
+        }
+        assert!(page.body.contains("name=\"code\""), "{given}");
+        assert!(!page.body.contains("value=\"approve\"") || page.body.contains("another network"));
+    }
+}
+
+// 6. Sign out a computer from elsewhere
+
+#[tokio::test]
+async fn a_person_signs_out_their_computers_from_the_start_page() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let noor = Person::new(&lab, "noor", "member").await;
+    let lost = lab.on(&mara, "Codex", "lost-laptop").await;
+    let kept = lab.on(&mara, "Claude", "studio").await;
+    let foreign = lab.on(&noor, "Codex", "noor-box").await;
+    let page = lab.get("/", &mara.cookie).await.is(200);
+    check_page("home, computers", &page);
+    for text in ["lost-laptop", "studio", "Sign out"] {
+        assert!(page.body.contains(text), "{text}: {}", page.body);
+    }
+    assert!(!page.body.contains("noor-box"));
+
+    let request = Request::get("/api/v1/stream")
+        .header(header::AUTHORIZATION, lost.bearer())
+        .header(header::ACCEPT, "text/event-stream");
+    let request = request.body(Body::empty()).unwrap();
+    let mut stream = lab
+        .router
+        .clone()
+        .oneshot(from(request, "127.0.0.1:4000"))
+        .await
+        .unwrap()
+        .into_body();
+    assert!(frame(&mut stream).await.starts_with("event: change"));
+
+    let csrf = page.hidden("csrf");
+    let end = async |device: &Device, cookie: &str, csrf: &str| {
+        let action = format!("end:{}", device.text("connection_id"));
+        let press = [("csrf", csrf), ("action", action.as_str())];
+        lab.submit("/", cookie, &press).await
+    };
+    // Somebody else's computer is not there, whoever asks.
+    let refused = end(&foreign, &mara.cookie, &csrf).await;
+    refused.is(404);
+    foreign.read(&lab, "/api/v1/ops").await.is(200);
+    end(&lost, &mara.cookie, "AAAA").await.is(403);
+    lost.read(&lab, "/api/v1/ops").await.is(200);
+
+    end(&lost, &mara.cookie, &csrf).await.is(303);
+    lost.read(&lab, "/api/v1/ops").await.is(401);
+    let refresh = lost.text("refresh_token");
+    lab.refresh(&lost.key, refresh).await.is(400);
+    let rest = tokio::time::timeout(Duration::from_secs(5), to_bytes(stream, 100_000)).await;
+    rest.expect("the open stream ends").unwrap();
+    let page = lab.get("/", &mara.cookie).await.is(200);
+    assert!(!page.body.contains("lost-laptop") && page.body.contains("studio"));
+    kept.read(&lab, "/api/v1/ops").await.is(200);
+}
+
+// 7. Every approver can open the card
+
+#[tokio::test]
+async fn whoever_approves_all_collections_may_decide() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let noor = Person::new(&lab, "noor", "member").await;
+    let half = Person::new(&lab, "half", "member").await;
+    let agent = lab.on(&mara, "Codex", "studio").await;
+    let me = agent.id("actor_id");
+    let all = [mara.id, noor.id, half.id];
+    lab.shared(&mara, "front", &[me], &all).await;
+    lab.shared(&mara, "back", &[me], &all[..2]).await;
+    lab.stored(&mara, "front/ONE").await;
+    lab.stored(&mara, "back/TWO").await;
+    let both = ["back/TWO".to_owned(), "front/ONE".to_owned()];
+    for (first, second, name, action, word) in [
+        (&mara, &noor, "mara", "approve", "approved"),
+        (&noor, &mara, "noor", "reject", "rejected"),
+    ] {
+        let path = wants(&lab, &agent, &both).await;
+        let inbox = lab.get("/", &second.cookie).await.is(200);
+        assert!(inbox.body.contains(&path), "{}", inbox.body);
+        lab.get(&path, &half.cookie).await.is(404);
+        assert!(!lab.get("/", &half.cookie).await.body.contains(&path));
+        let open = lab.get(&path, &first.cookie).await.is(200);
+        let late = lab.get(&path, &second.cookie).await.is(200);
+        assert!(late.body.contains("value=\"approve\""));
+        press(&lab, &path, &first.cookie, &open, action)
+            .await
+            .is(303);
+        let after = press(&lab, &path, &second.cookie, &late, "approve").await;
+        assert!(
+            [409, 410].contains(&after.status.as_u16()),
+            "{}",
+            after.body
+        );
+        let page = lab.get(&path, &second.cookie).await.is(200);
+        check_page("approve, decided by another", &page);
+        assert!(
+            page.body.contains(&format!("{name} {word} this.")),
+            "{}",
+            page.body
+        );
+        assert!(!page.body.contains("<form"));
+        let own = lab.get(&path, &first.cookie).await.is(200);
+        assert!(own.body.contains(&format!("You {word} this.")));
+    }
+    let leases = "SELECT count(*) FROM key_leases WHERE workspace_id=$1";
+    assert_eq!(lab.count(leases).await, 1);
+}
+
+// 8. The small ones
+
+#[tokio::test]
+async fn a_key_card_tells_a_stranger_nothing_about_its_handoff() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let noor = Person::new(&lab, "noor", "member").await;
+    let agent = lab.on(&mara, "Codex", "studio").await;
+    let worker = lab.on(&mara, "Claude", "studio").await;
+    let sees = [&agent, &worker].map(|d| d.id("actor_id"));
+    // Another person who approves these keys. The handoff decides about them, not this person.
+    let third = Person::new(&lab, "third", "member").await;
+    lab.shared(&mara, "deploy", &sees, &[mara.id, third.id])
+        .await;
+    lab.stored(&mara, "deploy/TOKEN").await;
+    let id = Id::new_v4();
+    let handoff = json!({ "id": id, "target": worker.text("actor_id"), "domain": "deploy", "need": "Ship it",
+        "reason": "The key is there", "success": "It is out", "form": "text",
+        "deadline": Utc::now() + TimeDelta::hours(1),
+        "key_batch": { "refs": [{ "ref": "deploy/TOKEN", "version": "1" }], "minutes": 60 } });
+    agent
+        .op(&lab, "request.handoff", handoff, "handoff-00000001")
+        .await
+        .is(200);
+    let claim = json!({ "id": id, "expected": "1" });
+    worker
+        .op(&lab, "request.claim", claim, "claim-0000000001")
+        .await
+        .is(200);
+    let batch: Id = sqlx::query_scalar(
+        "SELECT key_batch_id FROM requests WHERE workspace_id=$1 AND kind='handoff'",
+    )
+    .bind(lab.ws)
+    .fetch_one(&lab.pool)
+    .await
+    .unwrap();
+    let path = format!("/approve/{batch}");
+    let moved = lab.get(&path, &mara.cookie).await.is(303);
+    assert_eq!(moved.header("location"), format!("/approve/{id}"));
+    let hidden = lab.get(&path, &noor.cookie).await.is(404);
+    assert!(!hidden.body.contains(&id.to_string()));
+    let missing = format!("/approve/{}", Id::new_v4());
+    assert_eq!(hidden.body, lab.get(&missing, &noor.cookie).await.body);
+    // The list and the card agree about who decides.
+    for (who, open) in [(&mara, true), (&noor, false), (&third, false)] {
+        let inbox = lab.get("/", &who.cookie).await.is(200);
+        assert!(!inbox.body.contains(&path));
+        assert_eq!(inbox.body.contains(&id.to_string()), open);
+        let status = if open { 200 } else { 404 };
+        lab.get(&format!("/approve/{id}"), &who.cookie)
+            .await
+            .is(status);
+    }
+    lab.get(&path, &third.cookie).await.is(404);
+}
+
+/// The largest handoff there can be still ends in a decision.
+#[tokio::test]
+async fn a_handoff_that_is_cut_keeps_its_keys() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let long = "&".repeat(112);
+    let agent = lab.on(&mara, &format!("Sender{long}"), &long).await;
+    let worker = lab.on(&mara, &format!("Worker{long}"), &long).await;
+    let sees = [&agent, &worker].map(|d| d.id("actor_id"));
+    let names = |n: usize, len: usize| -> Vec<String> {
+        (0..n)
+            .map(|i| format!("{}_{i:03}", "K".repeat(len)))
+            .collect()
+    };
+    let (some, many) = (names(100, 120), names(100, 300));
+    for (slug, names) in [("fits", &some), ("wide", &many)] {
+        let id = lab.shared(&mara, slug, &sees, &[mara.id]).await;
+        lab.named(id, names).await;
+    }
+    let ask = async |slug: &str, names: &[String], text: &str| -> String {
+        let id = Id::new_v4();
+        let refs: Vec<Value> = names
+            .iter()
+            .map(|name| json!({ "ref": format!("{slug}/{name}"), "version": "1" }))
+            .collect();
+        let handoff = json!({ "id": id, "target": worker.text("actor_id"), "domain": "deploy",
+            "need": format!("NEED {text}"), "reason": format!("REASON {text}"),
+            "success": format!("SUCCESS {text}"), "form": "text",
+            "deadline": Utc::now() + TimeDelta::hours(1),
+            "key_batch": { "refs": refs, "minutes": 60 } });
+        let idem = format!("large-{}", Id::new_v4());
+        agent
+            .op(&lab, "request.handoff", handoff, &idem)
+            .await
+            .is(200);
+        let claim = json!({ "id": id, "expected": "1" });
+        let idem = format!("claim-{}", Id::new_v4());
+        worker.op(&lab, "request.claim", claim, &idem).await.is(200);
+        format!("/approve/{id}")
+    };
+    // Whatever is cut, a text or a name, the keys stay. The work can go on without them.
+    for (slug, names, text, says) in [
+        ("fits", &some, "&".repeat(3_900), "ask for a shorter text"),
+        (
+            "fits",
+            &some,
+            "\u{1f511}".repeat(3_900),
+            "ask for a shorter text",
+        ),
+        ("wide", &many, "'x".repeat(1_900), "ask for fewer keys"),
+    ] {
+        for action in ["without_key", "reject"] {
+            let path = ask(slug, names, &text).await;
+            let page = lab.get(&path, &mara.cookie).await.is(200);
+            check_page("approve, the largest handoff", &page);
+            assert!(page.body.contains(CUT) && page.body.contains(says));
+            assert!(page.body.contains("NEED ") && !page.body.contains("value=\"with_key\""));
+            let named = |name: &&String| page.body.contains(&format!(">{name}<"));
+            assert_eq!(names.iter().all(|n| named(&n)), slug == "fits");
+            press(&lab, &path, &mara.cookie, &page, "with_key")
+                .await
+                .is(413);
+            press(&lab, &path, &mara.cookie, &page, action)
+                .await
+                .is(303);
+        }
+    }
+    // One that fits is not cut and sends nobody anywhere.
+    for text in ["short".to_owned(), "x".repeat(1_500)] {
+        let path = ask("fits", &some[..20], &text).await;
+        let page = lab.get(&path, &mara.cookie).await.is(200);
+        check_page("approve, a handoff that fits", &page);
+        let last = format!("Finished when: SUCCESS {text}</p>");
+        assert!(page.body.contains(&last) && !page.body.contains(CUT));
+        press(&lab, &path, &mara.cookie, &page, "with_key")
+            .await
+            .is(303);
+    }
+}
+
+const CUT: &str = "The rest of this text is in the Zack app.";
+
+/// The last word of every text stands on the card, or nothing on it can be agreed to.
+#[tokio::test]
+async fn what_a_card_cuts_cannot_be_agreed_to_there() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let agent = lab.on(&mara, "Codex", "studio").await;
+    let long = |letters: usize, last: &str| format!("{} {last}", "x".repeat(letters));
+    let issue = lab.put_issue(mara.id, 7, "Refunds", "workspace").await;
+    sqlx::query("UPDATE issues SET stand=$2 WHERE id=$1")
+        .bind(issue)
+        .bind(
+            json!({ "goal": "", "done": long(1_000, "LASTDONE"), "next": long(1_000, "LASTNEXT"),
+            "where": "", "open": "" }),
+        )
+        .execute(&lab.pool)
+        .await
+        .unwrap();
+    let ask = async |question: String, options: [String; 2]| -> String {
+        let id = Id::new_v4();
+        let input = json!({ "id": id, "to": mara.id, "issue": issue, "question": question,
+            "options": options, "deadline": Utc::now() + TimeDelta::hours(1) });
+        let idem = format!("long-ask-{}", Id::new_v4());
+        agent.op(&lab, "request.ask", input, &idem).await.is(200);
+        format!("/approve/{id}")
+    };
+    let path = ask(
+        long(1_200, "LASTQUESTION"),
+        [long(900, "LASTOPTION"), "No".into()],
+    );
+    let path = path.await;
+    let page = lab.get(&path, &mara.cookie).await.is(200);
+    check_page("approve, long texts", &page);
+    for last in ["LASTQUESTION", "LASTOPTION", "LASTDONE", "LASTNEXT"] {
+        assert!(page.body.contains(last), "{last}");
+    }
+    assert!(!page.body.contains(CUT));
+    press(&lab, &path, &mara.cookie, &page, "option:0")
+        .await
+        .is(303);
+
+    let takeover: Id = sqlx::query_scalar(
+        "INSERT INTO requests(workspace_id,kind,requester_id,target_id,state,parent_id,body)
+         SELECT workspace_id,'takeover',$2,$3,'pending',id,$4 FROM requests
+         WHERE workspace_id=$1 AND kind='ask' RETURNING id",
+    )
+    .bind(lab.ws)
+    .bind(agent.id("actor_id"))
+    .bind(mara.id)
+    .bind(
+        json!({ "type": "takeover", "instruction": long(3_980, "LASTSTEP"),
+        "where": long(3_980, "LASTPLACE") }),
+    )
+    .fetch_one(&lab.pool)
+    .await
+    .unwrap();
+    let page = lab.get(&format!("/approve/{takeover}"), &mara.cookie).await;
+    let page = page.is(200);
+    check_page("approve, a long takeover", &page);
+    assert!(page.body.contains("LASTSTEP") && page.body.contains("LASTPLACE"));
+    assert!(page.body.contains("value=\"approve\"") && !page.body.contains(CUT));
+
+    // More than the page has room for. No answer works until all of it was there to read.
+    let wide = |last: &str| format!("{} {last}", "&".repeat(3_900));
+    let path = ask(wide("LASTQUESTION"), [wide("LASTOPTION"), "No".into()]).await;
+    let page = lab.get(&path, &mara.cookie).await.is(200);
+    check_page("approve, a question that is cut", &page);
+    assert!(page.body.contains(CUT) && !page.body.contains("LASTQUESTION"));
+    assert!(!page.body.contains("option:") && !page.body.contains("name=\"answer\""));
+    let refused = press(&lab, &path, &mara.cookie, &page, "option:1").await;
+    check_page("approve, refused answer", &refused.is(413));
+    let (csrf, rev) = (page.hidden("csrf"), page.hidden("rev"));
+    let own = [
+        ("csrf", csrf.as_str()),
+        ("rev", &rev),
+        ("action", "answer"),
+        ("answer", "Go"),
+    ];
+    lab.submit(&path, &mara.cookie, &own).await.is(413);
+    let open =
+        "SELECT count(*) FROM requests WHERE workspace_id=$1 AND kind='ask' AND state='pending'";
+    assert_eq!(lab.count(open).await, 1);
+}
+
+#[tokio::test]
+async fn cookies_of_a_secure_server_stay_on_it() {
+    let lab = Lab::new().await;
+    let mut core = Core::new(lab.core.pool.clone(), Some(root()));
+    core.public_origin = "https://zack.example.test".into();
+    let config = ServerConfig {
+        slack_client_id: Some("123.456".into()),
+        slack_signing_secret: Some(SLACK.into()),
+        ..ServerConfig::default()
+    };
+    let server = lab.restarted(core, config);
+    let page = server.get("/", "").await.is(200);
+    let cookie = page.header("set-cookie");
+    assert!(cookie.starts_with("__Host-zack_pre="), "{cookie}");
+    assert!(cookie.contains("; Secure") && cookie.contains("Path=/;"));
+    // Coming back from Slack clears its cookie, which a browser only does for a secure one.
+    let (_, cookie) = lab.owner().await;
+    let back = Request::get("/api/slack/callback?state=x&error=access_denied")
+        .header(header::COOKIE, format!("__Host-{cookie}"));
+    let back = server.send(back.body(Body::empty()).unwrap()).await;
+    let cleared = back.header("set-cookie");
+    assert!(cleared.starts_with("zack_slack_state=;"), "{cleared}");
+    assert!(cleared.contains("; Secure"), "{cleared}");
+}
+
+#[tokio::test]
+async fn a_saved_key_is_answered_with_a_way_on() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    lab.shared(&mara, "deploy", &[], &[mara.id]).await;
+    let done = lab.add_key(&mara.cookie, "deploy/TOKEN", CANARY).await;
+    let to = done.is(303).header("location").to_owned();
+    let page = lab.get(&to, &mara.cookie).await.is(200);
+    check_page("keys, saved", &page);
+    assert!(page.body.contains("Key saved") && page.body.contains("deploy/TOKEN"));
+    // The address alone proves nothing.
+    let page = lab.get(&to.replace("TOKEN", "NEVER"), &mara.cookie).await;
+    assert!(!page.body.contains("Key saved"));
+}
+
+#[tokio::test]
+async fn a_link_says_nothing_before_the_sign_in() {
+    let lab = Lab::new().await;
+    let key = keypair();
+    let asked = lab.ask_as(&key, "SECRETLABEL", Some("SECRETHOST"), LAPTOP);
+    let asked = asked.await.is(200).json();
+    let page = lab.get_from(LAPTOP, &link(&asked), "").await.is(200);
+    check_page("connect, signed out", &page);
+    for text in [
+        "SECRETLABEL",
+        "SECRETHOST",
+        asked["user_code"].as_str().unwrap(),
+    ] {
+        assert!(!page.body.contains(text), "{text}");
+    }
+    assert!(page.body.contains("Your email<input"));
+}
+
+#[tokio::test]
+async fn names_with_characters_nobody_sees_are_refused() {
+    let lab = Lab::new().await;
+    for c in [
+        '\u{200b}', '\u{200e}', '\u{200f}', '\u{202e}', '\u{2028}', '\u{2029}', '\u{2060}',
+        '\u{2066}', '\u{feff}', '\u{61c}', '\n',
+    ] {
+        let name = format!("Co{c}dex");
+        lab.ask_as(&keypair(), &name, None, LAPTOP).await.is(400);
+        lab.ask_as(&keypair(), "Codex", Some(&name), LAPTOP)
+            .await
+            .is(400);
+    }
+    lab.ask_as(&keypair(), "Müller's Büro 日本 👩‍💻", Some("büro-1"), LAPTOP)
+        .await
+        .is(200);
+}
+
+/// Text that is there already is shown without the characters that nobody sees.
+#[tokio::test]
+async fn a_page_leaves_out_what_nobody_sees() {
+    let lab = Lab::new().await;
+    let mara = Person::new(&lab, "mara", "owner").await;
+    let agent = lab.on(&mara, "Codex", "studio").await;
+    let id = Id::new_v4();
+    let ask = json!({ "id": id, "to": mara.id, "question": "Go\u{200b}od\u{202e}?\u{61c} \u{645}\u{6cc}\u{200c}\u{62e} 👩\u{200d}💻",
+        "options": ["y\u{2060}es", "one\u{2028}two"], "deadline": Utc::now() + TimeDelta::hours(1) });
+    agent
+        .op(&lab, "request.ask", ask, "ask-unseen-000001")
+        .await
+        .is(200);
+    let page = lab
+        .get(&format!("/approve/{id}"), &mara.cookie)
+        .await
+        .is(200);
+    assert!(
+        page.body
+            .contains("Good? \u{645}\u{6cc}\u{200c}\u{62e} 👩\u{200d}💻"),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains(">yes<") && page.body.contains(">one two<"));
+}
+
+/// Hands the only connection of this pool to the request that waits for it, and takes it back
+/// when that request gives it up. So the request gets on by one step.
+async fn one_step(
+    pool: &PgPool,
+    held: sqlx::pool::PoolConnection<sqlx::Postgres>,
+) -> sqlx::pool::PoolConnection<sqlx::Postgres> {
+    // The pool serves whoever came first. The request came first, then this.
+    let settle = || tokio::time::sleep(Duration::from_millis(30));
+    settle().await;
+    let next = tokio::spawn(pool.acquire());
+    settle().await;
+    drop(held);
+    next.await.unwrap().unwrap()
+}
+
+#[tokio::test]
+async fn a_second_tap_never_denies_what_the_first_one_decided() {
+    let lab = Lab::new().await;
+    let (owner, cookie) = lab.owner().await;
+    let agent = lab.connect(&cookie, "Codex", "zack-cli").await;
+    // The second tap goes through a server with one connection, which this test holds.
+    let options: PgConnectOptions = std::env::var("DATABASE_URL").unwrap().parse().unwrap();
+    let narrow = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(options.options([("role", "zack_runtime")]))
+        .await
+        .unwrap();
+    let mut core = Core::new(narrow.clone(), Some(root()));
+    core.public_origin = ORIGIN.into();
+    core.dev_mode = true;
+    let slow = Arc::new(lab.restarted(core, ServerConfig::default()));
+
+    // The first tap comes through completely in every gap between two steps of the second.
+    for gap in 0.. {
+        assert!(gap < 40, "the second tap never came to its decision");
+        let id = Id::new_v4();
+        let ask = json!({ "id": id, "to": owner, "question": "Ship it?", "options": ["Yes", "Wait"],
+            "recommended": "Wait", "fallback": "I wait", "deadline": Utc::now() + TimeDelta::hours(1) });
+        agent
+            .op(&lab, "request.ask", ask, &format!("two-taps-{gap:08}"))
+            .await
+            .is(200);
+        let path = format!("/approve/{id}");
+        let page = lab.get(&path, &cookie).await.is(200);
+        let (csrf, rev) = (page.hidden("csrf"), page.hidden("rev"));
+        let mut held = narrow.acquire().await.unwrap();
+        let second = tokio::spawn({
+            let (slow, path, cookie) = (slow.clone(), path.clone(), cookie.clone());
+            let (csrf, rev) = (csrf.clone(), rev.clone());
+            async move {
+                let yes = [
+                    ("csrf", &csrf[..]),
+                    ("rev", &rev[..]),
+                    ("action", "option:0"),
+                ];
+                slow.submit(&path, &cookie, &yes).await
+            }
+        });
+        for _ in 0..gap {
+            held = one_step(&narrow, held).await;
+        }
+        let yes = [
+            ("csrf", &csrf[..]),
+            ("rev", &rev[..]),
+            ("action", "option:0"),
+        ];
+        lab.submit(&path, &cookie, &yes).await.is(303);
+        let outcome = "SELECT coalesce(outcome->>'text','') FROM requests WHERE id=$1";
+        let said = async || -> String {
+            let said = sqlx::query_scalar(outcome).bind(id);
+            said.fetch_one(&lab.pool).await.unwrap()
+        };
+        let first_decided = said().await == "Yes";
+        drop(held);
+        let second = second.await.unwrap();
+        assert_eq!(second.status, 303, "gap {gap}: {}", second.body);
+        assert_eq!(second.header("location"), path);
+        assert_eq!(said().await, "Yes");
+        if !first_decided {
+            // Here the second tap had spent the form, so it was the one that decided.
+            assert!(gap > 3, "it reads the session, the card and the form first");
+            break;
+        }
+    }
+}

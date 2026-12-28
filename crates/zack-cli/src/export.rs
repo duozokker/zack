@@ -2,6 +2,7 @@
 use crate::{
     client::Reply,
     dir::Dir,
+    door,
     error::{Error, Result},
 };
 use serde_json::{Value, json};
@@ -29,9 +30,7 @@ pub fn write(reply: &Reply, dir: &Path) -> Result<Value> {
         for part in parents {
             parent = parent.child_or_new(part, 0o777)?;
         }
-        parent.replace(name, file.markdown.as_bytes(), 0o644, || {
-            parent.check_replaceable(name)
-        })?;
+        door::export(&parent, name, file.markdown.as_bytes())?;
     }
     let files: Vec<Value> = bundle
         .files

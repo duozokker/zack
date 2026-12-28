@@ -118,7 +118,7 @@ impl State {
             )
         }));
         if self.demo {
-            v.push(c("Connect a workspace", &icons::PLUG, Act::Connect, ""));
+            v.push(c("Sign in", &icons::PLUG, Act::SignIn, ""));
         }
         v.push(c("Keyboard shortcuts", &icons::CMD, Act::Shortcuts, "?"));
         if self.live.is_none() {
@@ -126,12 +126,6 @@ impl State {
                 "Demo: toggle offline state",
                 &icons::OFF,
                 Act::ToggleOffline,
-                "",
-            ));
-            v.push(c(
-                "Demo: toggle unbound app",
-                &icons::PLUG,
-                Act::ToggleBound,
                 "",
             ));
             v.push(c(
