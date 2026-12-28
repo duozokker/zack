@@ -1,7 +1,7 @@
 //! What all parts of the window share, against the real server.
 use super::contacts::{until, window};
 use super::*;
-use zack_app::state::Act;
+use zack_app::{model::St, state::Act};
 
 /// Everything that ties an issue to its project at once: side, milestone, cycle and parent.
 #[tokio::test]
@@ -74,11 +74,80 @@ async fn an_issue_moves_with_everything_that_held_it() {
          AND (i.title='Below')=(c.id IS NULL) AND c.project_id IS NULL";
     assert_eq!(stack.count(CYCLES).await, 2);
 
-    ui.state.apply(Act::Move(vec![above], "fair".into()));
+    ui.state
+        .apply(Act::Move(vec![above.clone()], "fair".into()));
     until(&mut ui, "the parent too", async |_| {
         stack.count(MOVED).await == 3
     })
     .await;
+
+    // Back into the product, to be taken out of it with all that comes with one.
+    ui.state
+        .apply(Act::Move(vec![below.clone()], "shop".into()));
+    until(&mut ui, "back in the shop", async |s| {
+        s.queued == 0 && stack.count(MOVED).await == 2
+    })
+    .await;
+    ui.state
+        .apply(Act::Move(vec![above, below, other], String::new()));
+    const OUT: &str = "SELECT count(*) FROM issues WHERE workspace_id=$1 AND project_id IS NULL \
+         AND side IS NULL AND milestone_id IS NULL AND parent_id IS NULL";
+    until(&mut ui, "no project at all", async |_| {
+        stack.count(OUT).await == 3
+    })
+    .await;
+}
+
+/// Another choice right after Undo. Nobody waits for the window to draw the undone state first, and
+/// nobody else has touched the issue.
+#[tokio::test]
+async fn a_choice_right_after_undo_is_no_clash_with_it() {
+    let stack = Stack::new().await;
+    let home = Temp::new();
+    stack.issue("One").await;
+    let mut ui = window(&stack, &home).await;
+    until(&mut ui, "the issue", async |s| s.db.issues.len() == 1).await;
+    let id = || vec!["Z-1".to_string()];
+    let saved = async |what: &str, rev: i64| {
+        let sql = format!(
+            "SELECT count(*) FROM issues WHERE workspace_id=$1 AND number=1 AND rev={rev} AND {what}"
+        );
+        stack.count(&sql).await == 1
+    };
+    let mut rev = 1;
+    // The second choice is queued behind the undo, or it comes when the server has just done it.
+    for undone in [false, true] {
+        for (first, then, one, two, old) in [
+            (
+                Act::Status(id(), St::Working),
+                Act::Status(id(), St::Backlog),
+                "status='in_progress'",
+                "status='backlog'",
+                "status<>'in_progress'",
+            ),
+            (
+                Act::Priority(id(), 4),
+                Act::Priority(id(), 2),
+                "priority='urgent'",
+                "priority='medium'",
+                "priority<>'urgent'",
+            ),
+        ] {
+            ui.state.apply(first);
+            until(&mut ui, one, async |_| saved(one, rev + 1).await).await;
+            ui.state.apply(Act::Undo { sure: true });
+            if undone {
+                until(&mut ui, old, async |_| saved(old, rev + 2).await).await;
+            }
+            ui.state.apply(then);
+            until(&mut ui, two, async |s| {
+                s.queued == 0 && saved(two, rev + 3).await
+            })
+            .await;
+            assert!(ui.state.ov.is_none());
+            rev += 3;
+        }
+    }
 }
 
 /// Two edits before the first receipt, while somebody else changes a third field: all of it stays.

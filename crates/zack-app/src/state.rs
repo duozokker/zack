@@ -17,6 +17,7 @@ pub mod palette;
 pub mod plan;
 pub mod proposals;
 pub mod props;
+mod shown;
 pub use capture::Draft;
 use contacts::{ContactAct, Contacts};
 pub use palette::PalItem;
@@ -387,6 +388,7 @@ pub struct State {
     ids: u64,
     pending: Vec<(f64, Timer)>,
     timers: Vec<(f64, Timer)>,
+    sight: shown::Sight,
     chord: Option<f64>,
     prefs: Option<std::path::PathBuf>,
 }
@@ -480,6 +482,7 @@ impl State {
             ids: 0,
             pending: vec![],
             timers: vec![],
+            sight: Default::default(),
             chord: None,
             prefs: None,
         };
@@ -710,10 +713,10 @@ impl State {
             );
         }
         if ask.kind == AskKind::Multi && text.is_none() && !ask.opts.iter().any(|o| o.on) {
-            return;
+            return self.say("Pick at least one answer first.", ToastAct::None);
         }
         if text.is_none() && ask.kind == AskKind::Keys && choice == 0 && !ticked {
-            return;
+            return self.say("Select a key first.", ToastAct::None);
         }
         if text.is_none() && ask.opts.is_empty() {
             return;
@@ -950,6 +953,7 @@ impl State {
                 "Project",
                 d.active()
                     .map(|p| item(Glyph::Bead(p.bead), &p.name, &p.id))
+                    .chain([item(Glyph::Icon(&icons::PROJECT), "No project", "")])
                     .collect(),
             ),
             Prop::Lead => (
@@ -1276,7 +1280,8 @@ impl State {
         }
     }
     /// The live replica changed underneath us. Keeps every bit of view state that still makes sense.
-    pub fn replace_db(&mut self, db: Db) {
+    pub fn replace_db(&mut self, mut db: Db) {
+        shown::keep_ticks(&self.db, &mut db);
         // Sync already replaced any local-only changes. Z must never restore a
         // snapshot that predates a live update, or undo the preceding write.
         if self.live.is_some() {
@@ -1359,6 +1364,9 @@ impl State {
 
     /// Run an action and arm its timers.
     pub fn run(&mut self, act: Act, tx: &mut Tx) {
+        if self.stops(&act, tx) {
+            return;
+        }
         if let Act::CopyDraft = act
             && let Some(Overlay::Conflict(p)) = &self.ov
             && let Some(text) = p.draft_text()
@@ -1461,6 +1469,9 @@ impl State {
         for (_, t) in Vec::<(f64, Timer)>::from_iter(due as Vec<_>) {
             changed |= self.fire(t);
         }
+        changed |= self.window(tx.window_visible());
+        let before = self.before_news();
+        let mut closed = false;
         let mut news = vec![];
         if let Some(live) = &mut self.live {
             news = live.drain();
@@ -1473,7 +1484,10 @@ impl State {
                     self.replace_db(*db);
                 }
                 sync::News::VaultUnavailable(v) => self.vault_unavailable = v,
-                sync::News::Locked(text) => self.lock(text),
+                sync::News::Locked(text) => {
+                    closed = true;
+                    self.lock(text);
+                }
                 sync::News::Link {
                     offline,
                     queued,
@@ -1595,7 +1609,9 @@ impl State {
                 }
             }
         }
+        self.after_news(before, closed);
         self.offer_conflict();
+        self.close_stale_menu(tx);
         self.arm(tx);
         changed
     }
@@ -1858,7 +1874,9 @@ impl State {
             }
             Act::Snooze(id, z) => {
                 let next = self.next_item(&id);
-                let remote = self.asked(&id).and_then(|a| a.remote.clone());
+                let Some(remote) = self.asked(&id).map(|a| a.remote.clone()) else {
+                    return;
+                };
                 let msg = match z {
                     Snooze::Hour => "Snoozed for 1 hour",
                     Snooze::Tomorrow => "Snoozed until tomorrow",
@@ -2568,14 +2586,15 @@ impl State {
     }
 
     /// A milestone, a parent, a side and the cycle of a project belong to the project that is left,
-    /// and the server refuses an issue that still points there.
+    /// and the server refuses an issue that still points there. An empty `to` is no project at all.
     fn move_issues(&mut self, ids: Vec<String>, to: &str) {
-        let Some(p) = self.db.project(to).cloned() else {
+        let p = self.db.project(to).cloned();
+        if p.is_none() && !to.is_empty() {
             return;
-        };
+        }
         let ids: Vec<String> = ids
             .into_iter()
-            .filter(|i| self.db.issue(i).is_some_and(|i| i.project != p.id))
+            .filter(|i| self.db.issue(i).is_some_and(|i| i.project != to))
             .collect();
         if ids.is_empty() {
             return;
@@ -2586,7 +2605,9 @@ impl State {
         {
             return self.say(format!("Move the sub-issues of {id} first"), ToastAct::None);
         }
-        if self.live.is_some() && p.remote.is_none() {
+        if self.live.is_some()
+            && let Some(p) = p.as_ref().filter(|p| p.remote.is_none())
+        {
             let text = format!("{} is not saved yet. Try again in a moment", p.name);
             return self.say(text, ToastAct::None);
         }
@@ -2594,7 +2615,7 @@ impl State {
             .db
             .cycles
             .iter()
-            .filter(|c| !c.project.is_empty() && c.project != p.id)
+            .filter(|c| !c.project.is_empty() && c.project != to)
             .map(|c| c.id.clone())
             .collect();
         let above: Vec<(String, String)> = ids
@@ -2615,7 +2636,16 @@ impl State {
         .into_iter()
         .filter_map(|(name, gone)| gone.then_some(name))
         .collect();
-        let mut verb = format!("moved to {}", p.name);
+        let (mut verb, note) = match &p {
+            Some(p) => (
+                format!("moved to {}", p.name),
+                format!("changed project to {}", p.name),
+            ),
+            None => (
+                "taken out of the project".into(),
+                "removed the project".into(),
+            ),
+        };
         if let Some(last) = cleared.pop() {
             verb += ", ";
             if !cleared.is_empty() {
@@ -2623,14 +2653,15 @@ impl State {
             }
             verb += &format!("{last} cleared");
         }
-        let project = self.project_id(&p.id);
+        let product = p.is_some_and(|p| p.product);
+        let project = self.project_id(to);
         self.patch_each(
             &ids,
             &verb,
-            &format!("changed project to {}", p.name),
+            &note,
             |i| {
                 let mut patch = json!({"project": project, "milestone": null, "parent": null});
-                if !p.product {
+                if !product {
                     patch["side"] = Value::Null;
                 }
                 // A cycle of the whole workspace goes along.
@@ -2640,10 +2671,10 @@ impl State {
                 patch
             },
             |i| {
-                i.project.clone_from(&p.id);
+                i.project = to.into();
                 i.milestone.clear();
                 i.parent.clear();
-                if !p.product {
+                if !product {
                     (i.side, i.sided) = (Side::Product, false);
                 }
                 if bound.contains(&i.cycle) {

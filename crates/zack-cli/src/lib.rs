@@ -167,6 +167,28 @@ pub enum Command {
         #[arg(long)]
         contacts: bool,
     },
+    /// Add what an earlier import left behind to the workspace in DATABASE_URL.
+    ///
+    /// Without --apply it does the whole work, prints the report and takes everything back.
+    #[command(
+        after_help = "Environment:\n  DATABASE_URL  v2 database, signed in as the owner of its tables\n\nNothing written in v2 is overwritten, and a second run changes nothing. Stored keys are not touched."
+    )]
+    MigrateV1Rest {
+        /// Connection string of the v1 copy the workspace was imported from.
+        #[arg(long)]
+        from: String,
+        /// The database that is meant. Nothing happens in another one.
+        ///
+        /// SELECT current_database()||'@'||system_identifier FROM pg_control_system()
+        #[arg(long, value_name = "NAME@NUMBER")]
+        target: String,
+        /// Keep the result. Takes `apply_with` from the dry run on the same database.
+        #[arg(long, value_name = "DIGEST")]
+        apply: Option<String>,
+        /// Dry run on a copy of a v2 database that does not have the migrations yet. Locks it.
+        #[arg(long, conflicts_with = "apply")]
+        before_deploy: bool,
+    },
     /// Dispatch a named operation with JSON on stdin.
     Op {
         name: String,
@@ -474,6 +496,12 @@ pub async fn run(cli: Cli) -> Result<u8> {
             contacts,
             ..
         } => return migrate_v1(&from, apply, contacts).await,
+        Command::MigrateV1Rest {
+            from,
+            target,
+            apply,
+            before_deploy,
+        } => return migrate_v1_rest(&from, &target, apply.as_deref(), before_deploy).await,
         Command::Op {
             name,
             idempotency_key,
@@ -574,7 +602,16 @@ async fn run_keys(client: &Client, action: Keys) -> Result<u8> {
 }
 
 #[cfg(feature = "migration")]
-use migrate::migrate_v1;
+use migrate::{migrate_v1, migrate_v1_rest};
+#[cfg(not(feature = "migration"))]
+async fn migrate_v1_rest(
+    from: &str,
+    _target: &str,
+    apply: Option<&str>,
+    _before_deploy: bool,
+) -> Result<u8> {
+    migrate_v1(from, apply.is_some(), false).await
+}
 #[cfg(not(feature = "migration"))]
 async fn migrate_v1(_from: &str, _apply: bool, _contacts: bool) -> Result<u8> {
     Err(Error::invalid(
@@ -605,6 +642,9 @@ mod tests {
             "keys receive 320ef76a-f682-42ec-b075-1f391ba74d90 --expected 1",
             "keys receive 320ef76a-f682-42ec-b075-1f391ba74d90 --expected 1 --env A -- cmd",
             "migrate-v1 --from local --dry-run",
+            "migrate-v1-rest --from local --target zack@7",
+            "migrate-v1-rest --from local --target zack@7 --apply 5d41",
+            "migrate-v1-rest --from local --target zack@7 --before-deploy",
             "op cycle.save",
         ] {
             Cli::try_parse_from(std::iter::once("zack").chain(args.split_whitespace())).unwrap();
@@ -617,6 +657,10 @@ mod tests {
             "daemon --install-service --foreground",
             "migrate-v1 --from local",
             "migrate-v1 --from local --dry-run --apply",
+            "migrate-v1-rest --from local",
+            "migrate-v1-rest --from local --apply 5d41",
+            "migrate-v1-rest --from local --before-deploy",
+            "migrate-v1-rest --from local --target zack@7 --apply",
         ] {
             let args = std::iter::once("zack").chain(args.split_whitespace());
             assert!(Cli::try_parse_from(args).is_err());
