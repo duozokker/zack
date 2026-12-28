@@ -116,6 +116,20 @@ impl Around {
         around.links = naming(tx, workspace, &names, Some(id)).await?;
         Ok(around)
     }
+    /// The page is about to be put away or brought back, and with it everything that cites it.
+    pub async fn whole(
+        mut self,
+        tx: &mut Tx<'_>,
+        workspace: Id,
+        id: Id,
+        slug: &str,
+    ) -> Result<Self, ErrorCode> {
+        self.citing = true;
+        self.strands = strands(tx, workspace, &self.ids, true).await?;
+        self.links
+            .extend(naming(tx, workspace, &[literal(slug)], Some(id)).await?);
+        Ok(self)
+    }
     /// Around a project that is about to be saved and its pages, which texts name by its slug.
     /// `[[project:slug]]` can also mean a page, so pages with one of the names count as well. Unless
     /// they are the same, the slugs are the one before and the one after.

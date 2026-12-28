@@ -925,5 +925,7 @@ async fn overdue_work_ends_at_startup_and_sigterm_stops_the_server() {
     assert!(ended.success(), "{}", stack.log.lock().unwrap());
 }
 
+#[path = "desktop/wiki.rs"]
+mod wiki;
 #[path = "desktop/writes.rs"]
 mod writes;

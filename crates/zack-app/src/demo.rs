@@ -939,20 +939,24 @@ fn pages() -> Vec<Page> {
             name: s("Payments"),
             parent: None,
             editor: s("claude-macbook, 3h ago"),
-            body: vec![
-                Block::P(s(
-                    "Shops take cards directly in Zack Checkout. Stripe moves the money, our ledger is the record. An order counts as paid only after a **signed** webhook, never after a redirect.",
-                )),
-                Block::Mermaid(s(FLOW)),
-                Block::H(s("What is open")),
-                Block::Issues(list(&["Z-42", "Z-44", "Z-46"])),
-                Block::H(s("Rules")),
-                Block::Ul(list(&[
-                    "Verify the signature before reading the body, see [[webhooks]].",
-                    "Store the event first, handle it second.",
-                    "Refunds follow the [[refunds]].",
-                ])),
-            ],
+            md: [r#"Shops take cards directly in Zack Checkout. Stripe moves the money, our ledger is the record. An order counts as paid only after a **signed** webhook, never after a redirect.
+
+```mermaid
+"#, FLOW, r#"
+```
+
+## What is open
+
+{Z-42}
+{Z-44}
+{Z-46}
+
+## Rules
+
+- Verify the signature before reading the body, see [[webhooks]].
+- Store the event first, handle it second.
+- Refunds follow the [[refunds]].
+"#].concat(),
             facts: vec![
                 fact(
                     "Dec 27",
@@ -994,17 +998,15 @@ fn pages() -> Vec<Page> {
             name: s("Stripe webhooks"),
             parent: Some(s("payments")),
             editor: s("claude-macbook, 4m ago"),
-            body: vec![
-                Block::P(s(
-                    "Stripe calls `POST /hooks/stripe`. We check the `Stripe-Signature` header against the raw body and answer within 2 seconds.",
-                )),
-                Block::H(s("Replaying an event")),
-                Block::Ul(list(&[
-                    "Open the event in the ledger.",
-                    "Press Replay. It runs once, even if you press twice.",
-                ])),
-                Block::P(s("The work happens in {Z-42}. Background: [[payments]].")),
-            ],
+            md: s(r#"Stripe calls `POST /hooks/stripe`. We check the `Stripe-Signature` header against the raw body and answer within 2 seconds.
+
+## Replaying an event
+
+- Open the event in the ledger.
+- Press Replay. It runs once, even if you press twice.
+
+The work happens in {Z-42}. Background: [[payments]].
+"#),
             facts: vec![
                 fact(
                     "Dec 27",
@@ -1027,12 +1029,10 @@ fn pages() -> Vec<Page> {
             name: s("Refund policy"),
             parent: Some(s("payments")),
             editor: s("Jonas, 6d ago"),
-            body: vec![
-                Block::P(s(
-                    "Full refunds within 14 days, no questions. After that the shop decides.",
-                )),
-                Block::P(s("See [[payments]] for how the money moves.")),
-            ],
+            md: s(r#"Full refunds within 14 days, no questions. After that the shop decides.
+
+See [[payments]] for how the money moves.
+"#),
             facts: vec![
                 fact("Dec 21", "14 days, full refund", "Jonas, edited here", None),
                 fact(
@@ -1050,17 +1050,17 @@ fn pages() -> Vec<Page> {
             name: s("Contact import"),
             parent: None,
             editor: s("codex-mini, 2d ago"),
-            body: vec![
-                Block::P(s(
-                    "Drop a CSV, check the columns, done. Files up to 50,000 rows import without freezing the window.",
-                )),
-                Block::H(s("Duplicates")),
-                Block::P(s(
-                    "A row is a duplicate when its email matches. The rule is being decided in {Z-38}.",
-                )),
-                Block::H(s("Next")),
-                Block::Issues(list(&["Z-39", "Z-40"])),
-            ],
+            md: s(r#"Drop a CSV, check the columns, done. Files up to 50,000 rows import without freezing the window.
+
+## Duplicates
+
+A row is a duplicate when its email matches. The rule is being decided in {Z-38}.
+
+## Next
+
+{Z-39}
+{Z-40}
+"#),
             facts: vec![
                 fact(
                     "Dec 25",
@@ -1083,12 +1083,10 @@ fn pages() -> Vec<Page> {
             name: s("Launch regions"),
             parent: None,
             editor: s("Mara, 2h ago"),
-            body: vec![
-                Block::P(s(
-                    "Germany and Austria share one tax setup. Every other region adds about two days.",
-                )),
-                Block::P(s("Decided in {Z-61}.")),
-            ],
+            md: s(r#"Germany and Austria share one tax setup. Every other region adds about two days.
+
+Decided in {Z-61}.
+"#),
             facts: vec![fact(
                 "Dec 18",
                 "Tax setup takes two days per region",
@@ -1103,15 +1101,11 @@ fn pages() -> Vec<Page> {
             name: s("Release runbook"),
             parent: None,
             editor: s("opencode-studio, 5d ago"),
-            body: vec![
-                Block::P(s(
-                    "Merge to main, wait for the preview, tag. The tag deploys.",
-                )),
-                Block::Ul(list(&[
-                    "Roll back with `zack deploy --to previous`.",
-                    "Write the notes before the tag.",
-                ])),
-            ],
+            md: s(r#"Merge to main, wait for the preview, tag. The tag deploys.
+
+- Roll back with `zack deploy --to previous`.
+- Write the notes before the tag.
+"#),
             facts: vec![fact(
                 "Dec 22",
                 "Tags deploy, merges do not",

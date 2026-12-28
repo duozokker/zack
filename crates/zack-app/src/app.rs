@@ -257,6 +257,7 @@ pub fn run(args: Args) -> Result<(), String> {
     App::new(spec())
         .with_state(state)
         .on_key_capture(keys::capture)
+        .on_quit(State::quit)
         .run();
     Ok(())
 }

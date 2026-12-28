@@ -74,16 +74,15 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return overlay(s, ov, &k, e, tx);
     }
+    if s.screen == Screen::Wiki && s.open.is_none() && s.wiki_key(e, tx) {
+        return true;
+    }
     if tx.text_focused() {
         // Enter is handled by the field itself. Everything else is typing.
         if matches!(k, K::Esc) {
             tx.instant();
             tx.blur();
-            if s.editing.is_some() {
-                s.run(Act::EndEdit, tx);
-            } else {
-                s.commit_inspector();
-            }
+            s.commit_inspector();
             return true;
         }
         return false;

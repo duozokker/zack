@@ -747,8 +747,12 @@ pub async fn before(
     match input {
         Input::PageSave(v) => {
             seen.page = page_fields(tx, auth.workspace, v.id).await?;
-            seen.around =
-                Some(Around::page(tx, auth.workspace, v.id, &v.slug, v.project, v.scope).await?);
+            let ws = auth.workspace;
+            let mut around = Around::page(tx, ws, v.id, &v.slug, v.project, v.scope).await?;
+            if v.archived.is_some() {
+                around = around.whole(tx, ws, v.id, &v.slug).await?;
+            }
+            seen.around = Some(around);
         }
         Input::KeyRedeem(v) => {
             seen.refs.clone_from(&v.refs);
@@ -809,8 +813,15 @@ pub async fn after(
                     bump_epoch(tx, auth.workspace).await?;
                 }
                 let changes = diff(&subject, seen.page.as_ref(), after.as_ref());
-                frame.event(op, vec![subject], changes, true, audience);
-                frame.upsert("page", page.id, page.rev);
+                // Bringing an archived page back is a save of its own, not an undo.
+                let gone = after.is_none();
+                frame.event(op, vec![subject], changes, !gone, audience.clone());
+                if gone {
+                    crate::index::forget(tx, auth.workspace, "page", page.id).await?;
+                    frame.remove("page", page.id, page.rev, audience);
+                } else {
+                    frame.upsert("page", page.id, page.rev);
+                }
                 // Another audience of this page is another audience of all its edges.
                 if let Some(around) = seen.around {
                     around.touch(tx, auth.workspace, &mut frame, moved).await?;

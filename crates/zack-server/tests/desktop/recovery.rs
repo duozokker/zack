@@ -15,6 +15,7 @@ struct Faults {
     lose_priority: bool,
     attempts: Vec<(String, Bytes)>,
     vault_reads: usize,
+    lose_page: bool,
 }
 
 async fn intercept(stack: &Stack) -> (sync::Login, Arc<Mutex<Faults>>) {
@@ -85,6 +86,9 @@ async fn intercept(stack: &Stack) -> (sync::Login, Arc<Mutex<Faults>>) {
                     return std::future::pending().await;
                 }
                 let mut r = rules.lock().unwrap();
+                if path.ends_with("/page.save") && std::mem::take(&mut r.lose_page) {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
                 if path.ends_with("/issue.comment") && std::mem::take(&mut r.lose_comment) {
                     return StatusCode::NOT_FOUND.into_response();
                 }
@@ -281,7 +285,7 @@ async fn refused_comments_return_to_their_issue_and_local_undo_preserves_sync() 
     };
     let mut ui = window(&login, &home.0.join("db"));
     until(&mut ui, "snapshot", |s| s.db.issue("Z-1").is_some()).await;
-    ui.state.apply(Act::NewPage);
+    ui.state.apply(Act::Wiki(Do::New(None)));
     stack
         .op(
             "issue.update",
@@ -350,6 +354,47 @@ async fn undo_of_a_creation_with_a_later_comment_reports_refusal() {
     ui.state.toast = None;
     check(&stack, &mut ui, "issue remains").await;
     assert_eq!(ui.state.db.issue("Z-1").unwrap().act[0].text, "Later");
+}
+
+/// The server has the first words and the app does not know it. What is typed until it does is
+/// another save, and nobody is asked to choose between two versions of their own text.
+#[tokio::test]
+async fn a_page_whose_reply_is_lost_keeps_what_is_typed_meanwhile() {
+    let stack = Stack::new().await;
+    let id = Id::new_v4();
+    let page = json!({"id": id, "expected": "0", "slug": "notes", "title": "Notes",
+        "markdown": "eins\n\nzwei\n", "purpose": "knowledge", "scope": "workspace"});
+    stack.op("page.save", page).await;
+    let home = Temp::new();
+    let file = home.0.join("db");
+    let (login, rules) = intercept(&stack).await;
+    let mut ui = window(&login, &file);
+    until(&mut ui, "page", |s| s.db.page("notes").is_some()).await;
+    ui.state.apply(Act::OpenPage("notes".into()));
+    rules.lock().unwrap().lose_page = true;
+    type_page(&mut ui, " A");
+    ui.state.apply(Act::Go(Screen::Wiki));
+    let end = Instant::now() + Duration::from_secs(25);
+    let get = || stack.op("page.get", json!({"ref": "wiki:notes"}));
+    while get().await["markdown"] != "eins A\n\nzwei\n" {
+        assert!(Instant::now() < end, "never arrived");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    type_page(&mut ui, " B");
+    ui.state.apply(Act::Go(Screen::Wiki));
+    let all = "eins A B\n\nzwei\n";
+    until(&mut ui, "both", |s| {
+        s.queued == 0 && s.db.page("notes").is_some_and(|p| p.md == all)
+    })
+    .await;
+    assert!(!rules.lock().unwrap().lose_page);
+    assert!(ui.state.kept().is_none() && !ui.state.disputed());
+    assert_eq!(ui.state.wiki.ed.doc.markdown(), all);
+    let page = get().await;
+    assert_eq!(
+        (&page["markdown"], &page["rev"]),
+        (&json!(all), &json!("3"))
+    );
 }
 
 #[tokio::test]

@@ -104,6 +104,7 @@ async fn backlinks(tx: &mut Tx<'_>, viewer: &Viewer, page: Id) -> Result<Vec<Ref
 }
 
 struct Stored {
+    archived: bool,
     rev: i64,
     scope: Scope,
     owner: Id,
@@ -128,6 +129,16 @@ pub async fn save(
     let viewer = &Viewer::load(tx, auth).await?;
     let caller = scope::caller(tx, viewer).await?;
     let stored = lock(tx, viewer, input.id).await?;
+    if input.archived.is_some() && caller.kind == ActorKind::Agent {
+        return Err(ErrorCode::Forbidden);
+    }
+    // An archived page is gone for everything but the save that brings it back.
+    if stored.as_ref().is_some_and(|s| s.archived) && input.archived != Some(false) {
+        return Err(ErrorCode::NotFound);
+    }
+    if stored.is_none() && input.archived == Some(true) {
+        return Err(ErrorCode::NotFound);
+    }
     if stored.as_ref().map_or(0, |s| s.rev) != input.expected.get() {
         return Err(match stored {
             Some(_) => ErrorCode::StaleRevision,
@@ -154,10 +165,12 @@ pub async fn save(
     {
         return Err(ErrorCode::Forbidden);
     }
-    let moved = stored.is_some_and(|s| s.project != input.project);
+    let moved = stored.is_some_and(|s| s.project != input.project || s.archived);
     write(tx, viewer, &input, evidence).await?;
-    index::refresh(tx, viewer.workspace, EntityKind::Page, input.id).await?;
-    // Text that uses a name of this page may now lead here, or no longer.
+    // An archived page leaves the index with its audit entry.
+    if input.archived != Some(true) {
+        index::refresh(tx, viewer.workspace, EntityKind::Page, input.id).await?;
+    }
     if new_name || moved {
         let names: Vec<String> = sqlx::query_scalar(
             "SELECT slug FROM page_aliases WHERE workspace_id=$1 AND page_id=$2 AND ($3 OR slug=$4)",
@@ -220,11 +233,12 @@ async fn lock(tx: &mut Tx<'_>, viewer: &Viewer, id: Id) -> Result<Option<Stored>
     };
     let scope = unword(scope)?;
     let private = scope == Scope::Private;
-    if archived || private && owner != viewer.reader {
+    if private && owner != viewer.reader {
         return Err(ErrorCode::NotFound);
     }
     viewer.may_change(private)?;
     Ok(Some(Stored {
+        archived,
         rev,
         scope,
         owner,
@@ -245,9 +259,9 @@ async fn write(
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)"
     } else {
         "UPDATE pages SET slug=$3,title=$4,markdown=$5,project_id=$6,purpose=$7,scope=$8,author_id=$9,
-         rev=rev+1,updated_at=now() WHERE workspace_id=$1 AND id=$2"
+         archived_at=CASE WHEN $10 THEN now() END,rev=rev+1,updated_at=now() WHERE workspace_id=$1 AND id=$2"
     };
-    sqlx::query(sql)
+    let query = sqlx::query(sql)
         .bind(viewer.workspace)
         .bind(input.id)
         .bind(&input.slug)
@@ -256,10 +270,13 @@ async fn write(
         .bind(input.project)
         .bind(word(input.purpose))
         .bind(word(input.scope))
-        .bind(viewer.actor)
-        .execute(&mut **tx)
-        .await
-        .map_err(db)?;
+        .bind(viewer.actor);
+    let query = if input.expected == Rev::ZERO {
+        query
+    } else {
+        query.bind(input.archived == Some(true))
+    };
+    query.execute(&mut **tx).await.map_err(db)?;
     sqlx::query(
         "INSERT INTO page_versions(workspace_id,page_id,rev,title,slug,markdown,author_id,evidence)
          SELECT workspace_id,id,current_rev,title,slug,markdown,author_id,$3 FROM pages WHERE workspace_id=$1 AND id=$2",

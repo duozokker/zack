@@ -2684,6 +2684,14 @@ pub struct PageSaveInput {
     )]
     #[schemars(with = "Proof")]
     pub evidence: Option<Proof>,
+    /// True puts the page away, false brings it back. Only a person may do that.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 pub type PageSaveOutput = PageOrProposal;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

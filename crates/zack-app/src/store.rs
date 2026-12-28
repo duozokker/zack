@@ -500,6 +500,24 @@ impl Store {
         queue(&self.db)
     }
 
+    /// Put another version of a queued write in its place. `sent` when the server has seen the one
+    /// before, so the new one needs a request key of its own.
+    pub fn swap(&self, p: &Pending, sent: bool) -> Result<Option<String>> {
+        let attempt = sent.then(|| uuid::Uuid::new_v4().to_string());
+        self.db.execute(
+            "UPDATE pending SET input=?2,base_rev=?3,attempt=coalesce(?4,attempt) WHERE key=?1",
+            params![p.key, p.input.to_string(), p.base_rev, attempt],
+        )?;
+        Ok(attempt)
+    }
+
+    /// A kept edit that somebody decided about.
+    pub fn forget(&self, key: &str) -> Result<()> {
+        self.db
+            .execute("DELETE FROM conflicts WHERE key=?1", [key])?;
+        Ok(())
+    }
+
     fn inverse(tx: &Connection, event: &str) -> Result<()> {
         Self::insert(
             tx,
@@ -616,7 +634,8 @@ impl Store {
             .or(input["expected"].as_str())
             .unwrap_or("0")
             .to_string();
-        if input.get("expected").is_some() {
+        // A page is merged with what is there now, never written over it.
+        if input.get("expected").is_some() && !input["base"].is_object() {
             input["expected"] = serde_json::json!(rev);
         }
         Self::insert(

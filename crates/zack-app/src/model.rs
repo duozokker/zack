@@ -397,38 +397,6 @@ pub struct SavedView {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Block {
-    P(String),
-    H(String),
-    Ul(Vec<String>),
-    Issues(Vec<String>),
-    Mermaid(String),
-}
-impl Block {
-    /// Editable Markdown source of the block.
-    pub fn source(&self) -> String {
-        match self {
-            Block::P(s) | Block::H(s) | Block::Mermaid(s) => s.clone(),
-            Block::Ul(l) | Block::Issues(l) => l.join("\n"),
-        }
-    }
-    pub fn set_source(&mut self, s: &str) {
-        match self {
-            Block::P(x) => *x = s.trim_end().to_string(),
-            Block::H(x) => *x = s.trim().to_string(),
-            Block::Mermaid(x) => *x = s.to_string(),
-            Block::Ul(l) | Block::Issues(l) => {
-                *l = s
-                    .lines()
-                    .map(|x| x.trim().to_string())
-                    .filter(|x| !x.is_empty())
-                    .collect();
-            }
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct Fact {
     pub date: String,
     pub text: String,
@@ -442,7 +410,8 @@ pub struct Page {
     pub name: String,
     pub parent: Option<String>,
     pub editor: String,
-    pub body: Vec<Block>,
+    /// The exact Markdown. What nobody edits is saved back byte for byte.
+    pub md: String,
     pub facts: Vec<Fact>,
     pub back: Vec<String>,
     pub remote: Option<Remote>,

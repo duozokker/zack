@@ -942,17 +942,16 @@ fn shortcuts(s: &State, size: (f32, f32)) -> El {
                     .children(caps(t, k))
             }))
     };
-    let pair = |a: usize| {
-        row()
-            .gap(40.0)
-            .child(group(KEYS[a]))
-            .child(group(KEYS[a + 1]))
-    };
+    let both = |a, b| row().gap(40.0).child(group(a)).child(group(b));
+    let pair = |a: usize| both(KEYS[a], KEYS[a + 1]);
+    let [write, blocks] = super::wiki::KEYS;
+    let wiki = (s.screen == Screen::Wiki).then(|| both(write, blocks));
     let body = pane("shortcuts")
         .shrink()
         .px(24.0)
         .py(20.0)
         .gap(20.0)
+        .children(wiki)
         .child(pair(0))
         .child(pair(2));
     dialog(s, size, "Keyboard shortcuts", 680.0, body)
@@ -1062,6 +1061,10 @@ pub fn toast(s: &State) -> Option<El> {
         )),
         ToastAct::Vault => {
             let open = micro(t, "Open Vault", "Open Vault".into(), Act::OpenVault);
+            e.pr(11.0).gap(12.0).child(open)
+        }
+        ToastAct::Page(p) => {
+            let open = micro(t, "Open page", "Open page".into(), Act::OpenPage(p.clone()));
             e.pr(11.0).gap(12.0).child(open)
         }
         ToastAct::Comment(id) => e.child(button(

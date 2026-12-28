@@ -1,6 +1,6 @@
 use super::*;
 use zack_app::{
-    state::{Act, Overlay, Screen, State, ToastAct},
+    state::{Act, Overlay, Screen, State, ToastAct, wiki::Do},
     sync, views,
 };
 
@@ -284,18 +284,13 @@ async fn desktop_writes() {
     assert!(ui.state.board);
     assert_eq!(ui.state.filter, filter);
 
-    ui.state.apply(Act::NewPage);
-    ui.state.apply(Act::Edit(usize::MAX));
-    ui.state.block_edit.text = "Notes".into();
-    act!(Act::EndEdit);
+    act!(Act::Wiki(Do::New(None)));
+    title_page(&mut ui, "Notes");
+    act!(Act::Go(Screen::Wiki));
     ui.state.apply(Act::OpenPage("notes".into()));
-    ui.state.apply(Act::Edit(0));
-    ui.state.block_edit.text = "Check tax".into();
-    act!(Act::EndEdit);
-    assert_eq!(
-        ui.state.db.page("notes").unwrap().body[0].source(),
-        "Check tax"
-    );
+    type_page(&mut ui, "Check tax");
+    act!(Act::Go(Screen::Wiki));
+    assert_eq!(ui.state.db.page("notes").unwrap().md, "Check tax");
 
     ui.state.question.text = "Which invoice?".into();
     act!(Act::Ask(id.clone()));
@@ -428,11 +423,47 @@ async fn desktop_writes() {
         s.db.issue(&id).unwrap().prio == 1
     })
     .await;
+    until(&mut agent, "page", |s| s.db.page("notes").is_some()).await;
     agent.state.apply(Act::OpenPage("notes".into()));
-    agent.state.apply(Act::Edit(usize::MAX));
-    agent.state.block_edit.text = "Invoice notes".into();
-    agent.state.apply(Act::EndEdit);
+    title_page(&mut agent, "Invoice notes");
+    // Nobody is asked while they write. The edit waits here, and closing the question keeps it.
+    agent.state.apply(Act::Go(Screen::Wiki));
+    assert!(agent.state.ov.is_none());
+    let why = |s: &State| s.kept().and_then(|k| k.why.clone());
+    let reason = why(&agent.state);
+    assert!(reason.is_some());
+    agent.update(|s, tx| s.quit(tx));
+    agent = window(
+        &sync::Login::from_profile(&a.profile_path()).unwrap(),
+        &home.0.join("agent"),
+    );
+    until(&mut agent, "page", |s| s.db.page("notes").is_some()).await;
+    agent.state.apply(Act::OpenPage("notes".into()));
+    until(&mut agent, "words", |s| s.kept().is_some()).await;
+    assert_eq!(why(&agent.state), reason);
+    agent.state.apply(Act::Wiki(Do::Again));
+    assert!(matches!(agent.state.ov, Some(Overlay::Evidence)));
+    agent.state.apply(Act::CloseOverlay);
+    let mine = |s: &State| s.kept().map(|k| k.mine.title.clone());
+    assert_eq!(mine(&agent.state).as_deref(), Some("Invoice notes"));
+    // Putting the page away is another matter. The server says no, and the words are still here.
+    agent.state.apply(Act::Wiki(Do::Archive("notes".into())));
+    assert!(matches!(agent.state.ov, Some(Overlay::Evidence)));
+    agent.state.source_ref.text = "Z-1".into();
+    agent.state.evidence.text = "Check invoice details".into();
+    agent.state.apply(Act::SubmitEvidence);
+    until(&mut agent, "refused", |s| {
+        matches!(s.ov, Some(Overlay::Evidence))
+    })
+    .await;
+    agent.state.apply(Act::CloseOverlay);
+    until(&mut agent, "page", |s| s.db.page("notes").is_some()).await;
+    agent.state.apply(Act::OpenPage("notes".into()));
+    assert_eq!(mine(&agent.state).as_deref(), Some("Invoice notes"));
+    assert_eq!(agent.state.wiki.title.text, "Invoice notes");
+    agent.state.apply(Act::Wiki(Do::Again));
     send_proof(&mut agent, "Sent for review").await;
+    assert_eq!(mine(&agent.state), None);
     assert_eq!(
         stack
             .count("SELECT count(*) FROM proposals WHERE workspace_id=$1 AND state='pending'")
@@ -590,6 +621,22 @@ async fn relay(origin: &str, port: u16) -> (u16, tokio::task::JoinHandle<()>) {
     )
 }
 
+fn title_page(ui: &mut Window, title: &str) {
+    ui.update(|s, tx| {
+        s.wiki.title = rune::TextEdit::new(title);
+        s.wiki_titled(tx);
+    });
+}
+/// Type at the end of the first block.
+fn type_page(ui: &mut Window, words: &str) {
+    ui.update(|s, tx| {
+        let id = s.wiki.ed.doc.blocks[0].id;
+        let field = s.wiki.ed.field(id.into()).unwrap();
+        field.set_caret(field.text.len());
+        field.insert(words);
+        s.wiki_typed(id.into(), tx);
+    });
+}
 async fn send_proof(ui: &mut Window, outcome: &str) {
     assert!(matches!(ui.state.ov, Some(Overlay::Evidence)));
     ui.state.source_ref.text = "Z-1".into();

@@ -912,6 +912,31 @@ async fn undo_restores_and_refuses() {
         (&json!("one"), &json!("3"))
     );
 
+    // Archiving is a save too. The page is gone for everybody until a person brings it back.
+    let with = |rev: &str, archived: bool| {
+        let mut v = save(rev, "one");
+        v["archived"] = json!(archived);
+        v
+    };
+    let agent = w.err(w.ada_agent, "page.save", with("3", true)).await;
+    assert_eq!(agent, Forbidden);
+    w.ok(w.ada, "page.save", with("3", true)).await;
+    for (op, input) in [
+        ("page.get", json!({"ref":"wiki:notes"})),
+        ("page.get", json!({"ref":format!("page:{page}")})),
+        ("page.save", save("4", "late")),
+    ] {
+        assert_eq!(w.err(w.ada, op, input).await, NotFound, "{op}");
+    }
+    let archived = w.last_event(w.ada, "page.save").await;
+    assert_eq!(archived["undoable"], false);
+    w.ok(w.ada, "page.save", with("4", false)).await;
+    let back = w.ok(w.ada, "page.get", json!({"ref":"wiki:notes"})).await;
+    assert_eq!(
+        (&back["markdown"], &back["rev"]),
+        (&json!("one"), &json!("5"))
+    );
+
     // Access changes are never undone.
     w.collection(&[w.ada_agent]).await;
     for op in ["key.collection", "key.set"] {

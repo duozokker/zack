@@ -12,8 +12,10 @@ use reqwest::Url;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::mpsc;
-use tokio::sync::{mpsc as chan, watch};
+use std::sync::{Arc, mpsc};
+use tokio::sync::{Notify, mpsc as chan, watch};
+mod pages;
+pub use pages::{Kept, PageCmd, Text};
 use zack_proto::{Id, KeyName, KeySetInput, Rev, Secret, Seq};
 
 /// Worker to UI.
@@ -29,6 +31,13 @@ pub enum News {
         stale: bool,
         text: String,
     },
+    /// An edit of a page that waits for a person.
+    Kept(Kept),
+    /// Versions of a page, newest first, as `page.history` returns them.
+    History {
+        page: String,
+        found: Result<Value, String>,
+    },
     Say(String),
     /// The credentials are not those of this workspace identity. Nothing of it may stay on screen.
     Locked(String),
@@ -41,6 +50,7 @@ enum Cmd {
     Retry(String, String),
     Keep(String, bool),
     Undo(Vec<String>),
+    Page(PageCmd),
 }
 
 /// The UI's end of the worker.
@@ -51,6 +61,8 @@ pub struct Handle {
     /// Older caches next to the replica that still hold unsent edits.
     pub legacy: Vec<Legacy>,
     tx: chan::UnboundedSender<Cmd>,
+    /// Breaks off the request on its way, so that commands do not wait for it.
+    hurry: Arc<Notify>,
     rx: mpsc::Receiver<(u64, News)>,
     /// Writes handed over. A snapshot that has not seen all of them is stale and skipped.
     sent: u64,
@@ -99,6 +111,20 @@ impl Handle {
     }
     pub fn vault(&mut self, open: bool) {
         self.submit(Cmd::Vault(open));
+    }
+    pub fn page(&mut self, ask: PageCmd) {
+        self.submit(Cmd::Page(ask));
+    }
+    /// Show what the replica has, without what the window changed on its own.
+    pub fn refresh(&mut self) {
+        self.page(PageCmd::Stored(std::sync::mpsc::channel().0));
+    }
+    /// Wait until everything sent so far is on this disk, but not for long. For the last moment.
+    pub fn settle(&mut self) -> bool {
+        let (done, wait) = std::sync::mpsc::channel();
+        self.page(PageCmd::Stored(done));
+        self.hurry.notify_one();
+        wait.recv_timeout(std::time::Duration::from_secs(1)).is_ok()
     }
     pub fn undo(&mut self, keys: Vec<String>) {
         self.submit(Cmd::Undo(keys));
@@ -411,6 +437,8 @@ pub fn start(
     let (out, rx) = mpsc::channel();
     let origin = login.origin.clone();
     let bound = login.key.is_some();
+    let hurry = Arc::new(Notify::new());
+    let hurried = hurry.clone();
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -419,7 +447,7 @@ pub fn start(
         .name("zack-sync".into())
         .spawn(move || {
             let w = Worker::new(login, http, store, out, Box::new(wake));
-            rt.block_on(w.run(cmds));
+            rt.block_on(w.run(cmds, hurried));
         })
         .map_err(|e| e.to_string())?;
     Ok(Handle {
@@ -427,6 +455,7 @@ pub fn start(
         bound,
         legacy: legacy.unwrap_or_default(),
         tx,
+        hurry,
         rx,
         sent: 0,
         reported_stop: false,
@@ -441,6 +470,14 @@ struct Worker {
     out: mpsc::Sender<(u64, News)>,
     wake: Box<dyn Fn() + Send>,
     seen: u64,
+    /// Queued writes that no request has carried yet, so they may still change.
+    unsent: HashSet<String>,
+    /// Pages whose versions somebody wants to see, and from where on.
+    asks: Vec<(String, Option<String>)>,
+    /// Pages as our own saves left them, `None` when archived, until a pull brings them.
+    fresh: HashMap<String, Option<Row>>,
+    /// Pages we archived, as the server put them away. It shows them to nobody.
+    away: HashMap<String, Value>,
     /// Server receipts keyed by the exact local write that produced them.
     done: HashMap<String, String>,
     uncertain: HashSet<String>,
@@ -512,6 +549,10 @@ impl Worker {
             out,
             wake,
             seen: 0,
+            unsent: HashSet::new(),
+            asks: Vec::new(),
+            fresh: HashMap::new(),
+            away: HashMap::new(),
             done: HashMap::new(),
             uncertain: HashSet::new(),
             own_revs: HashMap::new(),
@@ -600,6 +641,7 @@ impl Worker {
         }
         (self.locked, self.unanswered) = (false, false);
         if !std::mem::replace(&mut self.shown, true) {
+            self.tell_kept();
             self.publish();
             self.restore_conflicts();
         }
@@ -669,7 +711,7 @@ impl Worker {
             return;
         }
         self.stale = false;
-        let (Ok(mut rows), Ok(pending)) = (self.store.rows(), self.store.pending()) else {
+        let (Ok(mut rows), Ok(pending)) = (self.rows(), self.store.pending()) else {
             self.stale = true;
             return self.tell(News::Say(
                 "Cannot read local changes. Check disk space and restart Zack.".into(),
@@ -687,10 +729,13 @@ impl Worker {
         ))));
     }
 
-    async fn run(mut self, mut cmds: chan::UnboundedReceiver<Cmd>) {
+    async fn run(mut self, mut cmds: chan::UnboundedReceiver<Cmd>, hurry: Arc<Notify>) {
         // Without a connection, only an installation the server confirmed before sees its rows.
         let known = self.login.reload().map(|l| l.installation());
         self.shown = known.is_some_and(|i| self.store.is_proven(&i).unwrap_or(false));
+        if self.shown && self.owned() {
+            self.tell_kept();
+        }
         self.publish();
         self.restore_conflicts();
         let (hint, mut hints) = chan::channel::<()>(1);
@@ -698,9 +743,21 @@ impl Worker {
         tokio::spawn(stream(self.logins.subscribe(), self.http.clone(), hint));
         let mut wait = 1;
         loop {
-            let ok = self.round().await;
+            // A write whose request is broken off stays queued and goes out again with its key.
+            let ok = tokio::select! {
+                biased;
+                () = hurry.notified() => {
+                    while let Ok(c) = cmds.try_recv() {
+                        self.take(c).await;
+                    }
+                    self.publish();
+                    continue;
+                }
+                ok = self.round() => ok,
+            };
             self.offline = !ok;
             self.link();
+            self.answer(false).await;
             // A closed window should not stay closed for a minute after the CLI renewed the token.
             wait = if ok { 1 } else { (wait * 2).min(60) };
             let pause = if ok { 60 } else { wait };
@@ -735,6 +792,7 @@ impl Worker {
             Err(e @ (Fail::No(_) | Fail::Lost(_))) => return self.failed(e),
             done => done,
         };
+        self.answer(true).await;
         let mut pulled = self.pull().await;
         if matches!(pulled, Err(Fail::Reset)) {
             // Start at zero. The old rows stay on screen until the new ones are complete. Rows this
@@ -753,6 +811,7 @@ impl Worker {
         // Nothing is shown before the pull worked, not even what the flush just changed: the pull
         // may be what tells us that this workspace is closed to us.
         if let Ok(changed) = pulled {
+            self.fresh.clear();
             if self.vault_open || self.leases_dirty {
                 self.leases_dirty = false;
                 // Access to this optional read says nothing about workspace access.
@@ -851,13 +910,21 @@ impl Worker {
             }
             Cmd::Write(mut p, replaces) => {
                 if matches!(p.op.as_str(), "page.save" | "project.save") {
-                    let Ok(rows) = self.store.rows() else {
+                    let Ok(rows) = self.rows() else {
                         return self.tell(News::Say(
                             "Not saved. Cannot read the local copy. Restart Zack and try again."
                                 .into(),
                         ));
                     };
+                    let given = p.input.clone();
                     complete(&mut p, &rows);
+                    pages::complete_base(&mut p, &given, &rows);
+                    if self.join(&p) {
+                        if let Some(key) = replaces {
+                            self.asked(PageCmd::Settle(key));
+                        }
+                        return;
+                    }
                 }
                 if let Some(id) = p.input["id"].as_str()
                     && let Some((from, to)) = self.own_revs.get(id)
@@ -868,6 +935,9 @@ impl Worker {
                 }
                 if self.store.push_replacing(&p, replaces.as_deref()).is_err() {
                     let text = "Not saved. Check disk space and try again.".to_string();
+                    if let Some(k) = pages::kept(&p, &json!({ "message": text })) {
+                        return self.tell(News::Kept(k));
+                    }
                     if matches!(p.op.as_str(), "issue.create" | "issue.comment")
                         || p.input.get("evidence").is_some()
                     {
@@ -879,8 +949,10 @@ impl Worker {
                     }
                     return self.tell(News::Say(text));
                 }
+                self.unsent.insert(p.key);
                 Ok(true)
             }
+            Cmd::Page(ask) => return self.asked(ask),
             Cmd::Undo(keys) => {
                 if keys.is_empty() {
                     return;
@@ -908,14 +980,32 @@ impl Worker {
     }
 
     async fn flush(&mut self) -> Res<()> {
+        let mut saved: HashMap<String, Value> = HashMap::new();
+        let mut kept: HashSet<String> = HashSet::new();
         // A receipt can atomically enqueue an inverse. Drain it now, even
         // when there is no stream hint to wake another round.
-        while let Some((p, attempt)) = self.store.first().map_err(sql)? {
-            let id = p.input["id"].as_str().unwrap_or_default();
-            match self.call(&p, &attempt).await {
+        while let Some((mut p, attempt)) = self.store.first().map_err(sql)? {
+            let page = pages::is_save(&p);
+            let id = p.input["id"].as_str().unwrap_or_default().to_string();
+            let id = id.as_str();
+            let new = self.unsent.remove(&p.key);
+            if page && kept.contains(id) && self.keep_more(&p)? {
+                continue;
+            }
+            let answer = if page {
+                self.save_page(&mut p, attempt, &mut saved).await
+            } else {
+                self.call(&p, &attempt).await
+            };
+            match answer {
                 Ok(v) => {
                     self.stale = true;
-                    let rev = find_rev(&v["data"], id);
+                    let rev = find_rev(&v["data"], id).filter(|_| !page);
+                    if page {
+                        // What follows is merged with the reply, not only told its revision:
+                        // it can hold words of somebody else.
+                        self.remember(&p, &v);
+                    }
                     let advance = rev.as_deref().map(|to| (id, p.base_rev.as_str(), to));
                     self.leases_dirty |=
                         p.op.starts_with("key.") || p.input["reply"]["type"] == "release_with_key";
@@ -958,6 +1048,11 @@ impl Worker {
                         return Err(lost);
                     }
                     self.stale = true;
+                    if page && self.keep(&p, &e)? {
+                        self.uncertain.remove(&p.key);
+                        kept.insert(id.into());
+                        continue;
+                    }
                     if e["code"] == "stale_revision"
                         && matches!(p.op.as_str(), "issue.update" | "issue.transition")
                         && let Some(rev) = e["current_rev"].as_str().filter(|r| *r != p.base_rev)
@@ -999,7 +1094,13 @@ impl Worker {
                     self.uncertain.insert(p.key.clone());
                     return Err(Fail::Later("delivery not confirmed".into()));
                 }
-                Err(e) => return Err(e),
+                Err(e) => {
+                    // It never left, so it may still change.
+                    if new && matches!(e, Fail::Later(_)) {
+                        self.unsent.insert(p.key);
+                    }
+                    return Err(e);
+                }
             }
         }
         Ok(())
@@ -1627,17 +1728,19 @@ pub fn overlay(mut rows: Vec<Row>, pending: &[Pending]) -> Vec<Row> {
                 }
             }
             "issue.transition" => set(&mut rows, "status", p.input["status"].clone()),
+            "page.save" if p.input["archived"] == true => rows.retain(|r| r.id != id),
             "project.save" | "page.save" if at.is_some() => {
                 for (k, v) in p
                     .input
                     .as_object()
                     .into_iter()
                     .flatten()
-                    .filter(|x| x.0 != "id" && x.0 != "expected")
+                    .filter(|x| !["id", "expected", "base", "archived"].contains(&x.0.as_str()))
                 {
                     set(&mut rows, k, v.clone());
                 }
             }
+            "page.save" => rows.push(pages::row(p, id)),
             // A pull can already contain the new row while the receipt is missing.
             "issue.create" if at.is_none() => {
                 let mut data = p.input["fields"].clone();
@@ -1681,7 +1784,7 @@ fn short(d: NaiveDate) -> String {
     d.format("%b %-d").to_string()
 }
 /// "4m", "3h", "2d".
-fn ago(at: &str) -> String {
+pub fn ago(at: &str) -> String {
     let Ok(t) = DateTime::parse_from_rfc3339(at) else {
         return String::new();
     };
@@ -2249,7 +2352,7 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
                 db.name(&person(&d["author"])),
                 ago(d["updated_at"].as_str().unwrap_or_default())
             ),
-            body: blocks(d["markdown"].as_str().unwrap_or_default()),
+            md: s(&d["markdown"]),
             facts: facts.into_iter().map(|f| f.1).collect(),
             back,
             remote: remote(r),
@@ -2281,57 +2384,6 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
     }
     db.derive();
     db
-}
-
-/// Markdown to editable blocks, the inverse of [`crate::state::markdown`].
-pub fn blocks(md: &str) -> Vec<Block> {
-    let mut out = vec![];
-    let mut lines = md.lines().peekable();
-    while let Some(l) = lines.next() {
-        let l = l.trim_end();
-        if l.is_empty() {
-            continue;
-        }
-        if let Some(lang) = l.strip_prefix("```") {
-            let body: Vec<&str> = lines
-                .by_ref()
-                .take_while(|l| !l.starts_with("```"))
-                .collect();
-            out.push(match lang.trim() {
-                "mermaid" => Block::Mermaid(body.join("\n")),
-                _ => Block::P(format!("`{}`", body.join(" "))),
-            });
-        } else if l.starts_with('#') {
-            out.push(Block::H(l.trim_start_matches('#').trim().into()));
-        } else if let Some(first) = l.strip_prefix("- ").or(l.strip_prefix("* ")) {
-            let mut items = vec![first.to_string()];
-            while let Some(n) = lines
-                .peek()
-                .and_then(|l| l.strip_prefix("- ").or(l.strip_prefix("* ")))
-            {
-                items.push(n.to_string());
-                lines.next();
-            }
-            out.push(Block::Ul(items));
-        } else {
-            let mut p = vec![l.trim().to_string()];
-            while let Some(n) = lines.peek().filter(|n| {
-                !n.trim().is_empty() && !["#", "```", "- ", "* "].iter().any(|x| n.starts_with(x))
-            }) {
-                p.push(n.trim().to_string());
-                lines.next();
-            }
-            let ids: Option<Vec<String>> = p
-                .iter()
-                .map(|x| x.strip_prefix('{')?.strip_suffix('}').map(Into::into))
-                .collect();
-            out.push(ids.map_or_else(|| Block::P(p.join(" ")), Block::Issues));
-        }
-    }
-    if out.is_empty() {
-        out.push(Block::P(String::new()));
-    }
-    out
 }
 
 #[cfg(test)]

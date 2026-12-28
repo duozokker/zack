@@ -161,12 +161,9 @@ fn rows_become_the_six_states() {
         (Health::Risk, "Jan 30 2027")
     );
     let page = db.page("payments").unwrap();
-    assert_eq!(
-        blocks(&crate::state::markdown(page)),
-        page.body,
-        "Markdown round-trips"
-    );
-    assert!(matches!(page.body[3], Block::Mermaid(_)));
+    let doc = crate::document::Doc::parse(&page.md);
+    assert_eq!(doc.markdown(), page.md);
+    assert_eq!(doc.blocks.iter().filter(|b| b.is_mermaid()).count(), 1);
 }
 
 #[test]
@@ -366,6 +363,12 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
         f.denied.extend(more);
         let data = if line.ends_with("/key.set") {
             json!({"ref": input["ref"],"version":"1"})
+        } else if line.ends_with("/page.save") {
+            let mut page = json!({"id": input["id"], "rev": f.rev.to_string()});
+            for k in ["slug", "title", "markdown"] {
+                page[k] = input[k].clone();
+            }
+            json!({"type": "page", "value": page})
         } else {
             json!({"type":"issue","value":issue(&f)["data"]})
         };
@@ -2543,6 +2546,31 @@ fn unsent_edits_of_an_older_cache_are_shown_and_never_sent() {
 }
 
 #[test]
+fn a_saved_page_stays_while_the_next_pull_fails() {
+    let (fake, _device, mut ui) = open_window();
+    let page = uuid::Uuid::from_u128(9).to_string();
+    fake.lock().unwrap().then_denied = vec![("old-token".into(), SYNC, 503, "unavailable")];
+    let input = json!({"id": page, "expected": "0", "slug": "fresh", "title": "Fresh",
+        "markdown": "one", "purpose": "knowledge", "scope": "workspace"});
+    ui.update(|s, _| {
+        s.live
+            .as_mut()
+            .unwrap()
+            .send("page.save", "0".into(), input);
+    });
+    wait(&mut ui, "sent", |s| s.offline && s.queued == 0);
+    // Any other write shows the replica again.
+    write_to(&mut ui, "an edit");
+    wait(&mut ui, "a newer look", |s| {
+        s.db.issue("Z-42").is_some_and(|i| i.title == "Mine")
+    });
+    assert_eq!(
+        ui.state.db.page("fresh").map(|p| p.md.as_str()),
+        Some("one")
+    );
+}
+
+#[test]
 fn a_closed_worker_never_reports_a_write_as_saved() {
     let (tx, cmds) = chan::unbounded_channel();
     let (_out, rx) = mpsc::channel();
@@ -2551,6 +2579,7 @@ fn a_closed_worker_never_reports_a_write_as_saved() {
         bound: false,
         legacy: vec![],
         tx,
+        hurry: Arc::new(Notify::new()),
         rx,
         sent: 0,
         reported_stop: false,
