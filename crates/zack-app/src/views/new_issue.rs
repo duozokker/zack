@@ -65,13 +65,19 @@ pub fn view(s: &State) -> El {
     col()
         .child(body)
         .child(bar)
-        // The key that turns a recognised day back into words, as in the small window.
+        // The key that turns a day back into words, or takes the offered one, as in the small
+        // window.
         .on_key_preview(|s: &mut State, e: &KeyEvent, tx: &mut Tx| {
-            let day = e.is_command('d') && s.draft_day().is_some();
-            if day {
-                s.run(Act::Capture(Do::NoDay), tx);
+            let act = match (s.draft_day(), s.title_day()) {
+                (Some(_), _) => Do::NoDay,
+                (None, Some(_)) => Do::TakeDay,
+                (None, None) => return false,
+            };
+            let ours = e.is_command('d');
+            if ours {
+                s.run(Act::Capture(act), tx);
             }
-            day
+            ours
         })
 }
 
@@ -148,6 +154,16 @@ fn day(s: &State) -> Vec<El> {
             if set.is_some() { t.ink2 } else { t.ink3 },
         ));
     let mut all = vec![press(s, e, Do::DayMenu)];
+    // A day the title names without asking for it: one press takes it.
+    if let Some(offer) = s.title_day().filter(|_| set.is_none()) {
+        let label = chip_label(offer.day, s.today());
+        let e = chip(s, "new-offer", format!("Add date {label}")).child(txt(
+            format!("Due {label}?"),
+            META_M,
+            t.ink3,
+        ));
+        all.push(press(s, e, Do::TakeDay));
+    }
     if set.is_some() {
         let x = chip(s, "new-no-day", format!("Remove date {label}"))
             .px(6.0)

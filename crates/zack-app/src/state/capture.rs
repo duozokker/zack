@@ -12,6 +12,8 @@ const LINE: &str = "capture";
 const PLACE: &str = "capture.place";
 /// The words of the line that were said to be no day.
 const PLAIN: &str = "capture.plain";
+/// The offered words that were taken as the day.
+const TOOK: &str = "capture.took";
 
 /// Fields of the New issue and New project dialogs.
 #[derive(Clone, Debug)]
@@ -32,6 +34,8 @@ pub struct Draft {
     pub due: Option<NaiveDate>,
     /// Words of the title that stay words, because their chip was closed.
     pub plain: String,
+    /// Words of the title that were offered as a day and taken.
+    pub took: String,
     /// Ids, so that a label renamed or not yet here is not lost. The demo has no ids: names.
     pub labels: Vec<String>,
     /// Source and note of a refused write, so that its evidence is not typed twice.
@@ -52,6 +56,7 @@ pub(super) fn draft() -> Draft {
         ask: false,
         due: None,
         plain: String::new(),
+        took: String::new(),
         labels: vec![],
         proof: None,
     }
@@ -80,10 +85,14 @@ pub(super) fn proof(input: &Value) -> Option<(String, String)> {
         .map(|_| (said("source_ref"), said("note")))
 }
 
-/// The day a line names, unless its words were made plain text again or nothing but them is there.
-pub fn day_in(text: &str, plain: &str, today: NaiveDate) -> Option<Found> {
-    when::find(text, today)
-        .filter(|f| !f.rest.trim().is_empty() && text[f.range.clone()].trim() != plain)
+/// The day a line names, unless nothing but its words is there. Taken where the line asks for it or
+/// the offer was accepted, else only offered. `plain` and `took` are the person's word on it.
+pub fn day_in(text: &str, plain: &str, took: &str, today: NaiveDate) -> Option<Found> {
+    let mut found =
+        when::find(text, today).filter(|f| f.rest.chars().any(char::is_alphanumeric))?;
+    let said = text[found.range.clone()].trim();
+    found.taken = said != plain && (found.taken || said == took);
+    Some(found)
 }
 
 /// "Fri 9 Jan", with the year when it is far enough away to be doubted.
@@ -108,6 +117,10 @@ pub enum Do {
     Place(String),
     /// The day in the line is not a day.
     Plain,
+    /// The day offered for the line is its day.
+    Take,
+    /// The same for the title of the dialog.
+    TakeDay,
     /// Keep the typed line on this device.
     Keep,
     /// The dialog's day chip is closed.
@@ -133,6 +146,7 @@ pub struct Local {
     /// Where it goes: a project, or empty for Private.
     pub place: String,
     pub plain: String,
+    pub took: String,
     /// The row under the pointer of the keys while the list of places is open.
     pub list: Option<usize>,
     /// The small window of the shortcut is open.
@@ -213,11 +227,20 @@ impl State {
             }
             Do::Plain => {
                 if let Some(f) = self.line_day() {
-                    self.capture.plain = self.capture.text.text[f.range].trim().into();
-                    let (text, plain) =
-                        (self.capture.text.text.clone(), self.capture.plain.clone());
-                    self.keep_draft(LINE, &text);
-                    self.keep_draft(PLAIN, &plain);
+                    let said = self.capture.text.text[f.range].trim().to_string();
+                    self.say_of_line(said, String::new());
+                }
+            }
+            Do::Take => {
+                if let Some(f) = self.line_day() {
+                    let said = self.capture.text.text[f.range].trim().to_string();
+                    self.say_of_line(String::new(), said);
+                }
+            }
+            Do::TakeDay => {
+                if let Some(f) = self.title_day() {
+                    self.draft.took = self.draft.title.text[f.range].trim().into();
+                    self.draft.plain.clear();
                 }
             }
             Do::Keep => {
@@ -271,6 +294,15 @@ impl State {
 
     // ── The one line ───────────────────────────────────────────────────────
 
+    /// What the person says of the words that name a day, kept with the line.
+    fn say_of_line(&mut self, plain: String, took: String) {
+        let text = self.capture.text.text.clone();
+        self.keep_draft(LINE, &text);
+        self.keep_draft(PLAIN, &plain);
+        self.keep_draft(TOOK, &took);
+        (self.capture.plain, self.capture.took) = (plain, took);
+    }
+
     /// The desktop did not give us [`SHORTCUT`]: say so once. Cmd K keeps `Quick capture`.
     pub fn shortcut_taken(&mut self) {
         if !std::mem::replace(&mut self.capture.taken, true) {
@@ -290,6 +322,7 @@ impl State {
         {
             self.capture.text = TextEdit::new(text);
             self.capture.plain = self.draft(PLAIN).unwrap_or_default();
+            self.capture.took = self.draft(TOOK).unwrap_or_default();
         }
         let place = self.draft(PLACE).unwrap_or_default();
         self.capture.place = place;
@@ -312,7 +345,8 @@ impl State {
     }
     /// The day the line names.
     pub fn line_day(&self) -> Option<Found> {
-        day_in(&self.capture.text.text, &self.capture.plain, self.today())
+        let c = &self.capture;
+        day_in(&c.text.text, &c.plain, &c.took, self.today())
     }
     /// False if there is nothing to save.
     fn save_line(&mut self) -> bool {
@@ -321,7 +355,8 @@ impl State {
         if self.welcome.is_some() || self.waits_for_proof() {
             return false;
         }
-        let found = self.line_day();
+        // An offer nobody took stays words.
+        let found = self.line_day().filter(|f| f.taken);
         let title = found.as_ref().map_or(&self.capture.text.text, |f| &f.rest);
         let title = title.trim().to_string();
         if title.is_empty() {
@@ -351,9 +386,11 @@ impl State {
     fn clear_line(&mut self) {
         self.capture.text.clear();
         self.capture.plain.clear();
+        self.capture.took.clear();
         self.capture.list = None;
         self.keep_draft(LINE, "");
         self.keep_draft(PLAIN, "");
+        self.keep_draft(TOOK, "");
     }
 
     // ── Evidence ───────────────────────────────────────────────────────────
@@ -390,6 +427,7 @@ impl State {
             desc: TextEdit::default(),
             due: None,
             plain: String::new(),
+            took: String::new(),
             proof: None,
             ..self.draft.clone()
         };
@@ -418,11 +456,13 @@ impl State {
     }
     /// The day the dialog's title names.
     pub fn title_day(&self) -> Option<Found> {
-        day_in(&self.draft.title.text, &self.draft.plain, self.today())
+        let d = &self.draft;
+        day_in(&d.title.text, &d.plain, &d.took, self.today())
     }
     /// The day the issue of the dialog will be due.
     pub fn draft_day(&self) -> Option<NaiveDate> {
-        self.draft.due.or_else(|| Some(self.title_day()?.day))
+        let read = || self.title_day().filter(|f| f.taken);
+        self.draft.due.or_else(|| Some(read()?.day))
     }
     pub(super) fn create_issue(&mut self) {
         self.create_from_dialog();
@@ -432,6 +472,7 @@ impl State {
         let d = self.draft.clone();
         // A day picked by hand leaves the title as typed.
         let found = d.due.is_none().then(|| self.title_day()).flatten();
+        let found = found.filter(|f| f.taken);
         let title = found.as_ref().map_or(&d.title.text, |f| &f.rest);
         let title = title.trim().to_string();
         if title.is_empty() {
@@ -648,9 +689,10 @@ impl State {
         let read = d
             .due
             .is_none()
-            .then(|| day_in(&d.title.text, "", self.today()));
+            .then(|| day_in(&d.title.text, "", "", self.today()));
         d.plain = read
             .flatten()
+            .filter(|f| f.taken)
             .map_or_else(String::new, |f| d.title.text[f.range].trim().into());
         d
     }

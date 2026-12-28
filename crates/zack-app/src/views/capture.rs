@@ -74,7 +74,10 @@ fn keys(s: &mut State, e: &KeyEvent, window: bool, tx: &mut Tx) -> bool {
         Key::Escape if at.is_some() => run(s, Do::Places(false), tx),
         Key::Escape if window => tx.close_window(),
         // The words stay as typed and no longer set the day.
-        _ if e.is_command('d') && s.line_day().is_some() => run(s, Do::Plain, tx),
+        _ if e.is_command('d') && s.line_day().is_some() => {
+            let taken = s.line_day().is_some_and(|f| f.taken);
+            run(s, if taken { Do::Plain } else { Do::Take }, tx)
+        }
         // Anything else is typing: the list goes, the key goes on to the field.
         _ => {
             if at.is_some() {
@@ -113,27 +116,31 @@ fn line(s: &State, window: bool) -> El {
         Do::Places(l.list.is_none()),
     ));
     let found = s.line_day();
-    let undo = found.as_ref().map(|_| {
+    let undo = found.as_ref().map(|f| {
         let key = if cfg!(target_os = "macos") {
             "⌘D"
         } else {
             "Ctrl D"
         };
-        txt(format!("{key} as text"), META, t.ink3)
+        let does = if f.taken { "as text" } else { "adds date" };
+        txt(format!("{key} {does}"), META, t.ink3)
     });
     if let Some(found) = found {
         let day = chip_label(found.day, s.today());
-        under = under.child(
-            chip(
-                s,
-                "capture-day",
-                format!("Remove date {day}"),
-                ic(&icons::CALENDAR, 13.0, t.ink3),
-                &day,
-                Do::Plain,
-            )
-            .child(ic(&icons::X, 12.0, t.ink3)),
-        );
+        let calendar = ic(&icons::CALENDAR, 13.0, t.ink3);
+        under = under.child(if found.taken {
+            let name = format!("Remove date {day}");
+            chip(s, "capture-day", name, calendar, &day, Do::Plain).child(ic(
+                &icons::X,
+                12.0,
+                t.ink3,
+            ))
+        } else {
+            // Only offered: the words stay until this or the key takes it.
+            let ask = format!("Due {day}?");
+            let name = format!("Add date {day}");
+            chip(s, "capture-offer", name, calendar, &ask, Do::Take)
+        });
     }
     let under = under
         .child(gap())

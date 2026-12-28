@@ -95,7 +95,8 @@ fn one_key_turns_the_day_back_into_words() {
             ..Mods::default()
         },
     );
-    assert!(ui.state().line_day().is_none() && !ui.shows("capture-day"));
+    let offered = ui.state().line_day().is_some_and(|f| !f.taken);
+    assert!(offered && ui.shows("capture-offer") && !ui.shows("capture-day"));
     assert_eq!(ui.state().capture.text.text, "Call the printer friday");
     ui.key(Key::Enter);
     assert_eq!(ui.made().title, "Call the printer friday");
@@ -111,7 +112,7 @@ fn closing_the_chip_gives_back_the_exact_text() {
     assert_eq!(found.day, day(2027, 1, 1));
     assert_eq!(found.rest, "Call the printer");
     ui.click("capture-day");
-    assert!(ui.state().line_day().is_none() && !ui.shows("capture-day"));
+    assert!(ui.state().line_day().is_some_and(|f| !f.taken) && !ui.shows("capture-day"));
     assert_eq!(ui.state().capture.text.text, "Call the printer friday");
     // The caret is still in the line.
     ui.key(Key::Enter);
@@ -241,6 +242,33 @@ fn a_private_issue_goes_only_to_me_or_my_agents() {
     assert!(ui.made().private && ui.count() == before + 1);
 }
 
+/// A day that was not asked for is offered: Enter leaves the words, one click takes it.
+#[test]
+fn an_offered_day_is_taken_only_when_asked() {
+    let mut ui = Ui::new();
+    ui.capture(Do::Open);
+    ui.keys("Shipped it friday");
+    assert!(ui.shows("capture-offer") && !ui.shows("capture-day"));
+    ui.key(Key::Enter);
+    assert_eq!(ui.made().title, "Shipped it friday");
+    assert_eq!(ui.due(), None);
+
+    ui.capture(Do::Open);
+    ui.keys("Shipped it friday");
+    ui.click("capture-offer");
+    assert!(ui.shows("capture-day") && !ui.shows("capture-offer"));
+    ui.key(Key::Enter);
+    assert_eq!(ui.made().title, "Shipped it");
+    assert_eq!(ui.due(), Some("Jan 1"));
+
+    ui.run(Act::New("Paket am 5. Januar abholen".into()));
+    assert_eq!(ui.state().draft_day(), None);
+    ui.click("new-offer");
+    assert_eq!(ui.state().draft_day(), Some(day(2027, 1, 5)));
+    ui.run(Act::Create);
+    assert_eq!(ui.made().title, "Paket abholen");
+}
+
 /// A draft that comes back keeps who may see it, its day, and which words are no day.
 #[test]
 fn a_refused_draft_comes_back_as_it_was_sent() {
@@ -288,7 +316,7 @@ fn a_dismissed_day_stays_dismissed() {
     ui.0.state.capture = Default::default();
     ui.capture(Do::Open);
     assert_eq!(ui.state().capture.text.text, "Send it friday");
-    assert!(ui.state().line_day().is_none());
+    assert!(ui.state().line_day().is_some_and(|f| !f.taken));
 
     // Picked by hand, then "No day": the words do not take its place.
     ui.run(Act::New("Send it friday".into()));
