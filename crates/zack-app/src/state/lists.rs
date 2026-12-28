@@ -413,7 +413,7 @@ impl State {
                 let (filter, board) = (self.filter.clone(), self.board);
                 let whole = sync::view_input(&name, &filter, board, &self.db);
                 let input = json!({"filter": whole["filter"], "layout": whole["layout"]});
-                self.edit_view(&id, format!("View “{name}” updated"), input, |v| {
+                self.edit_view(&id, format!("View updated: “{name}”"), input, |v| {
                     v.filter = filter.clone();
                     v.board = board;
                     v.caption.clear();
@@ -428,7 +428,7 @@ impl State {
             }
             Do::Archive(id) => {
                 let Some(v) = self.saved(&id) else { return };
-                let msg = format!("View “{}” archived", v.name);
+                let msg = format!("View archived: “{}”", v.name);
                 self.edit_view(&id, msg, json!({"archived": true}), |_| {});
             }
             Do::Archived => {
@@ -1039,7 +1039,7 @@ impl State {
         let Some(v) = self.saved(id) else { return };
         let remote = v.remote.clone();
         if self.live.is_some() && remote.is_none() {
-            let text = format!("“{}” is not saved yet. Try again in a moment", v.name);
+            let text = "This view is not saved yet. Try again in a moment";
             return self.say(text, ToastAct::None);
         }
         let gone = input["archived"] == true;
@@ -1387,65 +1387,69 @@ impl State {
     }
     /// Names of the active filter parts, in chip order.
     pub fn filter_names(&self) -> Vec<String> {
-        self.filter_parts().into_iter().map(|p| p.0).collect()
+        self.filter_parts().into_iter().map(|p| p.1).collect()
     }
     /// Chips, each with what removes it.
-    pub fn filter_parts(&self) -> Vec<(String, Act)> {
+    pub fn filter_parts(&self) -> Vec<(&'static str, String, Act)> {
         let (f, soon) = self.sieve();
-        let mut out: Vec<(String, Act)> = self
+        let mut out: Vec<(&'static str, String, Act)> = self
             .split(f)
             .into_iter()
-            .map(|(name, rest)| (name, Act::Lists(Do::Filter(rest, soon))))
+            .map(|(key, name, rest)| (key, name, Act::Lists(Do::Filter(rest, soon))))
             .collect();
         if let Some(x) = soon {
             let rest = Act::Lists(Do::Filter(f.clone(), None));
-            out.push((x.name().into(), rest));
+            out.push(("soon", x.name().into(), rest));
         }
         out
     }
-    /// The parts of a filter in words, each with the filter that remains without it.
-    fn split(&self, f: &Filter) -> Vec<(String, Filter)> {
+    /// The parts of a filter: a fixed key, the words, and the filter that remains without it.
+    fn split(&self, f: &Filter) -> Vec<(&'static str, String, Filter)> {
         let d = &self.db;
         let mut out = vec![];
-        let mut add = |name: String, g: &dyn Fn(&mut Filter)| {
+        let mut add = |key: &'static str, name: String, g: &dyn Fn(&mut Filter)| {
             let mut x = f.clone();
             g(&mut x);
-            out.push((name, x));
+            out.push((key, name, x));
         };
         if let Some(s) = f.st {
-            add(format!("Status: {}", s.name()), &|f| f.st = None);
+            add("status", format!("Status: {}", s.name()), &|f| f.st = None);
         }
         if let Some(p) = &f.project {
             let name = d.project(p).map_or(p.as_str(), |p| &p.name);
-            add(format!("Project: {name}"), &|f| f.project = None);
+            add("project", format!("Project: {name}"), &|f| f.project = None);
         }
         if let Some(a) = f.agent {
             let who = if a { "Agents" } else { "People" };
-            add(format!("Assignee: {who}"), &|f| f.agent = None);
+            add("kind", format!("Assignee: {who}"), &|f| f.agent = None);
         }
         if let Some(w) = &f.who {
-            add(format!("Assignee: {}", d.name(w)), &|f| f.who = None);
+            add("person", format!("Assignee: {}", d.name(w)), &|f| {
+                f.who = None
+            });
         }
         if let Some(l) = &f.label {
-            add(format!("Label: {l}"), &|f| f.label = None);
+            add("label", format!("Label: {l}"), &|f| f.label = None);
         }
         if let Some(m) = &f.milestone {
             let name = self.milestone(m).map_or("archived", |m| &m.name);
-            add(format!("Milestone: {name}"), &|f| f.milestone = None);
+            add("milestone", format!("Milestone: {name}"), &|f| {
+                f.milestone = None
+            });
         }
         if let Some(c) = &f.cycle {
             let c = d.cycles.iter().find(|x| x.id == *c);
             let name = c.map_or("archived", |c| &c.name);
-            add(format!("Cycle: {name}"), &|f| f.cycle = None);
+            add("cycle", format!("Cycle: {name}"), &|f| f.cycle = None);
         }
         if f.private {
-            add("Private".into(), &|f| f.private = false);
+            add("private", "Private".into(), &|f| f.private = false);
         }
         if f.draft {
-            add("Agent drafts".into(), &|f| f.draft = false);
+            add("draft", "Agent drafts".into(), &|f| f.draft = false);
         }
         if f.high {
-            add("High and urgent".into(), &|f| f.high = false);
+            add("high", "High and urgent".into(), &|f| f.high = false);
         }
         out
     }
@@ -1454,13 +1458,14 @@ impl State {
         if !v.caption.is_empty() {
             return v.caption.clone();
         }
-        let parts: Vec<String> = self.split(&v.filter).into_iter().map(|p| p.0).collect();
+        let parts: Vec<String> = self.split(&v.filter).into_iter().map(|p| p.1).collect();
         parts.join(", ")
     }
     /// The name a view gets when nobody types another one.
     fn view_words(&self, f: &Filter) -> String {
         let parts = self.split(f);
-        let short = |p: &(String, Filter)| p.0.rsplit(": ").next().unwrap_or(&p.0).to_string();
+        let short =
+            |p: &(&str, String, Filter)| p.1.rsplit(": ").next().unwrap_or(&p.1).to_string();
         parts.iter().map(short).collect::<Vec<_>>().join(", ")
     }
     pub(super) fn save_view(&mut self) {
@@ -1489,7 +1494,7 @@ impl State {
         };
         // The new view looks like the list it was made from.
         let how = self.how();
-        self.change(format!("View “{name}” saved"), |db| {
+        self.change(format!("View saved as “{name}”"), |db| {
             db.views.insert(0, view)
         });
         self.send("view.save", None, input);

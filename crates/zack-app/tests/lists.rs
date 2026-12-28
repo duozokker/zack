@@ -248,6 +248,70 @@ fn a_list_is_sorted_once_per_change_and_not_per_frame() {
     assert_eq!(ui.s().arrange().parts, before.parts);
 }
 
+/// Sorting, grouping, scrolling and dragging in a long list draw what a short one draws. The times go
+/// to the log past the capture of the test: unoptimized, so the app itself is well below them.
+#[test]
+fn two_thousand_issues_cost_what_fifty_do() {
+    type Step = fn(&mut Ui, usize);
+    let steps: [(&str, Step); 5] = [
+        ("sort", |ui, k| {
+            let sort = [Sort::Newest, Sort::Due, Sort::Changed, Sort::Priority][k % 4];
+            ui.0.update(|s, tx| s.run(Act::Lists(Do::Sort(sort)), tx));
+        }),
+        ("group", |ui, k| {
+            let group = [
+                Group::Person,
+                Group::Project,
+                Group::Priority,
+                Group::Status,
+            ][k % 4];
+            ui.0.update(|s, tx| s.run(Act::Lists(Do::Group(group)), tx));
+        }),
+        ("scroll", |ui, _| ui.0.wheel(800.0, 500.0, -180.0)),
+        ("arrow key", |ui, _| {
+            let mods = Mods::default();
+            ui.0.key(KeyEvent {
+                key: Key::Down,
+                mods,
+            });
+        }),
+        ("drag", |ui, k| {
+            if k == 0 {
+                ui.0.pointer_move(800.0, 300.0);
+                ui.0.pointer_down(800.0, 300.0);
+                ui.0.frame(DT);
+            }
+            ui.0.pointer_move(812.0, 330.0 + 23.0 * k as f32);
+        }),
+    ];
+    let mut table = String::new();
+    let mut worst = vec![];
+    for (name, step) in steps {
+        let [few, _, many, _] = [50, 1000, 2000, 5000].map(|n| {
+            let mut ui = Ui::new(workspace(n));
+            let (mut elements, mut times) = (0, vec![]);
+            for k in 0..12 {
+                let start = std::time::Instant::now();
+                step(&mut ui, k);
+                ui.0.frame(DT);
+                times.push(start.elapsed().as_secs_f64() * 1000.0);
+                elements = elements.max(ui.0.elements().len());
+            }
+            times.sort_by(f64::total_cmp);
+            table += &format!(
+                "{name}, {n} issues: {elements} elements, {:.1} ms, at most {:.1} ms\n",
+                times[6], times[11]
+            );
+            elements
+        });
+        if many > few * 2 {
+            worst.push(name);
+        }
+    }
+    std::io::Write::write_all(&mut std::io::stderr(), table.as_bytes()).unwrap();
+    assert!(worst.is_empty(), "{worst:?}\n{table}");
+}
+
 #[test]
 fn another_order_starts_at_its_top() {
     let mut ui = Ui::new(workspace(600));
@@ -567,13 +631,44 @@ fn every_filter_is_a_chip_that_goes_away() {
         s.apply(Act::Lists(Do::Filter(f, Some(Soon::Overdue))));
         let parts = s.filter_parts();
         assert_eq!(parts.len(), 2, "{:?}", s.filter_names());
-        assert_eq!(parts[1].0, "Overdue");
-        for (_, without) in parts {
+        assert_eq!(parts[1].1, "Overdue");
+        for (_, _, without) in parts {
             s.apply(without);
         }
         // Each chip was drawn with the filter of that moment, so clear what the last one kept.
         s.apply(Act::ClearFilter);
         assert_eq!(s.pool().len(), whole);
+    }
+}
+
+/// Chips, the name field and the buttons come and go beside each other. Each keeps its own identity.
+#[test]
+fn what_comes_and_goes_beside_the_chips_has_a_name() {
+    let mut ui = Ui::new(workspace(20));
+    let filter = |f: Filter, soon| Act::Lists(Do::Filter(f, soon));
+    let high = Filter {
+        high: true,
+        private: true,
+        ..Filter::default()
+    };
+    let person = Filter {
+        who: Some(ui.s().db.who[0].id.clone()),
+        ..high.clone()
+    };
+    let steps = [
+        filter(high, None),
+        Act::Lists(Do::Name(None)),
+        Act::Lists(Do::Named),
+        filter(person, Some(Soon::Week)),
+        Act::Lists(Do::Name(None)),
+        Act::Lists(Do::Named),
+        filter(Filter::default(), Some(Soon::Week)),
+        Act::ClearFilter,
+    ];
+    for (n, step) in steps.into_iter().enumerate() {
+        ui.run(step);
+        let bad = ui.0.key_warnings().unwrap_or_default();
+        assert_eq!(bad, &[] as &[String], "step {n}");
     }
 }
 
@@ -681,6 +776,37 @@ fn a_view_is_renamed_updated_hidden_and_archived_each_with_a_way_back() {
     assert_eq!((s.view.as_str(), s.filter.is_empty()), ("All", true));
     undo(&mut s);
     assert_eq!(view(&s).unwrap(), old);
+}
+
+/// More views than fit: the open one is in sight, whichever way it was opened.
+#[test]
+fn the_tab_of_the_open_view_is_in_sight() {
+    let mut s = workspace(5);
+    for n in 0..12 {
+        let mut v = s.db.views[0].clone();
+        v.id = format!("more-{n}");
+        v.name = format!("Everything the payments team still has to finish {n}");
+        s.db.views.push(v);
+    }
+    let mut ui = Ui::new(s);
+    let seen = |ui: &Ui, id: &str| {
+        let all = ui.0.elements();
+        let rect = |key: &str| {
+            let it = all.iter().find(|e| e.key.as_deref() == Some(key));
+            it.unwrap_or_else(|| panic!("no {key}")).rect
+        };
+        let (tab, bar, filter) = (rect(&format!("view-{id}")), rect("views"), rect("filter"));
+        assert!(
+            bar[0] + bar[2] <= filter[0],
+            "{bar:?} runs under {filter:?}"
+        );
+        tab[0] >= bar[0] - 0.5 && tab[0] + tab[2] <= bar[0] + bar[2] + 0.5
+    };
+    assert!(seen(&ui, "All") && !seen(&ui, "more-11"));
+    ui.run(Act::View("more-11".into()));
+    assert!(seen(&ui, "more-11") && !seen(&ui, "All"));
+    ui.run(Act::View("All".into()));
+    assert!(seen(&ui, "All"));
 }
 
 #[test]

@@ -7,7 +7,7 @@ use crate::model::*;
 pub use crate::state::lists::Place;
 use crate::state::lists::{Aim, Do, Over, Part};
 use crate::state::{Act, Screen, State};
-use rune::{El, col, el, row, text_input};
+use rune::{El, Tx, col, el, row, text_input};
 
 // ── Dragging ───────────────────────────────────────────────────────────────
 
@@ -176,9 +176,16 @@ pub(super) fn tabs(s: &State) -> El {
             e.hover_fill(t.hover).held(t.pressed)
         };
         let ink = if active { t.ink } else { t.ink3 };
+        let mut e = e.max_w(200.0).child(cut(name, MEDIUM, ink));
+        if active {
+            // However a view was opened, its tab comes into sight.
+            let key = format!("view-{id}");
+            let here = el().size(0.0, 0.0).key(format!("here-{id}"));
+            e = e.child(here.on_mount(move |_: &mut State, tx: &mut Tx| {
+                tx.scroll_into_view(key.clone());
+            }));
+        }
         let e = e
-            .max_w(200.0)
-            .child(cut(name, MEDIUM, ink))
             .key(format!("view-{id}"))
             .role("tab")
             .checked(active)
@@ -191,10 +198,12 @@ pub(super) fn tabs(s: &State) -> El {
         actions::menu(tab(&v.id, &v.name), move |_| On::View(id.clone()))
     });
     row()
+        .key("views")
         .gap(2.0)
         .min_w(0.0)
         .shrink()
-        .clip_x()
+        .scroll_x()
+        .scroll_edge_fade(16.0)
         .py(4.0)
         .child(tab("All", "All"))
         .child(tab("Active", "Active"))
@@ -212,6 +221,7 @@ fn name_field(s: &State) -> El {
         .on_edit(|s: &mut State| &mut s.lists.name)
         .on_submit(on(Act::Lists(Do::Named)));
     row()
+        .key("view-name-box")
         .h(26.0)
         .w(240.0)
         .px(8.0)
@@ -244,8 +254,9 @@ pub(super) fn chips(s: &State) -> Option<El> {
         .gap(6.0)
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.line);
-    let chips = s.filter_parts().into_iter().map(|(name, without)| {
+    let chips = s.filter_parts().into_iter().map(|(key, name, without)| {
         let chip = row()
+            .key(format!("chip-{key}"))
             .h(22.0)
             .px(8.0)
             .gap(5.0)
@@ -261,6 +272,7 @@ pub(super) fn chips(s: &State) -> Option<El> {
         focusable(chip.on_press(on(without)), t)
     });
     let chips = row()
+        .key("chip-row")
         .grow(1.0)
         .min_w(0.0)
         .flex_wrap()
@@ -271,7 +283,7 @@ pub(super) fn chips(s: &State) -> Option<El> {
         return Some(
             bar.child(chips)
                 .child(name_field(s))
-                .child(quiet("Save", Act::Lists(Do::Named))),
+                .child(quiet("Save", Act::Lists(Do::Named)).key("save-name")),
         );
     }
     let bar = bar.child(chips);
@@ -295,7 +307,7 @@ pub(super) fn chips(s: &State) -> Option<El> {
             Some(x) => format!("“{}” can’t be saved", x.name()),
             None => "This filter can’t be saved".into(),
         };
-        Some(txt(why, META, t.ink3).px(6.0))
+        Some(txt(why, META, t.ink3).px(6.0).key("save-why"))
     };
     Some(bar.children(update).children(save))
 }
