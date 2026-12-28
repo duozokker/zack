@@ -4,9 +4,9 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 use zack_app::actions::{self, On, Row as Action};
 use zack_app::model::{Db, Filter, Side, St};
-use zack_app::state::{Act, Screen, State};
+use zack_app::state::{Act, Overlay, Prop, Screen, State};
 use zack_app::store::{Pending, Row};
-use zack_app::sync;
+use zack_app::{keys, sync, views};
 
 fn row(kind: &str, id: &str, data: Value) -> Row {
     Row {
@@ -301,6 +301,81 @@ fn a_move_leaves_nothing_of_the_old_project_behind() {
     assert_eq!(s.db.issue(&id).unwrap().milestone, "m-launch");
 }
 
+/// By mouse, by number and with the arrows, one issue and many.
+#[test]
+fn issues_can_leave_their_project() {
+    let env = rune::Env::new(true, 1.0);
+    let mut ui = rune::Runtime::new(State::mock(), views::view, (1440.0, 900.0), env);
+    ui.hooks.on_key_capture = Some(keys::capture);
+    ui.update(|s, tx| s.run(Act::Go(Screen::Issues), tx));
+    ui.frame(0.0);
+    let all: Vec<String> = ui
+        .state
+        .order()
+        .iter()
+        .filter_map(|id| ui.state.db.issue(id))
+        .filter(|i| !i.draft && !i.project.is_empty() && i.subs.is_empty())
+        .take(4)
+        .map(|i| i.id.clone())
+        .collect();
+    assert_eq!(all.len(), 4);
+    ui.update(|s, _| {
+        let i = s.db.issue_mut(&all[0]).unwrap();
+        (i.milestone, i.parent, i.cycle) = ("m-launch".into(), String::new(), String::new());
+    });
+    let last = ui.state.db.active().count();
+    assert!(last < 9, "the row has a number");
+    let press = |ui: &mut rune::Runtime<State>, key: rune::Key| {
+        let mods = rune::Mods::default();
+        ui.key(rune::KeyEvent { key, mods });
+        ui.frame(0.2);
+    };
+    for (n, ids) in [&all[..1], &all[1..2], &all[2..]].into_iter().enumerate() {
+        ui.update(|s, tx| s.run(Act::IssueMenu(Prop::Project, ids.to_vec()), tx));
+        ui.frame(0.2);
+        ui.frame(0.2);
+        let Some(Overlay::Menu(m)) = &ui.state.ov else {
+            panic!("no menu");
+        };
+        assert_eq!(m.items.len(), last + 1);
+        assert!(!m.items[last].on && m.items[last].text == "No project");
+        match n {
+            0 => {
+                let (x, y) = ui.find(&format!("menu-{last}")).unwrap();
+                ui.pointer_down(x, y);
+                ui.pointer_up(x, y);
+                ui.frame(0.2);
+            }
+            1 => press(&mut ui, rune::Key::Text((last + 1).to_string())),
+            _ => {
+                press(&mut ui, rune::Key::Up);
+                press(&mut ui, rune::Key::Enter);
+            }
+        }
+        for id in ids {
+            let i = ui.state.db.issue(id).unwrap();
+            assert_eq!((&*i.project, &*i.milestone), ("", ""), "{id}");
+        }
+        if n == 0 {
+            let text = &ui.state.toast.as_ref().unwrap().text;
+            let id = &all[0];
+            assert_eq!(
+                *text,
+                format!("{id} taken out of the project, milestone cleared")
+            );
+        }
+    }
+    // The menu ticks it for an issue without a project, and one Undo brings both back.
+    ui.update(|s, tx| s.run(Act::IssueMenu(Prop::Project, all[..1].to_vec()), tx));
+    assert!(matches!(&ui.state.ov, Some(Overlay::Menu(m)) if m.sel == last && m.items[last].on));
+    ui.update(|s, tx| {
+        s.run(Act::CloseOverlay, tx);
+        s.run(Act::Undo { sure: true }, tx);
+    });
+    let back = |id: &String| !ui.state.db.issue(id).unwrap().project.is_empty();
+    assert!(all[2..].iter().all(back) && !back(&all[1]));
+}
+
 #[test]
 fn a_move_that_the_server_would_refuse_says_what_to_do() {
     let mut s = State::mock();
@@ -472,4 +547,53 @@ fn an_undo_brings_the_stamp_back_with_the_data() {
     assert_ne!(s.db.stamp.0, old);
     s.apply(Act::Undo { sure: true });
     assert_eq!(s.db.stamp.0, old);
+}
+
+/// The menu hangs on a chip of the dialog. Without the dialog it had nowhere to be drawn.
+#[test]
+fn a_menu_of_a_dialog_is_on_the_screen_with_it() {
+    let env = rune::Env::new(true, 1.0);
+    let mut ui = rune::Runtime::new(State::mock(), views::view, (1440.0, 900.0), env);
+    ui.hooks.on_key_capture = Some(keys::capture);
+    ui.frame(0.0);
+    let click = |ui: &mut rune::Runtime<State>, x: f32, y: f32| {
+        ui.pointer_down(x, y);
+        ui.pointer_up(x, y);
+        ui.frame(0.2);
+        ui.frame(0.2);
+    };
+    let key = |ui: &mut rune::Runtime<State>, text: &str| {
+        ui.key(rune::KeyEvent {
+            key: rune::Key::Text(text.into()),
+            mods: rune::Mods::default(),
+        });
+        ui.frame(0.2);
+    };
+    key(&mut ui, "c");
+    let in_dialog = |ui: &rune::Runtime<State>| matches!(ui.state.ov, Some(Overlay::NewIssue));
+    assert!(in_dialog(&ui));
+
+    let (x, y) = ui.find("new-Priority").unwrap();
+    click(&mut ui, x, y);
+    assert!(ui.find("menu-0").is_some() && ui.find("new-title").is_some());
+    // A press beside it closes the menu, not the dialog.
+    click(&mut ui, 720.0, 880.0);
+    assert!(in_dialog(&ui) && ui.find("menu-0").is_none());
+
+    // A number picks and is no text for the title behind it.
+    let (x, y) = ui.find("new-Priority").unwrap();
+    click(&mut ui, x, y);
+    key(&mut ui, "1");
+    assert!(in_dialog(&ui));
+    assert_eq!(
+        (ui.state.draft.prio, ui.state.draft.title.text.as_str()),
+        (4, "")
+    );
+
+    // So does a press on the row.
+    click(&mut ui, x, y);
+    let (x, y) = ui.find("menu-3").unwrap();
+    click(&mut ui, x, y);
+    assert!(in_dialog(&ui));
+    assert_eq!(ui.state.draft.prio, 1);
 }

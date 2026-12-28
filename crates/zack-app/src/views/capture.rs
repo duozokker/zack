@@ -6,3 +6,7 @@ use rune::{El, el};
 pub fn view(_: &State) -> El {
     el()
 }
+/// The name of a new collection in the Add key sheet, right below the choice.
+pub fn collection(_: &State) -> Option<El> {
+    None
+}

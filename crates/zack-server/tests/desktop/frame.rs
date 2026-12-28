@@ -1,7 +1,7 @@
 //! What all parts of the window share, against the real server.
 use super::contacts::{until, window};
 use super::*;
-use zack_app::state::Act;
+use zack_app::{model::St, state::Act};
 
 /// Everything that ties an issue to its project at once: side, milestone, cycle and parent.
 #[tokio::test]
@@ -74,11 +74,90 @@ async fn an_issue_moves_with_everything_that_held_it() {
          AND (i.title='Below')=(c.id IS NULL) AND c.project_id IS NULL";
     assert_eq!(stack.count(CYCLES).await, 2);
 
-    ui.state.apply(Act::Move(vec![above], "fair".into()));
+    ui.state
+        .apply(Act::Move(vec![above.clone()], "fair".into()));
     until(&mut ui, "the parent too", async |_| {
         stack.count(MOVED).await == 3
     })
     .await;
+
+    // Back into the product, to be taken out of it with all that comes with one.
+    ui.state
+        .apply(Act::Move(vec![below.clone()], "shop".into()));
+    until(&mut ui, "back in the shop", async |s| {
+        s.queued == 0 && stack.count(MOVED).await == 2
+    })
+    .await;
+    ui.state
+        .apply(Act::Move(vec![above, below, other], String::new()));
+    const OUT: &str = "SELECT count(*) FROM issues WHERE workspace_id=$1 AND project_id IS NULL \
+         AND side IS NULL AND milestone_id IS NULL AND parent_id IS NULL";
+    until(&mut ui, "no project at all", async |_| {
+        stack.count(OUT).await == 3
+    })
+    .await;
+}
+
+/// Another choice right after Undo. Nobody waits for the window to draw the undone state first, and
+/// nobody else has touched the issue.
+#[tokio::test]
+async fn a_choice_right_after_undo_is_no_clash_with_it() {
+    let stack = Stack::new().await;
+    let home = Temp::new();
+    stack.issue("One").await;
+    let mut ui = window(&stack, &home).await;
+    until(&mut ui, "the issue", async |s| s.db.issues.len() == 1).await;
+    let id = || vec!["Z-1".to_string()];
+    let saved = async |what: &str, rev: i64| {
+        let sql = format!(
+            "SELECT count(*) FROM issues WHERE workspace_id=$1 AND number=1 AND rev={rev} AND {what}"
+        );
+        stack.count(&sql).await == 1
+    };
+    let mut rev = 1;
+    // The second choice is queued behind the undo, or it comes when the server has just done it.
+    // Each round ends elsewhere, or the undo would already bring what is chosen next.
+    for (undone, st, prio, chosen, ranked) in [
+        (
+            false,
+            St::Backlog,
+            2,
+            "status='backlog'",
+            "priority='medium'",
+        ),
+        (true, St::Todo, 1, "status='todo'", "priority='low'"),
+    ] {
+        for (first, then, one, two, old) in [
+            (
+                Act::Status(id(), St::Working),
+                Act::Status(id(), st),
+                "status='in_progress'",
+                chosen,
+                "status<>'in_progress'",
+            ),
+            (
+                Act::Priority(id(), 4),
+                Act::Priority(id(), prio),
+                "priority='urgent'",
+                ranked,
+                "priority<>'urgent'",
+            ),
+        ] {
+            ui.state.apply(first);
+            until(&mut ui, one, async |_| saved(one, rev + 1).await).await;
+            ui.state.apply(Act::Undo { sure: true });
+            if undone {
+                until(&mut ui, old, async |_| saved(old, rev + 2).await).await;
+            }
+            ui.state.apply(then);
+            until(&mut ui, two, async |s| {
+                s.queued == 0 && saved(two, rev + 3).await
+            })
+            .await;
+            assert!(ui.state.ov.is_none());
+            rev += 3;
+        }
+    }
 }
 
 /// Two edits before the first receipt, while somebody else changes a third field: all of it stays.
@@ -167,4 +246,55 @@ async fn one_issue_can_block_two_at_once() {
         s.queued == 0 && s.db.issue(&wall).is_some_and(|i| i.blocks.len() == 2)
     })
     .await;
+}
+
+/// The server refuses to undo what changed nothing, or what somebody else has put back by now. For the
+/// person both are undone: nothing to retry, nothing to compare.
+#[tokio::test]
+async fn an_undo_with_nothing_left_to_do_is_done() {
+    let stack = Stack::new().await;
+    let home = Temp::new();
+    let first = text(&stack.issue("One").await["id"]).to_string();
+    let second = text(&stack.issue("Two").await["id"]).to_string();
+    let set = async |id: &str, rev: &str, prio: &str| {
+        let input = json!({"id": id, "expected": rev, "patch": {"priority": prio}});
+        stack.op("issue.update", input).await;
+    };
+    set(&first, "1", "urgent").await;
+    let mut ui = window(&stack, &home).await;
+    until(&mut ui, "both issues", async |s| {
+        s.db.issue("Z-1").is_some_and(|i| i.prio == 4) && s.db.issue("Z-2").is_some()
+    })
+    .await;
+    let urgent = async |n: i64| {
+        const URGENT: &str =
+            "SELECT count(*) FROM issues WHERE workspace_id=$1 AND priority='urgent'";
+        stack.count(URGENT).await == n
+    };
+    let undone = async |ui: &mut rune::Runtime<zack_app::state::State>, what: &str| {
+        until(ui, what, async |s| {
+            let said = s.toast.as_ref().is_some_and(|t| t.text == "Undone");
+            said && s.queued == 0 && urgent(1).await
+        })
+        .await;
+        assert!(ui.state.ov.is_none());
+    };
+
+    // One of the two already had it.
+    let both = vec!["Z-1".into(), "Z-2".into()];
+    ui.state.apply(Act::Priority(both, 4));
+    until(&mut ui, "both urgent", async |s| {
+        s.queued == 0 && urgent(2).await
+    })
+    .await;
+    ui.state.apply(Act::Undo { sure: true });
+    undone(&mut ui, "one of them").await;
+
+    // Somebody else was faster.
+    ui.state.apply(Act::Priority(vec!["Z-2".into()], 4));
+    until(&mut ui, "urgent again", async |_| urgent(2).await).await;
+    let rev = stack.op("issue.get", json!({"ref": "Z-2"})).await;
+    set(&second, text(&rev["rev"]), "none").await;
+    ui.state.apply(Act::Undo { sure: true });
+    undone(&mut ui, "already back").await;
 }
