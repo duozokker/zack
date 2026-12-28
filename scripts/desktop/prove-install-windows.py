@@ -156,12 +156,14 @@ def refusals(site, work, before):
     check(not changed, f"after all of these nothing is different{changed}")
 
 
-def without_a_server(site, work, before):
+def without_a_server(site, work, before, shots):
     """The line from the front page of the project. The app asks for a server on its first screen."""
     for shell in SHELLS:
         _, asked = line(site, work, shell, command=f"irm {site.release}/install.ps1 | iex")
         soon("the app runs, opened by the line without a server", app)
         check(not asked and not (ROOT / "server").exists(), "nobody is signed in anywhere")
+    time.sleep(5)
+    picture(shots, "without-a-server")
     line(site, work, "powershell", command=f"& ([scriptblock]::Create((irm {site.release}/install.ps1))) -Uninstall", says="Zack is removed")
     left = soon_nothing(before)
     check(not left, f"everything is as it was before{left}")
@@ -293,7 +295,7 @@ def prove(work, packages, server, cli, shots):
             left = soon_nothing(before)
             check(not left, f"after {way}, everything is as it was before{left}")
         line(site, work, "pwsh", command=remove, good=False, says="Zack is not installed for this user, so nothing was removed")
-        without_a_server(site, work, before)
+        without_a_server(site, work, before, shots)
         somebody_else(site, work)
     except BaseException:
         picture(shots, "at-the-end")
