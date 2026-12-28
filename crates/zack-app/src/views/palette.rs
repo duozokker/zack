@@ -211,7 +211,7 @@ pub fn view(s: &State, size: (f32, f32)) -> El {
             }
             back
         });
-    let path = s.palette_path().map(|name| {
+    let path = s.palette_path().enumerate().map(|(n, name)| {
         row()
             .h(22.0)
             .px(8.0)
@@ -219,6 +219,7 @@ pub fn view(s: &State, size: (f32, f32)) -> El {
             .radius(6.0)
             .fill(t.selected)
             .child(cut(name, META_M, t.ink2).max_w(160.0))
+            .key(format!("palette-path-{n}"))
     });
     let top = row()
         .h(48.0)
@@ -277,7 +278,8 @@ pub fn view(s: &State, size: (f32, f32)) -> El {
         size,
         "Search or run",
         600.0,
-        col().pb(10.0).child(top).child(list),
+        // Its own key: what opens next from a row is another dialog in the same place.
+        col().key("palette").pb(10.0).child(top).child(list),
     )
 }
 

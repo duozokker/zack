@@ -619,6 +619,10 @@ fn a_submenu_opens_in_the_same_window_and_backspace_goes_back() {
     assert_eq!((path, ui.sel()), (vec!["Theme"], 0));
     assert_eq!(ui.s().t.theme, before, "a submenu runs nothing by itself");
     assert_eq!(names(ui.s()).len(), 4);
+    assert!(
+        titles(&ui.s().results()).is_empty(),
+        "the name stands in the field"
+    );
     ui.keys("bl");
     assert_eq!(names(ui.s()), ["True Black"]);
     ui.key(Key::Backspace);

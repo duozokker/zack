@@ -867,9 +867,12 @@ impl State {
         let l = &self.palette;
         let mut out: Vec<PalRow> = vec![];
         let title = |t: &str| Err(Line::Title(t.into()));
+        // The name of a submenu stands in the field already, so its rows have no title.
         let mut group = |name: &str, items: Vec<PalItem>| {
             if !items.is_empty() {
-                out.push(title(name));
+                if !name.is_empty() {
+                    out.push(title(name));
+                }
                 out.extend(items.into_iter().map(Ok));
             }
         };
@@ -877,7 +880,7 @@ impl State {
         let sub = l.path.last();
         if text.is_empty() {
             if let Some(c) = sub {
-                group(&c.name, c.rows.iter().map(action).collect());
+                group("", c.rows.iter().map(action).collect());
                 return (out, false);
             }
             for (name, rows) in &l.own {
@@ -891,7 +894,7 @@ impl State {
         }
         if let Some(c) = sub {
             let (_, items) = self.find_rows(&q, &c.rows, 50);
-            group(&c.name, items);
+            group("", items);
         } else {
             for (name, items) in self.find_all(&q) {
                 group(&name, items);
