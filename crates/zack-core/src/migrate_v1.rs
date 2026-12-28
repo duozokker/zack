@@ -803,7 +803,7 @@ impl Mapper<'_> {
                 "rev":1,"number":number,"title":title,"body":Some(&body).filter(|b| !b.trim().is_empty()),
                 "creator_id":creator,"assignee_id":assignee,"project_id":project,"status":status,"priority":priority,
                 "scope":"workspace","side":side,"stand":stand,"review_required":false,"due_on":t["due_on"],
-                "planned_on":t["planned_on"],"expires_at":if status == "backlog" { Some(expires) } else { None },"position":0,
+                "planned_on":t["planned_on"],"expires_at":if status == "backlog" { Some(expires) } else { None },"position":number,
             });
             self.push("task", t, id, "issues", object("issue", id), row);
             for label in tags {

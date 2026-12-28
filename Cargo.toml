@@ -16,7 +16,8 @@ zack-core = { path = "crates/zack-core" }
 zack-memory = { path = "crates/zack-memory" }
 zack-vault = { path = "crates/zack-vault" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# Places of issues are compared, so a number has to come back exactly as it was written.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 schemars = { version = "1", features = ["chrono04", "uuid1"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }

@@ -394,6 +394,14 @@ pub struct Milestone {
     )]
     #[schemars(with = "Date")]
     pub due_on: Option<Date>,
+    /// Only set on an archived record.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -411,6 +419,14 @@ pub struct Cycle {
     pub name: String,
     pub start: Date,
     pub end: Date,
+    /// Only set on an archived record.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -420,6 +436,14 @@ pub struct Label {
     #[schemars(length(min = 1, max = 180))]
     pub name: String,
     pub color: String,
+    /// Only set on an archived record.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -441,6 +465,14 @@ pub struct View {
     pub layout: Layout,
     pub visibility: Scope,
     pub owner: Id,
+    /// Only set on an archived record.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -811,6 +843,22 @@ pub struct Patch {
     )]
     #[schemars(with = "bool")]
     pub renew_backlog: Option<bool>,
+    /// Halfway between the two neighbors. A place that is taken means right behind it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "f64")]
+    pub position: Option<f64>,
+    /// True puts it away, false brings it back. Only a person may do that.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -945,6 +993,22 @@ pub struct Issue {
     #[schemars(with = "bool")]
     pub ready: Option<bool>,
     pub updated_at: Time,
+    /// Where it stands among the issues of its priority. A draft has no place yet.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "f64")]
+    pub position: Option<f64>,
+    /// Only set on an archived record.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 #[derive(
     Debug, Clone, PartialEq, Copy, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -2471,6 +2535,14 @@ pub struct MilestoneSaveInput {
     )]
     #[schemars(with = "Date")]
     pub due_on: Option<Date>,
+    /// True puts it away, false brings it back. Only a person may do that.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 pub type MilestoneSaveOutput = Milestone;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2490,6 +2562,14 @@ pub struct CycleSaveInput {
     pub name: String,
     pub start: Date,
     pub end: Date,
+    /// True puts it away, false brings it back. Only a person may do that.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 pub type CycleSaveOutput = Cycle;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2510,6 +2590,14 @@ pub struct LabelSaveInput {
     )]
     #[schemars(with = "Proof")]
     pub evidence: Option<Proof>,
+    /// True puts it away, false brings it back. Only a person may do that.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 pub type LabelSaveOutput = Label;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2523,6 +2611,14 @@ pub struct ViewSaveInput {
     pub filter: Filter,
     pub layout: Layout,
     pub visibility: Scope,
+    /// True puts it away, false brings it back. Only a person may do that.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 pub type ViewSaveOutput = View;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2557,6 +2653,14 @@ pub struct IssueListInput {
     )]
     #[schemars(with = "String")]
     pub cursor: Option<String>,
+    /// True lists what was archived, and only that.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "bool")]
+    pub archived: Option<bool>,
 }
 pub type IssueListOutput = List<Issue>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
