@@ -1487,6 +1487,32 @@ async fn keys_travel_with_a_handoff_in_one_commit() {
 }
 
 #[tokio::test]
+async fn work_without_an_issue_may_prove_itself_with_its_own_request() {
+    let w = World::new().await;
+    let made = w.handoff(w.ada_agent, json!({"target":w.bob.actor})).await;
+    // Between two others, so the requester could never check it.
+    let other = w.handoff(w.bob_agent, json!({"target":w.bob.actor})).await;
+    let claim = json!({"id":made["id"],"expected":"1"});
+    w.ok(w.bob, "request.claim", claim).await;
+    let deliver = |cited: &Value| {
+        json!({"id":made["id"],"expected":"2","result":{"type":"text","text":"It is out"},
+            "evidence":{"note":"The mailer confirmed it","source_ref":format!("request:{}", s(&cited["id"]))}})
+    };
+    assert_eq!(
+        w.err(w.bob, "request.deliver", deliver(&other)).await,
+        InvalidInput
+    );
+    let done = w.ok(w.bob, "request.deliver", deliver(&made)).await;
+    assert_eq!(done["state"], "delivered");
+    let seen = w.request(w.ada_agent, &made).await;
+    assert_eq!(seen["outcome"]["text"], "It is out");
+    assert_eq!(
+        seen["outcome"]["evidence"]["note"],
+        "The mailer confirmed it"
+    );
+}
+
+#[tokio::test]
 async fn a_credential_is_fetched_once() {
     let w = World::new().await;
     let source = w.issue(w.ada, "Access").await;

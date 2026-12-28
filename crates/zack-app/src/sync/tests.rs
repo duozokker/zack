@@ -2985,7 +2985,7 @@ fn finished_work_is_the_first_card_and_says_whose_word_its_proof_is() {
             (
                 "Proof",
                 "All checks pass",
-                "Only the agent says so, citing a comment by Codex: All green."
+                "Only the agent says so, citing a comment by Codex: All green"
             ),
             ("Where", "branch webhooks", ""),
             ("Pull request", "#7, open", pr),

@@ -1936,7 +1936,9 @@ pub async fn request_deliver(
             .await?
             .iter()
             .any(|i| i.scope == Some(Scope::Private)),
-        None => false,
+        // Without an issue a request stays between those who take part, and so does its result. They
+        // all may read the request itself, but not every other source that only one of them can.
+        None => input.evidence.source_ref == r.subject(),
     };
     let mut ctx = r.context(&viewer, now(tx).await?, input.expected);
     ctx.pending_child = pending_child(tx, viewer.workspace, r.id).await?;

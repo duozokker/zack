@@ -2541,11 +2541,11 @@ fn finished(card: &Value, i: &Issue, person: &impl Fn(&Value) -> String) -> Ask 
             let quote = proof["quote"].as_str().map(|q| format!(" “{q}”"));
             // An agent that cites a person is still an agent. What it cites stands beside its word.
             let cites = proof["cites"].as_str().map(zack_proto::card::drawn);
-            let cites = cites.map(|c| format!(", citing {c}")).unwrap_or_default();
+            let cites = cites.map_or_else(|| ".".into(), |c| format!(", citing {c}"));
             let by = match proof["by"].as_str() {
                 Some("pull_request") => "GitHub reported the pull request as merged.".into(),
-                Some("person") => format!("A person says so{cites}."),
-                _ => format!("Only the agent says so{cites}."),
+                Some("person") => format!("A person says so{cites}"),
+                _ => format!("Only the agent says so{cites}"),
             };
             ("Proof", format!("{note}{}", quote.unwrap_or_default()), by)
         }
