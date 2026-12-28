@@ -76,6 +76,8 @@ struct Cell {
     word: String,
     /// In every text that rests on the record.
     quote: String,
+    /// The title of what the record belongs to, which Zack adds by itself.
+    above: String,
     id: Id,
     /// The contact, issue or page that decides who may read it.
     root: (&'static str, Id),
@@ -114,6 +116,7 @@ impl Cell {
             .map(|c| char::from(b'a' + c.to_digit(16).unwrap() as u8))
             .collect();
         let (word, quote) = (format!("rec{tag}"), format!("say{tag}"));
+        let above = format!("top{tag}");
         let (id, project, board, own) = (Id::new_v4(), Id::new_v4(), Id::new_v4(), Id::new_v4());
         let scope = if fate == Archived {
             "private"
@@ -138,15 +141,15 @@ impl Cell {
         if root.1 == parent {
             match root.0 {
                 "contact" => {
-                    let input = contact(parent, project, "Plain", scope);
+                    let input = contact(parent, project, &above, scope);
                     ada.save(lab, "contact.save", input).await
                 }
                 "issue" => {
-                    let input = issue(parent, project, "Plain", "", scope);
+                    let input = issue(parent, project, &above, "", scope);
                     ada.save(lab, "issue.create", input).await
                 }
                 _ => {
-                    let input = page(parent, "0", "Plain", scope);
+                    let input = page(parent, "0", &above, scope);
                     ada.save(lab, "page.save", input).await
                 }
             };
@@ -182,6 +185,7 @@ impl Cell {
             fate,
             word,
             quote,
+            above,
             id,
             root,
             made,
@@ -421,7 +425,11 @@ impl Cell {
                 ada.save(lab, "issue.update", input).await;
             }
             "page" if !gone => {
-                let title = if id == self.id { &self.word } else { "Plain" };
+                let title = if id == self.id {
+                    &self.word
+                } else {
+                    &self.above
+                };
                 ada.save(lab, "page.save", page(id, "1", title, scope))
                     .await;
             }
@@ -499,10 +507,15 @@ async fn no_way_out_tells_what_is_hidden() {
                     assert!(before.iter().any(tells), "{kind} {fate:?}: {way}");
                 }
                 // Search finds the record by its own word, a note through its contact.
-                if kind != "request" {
-                    let finds =
-                        |(w, body): &(String, String)| w == "search 0" && body.contains(&cell.word);
-                    assert!(before.iter().any(finds), "{kind} {fate:?}: search");
+                let own: &[_] = match kind {
+                    "request" => &["request.list 0", "inbox.list 0", "web /approve/"],
+                    _ => &["search 0"],
+                };
+                for way in own {
+                    let tells = |(w, body): &(String, String)| {
+                        w.starts_with(way) && body.contains(&cell.word)
+                    };
+                    assert!(before.iter().any(tells), "{kind} {fate:?}: {way}");
                 }
             }
             cell.happens(&lab, &ada).await;
@@ -514,7 +527,7 @@ async fn no_way_out_tells_what_is_hidden() {
                 assert!((400..500).contains(&res.status.as_u16()), "{}", res.body);
                 after.push((name.into(), res.body));
             }
-            let id = cell.id.to_string();
+            let (id, above) = (cell.id.to_string(), cell.root.1.to_string());
             for (way, body) in &after {
                 for word in [&cell.word, &cell.quote] {
                     if body.contains(word.as_str()) && !cell.may_tell(way, word) {
@@ -526,9 +539,20 @@ async fn no_way_out_tells_what_is_hidden() {
                         leaks.push(format!("{kind} {fate:?}: {way} tells the {which}"));
                     }
                 }
-                // The deciding page names what it was asked for, and so does a refused address.
-                if *fate == Private && !way.starts_with("web") && body.contains(&id) {
+                // A page names the address it was asked for. A request stays with whoever was asked, as
+                // a card that says no more than that something private is behind it.
+                let by_id = !way.starts_with("web");
+                if *fate == Private && by_id && body.contains(&id) && kind != "request" {
                     leaks.push(format!("{kind} {fate:?}: {way} names the record"));
+                }
+                // What it belongs to is hidden as well, unless that was shared in the end.
+                if *fate != Archived && above != id {
+                    if by_id && body.contains(&above) {
+                        leaks.push(format!("{kind} {fate:?}: {way} names what it belongs to"));
+                    }
+                    if body.contains(&cell.above) {
+                        leaks.push(format!("{kind} {fate:?}: {way} tells what it belongs to"));
+                    }
                 }
             }
             // It is hidden, not lost: whose it is still reads what rests on it.
