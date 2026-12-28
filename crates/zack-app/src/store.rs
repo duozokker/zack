@@ -321,11 +321,11 @@ impl Store {
         };
         db.pragma_update(None, "journal_mode", "WAL")?;
         init(&mut db)?;
-        // What the last pull replaced, because the window may still show it. In memory only.
+        // What newer versions replaced, because the window may still show it. In memory only.
         db.pragma_update(None, "temp_store", "MEMORY")?;
         db.execute_batch(
             "CREATE TEMP TABLE IF NOT EXISTS replaced(kind TEXT NOT NULL,id TEXT NOT NULL,
-             rev TEXT NOT NULL,json TEXT NOT NULL,PRIMARY KEY(kind,id));",
+             rev TEXT NOT NULL,json TEXT NOT NULL,PRIMARY KEY(kind,id,rev));",
         )?;
         Ok(Self { db })
     }
@@ -463,7 +463,7 @@ impl Store {
         )
     }
 
-    /// The object as it was at `rev`: now, or before the last pull that changed it.
+    /// The object as the window showed it at `rev`: that version with our own edits since.
     pub fn seen(&self, kind: &str, id: &str, rev: &str) -> Result<Option<Value>> {
         Self::seen_in(&self.db, kind, id, rev)
     }
@@ -718,6 +718,43 @@ impl Store {
         Ok(inverse)
     }
 
+    /// The server took this edit, and it still waits in the queue. The window showed it on whatever
+    /// version it had, so an edit made there next starts from it and is no clash with ourselves.
+    pub fn ours(&mut self, p: &Pending) -> Result<()> {
+        let kind = match p.op.as_str() {
+            "issue.update" | "issue.transition" => "issue",
+            op => match whole(op) {
+                Some((kind, _)) => kind,
+                None => return Ok(()),
+            },
+        };
+        let id = p.input["id"].as_str().unwrap_or_default();
+        let tx = self.db.transaction()?;
+        let before: Option<String> = tx.query_row(
+            "SELECT before_json FROM pending WHERE key=?1",
+            [&p.key],
+            |r| r.get(0),
+        )?;
+        tx.execute(
+            "INSERT OR IGNORE INTO replaced SELECT kind,id,rev,json FROM replica
+             WHERE kind=?1 AND id=?2",
+            [kind, id],
+        )?;
+        let edit = p.input.get("patch").unwrap_or(&p.input);
+        for field in before
+            .map(json)
+            .iter()
+            .filter_map(Value::as_object)
+            .flat_map(|b| b.keys())
+        {
+            tx.execute(
+                "UPDATE replaced SET json=json_set(json,'$.'||?3,json(?4)) WHERE kind=?1 AND id=?2",
+                params![kind, id, field, edit[field].to_string()],
+            )?;
+        }
+        tx.commit()
+    }
+
     /// The server has this whole save as `rev`. The row says so before the next pull, so an edit made
     /// until then starts from it.
     pub fn received(&mut self, p: &Pending, rev: &str) -> Result<()> {
@@ -838,13 +875,19 @@ fn json(s: String) -> Value {
 pub(crate) fn known_kind(kind: &str) -> bool {
     REPLICA_KINDS.split_ascii_whitespace().any(|k| k == kind)
 }
-/// Keep the version `r` is about to replace.
+/// Keep the version `r` is about to replace, and the last few before it. One that is there already
+/// may carry our own edits and stays.
 fn set_aside(tx: &Connection, r: &Row) -> Result<()> {
     tx.prepare_cached(
-        "INSERT OR REPLACE INTO replaced SELECT kind,id,rev,json FROM replica
+        "INSERT OR IGNORE INTO replaced SELECT kind,id,rev,json FROM replica
          WHERE kind=?1 AND id=?2 AND rev<>?3",
     )?
     .execute([&r.kind, &r.id, &r.rev])?;
+    tx.prepare_cached(
+        "DELETE FROM replaced WHERE kind=?1 AND id=?2 AND rowid NOT IN
+         (SELECT rowid FROM replaced WHERE kind=?1 AND id=?2 ORDER BY rowid DESC LIMIT 16)",
+    )?
+    .execute([&r.kind, &r.id])?;
     Ok(())
 }
 fn put(tx: &Connection, r: &Row) -> Result<()> {
@@ -1200,11 +1243,27 @@ mod tests {
         let (p, _) = s.first().unwrap().unwrap();
         assert_eq!(p.input, save("a", "2", "Store", "at_risk").input);
 
-        // The receipt is in the row before any pull, and the version before it is still known.
+        // The receipt is in the row before any pull, and older versions show it as the window does.
+        s.ours(&p).unwrap();
         s.settle("a", None, None).unwrap();
         s.received(&p, "3").unwrap();
         assert_eq!(s.rows().unwrap(), [row("3", "Store", "at_risk")]);
-        assert_eq!(s.seen("project", ID, "2").unwrap().unwrap()["name"], "Shop");
-        assert!(s.seen("project", ID, "1").unwrap().is_none());
+        for (rev, health) in [("1", "unknown"), ("2", "at_risk")] {
+            let seen = s.seen("project", ID, rev).unwrap().unwrap();
+            assert_eq!(
+                (&seen["name"], &seen["health"]),
+                (&json!("Store"), &json!(health))
+            );
+        }
+
+        // The window has not drawn any of it. Its next rename is no clash with our own first one, but
+        // the health somebody else set still is one.
+        s.push(&save("b", "1", "Market", "unknown")).unwrap();
+        let (p, _) = s.first().unwrap().unwrap();
+        assert!(s.unchanged(&p, "3").unwrap());
+        s.settle("b", None, None).unwrap();
+        s.push(&save("c", "1", "Store", "on_track")).unwrap();
+        let (p, _) = s.first().unwrap().unwrap();
+        assert!(!s.unchanged(&p, "3").unwrap());
     }
 }
