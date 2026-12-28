@@ -59,12 +59,25 @@ pub(crate) async fn advance(
     touched: &[(&str, Id, i64)],
     event: Option<Id>,
 ) -> Result<Hint, ErrorCode> {
+    advance_with(tx, workspace, touched, &[], event).await
+}
+/// The same, with records that are archived now and leave every replica.
+pub(crate) async fn advance_with(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    touched: &[(&str, Id, i64)],
+    removed: &[(&str, Id, i64)],
+    event: Option<Id>,
+) -> Result<Hint, ErrorCode> {
     let everyone = serde_json::json!({ "workspace": true, "owners": [], "actors": [] });
+    let touch = |removed: bool| {
+        let everyone = &everyone;
+        move |(kind, id, rev): &(&str, Id, i64)| serde_json::json!({ "kind": kind, "id": id, "rev": rev.to_string(), "removed": removed, "audience": everyone })
+    };
     let touches: Vec<_> = touched
         .iter()
-        .map(|(kind, id, rev)| {
-            serde_json::json!({ "kind": kind, "id": id, "rev": rev.to_string(), "removed": false, "audience": everyone })
-        })
+        .map(touch(false))
+        .chain(removed.iter().map(touch(true)))
         .collect();
     let audiences: serde_json::Map<_, _> = event
         .iter()

@@ -49,7 +49,7 @@ Names only. `BETTER_AUTH_URL`, `SLACK_*` and the other v1 names are **not** read
 | `RESEND_API_KEY`, `RESEND_FROM` | yes | Same as v1. Nobody can sign in without mail |
 | `PORT` | set by Railway | Default 3000 |
 | `ZACK_SLACK_SIGNING_SECRET`, `ZACK_SLACK_CLIENT_ID` | for Slack | v1: `SLACK_SIGNING_SECRET` |
-| `ZACK_GITHUB_WEBHOOK_SECRET` | for GitHub | new |
+| `ZACK_GITHUB_WEBHOOK_SECRET` | only for a GitHub webhook set up by hand. The app from `/github` needs no variable | new |
 | `ZACK_RELEASE_BASE_URL`, `ZACK_RELEASE_PUBLIC_KEY` | for `/install.sh` | See [Desktop and CLI releases](#desktop-and-cli-releases) |
 | `RUST_LOG` | no | Default `info,sqlx=warn` |
 

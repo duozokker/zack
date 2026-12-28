@@ -16,7 +16,8 @@ All adapters share [the operation registry](API_CONTRACT.md) and [the same state
 | GET, POST `/connect/:code`, `/approve/:id` | Server-rendered sign-in and device consent or typed decision. GET only displays. POST checks origin, CSRF, actor, nonce, revision and expiry. |
 | GET `/download`, `/setup.md`, `/install.sh` | Platform release links, concise instructions, minimal shell download bootstrap for the signed native CLI. |
 | GET `/api/slack/install`, `/api/slack/callback` | Admin-bound OAuth state and verified installation. |
-| POST `/api/slack/events`, `/api/slack/actions`, `/api/github/webhook` | Authenticated provider delivery, deduplication and acknowledgment. |
+| POST `/api/slack/events`, `/api/slack/actions`, `/api/github/webhook`, `/api/github/hook/{workspace}` | Authenticated provider delivery, deduplication and acknowledgment. |
+| GET/POST `/github`, GET `/api/github/callback`, `/api/github/setup` | Connect the GitHub App of a workspace and choose a project per repository. Browser session of an admin only, never a token. |
 | GET `/api/health` | 200 ready or 503 unavailable after DB, migrations and worker checks. No sensitive diagnostics. |
 | GET `/app/*` | Optional versioned static Rune-WASM artifacts, isolated from API paths. |
 
@@ -101,7 +102,26 @@ Store offloads under a random server-generated ID in a private profile directory
 
 An administrator associates a verified installation with a project through connector.save. Provider credentials and signing secrets are deployment vault handles, never Config fields. Validate provider account ownership, channel or repository binding and scope at setup and on each action. Only metadata appears in connector.list. Disable immediately on revocation.
 
-**GitHub.** Verify the raw-body HMAC-SHA256 with constant-time verification before parsing. Match installation and repository IDs. Persist the unique delivery ID and safe PR fields before acknowledging. Repeated ID with changed body digest is an error. Create links only from a reviewed explicit issue-to-PR binding, recorded by the optional `link_pr` field of `issue.comment`. Verify connector, repository, PR number, project and user rights before recording the link. Ignore URLs in prose. Keep provider IDs immutable. Re-read current PR state on out-of-order deliveries. Upsert state, head SHA and URL for open, synchronize, reopen, close and merge. Ignore unknown deliveries without changing work. Apply optional configured on_open and on_merge transitions via the same issue reducer with PR evidence. Honor review, visibility and revision guards. Record a skipped transition for inspection on conflict. No branch/title parsing or implicit completion.
+**GitHub.** Verify the raw-body HMAC-SHA256 with constant-time verification before parsing. Match installation and repository IDs. Persist the unique delivery ID and safe PR fields before acknowledging. Repeated ID with changed body digest is an error. Create links only from a reviewed explicit issue-to-PR binding, recorded by the optional `link_pr` field of `issue.comment`. Verify connector, repository, PR number, project and user rights before recording the link. Ignore URLs in prose. Keep provider IDs immutable. Re-read current PR state on out-of-order deliveries. Upsert state, head SHA and URL for open, synchronize, reopen, close and merge. Ignore unknown deliveries without changing work. Apply optional configured on_open and on_merge transitions via the same issue reducer with PR evidence. Honor review, visibility and revision guards. Record a skipped transition for inspection on conflict. Branch names and titles are not read on this path.
+
+**GitHub App of a workspace.** An admin creates it on `/github` through GitHub's manifest flow with a single-use `state` bound to their session. It reads pull requests and metadata, never code, and writes nothing. Its key and webhook secret are sealed per workspace. The client secret is not stored. Installations and repositories are always read back from GitHub: an address or an event only says that something changed. If GitHub cannot be reached, a signed event may take access away but not add any.
+
+For a repository that an admin has bound to a project, `Z-12` in a branch name or title links that issue. All of this must hold, otherwise nothing changes and the answer to GitHub is the same: the issue belongs to that project and is not private, the branch is not from a fork, and the author is a member or collaborator. The words are data. They are never stored, never shown to an agent as an instruction, and only the numbers in them count.
+
+| Rule | Result |
+|---|---|
+| Number | Any case, whole word. `z-120`, `xyz-12` and `z-12.5` are not `Z-12`. |
+| `Z-12`, `closes Z-12` | Opened: `on_open`. Merged: `on_merge`, or In review where a review is required. |
+| `part of Z-12`, `ref Z-12`, a revert | Link only. The title wins over the branch. |
+| Direction | Forward only. A status that anybody set after the pull request opened stays. |
+| Closed without merging | Back to Todo if GitHub had moved the issue and no other pull request is open for it. |
+| Number removed from the title | The link comes off and counts as closed. After a merge nothing changes any more. |
+| Same delivery again, or an older one | No effect. The same ID with another body is an error. |
+| Repository renamed | The binding stays. IDs count, names are display. |
+| Repository transferred or removed, app uninstalled | The binding ends. If it comes back, an admin chooses again. |
+| App suspended | Nothing moves. The binding is kept. |
+
+Changes run with the rights of the admin who chose the project and end with them. The history entry carries the pull request as evidence and can be undone.
 
 **Slack.** Verify timestamp within five minutes and the provider signature over the raw body before accepting challenges, events or interactive payloads. Match team and verified user mapping. Deduplicate event ID or signed action nonce. Acknowledge promptly after durable intake. Render compact links back to authenticated cards. Buttons require the original authorized human, matching digest and live version. No secret values, private issue text or direct execution of free text. Allow explicit events `issue.assigned`, `issue.review`, `issue.done`, `request.opened`, `request.answered`. Restrict requests to a verified recipient DM. Only publish workspace-safe issue metadata to an approved project channel.
 

@@ -2,11 +2,9 @@
 //! only a verified recipient can select a versioned answer. The one
 //! status change per event that an admin configured runs as an ordinary operation.
 use crate::{
-    App, AppRef, Problem, auth, db, fields, html, json,
+    App, AppRef, Problem, auth, db, fields, github, html, json,
     keys::{b64, random, sha256},
-    read,
-    sync::advance,
-    text,
+    read, text,
 };
 use axum::{
     Router,
@@ -35,11 +33,12 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/slack/callback", routing::get(callback))
         .route("/api/slack/events", routing::post(events))
         .route("/api/slack/actions", routing::post(actions))
-        .route("/api/github/webhook", routing::post(github))
+        .route("/api/github/webhook", routing::post(github_webhook))
+        .merge(crate::github::routes())
 }
 
 /// Constant-time check of a hex HMAC-SHA256.
-fn signed(secret: &str, parts: &[&[u8]], signature: Option<&str>, prefix: &str) -> bool {
+pub(crate) fn signed(secret: &str, parts: &[&[u8]], signature: Option<&str>, prefix: &str) -> bool {
     let Some(tag) = signature
         .and_then(|s| s.strip_prefix(prefix))
         .and_then(|s| hex::decode(s).ok())
@@ -53,7 +52,7 @@ fn unconfigured(provider: &str) -> Problem {
     tracing::error!(provider, "webhook secret is not configured");
     ErrorCode::Unavailable.into()
 }
-fn status(text: &str) -> Response {
+pub(crate) fn status(text: &str) -> Response {
     json(200, object!({ "status": text }).to_string())
 }
 
@@ -121,7 +120,7 @@ async fn settle(
         .map_err(db)?;
     Ok(())
 }
-fn delivery_id(id: Option<&str>) -> Result<&str, Problem> {
+pub(crate) fn delivery_id(id: Option<&str>) -> Result<&str, Problem> {
     id.filter(|id| (1..=128).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_graphic()))
         .ok_or_else(|| Problem::new(ErrorCode::InvalidInput, "The delivery ID is missing."))
 }
@@ -129,31 +128,74 @@ fn delivery_id(id: Option<&str>) -> Result<&str, Problem> {
 // GitHub
 
 #[derive(Deserialize)]
-struct GithubEvent {
-    installation: Option<Numbered>,
-    repository: Option<Numbered>,
-    pull_request: Option<PullRequest>,
-}
-#[derive(Deserialize)]
-struct Numbered {
-    id: i64,
-}
-#[derive(Deserialize)]
-struct PullRequest {
-    number: u32,
-    html_url: String,
-    state: String,
+pub(crate) struct GithubEvent {
     #[serde(default)]
-    merged: bool,
-    head: Head,
-    updated_at: Time,
+    pub action: String,
+    pub installation: Option<Numbered>,
+    pub repository: Option<Repository>,
+    pub pull_request: Option<PullRequest>,
+    #[serde(default)]
+    pub repositories_removed: Vec<Numbered>,
 }
 #[derive(Deserialize)]
-struct Head {
-    sha: String,
+pub(crate) struct Numbered {
+    pub id: i64,
+}
+#[derive(Deserialize)]
+pub(crate) struct Repository {
+    pub id: i64,
+    pub full_name: Option<String>,
+}
+/// Title, branch and login are written by strangers. They have no `Debug`, so no log line can
+/// repeat them, and `github.rs` alone reads them.
+#[derive(Deserialize)]
+pub(crate) struct PullRequest {
+    pub number: u32,
+    pub html_url: String,
+    pub state: String,
+    #[serde(default)]
+    pub merged: bool,
+    pub head: Head,
+    pub updated_at: Time,
+    pub created_at: Option<Time>,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub author_association: String,
+    pub user: Option<Login>,
+}
+#[derive(Deserialize)]
+pub(crate) struct Head {
+    pub sha: String,
+    #[serde(default, rename = "ref")]
+    pub branch: String,
+    /// Absent once a fork is deleted.
+    pub repo: Option<Numbered>,
+}
+#[derive(Deserialize)]
+pub(crate) struct Login {
+    pub login: String,
+}
+pub(crate) fn github_event(body: &[u8]) -> Result<GithubEvent, Problem> {
+    serde_json::from_slice(body).map_err(|_| {
+        Problem::new(
+            ErrorCode::InvalidInput,
+            "The payload is not a GitHub event.",
+        )
+    })
+}
+/// What the title and the branch of a delivery count for.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Names {
+    /// The connected app, a branch of the repository itself, an author who belongs to it.
+    Read,
+    /// The connected app, but a fork, a stranger, or nothing named.
+    Distrusted,
+    /// The secret from the environment. Only reviewed comments bind there.
+    Ignored,
 }
 
-async fn github(State(app): AppRef, request: Request) -> Result<Response, Problem> {
+async fn github_webhook(State(app): AppRef, request: Request) -> Result<Response, Problem> {
     let (parts, body) = read(request).await?;
     let Some(secret) = &app.config.github_webhook_secret else {
         return Err(unconfigured("github"));
@@ -170,12 +212,7 @@ async fn github(State(app): AppRef, request: Request) -> Result<Response, Proble
         return Ok(status("pong"));
     }
     let delivery = delivery_id(text(&parts.headers, "x-github-delivery"))?;
-    let event: GithubEvent = serde_json::from_slice(&body).map_err(|_| {
-        Problem::new(
-            ErrorCode::InvalidInput,
-            "The payload is not a GitHub event.",
-        )
-    })?;
+    let event = github_event(&body)?;
     let (Some(installation), Some(repository)) = (&event.installation, &event.repository) else {
         return Ok(status("ignored"));
     };
@@ -193,10 +230,39 @@ async fn github(State(app): AppRef, request: Request) -> Result<Response, Proble
     if connectors.is_empty() {
         return Ok(status("ignored"));
     }
-    let pull = event.pull_request.filter(|_| kind == "pull_request");
+    let fresh = receive(
+        &app,
+        kind,
+        delivery,
+        &body,
+        &event,
+        connectors,
+        Names::Ignored,
+    )
+    .await?;
+    Ok(status(if fresh { "accepted" } else { "duplicate" }))
+}
+/// Stores a verified delivery for each connector and does what it asks for. Returns whether any
+/// of them saw it for the first time.
+pub(crate) async fn receive(
+    app: &App,
+    kind: &str,
+    delivery: &str,
+    body: &[u8],
+    event: &GithubEvent,
+    connectors: Vec<(Id, Id, Value)>,
+    names: Names,
+) -> Result<bool, Problem> {
+    let Some(repository) = &event.repository else {
+        return Ok(false);
+    };
+    let pull = event
+        .pull_request
+        .as_ref()
+        .filter(|_| kind == "pull_request");
     let safe = object!({
         "event": kind, "repo_id": repository.id.to_string(),
-        "pull_request": pull.as_ref().map(|p| object!({
+        "pull_request": pull.map(|p| object!({
             "number": p.number, "url": p.html_url, "state": state(p),
             "head_sha": p.head.sha, "updated_at": p.updated_at,
         })),
@@ -205,27 +271,45 @@ async fn github(State(app): AppRef, request: Request) -> Result<Response, Proble
     let mut waiting = Vec::new();
     for (workspace, connector, config) in connectors {
         let mut tx = app.scoped(workspace, Id::nil()).await?;
-        let Intake::New(id) = intake(&mut tx, workspace, connector, delivery, &body, &safe).await?
+        let Intake::New(id) = intake(&mut tx, workspace, connector, delivery, body, &safe).await?
         else {
             continue;
         };
         fresh = true;
         let mut hint = None;
-        let outcome = match &pull {
+        let outcome = match pull {
             None => "ignored",
             Some(pull) => {
-                // Links exist only after a reviewed binding. Nothing is created here.
+                // Links exist only after a reviewed binding, or because a name was read.
+                let gone = if names == Names::Read {
+                    let (action, repo) = (event.action.as_str(), repository.id);
+                    github::attach(&mut tx, workspace, connector, repo, action, pull).await?
+                } else {
+                    Vec::new()
+                };
                 let changed =
                     update_links(&mut tx, workspace, connector, repository.id, pull).await?;
                 // No person acted, so the delivery row is the record, not an audit event.
-                let links: Vec<_> = changed.iter().map(|l| ("pr_link", l.id, l.rev)).collect();
-                if !links.is_empty() {
-                    hint = Some(advance(&mut tx, workspace, &links, None).await?);
-                }
+                let links: Vec<_> = changed.iter().map(|l| (l.id, l.rev)).collect();
+                hint = github::announce(&mut tx, workspace, &links, &gone).await?;
                 let mut steps = Vec::new();
                 // A push to an open pull request is not another opening.
                 for link in changed.iter().filter(|l| l.moved) {
-                    steps.extend(plan(&mut tx, workspace, &config, link, pull).await?);
+                    if !link.by_name {
+                        steps.extend(plan(&mut tx, workspace, &config, link, pull).await?);
+                    } else if names == Names::Read {
+                        let on = state(pull);
+                        steps.extend(
+                            plan_by_name(&mut tx, workspace, connector, link.id, link.issue, on)
+                                .await?,
+                        );
+                    }
+                }
+                for (link, issue) in gone.iter().map(|l| (l.id, l.issue)) {
+                    let on = "unnamed";
+                    steps.extend(
+                        plan_by_name(&mut tx, workspace, connector, link, issue, on).await?,
+                    );
                 }
                 if !steps.is_empty() {
                     record(&mut tx, workspace, id, &steps).await?;
@@ -250,7 +334,7 @@ async fn github(State(app): AppRef, request: Request) -> Result<Response, Proble
             tracing::warn!(?error, delivery = %id, "transition postponed");
         }
     }
-    Ok(status(if fresh { "accepted" } else { "duplicate" }))
+    Ok(fresh)
 }
 
 /// A configured status change, stored in the delivery with what became of it.
@@ -273,6 +357,9 @@ struct Step {
     /// The comment that made the binding, and so its identity. Binding the same pull
     /// request again keeps the link and the issue revision, but it takes a new comment.
     comment: Option<Ref>,
+    /// The number in a branch name or title asked for it, not a reviewed comment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    by_name: bool,
     /// `applied` or `skipped`. Absent until it ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     outcome: Option<String>,
@@ -291,6 +378,45 @@ struct Linked {
     issue: Id,
     /// The pull request entered this state just now.
     moved: bool,
+    by_name: bool,
+}
+
+/// The same for an issue that the pull request names. `github::decide` holds the rules.
+async fn plan_by_name(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    connector: Id,
+    link: Id,
+    issue: Id,
+    on: &str,
+) -> Result<Option<Step>, ErrorCode> {
+    let Some(decided) = github::decide(tx, workspace, connector, link, on).await? else {
+        return Ok(None);
+    };
+    let mut step = Step {
+        issue,
+        link,
+        on: on.into(),
+        status: Status::Todo,
+        expected: Rev::ZERO,
+        actor: None,
+        connection: None,
+        source_connection_id: None,
+        comment: None,
+        by_name: true,
+        outcome: None,
+        reason: None,
+    };
+    match decided {
+        Err(reason) => step.end(Err(reason)),
+        Ok(change) => {
+            step.status = change.status;
+            step.expected = change.expected;
+            step.actor = Some(change.actor);
+            step.connection = Some(change.connection);
+        }
+    }
+    Ok(Some(step))
 }
 
 /// What `on_open` or `on_merge` asks for on one linked issue. The caller holds the
@@ -334,6 +460,7 @@ async fn plan(
         connection: None,
         source_connection_id: None,
         comment: None,
+        by_name: false,
         outcome: None,
         reason: None,
     };
@@ -445,7 +572,7 @@ async fn binding(
 }
 /// Why the installation behind a binding may not act any more. These are the rules for
 /// its own requests: a live connection that may write, of an enabled person or agent.
-async fn source_ended(
+pub(crate) async fn source_ended(
     tx: &mut Tx<'_>,
     workspace: Id,
     actor: Id,
@@ -576,16 +703,32 @@ async fn attempt(
         Err(reason) => step.end(Err(reason)),
         Ok(principal) => {
             let pull = &safe["pull_request"];
-            let evidence = step.comment.clone().map(|source_ref| Proof {
-                note: format!(
-                    "Pull request {} at {} is {}.",
-                    pull["url"].as_str().unwrap_or_default(),
-                    pull["head_sha"].as_str().unwrap_or_default(),
-                    step.on
-                ),
-                source_ref,
-                quote: None,
-            });
+            let evidence = if step.by_name {
+                // The bound repository is the source, so everybody can see that no person did it.
+                Some(Proof {
+                    note: github::sentence(
+                        step.status,
+                        &step.on,
+                        pull["number"].as_u64().unwrap_or_default(),
+                    ),
+                    source_ref: Ref::Object {
+                        kind: "connector".into(),
+                        id: connector,
+                    },
+                    quote: None,
+                })
+            } else {
+                step.comment.clone().map(|source_ref| Proof {
+                    note: format!(
+                        "Pull request {} at {} is {}.",
+                        pull["url"].as_str().unwrap_or_default(),
+                        pull["head_sha"].as_str().unwrap_or_default(),
+                        step.on
+                    ),
+                    source_ref,
+                    quote: None,
+                })
+            };
             let input = IssueTransitionInput {
                 id: step.issue,
                 expected: step.expected,
@@ -630,6 +773,25 @@ async fn authority(
     let (Some(actor), Some(connection)) = (step.actor, step.connection) else {
         return Ok(Err("binding_not_found"));
     };
+    if step.by_name {
+        let decided = github::decide(tx, workspace, connector, step.link, &step.on).await?;
+        return Ok(match decided {
+            None => Err("connector_changed"),
+            Some(Err(reason)) => Err(reason),
+            // Decided on an older revision. The change then fails as stale.
+            Some(Ok(now))
+                if (now.status, now.actor, now.connection) == (step.status, actor, connection) =>
+            {
+                Ok(Principal {
+                    workspace,
+                    actor,
+                    connection,
+                    private: false,
+                })
+            }
+            Some(Ok(_)) => Err("superseded"),
+        });
+    }
     // Looking the source up now would lend an old step the authority of a newer binding.
     let (Some(source), Some(comment)) = (step.source_connection_id, &step.comment) else {
         return Ok(Err("missing_binding_source"));
@@ -791,7 +953,7 @@ async fn update_links(
          WHERE p.workspace_id=$1 AND old.id=p.id AND p.connector_id=$2 AND p.repo_id=$3 AND p.pr_number=$4
            AND p.archived_at IS NULL AND p.provider_updated_at<=$8 AND NOT (p.state='merged' AND $5<>'merged')
            AND (p.state,p.url,p.head_sha) IS DISTINCT FROM ($5,$6,$7)
-         RETURNING p.id,p.rev,p.issue_id,
+         RETURNING p.id,p.rev,p.issue_id,p.by_name,
            old.state<>$5 OR old.provider_updated_at=to_timestamp(0) AS moved",
     )
     .bind(workspace)
@@ -823,6 +985,7 @@ async fn update_links(
         rev: r.get("rev"),
         issue: r.get("issue_id"),
         moved: r.get("moved"),
+        by_name: r.get("by_name"),
     };
     Ok(rows.iter().map(linked).collect())
 }

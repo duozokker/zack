@@ -1,5 +1,6 @@
 //! The phone companion: plain forms without script, each page far below 50 kB.
 //! GET only displays. POST checks origin, CSRF, identity, revision and expiry.
+pub(crate) mod github;
 mod home;
 
 use crate::{

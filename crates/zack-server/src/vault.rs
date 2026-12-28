@@ -24,7 +24,10 @@ const LIVE: &str = "
     UNION ALL
     SELECT created_at,id,id,external_account_id,1::bigint,slack_epoch,slack_envelope[1],slack_envelope[2],
            slack_envelope[3],slack_envelope[4],slack_envelope[5]
-    FROM connectors WHERE workspace_id=$1 AND slack_epoch IS NOT NULL";
+    FROM connectors WHERE workspace_id=$1 AND slack_epoch IS NOT NULL
+    UNION ALL
+    SELECT created_at,id,id,app_id::text,1::bigint,key_epoch,envelope[1],envelope[2],envelope[3],envelope[4],envelope[5]
+    FROM github_apps WHERE workspace_id=$1 AND envelope IS NOT NULL";
 
 fn lost(error: sqlx::Error) -> String {
     tracing::error!(%error, "database");
@@ -165,6 +168,9 @@ pub async fn rewrap(pool: &PgPool, root: &VaultRoot, workspace: Option<Id>) -> R
         .map_err(|_| "a stored value could not be sealed again, so nothing was changed")?;
     let count = count
         + crate::slack::rewrap(&mut tx, id, &old, &new)
+            .await
+            .map_err(failed)?
+        + crate::github::rewrap(&mut tx, id, &old, &new)
             .await
             .map_err(failed)?;
     covered(&mut tx, &new, id).await?;

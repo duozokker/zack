@@ -82,3 +82,10 @@ hr{border:0;border-top:1px solid var(--line);margin-top:16px}
 ol{padding-left:24px;margin-top:8px;color:var(--ink2)}
 li,blockquote{overflow-wrap:anywhere}
 blockquote{border-left:2px solid var(--line2);padding-left:12px;margin-top:8px;color:var(--ink2)}
+.pick{margin-top:12px}
+.pick li{padding:12px 0}
+.pick li:first-child{padding-top:4px}
+select.t{display:block;width:100%;min-height:48px;margin-top:6px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+select:focus-visible{outline:2px solid var(--mark);outline-offset:2px}
+a.go{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:12px;border-radius:8px;background:#536B8F;color:#fff;font-weight:500;text-decoration:none}
+@media(min-width:521px){.pick li{display:flex;align-items:center;justify-content:space-between;gap:16px}.pick label{min-width:0}.pick select.t{width:46%;flex:none;margin:0}}

@@ -263,12 +263,17 @@ async fn overview(app: &App, caller: &Caller) -> Result<Response, ErrorCode> {
     let pages = recent_pages(&mut tx, &viewer).await?;
     drop(tx);
     let main = format!(
-        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/download\">Download</a><a href=\"/slack\">Slack</a><form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
+        "<div class=\"bar\"><p>Signed in as <b>{}</b></p><a href=\"/download\">Download</a><a href=\"/slack\">Slack</a>{}<form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Sign out</button></form></div>
 <section class=\"card\"><h1>Needs you</h1>{needs}</section>
 <section class=\"card\"><h2>Open issues</h2>{issues}</section>
 <section class=\"card\"><h2>Wiki</h2>{pages}</section>
 <section class=\"card\">{}</section>",
         cut(&caller.name, 80),
+        if viewer.admin {
+            "<a href=\"/github\">GitHub</a>"
+        } else {
+            ""
+        },
         csrf(app, &holder(caller), "/logout"),
         get_zack(app)
     );
