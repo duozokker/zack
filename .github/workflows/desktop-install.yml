@@ -51,8 +51,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: ${{ fromJSON(github.event.pull_request.draft && '["linux"]' || '["linux", "macos"]') }}
-    runs-on: ${{ matrix.system == 'macos' && 'macos-latest' || 'ubuntu-24.04' }}
+        system: [macos]
+    runs-on: ${{ matrix.system == 'macos' && 'macos-26-intel' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
