@@ -106,6 +106,25 @@ fn a_move_names_its_neighbour() {
     assert_eq!(go(&["c", "d"], "a", false), ("cdab".into(), both));
 }
 
+#[test]
+fn nothing_moves_behind_an_issue_the_server_does_not_know() {
+    let (mut s, mut cmds) = window(four());
+    let ids: Vec<String> = s.order();
+    s.db.issues
+        .iter_mut()
+        .find(|i| i.id == ids[0])
+        .unwrap()
+        .remote = None;
+    for (who, after) in [(&ids[3], &ids[0]), (&ids[0], &ids[3])] {
+        s.apply(Act::Lists(Do::Place(
+            vec![who.clone()],
+            Some(after.clone()),
+        )));
+        assert_eq!(s.order(), ids);
+        assert!(sent(&mut cmds).is_empty());
+    }
+}
+
 /// A list that leaves issues out still names the true neighbour, so it lands where the line was.
 #[test]
 fn a_filtered_list_moves_past_nothing_it_does_not_show() {
@@ -138,6 +157,8 @@ fn a_waiting_move_holds_its_place() {
     assert_eq!(order(&two), "dcab");
     // The neighbour is gone: it stays where it was until the server says where it goes.
     assert_eq!(order(&[patch("a", json!({"after": "gone"}))]), "abcd");
+    // Without a neighbour it only says that somebody moved it, not that it went to the top.
+    assert_eq!(order(&[patch("d", json!({"after": null}))]), "abcd");
 }
 
 #[test]

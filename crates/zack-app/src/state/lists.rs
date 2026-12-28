@@ -389,6 +389,11 @@ impl State {
             }
             Do::Filter(f, soon) => self.sift(f, soon),
             Do::Place(ids, after) => {
+                // A move names its neighbour, and the server has to know both.
+                let new = |id: &String| self.live.is_some() && self.remote(id).is_none();
+                if ids.iter().chain(&after).any(new) {
+                    return self.say("Not saved yet. Try again in a moment", ToastAct::None);
+                }
                 let Some(seats) = self.seats(&ids, after.as_deref()) else {
                     return;
                 };
