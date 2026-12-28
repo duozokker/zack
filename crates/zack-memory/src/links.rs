@@ -1,7 +1,7 @@
 //! Deterministic `[[wikilink]]` extraction and the graph edges derived from it.
 use crate::{
     Tx,
-    scope::{HIDDEN, OBJECTS, Viewer, object_ref},
+    scope::{OBJECTS, Viewer, object_ref, open},
     wire::db,
 };
 use std::{
@@ -275,15 +275,33 @@ impl Resolved {
     }
 }
 
-/// Targets the viewer may see, by names the viewer may know, in document order.
+/// Keep the offsets into each page even when targets repeat or are invisible.
 pub(crate) async fn visible(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
-    targets: &[Target],
-) -> Result<Vec<Ref>, ErrorCode> {
-    let found = resolve(tx, viewer.workspace, Some(viewer.reader), targets).await?;
-    Ok(found.iter().map(Resolved::canonical).collect())
+    pages: &mut [zack_proto::Page],
+) -> Result<(), ErrorCode> {
+    let mut targets = Vec::new();
+    let mut positions = Vec::new();
+    for (index, page) in pages.iter().enumerate() {
+        for target in parse(&page.markdown) {
+            positions.push(index);
+            targets.push(target);
+        }
+    }
+    let mut seen = HashSet::new();
+    for (ord, kind, id, _, _) in
+        resolve_rows(tx, viewer.workspace, Some(viewer.reader), &targets).await?
+    {
+        let index = positions[ord as usize - 1];
+        if seen.insert((index, kind.clone(), id)) {
+            pages[index].links.push(object_ref(&kind, id));
+        }
+    }
+    Ok(())
 }
+
+type Match = (i64, String, Id, String, Option<Id>);
 
 /// Resolves targets by workspace key, in document order. Unknown keys are omitted. A
 /// shared page name wins over private ones. Without a reader nothing is hidden, and a
@@ -294,50 +312,9 @@ async fn resolve(
     reader: Option<Id>,
     targets: &[Target],
 ) -> Result<Vec<Resolved>, ErrorCode> {
-    if targets.is_empty() {
-        return Ok(Vec::new());
-    }
-    let (mut qualifiers, mut slugs, mut numbers) = (vec![], vec![], vec![]);
-    for target in targets {
-        let (qualifier, slug, number) = match target {
-            Target::Page(s) => (None, Some(s.as_str()), None),
-            Target::Qualified(q, s) => (Some(q.as_str()), Some(s.as_str()), None),
-            Target::Issue(n) => (None, None, Some(*n)),
-        };
-        qualifiers.push(qualifier);
-        slugs.push(slug);
-        numbers.push(number);
-    }
-    let rows: Vec<(String, Id, String, Option<Id>)> = sqlx::query_as(
-        &format!("WITH RECURSIVE {HIDDEN}, t AS MATERIALIZED (
-            SELECT * FROM unnest($3::text[],$4::text[],$5::bigint[]) WITH ORDINALITY t(qualifier,slug,number,ord)
-         ), named(ord,pick,kind,id,title,owner) AS (
-            SELECT t.ord,0,'project',j.id,j.name,NULL::uuid
-                FROM t JOIN projects j ON j.workspace_id=$1 AND j.slug=t.slug WHERE t.qualifier='project'
-            UNION ALL
-            SELECT t.ord,1,'page',p.id,p.title,CASE WHEN a.scope='private' THEN a.owner_id END
-                FROM t JOIN page_aliases a ON a.workspace_id=$1 AND a.slug=t.slug
-                JOIN pages p ON p.workspace_id=$1 AND p.id=a.page_id AND p.archived_at IS NULL
-                LEFT JOIN projects j ON j.workspace_id=$1 AND j.id=p.project_id
-                WHERE t.qualifier IS NULL OR t.qualifier=j.slug
-            UNION ALL
-            SELECT t.ord,2,'issue',i.id,i.title,NULL FROM t JOIN issues i ON i.workspace_id=$1 AND i.number=t.number
-         ), placed AS (
-            SELECT n.*,rank() OVER (PARTITION BY ord ORDER BY pick,owner IS NOT NULL) AS place FROM named n
-            WHERE $2::uuid IS NULL OR (n.owner IS NULL OR n.owner=$2)
-                AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind=n.kind AND h.id=n.id)
-         ) SELECT kind,id,title,owner FROM placed WHERE place=1 ORDER BY ord,id"),
-    )
-    .bind(workspace)
-    .bind(reader)
-    .bind(qualifiers)
-    .bind(slugs)
-    .bind(numbers)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(db)?;
+    let rows = resolve_rows(tx, workspace, reader, targets).await?;
     let (mut at, mut found) = (HashMap::new(), Vec::<Resolved>::new());
-    for (kind, id, title, owner) in rows {
+    for (_, kind, id, title, owner) in rows {
         let place = *at.entry((kind.clone(), id)).or_insert(found.len());
         match found.get_mut(place) {
             // One shared name is enough.
@@ -352,6 +329,56 @@ async fn resolve(
         }
     }
     Ok(found)
+}
+
+async fn resolve_rows(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    reader: Option<Id>,
+    targets: &[Target],
+) -> Result<Vec<Match>, ErrorCode> {
+    if targets.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (mut qualifiers, mut slugs, mut numbers) = (vec![], vec![], vec![]);
+    for target in targets {
+        let (qualifier, slug, number) = match target {
+            Target::Page(s) => (None, Some(s.as_str()), None),
+            Target::Qualified(q, s) => (Some(q.as_str()), Some(s.as_str()), None),
+            Target::Issue(n) => (None, None, Some(*n)),
+        };
+        qualifiers.push(qualifier);
+        slugs.push(slug);
+        numbers.push(number);
+    }
+    sqlx::query_as(&format!(
+        "WITH t AS MATERIALIZED (
+            SELECT * FROM unnest($3::text[],$4::text[],$5::bigint[]) WITH ORDINALITY t(qualifier,slug,number,ord)
+         ), named(ord,pick,kind,id,title,owner) AS (
+            SELECT t.ord,0,'project',j.id,j.name,NULL::uuid
+                FROM t JOIN projects j ON j.workspace_id=$1 AND j.slug=t.slug WHERE t.qualifier='project'
+            UNION ALL
+            SELECT t.ord,1,'page',p.id,p.title,CASE WHEN a.scope='private' THEN a.owner_id END
+                FROM t JOIN page_aliases a ON a.workspace_id=$1 AND a.slug=t.slug
+                JOIN pages p ON p.workspace_id=$1 AND p.id=a.page_id AND p.archived_at IS NULL
+                LEFT JOIN projects j ON j.workspace_id=$1 AND j.id=p.project_id
+                WHERE t.qualifier IS NULL OR t.qualifier=j.slug
+            UNION ALL
+            SELECT t.ord,2,'issue',i.id,i.title,NULL FROM t JOIN issues i ON i.workspace_id=$1 AND i.number=t.number
+         ), placed AS (
+            SELECT n.*,rank() OVER (PARTITION BY ord ORDER BY pick,owner IS NOT NULL) AS place FROM named n
+            WHERE $2::uuid IS NULL OR (n.owner IS NULL OR n.owner=$2) AND {}
+         ) SELECT ord,kind,id,title,owner FROM placed WHERE place=1 ORDER BY ord,id",
+        open("n.kind", "n.id")
+    ))
+    .bind(workspace)
+    .bind(reader)
+    .bind(qualifiers)
+    .bind(slugs)
+    .bind(numbers)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)
 }
 
 /// The text links are derived from.
@@ -370,6 +397,11 @@ pub(crate) async fn sync(tx: &mut Tx<'_>, workspace: Id, text: Text<'_>) -> Resu
     let source = text.source.to_string();
     let mut found = resolve(tx, workspace, None, &parse(text.markdown)).await?;
     found.retain(|r| r.canonical() != *text.source);
+    if found.is_empty() {
+        sqlx::query("DELETE FROM memory_edges WHERE workspace_id=$1 AND from_id=$2 AND predicate='wikilink' AND source_ref=$3")
+        .bind(workspace).bind(text.entity).bind(source).execute(&mut **tx).await.map_err(db)?;
+        return Ok(());
+    }
     let kinds: Vec<_> = found.iter().map(|r| r.kind.clone()).collect();
     let ids: Vec<_> = found.iter().map(|r| r.id).collect();
     let titles: Vec<_> = found.iter().map(|r| r.title.clone()).collect();
@@ -432,7 +464,7 @@ pub(crate) async fn sync(tx: &mut Tx<'_>, workspace: Id, text: Text<'_>) -> Resu
     Ok(())
 }
 
-/// Re-derives the links of every page, issue and comment that mentions one of `keys`, whose
+/// Re-derives the links of every page, issue, comment and contact that mentions one of `keys`, whose
 /// meaning changed. With a project, also of those that already lead to it or its pages by a
 /// qualified link, because its previous name is not known here.
 pub(crate) async fn revisit(
@@ -441,21 +473,27 @@ pub(crate) async fn revisit(
     keys: &[String],
     project: Option<Id>,
 ) -> Result<(), ErrorCode> {
+    let candidates: Vec<Id> = sqlx::query_scalar(
+        "SELECT object_id FROM link_mentions WHERE workspace_id=$1 AND name=ANY($2)
+         UNION SELECT f.object_id FROM memory_edges e
+            JOIN memory_entities t ON t.workspace_id=$1 AND t.id=e.to_id
+            JOIN memory_entities f ON f.workspace_id=$1 AND f.id=e.from_id
+            WHERE $3::uuid IS NOT NULL AND e.workspace_id=$1 AND e.predicate='wikilink'
+              AND (t.kind='project' AND t.object_id=$3
+                OR t.kind='page' AND t.object_id IN (SELECT id FROM pages WHERE workspace_id=$1 AND project_id=$3))"
+    ).bind(workspace).bind(keys).bind(project).fetch_all(&mut **tx).await.map_err(db)?;
+    if candidates.is_empty() {
+        return Ok(());
+    }
     let texts: Vec<(String, Id, i64, Time, String, Id)> = sqlx::query_as(&format!(
-        "WITH {OBJECTS}, qualified AS (
-            SELECT e.from_id FROM memory_edges e JOIN memory_entities t ON t.workspace_id=$1 AND t.id=e.to_id
-            WHERE e.workspace_id=$1 AND e.predicate='wikilink' AND (t.kind='project' AND t.object_id=$3
-                OR t.kind='page' AND t.object_id IN (SELECT id FROM pages WHERE workspace_id=$1 AND project_id=$3))
-         ) SELECT o.kind,o.id,o.rev,o.changed_at,o.body,e.id FROM objects o
+        "WITH {OBJECTS}
+         SELECT o.kind,o.id,o.rev,o.changed_at,o.body,e.id FROM objects o
          JOIN memory_entities e ON e.workspace_id=$1 AND e.kind=o.kind AND e.object_id=o.id
-         WHERE o.kind IN ('page','issue','comment') AND strpos(o.body,'[[')>0
-         AND (EXISTS (SELECT FROM unnest($2::text[]) k WHERE strpos(o.body,k)>0)
-            OR o.body ~ '\\[\\[[^]|]*:' AND e.id IN (SELECT from_id FROM qualified))
+         WHERE o.kind IN ('page','issue','comment','contact') AND o.id=ANY($2)
          ORDER BY o.kind,o.id"
     ))
     .bind(workspace)
-    .bind(keys)
-    .bind(project)
+    .bind(candidates)
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;

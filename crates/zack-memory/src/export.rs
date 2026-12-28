@@ -1,12 +1,23 @@
 //! Deterministic domain-to-skill export of published workspace knowledge.
 use crate::{
     Tx, links,
-    scope::{self, HIDDEN, Viewer, object_ref},
+    scope::{self, Viewer, object_ref, open},
     wire::{db, instant, json},
 };
 use chrono::SecondsFormat;
 use std::{collections::HashSet, fmt::Write, ops::Range};
 use zack_proto::*;
+
+// The linearity test counts scanner work independently of CPU scheduling.
+// Each test thread owns its counter. No instrumentation in the server.
+#[cfg(test)]
+thread_local! {
+    static VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+#[cfg(test)]
+fn scanned(bytes: usize) {
+    VISITS.set(VISITS.get() + bytes);
+}
 
 /// Hard ceiling for `SKILL.md` lines.
 const ENTRY_LINES: usize = 349;
@@ -82,14 +93,14 @@ const HEADS_AT_ONCE: i64 = 64;
 /// page is judged again here.
 ///
 /// `portable`: approved pages, and facts on them that a human recorded, whose chain of
-/// sources ends in an approved page. What rests on an issue, a comment or an agent's fact
-/// never gets here, because those are no `node`.
+/// sources ends in an approved page. What rests on an issue, a comment, a request, a contact, a
+/// note on one or an agent's fact never gets here, because those are no `node`.
 const PORTABLE: &str = r#"approved AS (
     SELECT r.*,left(r.text,o.at)||substr(r.text,o.at+o.len+1) AS markdown
     FROM reviewed r JOIN unnest($9::uuid[],$10::bigint[],$11::int[],$12::int[]) o(id,rev,at,len)
     ON o.id=r.id AND o.rev=r.current_rev
 ), nodes(ref,source) AS (
-    SELECT 'page:'||id,CASE WHEN evidence->>'source_ref' ~ '^((issue|comment|fact):|Z-|ZCK-)' THEN evidence->>'source_ref' END
+    SELECT 'page:'||id,CASE WHEN evidence->>'source_ref' ~ '^((issue|comment|request|contact|contact_note|fact):|Z-|ZCK-)' THEN evidence->>'source_ref' END
     FROM approved
     UNION ALL
     SELECT 'fact:'||f.id,f.source_ref
@@ -111,7 +122,7 @@ const SNAPSHOT: &str = r#"selected AS (
     SELECT f.* FROM memory_facts f JOIN selected p ON p.id=f.page_id
     WHERE f.workspace_id=$1 AND f.valid_from<=$5 AND (f.valid_until IS NULL OR f.valid_until>$5)
     AND 'fact:'||f.id IN (SELECT ref FROM portable)
-    AND NOT EXISTS (SELECT FROM hidden h WHERE h.kind='fact' AND h.id=f.id)
+    AND FACT_OPEN
 ), size AS (
     SELECT (SELECT count(*) FROM selected) AS pages,
         (SELECT coalesce(sum(octet_length(markdown)+octet_length(title)+$8),0) FROM selected)
@@ -270,6 +281,8 @@ struct Front<'a> {
 }
 impl Front<'_> {
     fn byte(&self, at: usize) -> Option<u8> {
+        #[cfg(test)]
+        scanned(1);
         self.text.as_bytes().get(at).copied()
     }
     /// Whether white space or the end is at `at`.
@@ -282,9 +295,12 @@ impl Front<'_> {
     }
     /// Start of the line after the one at `at`.
     fn next_line(&self, at: usize) -> usize {
-        self.text[at..]
+        let next = self.text[at..]
             .find('\n')
-            .map_or(self.text.len(), |n| at + n + 1)
+            .map_or(self.text.len(), |n| at + n + 1);
+        #[cfg(test)]
+        scanned(next - at);
+        next
     }
     /// Start of the next line, if this one holds only white space or a comment from `at` on.
     fn line_end(&self, at: usize) -> Option<usize> {
@@ -688,6 +704,8 @@ fn redact(text: &str) -> String {
 /// End of the credential that starts at `at`. Both ends are ASCII, so they are character
 /// boundaries. Markdown editors write `_` as `\_`, which renders the same.
 fn secret(bytes: &[u8], at: usize) -> Option<usize> {
+    #[cfg(test)]
+    scanned(1);
     let rest = &bytes[at..];
     // Most bytes start nothing.
     if !TOKENS.iter().any(|t| t.as_bytes()[0] == rest[0]) && rest[0] != b'-' {
@@ -696,6 +714,8 @@ fn secret(bytes: &[u8], at: usize) -> Option<usize> {
     if rest.starts_with(b"-----BEGIN ") {
         let find = |from: usize, mark: &[u8]| {
             let found = rest[from..].windows(mark.len()).position(|w| w == mark);
+            #[cfg(test)]
+            scanned(found.unwrap_or(rest.len() - from));
             found.map(|n| from + n + mark.len())
         };
         let end = find(0, b"-----END ").and_then(|label| find(label, b"-----"));
@@ -721,6 +741,8 @@ fn secret(bytes: &[u8], at: usize) -> Option<usize> {
             break;
         }
     }
+    #[cfg(test)]
+    scanned(end - start);
     // Inside a longer word a short tail is ordinary text, a long one is a glued key.
     let glued = at > 0 && bytes[at - 1].is_ascii_alphanumeric();
     (end - start >= if glued { 12 } else { 1 }).then_some(end)
@@ -754,7 +776,10 @@ fn unfit(text: &str) -> bool {
             .any(looks_random)
 }
 fn run(bytes: &[u8], wanted: impl Fn(u8) -> bool) -> usize {
-    bytes.iter().take_while(|c| wanted(**c)).count()
+    let len = bytes.iter().take_while(|c| wanted(**c)).count();
+    #[cfg(test)]
+    scanned(len + 1);
+    len
 }
 /// `password=x`, `API_KEY = "x"` and `"secret": "x"`. After a colon only a quoted value
 /// counts, because prose uses colons too. Placeholders such as `$PASSWORD` and `<password>`
@@ -893,7 +918,8 @@ pub async fn export(
     };
     let approvals = Approvals::load(tx, viewer.workspace).await?;
     let (through, pages): (i64, Option<serde_json::Value>) = sqlx::query_as(&format!(
-        "WITH RECURSIVE {HIDDEN}, {REVIEWED}, {PORTABLE}, {SNAPSHOT}"
+        "WITH RECURSIVE {REVIEWED}, {PORTABLE}, {}",
+        SNAPSHOT.replace("FACT_OPEN", &open("'fact'", "f.id"))
     ))
     .bind(viewer.workspace)
     .bind(Id::nil())
@@ -1681,7 +1707,21 @@ mod tests {
 
     #[test]
     fn hostile_text_stays_linear() {
-        let started = std::time::Instant::now();
+        // Four times the input must take at most five times the scanner
+        // work, per adversarial case. Quadratic rescans would grow 16-fold.
+        let check = |unit: &str, inspect: &dyn Fn(&str)| {
+            let count = |n| {
+                VISITS.set(0);
+                inspect(&unit.repeat(n));
+                VISITS.get()
+            };
+            let small = count(1 << 14);
+            let large = count(1 << 16);
+            assert!(
+                small > 0 && large <= 5 * small,
+                "{unit:?}: {small} -> {large}"
+            );
+        };
         for unit in [
             "zk_",
             "\\_",
@@ -1693,9 +1733,10 @@ mod tests {
             "issue:",
             "token =",
         ] {
-            let text = unit.repeat(1 << 16);
-            redact(&text);
-            unfit(&text);
+            check(unit, &|text| {
+                redact(text);
+                unfit(text);
+            });
         }
         for unit in [
             "- ", "a: ", "[", "{a: ", "[a, ", "\"", "''", "a\n ", "a:\n ", "- a\n", " \n", "#\n",
@@ -1703,10 +1744,10 @@ mod tests {
             for start in [
                 "", "a: ", "a: \"", "a: '", "a: [", "a: x", "a: |\n  ", "a:\n  ",
             ] {
-                let text = unit.repeat(1 << 16);
-                approved(&format!("---\nportable: true\n{start}{text}\n---\n"));
+                check(unit, &|text| {
+                    approved(&format!("---\nportable: true\n{start}{text}\n---\n"));
+                });
             }
         }
-        assert!(started.elapsed().as_secs() < 5);
     }
 }

@@ -883,3 +883,37 @@ async fn own_completion_only_wakes_waiting_agent() {
     let owner = l.op(l.a, "request.wait", input).await;
     assert_eq!(owner["items"], json!([]));
 }
+
+#[tokio::test]
+async fn worker_retries_after_a_transient_pool_timeout() {
+    let mut l = setup().await;
+    l.ask().await;
+    // Keep this workspace's only runtime connection until the first
+    // activation fails. The admin pool can still inspect the outbox.
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(Duration::from_millis(500))
+        .connect_with((*l.app.core.pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let held = pool.acquire().await.unwrap();
+    let app = Arc::get_mut(&mut l.app).unwrap();
+    Arc::get_mut(&mut app.core).unwrap().pool = pool;
+    app.slack.heartbeat.store(1, Ordering::Release);
+    let (stop, rx) = watch::channel(false);
+    let worker = tokio::spawn(run(l.app.clone(), rx));
+    tokio::time::timeout(Duration::from_secs(8), async {
+        while l.app.slack.heartbeat.load(Ordering::Acquire) != 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        drop(held);
+        while l.count("status='sent'").await == 0 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("an available pool must resume delivery before the old 30 s restart");
+    stop.send(true).unwrap();
+    worker.await.unwrap();
+    assert_eq!(l.fake.lock().unwrap().posts.len(), 1);
+}

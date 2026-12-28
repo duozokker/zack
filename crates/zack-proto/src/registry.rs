@@ -112,6 +112,9 @@ registry! {
 "cycle.save",CycleSave,CycleSaveInput,CycleSaveOutput,Write,Public,Some("zack_project"),Some("apply");
 "label.save",LabelSave,LabelSaveInput,LabelSaveOutput,Write,Public,Some("zack_project"),Some("apply");
 "view.save",ViewSave,ViewSaveInput,ViewSaveOutput,Write,Public,Some("zack_project"),Some("apply");
+"contact.list",ContactList,ContactListInput,ContactListOutput,Read,Public,Some("zack_project"),Some("execute");
+"contact.save",ContactSave,ContactSaveInput,ContactSaveOutput,Write,Public,Some("zack_project"),Some("apply");
+"note.save",NoteSave,NoteSaveInput,NoteSaveOutput,Write,Public,Some("zack_project"),Some("apply");
 "issue.list",IssueList,IssueListInput,IssueListOutput,Read,Public,Some("zack_issue"),Some("execute");
 "issue.get",IssueGet,IssueGetInput,IssueGetOutput,Read,Public,Some("zack_issue"),Some("execute");
 "issue.create",IssueCreate,IssueCreateInput,IssueCreateOutput,Write,Public,Some("zack_issue"),Some("apply");
@@ -179,6 +182,7 @@ impl Input {
             InboxList(v) => v.limit,
             EventList(v) => v.limit,
             ProjectList(v) => v.limit,
+            ContactList(v) => v.limit,
             IssueList(v) => v.limit,
             IssueGet(v) => v.limit,
             ProposalList(v) => v.limit,
@@ -234,6 +238,14 @@ impl Input {
             PageSave(v) if v.markdown.len() > 256 * 1024 => return Err(ErrorCode::TooLarge),
             ProjectSave(v) => v.side.is_none() || v.tier == Tier::Produkt,
             CycleSave(v) => v.start < v.end,
+            NoteSave(v) => {
+                let one = |a: &String| !a.trim().is_empty() && a.chars().count() <= 180;
+                v.text.as_ref().is_none_or(|t| !t.trim().is_empty())
+                    && v.attendees
+                        .iter()
+                        .flatten()
+                        .all(|all| all.len() <= 50 && all.iter().all(one))
+            }
             RequestAsk(v) => {
                 v.options
                     .as_ref()

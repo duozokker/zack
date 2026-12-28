@@ -6,7 +6,7 @@ pub mod graph;
 pub mod index;
 mod links;
 pub mod pages;
-mod scope;
+pub mod scope;
 pub mod search;
 mod wire;
 pub type Tx<'a> = sqlx::Transaction<'a, sqlx::Postgres>;
