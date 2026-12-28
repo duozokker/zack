@@ -5,7 +5,7 @@
   "inbox.agents_working.one": "{{count}} Agent arbeitet. Sobald er hängt, steht seine Frage hier.",
   "inbox.agents_working.other": "{{count}} Agents arbeiten. Sobald einer hängt, steht seine Frage hier.",
   "inbox.ago": "vor {{at}}",
-  "inbox.all_answered": "Alles erledigt.",
+  "inbox.all_answered": "Alles beantwortet.",
   "inbox.answer_in_your_own_words": "Mit eigenen Worten antworten",
   "inbox.approve_keys.one": "{{count}} Key für {{time}} freigeben",
   "inbox.approve_keys.other": "{{count}} Keys für {{time}} freigeben",
