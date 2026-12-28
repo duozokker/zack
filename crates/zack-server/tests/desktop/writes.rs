@@ -361,12 +361,12 @@ async fn desktop_writes() {
         .reply
         .insert(q.clone(), rune::TextEdit::new("July"));
     act!(Act::Reply(q.clone()));
-    assert!(ui.state.ask(&q).is_none());
+    assert!(ui.state.asked(&q).is_none());
     ui.state.question.text = "Still needed?".into();
     act!(Act::Ask(id.clone()));
     let q = ui.state.db.inbox[0].id.clone();
     act!(Act::Dismiss(q.clone()));
-    assert!(ui.state.ask(&q).is_none());
+    assert!(ui.state.asked(&q).is_none());
     // Review two drafts. Only the accepted one gets a number.
     let (a, b) = tokio::join!(stack.cli("Writer"), stack.cli("Runner"));
     let owner = &tokens["actor_id"];
@@ -462,8 +462,8 @@ async fn desktop_writes() {
     let request = json!({"refs":[key],"target":{"actor":agents[0],"connection":a.field("connection_id")},"minutes":30,"reason":"Build"});
     let batch = a.data(&["op", "key.request"], &request.to_string()).await;
     let batch = text(&batch["id"]).to_string();
-    until(&mut ui, "approval", |s| s.ask(&batch).is_some()).await;
-    let ask = ui.state.ask(&batch).unwrap();
+    until(&mut ui, "approval", |s| s.asked(&batch).is_some()).await;
+    let ask = ui.state.asked(&batch).unwrap();
     assert_eq!(ask.keys.len(), 1);
     assert_eq!(ui.state.access_of(ask), 30);
     act!(Act::Choose(batch, 0));
@@ -494,14 +494,14 @@ async fn desktop_writes() {
             .await;
         b.data(&["request", "claim", &request_id, "--expected", "1"], "")
             .await;
-        until(&mut ui, "handoff", |s| s.ask(&request_id).is_some()).await;
-        let ask = ui.state.ask(&request_id).unwrap();
+        until(&mut ui, "handoff", |s| s.asked(&request_id).is_some()).await;
+        let ask = ui.state.asked(&request_id).unwrap();
         assert_eq!(!ask.key.is_empty(), with_key);
         if with_key {
             assert_eq!(ui.state.access_of(ask), 60);
         }
         act!(Act::Choose(request_id.clone(), 0));
-        assert!(ui.state.ask(&request_id).is_none());
+        assert!(ui.state.asked(&request_id).is_none());
         assert_eq!(ui.state.db.leases.len(), usize::from(with_key));
     }
     proxy.abort();
