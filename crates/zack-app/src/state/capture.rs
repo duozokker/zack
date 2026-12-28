@@ -5,6 +5,8 @@ use crate::actions::{On, Row};
 /// Fields of the New issue and New project dialogs.
 #[derive(Clone, Debug)]
 pub struct Draft {
+    /// The refused issue this one is made from. It goes once this one is on disk.
+    pub(super) replaces: Option<String>,
     pub title: TextEdit,
     pub desc: TextEdit,
     pub project: String,
@@ -16,6 +18,7 @@ pub struct Draft {
 
 pub(super) fn draft() -> Draft {
     Draft {
+        replaces: None,
         title: TextEdit::default(),
         desc: TextEdit::default(),
         project: String::new(),
@@ -28,7 +31,10 @@ pub(super) fn draft() -> Draft {
 
 /// Every action of this part. `Act::Capture` carries it.
 #[derive(Clone, Debug)]
-pub enum Do {}
+pub enum Do {
+    /// Create what the dialog holds and keep it open for the next one.
+    CreateMore,
+}
 /// What this part remembers while the window is open.
 #[derive(Clone, Debug, Default)]
 pub struct Local {}
@@ -44,8 +50,12 @@ pub fn key_rows(_: &State) -> Vec<Row> {
 
 impl State {
     pub(super) fn capture(&mut self, act: Do) {
-        match act {}
+        match act {
+            Do::CreateMore => self.create_issue(),
+        }
     }
+    /// The fields of a refused issue that only this part knows.
+    pub(super) fn refused_issue(&self, _: &Value, _: &mut Draft) {}
 
     pub(super) fn new_issue(&mut self, title: String) {
         if title.is_empty()

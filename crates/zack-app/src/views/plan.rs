@@ -594,7 +594,7 @@ pub fn sheet(s: &State, x: &Sheet) -> El {
         .label(title);
     grow(
         s,
-        e.modal(true, close)
+        e.modal_tx(true, close)
             .anchored(x.anchor(), Edge::Bottom, Align::Start, 4.0),
     )
 }

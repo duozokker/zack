@@ -78,7 +78,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             t,
             "Workspace closed",
             s.locked.as_deref().unwrap_or_default(),
-            None,
+            inbox::interrupted_alone(s),
         )
         .role("status"),
         // Every workspace has at least you in it. Until then nothing can be said about it.
@@ -128,9 +128,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.team {
         root = root.child(overlays::team(s));
     }
-    if let Some(o) = overlays::view(s, size) {
-        root = root.child(o);
-    }
+    root = root.children(overlays::view(s, size));
     if let Some(x) = overlays::toast(s) {
         root = root.child(x);
     }
@@ -406,7 +404,9 @@ fn sidebar(s: &State) -> El {
                 format!("{n} changes queued")
             };
             o = o.child(cut(
-                if n == 0 {
+                if s.unconfirmed && n > 0 {
+                    format!("{n} unconfirmed · retrying")
+                } else if n == 0 {
                     "Offline".into()
                 } else {
                     format!("Offline, {queue}")
