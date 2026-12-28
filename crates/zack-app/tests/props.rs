@@ -83,6 +83,7 @@ impl Ui {
     fn right_click(&mut self, key: &str) {
         let (x, y) = self.0.find(key).unwrap();
         self.0.secondary_down(x, y);
+        self.0.secondary_up(x, y);
         self.draw();
     }
     fn keys(&mut self, text: &str) {
@@ -630,7 +631,7 @@ fn everything_is_a_row_too() {
     s.db.me = "leo".into();
     let today = s.db.timeline.today;
     let i = s.db.issue_mut(ONE).unwrap();
-    (i.creator, i.stored) = ("leo".into(), Stored::Backlog);
+    (i.creator, i.who, i.stored) = ("leo".into(), "leo".into(), Stored::Backlog);
     i.expires = day("Dec 29", today + 2);
     s.db.derive();
     let rows = actions::rows(&s, &On::Issues(vec![ONE.into()]));
@@ -990,12 +991,23 @@ fn the_menu_says_why_something_does_not_fit_all() {
 }
 
 #[test]
-fn the_menu_fits_a_low_window_and_copies_the_link() {
+fn the_menu_fits_every_window_and_copies_the_link() {
+    // From every row, also where it is too long to stand below or above.
+    for (wide, high) in [(960.0, 600.0), (1440.0, 900.0)] {
+        let mut ui = Ui::sized((wide, high), |_| ());
+        for row in ui.shown("row-").into_iter().step_by(4) {
+            let [_, y, _, h] = ui.el(&row).rect;
+            if y + h > high - 20.0 {
+                continue;
+            }
+            ui.right_click(&row);
+            let [x, y, w, h] = ui.el("props-sheet").rect;
+            let inside = x >= 0.0 && y >= 0.0 && x + w <= wide && y + h <= high;
+            assert!(inside, "{row}: {x} {y} {w} {h} in {wide} x {high}");
+            ui.key(Key::Escape);
+        }
+    }
     let mut ui = Ui::sized((960.0, 600.0), |_| ());
-    ui.right_click("row-Z-40");
-    let [x, y, w, h] = ui.el("props-sheet").rect;
-    assert!(x >= 0.0 && y >= 0.0 && x + w <= 960.0 && y + h <= 600.0);
-    ui.act(Act::CloseOverlay);
     ui.right_click("row-Z-40");
     ui.key(Key::Up);
     ui.key(Key::Enter);
@@ -1003,6 +1015,32 @@ fn the_menu_fits_a_low_window_and_copies_the_link() {
     assert_eq!(ui.toast(), "Link copied");
     let copied = ui.0.take_copy_request().map(|w| w.to_string());
     assert_eq!(copied.as_deref(), Some("zack://issue/Z-40"));
+}
+
+/// The menu at the pointer can reach over the bar of the selection. Then it is the one on top.
+#[test]
+fn the_bar_never_covers_the_menu() {
+    let mut ui = Ui::sized((1200.0, 900.0), |_| ());
+    // Of three projects, so the menu has a reason in many rows and is as long as it gets.
+    for id in ["Z-39", "Z-55", "Z-59"] {
+        ui.act(Act::Pick(id.into()));
+    }
+    let bar = ui.el("capsule").rect;
+    // Again and again, as it is a new menu every time.
+    for _ in 0..3 {
+        ui.right_click("row-Z-39");
+        let under = ui.shown("choice-").into_iter().filter(|k| {
+            let [x, y, w, h] = ui.el(k).rect;
+            let (x, y) = (x + w / 2.0, y + h / 2.0);
+            x > bar[0] && x < bar[0] + bar[2] && y > bar[1] && y < bar[1] + bar[3]
+        });
+        let under: Vec<_> = under.collect();
+        assert!(!under.is_empty());
+        for k in under {
+            assert!(ui.0.find(&k).is_some(), "{k} is under the bar");
+        }
+        ui.key(Key::Escape);
+    }
 }
 
 /// An issue that has the value already is left alone: no line in its history, nothing to undo.

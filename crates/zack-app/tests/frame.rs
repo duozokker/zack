@@ -553,9 +553,10 @@ fn issues_of_an_archived_project_stay_out_of_the_lists() {
 #[test]
 fn an_undo_brings_the_stamp_back_with_the_data() {
     let mut s = State::mock();
-    let id = s.db.issues.iter().find(|i| !i.draft).unwrap().id.clone();
+    let i = s.db.issues.iter().find(|i| !i.draft).unwrap();
+    let (id, other) = (i.id.clone(), (i.prio + 1) % 5);
     let old = s.db.stamp.0;
-    s.apply(Act::Priority(vec![id], 4));
+    s.apply(Act::Priority(vec![id], other));
     assert_ne!(s.db.stamp.0, old);
     s.apply(Act::Undo { sure: true });
     assert_eq!(s.db.stamp.0, old);

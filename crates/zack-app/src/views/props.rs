@@ -462,7 +462,7 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
             .key("choices")
             .padding(4.0)
             .max_h(match x.kind {
-                Kind::Menu => MENU.min(size.1 - 80.0),
+                Kind::Menu => MENU.min(size.1 - 120.0),
                 _ if typing.is_some() => ROWS,
                 _ => ALL,
             })
@@ -483,8 +483,14 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
         .role("menu")
         .label(format!("{}, {}", x.title(), props::what(&x.ids)))
         .modal_tx(true, close)
-        .on_layout_tx(move |s: &mut State, [x, y, ..], tx| {
+        .on_layout_tx(move |s: &mut State, [x, y, _, h], tx| {
             if s.props.top.is_none() {
+                // The menu may be too long for both sides of the pointer. Then it moves up.
+                let y = if menu {
+                    y.min(size.1 - 8.0 - h).max(8.0)
+                } else {
+                    y
+                };
                 s.props.top = Some([x, y]);
             }
             if s.props.at.is_none() {
@@ -501,10 +507,14 @@ pub fn sheet(s: &State, size: (f32, f32), x: &Sheet) -> El {
         });
     let e = match (s.props.top, s.props.at) {
         // It opens with all its rows. Fewer are left with every letter, and the field stays put.
-        (Some([x, y]), _) if typing.is_some() => e
+        (Some([x, y]), _) if menu || typing.is_some() => e
             .anchored_rect([x, y, 0.0, 0.0], Edge::Bottom, Align::Start, 0.0)
+            .anchored_scope("capsule")
             .anchored_flip(false),
-        (_, Some(at)) => e.anchored_rect(at, Edge::Bottom, Align::Start, gap),
+        // Of two raised ones either can be on top. The scope puts it above the selection's bar.
+        (_, Some(at)) => e
+            .anchored_rect(at, Edge::Bottom, Align::Start, gap)
+            .anchored_scope("capsule"),
         _ => e.anchored(x.anchor.clone(), Edge::Bottom, Align::Start, gap),
     };
     // At the right edge it slides in, instead of jumping to the other side of the button.

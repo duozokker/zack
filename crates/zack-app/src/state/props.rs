@@ -441,7 +441,8 @@ impl State {
         self.settable(ids).into_iter().find_map(|i| {
             let shared = |x: &String| self.db.issue(x).is_some_and(|i| !i.private);
             if private && !i.who.is_empty() && !self.db.is_mine(&i.who) {
-                Some("Assign it to yourself or your agent first".into())
+                let them = if ids.len() == 1 { "it" } else { "them" };
+                Some(format!("Assign {them} to yourself or your agent first"))
             } else if private && i.subs.iter().any(|x| shared(x) && !ids.contains(x)) {
                 Some("Make its sub-issues private first".into())
             } else if !private
@@ -791,8 +792,11 @@ impl State {
             && let Some(name) = self.draft(&self.words_of("label", &x.ids))
             && !self.taken(&name, "")
         {
-            // Typed before and not created. It is one press away, and in nobody's way.
-            out.push(Self::new_choice(&x.ids, &name).line());
+            // Typed before and not created. In sight however many labels there are.
+            if let Some(first) = out.first_mut() {
+                first.line = true;
+            }
+            out.insert(0, Self::new_choice(&x.ids, &name));
         }
         out
     }
@@ -1116,6 +1120,11 @@ impl State {
                 // In a list to tick the first one is as good as any.
                 let one = |c: &&Choice| c.has == Has::All && x.kind != Kind::Labels;
                 open.clone().find(one)
+            })
+            // What was typed another time is only there for a press of its own.
+            .or_else(|| match self.props.find.text.trim() {
+                "" => open.clone().find(|c| c.id != "new"),
+                _ => None,
             })
             .or_else(|| open.next())
             .map(|c| c.id.clone())
