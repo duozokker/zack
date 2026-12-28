@@ -1,6 +1,7 @@
 //! Project settings, milestones, cycles.
 use super::*;
 use crate::actions::{On, Row};
+use rune::KeyEvent;
 
 /// Every action of this part. `Act::Plan` carries it.
 #[derive(Clone, Debug)]
@@ -8,6 +9,20 @@ pub enum Do {}
 /// What this part remembers while the window is open.
 #[derive(Clone, Debug, Default)]
 pub struct Local {}
+
+/// What is open in [`Overlay::Plan`].
+#[derive(Clone, Debug)]
+pub enum Sheet {}
+impl Sheet {
+    /// The text field it starts in.
+    pub fn field(&self) -> Option<&'static str> {
+        match *self {}
+    }
+}
+/// A key while a sheet is open. Escape never comes here.
+pub fn key(_: &mut State, _: &KeyEvent, _: &mut Tx) -> bool {
+    false
+}
 
 /// The rows for right-click, Cmd K and keys.
 pub fn rows(_: &State, _: &On) -> Vec<Row> {
@@ -18,6 +33,10 @@ impl State {
     pub(super) fn plan(&mut self, act: Do) {
         match act {}
     }
+    /// Write the fields of the project page back once the person leaves them.
+    pub(super) fn commit_project(&mut self) {}
+    /// The data changed under the project page.
+    pub(super) fn repair_project(&mut self) {}
 
     pub(super) fn new_project(&mut self) {
         self.draft = capture::draft();
