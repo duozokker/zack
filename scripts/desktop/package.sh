@@ -54,8 +54,9 @@ macos)
   ;;
 windows)
   # The command lies beside the app. The folder is on the search path of whoever installs it.
-  cp "${3:?path of zack.exe}" "$work/zack.exe"
-  bundle --format win-zip,win-setup --icon "$assets/icon/zack.ico" --resource "$work/zack.exe:zack.exe" \
+  # Below the repository, or the shell turns `/tmp/a:b` into a list of two paths.
+  cli=${3:?path of zack.exe, from the root of the repository}
+  bundle --format win-zip,win-setup --icon "$assets/icon/zack.ico" --resource "$cli:zack.exe" \
     --resource "$assets/icon/notification-icon.png:notification-icon.png"
   cp "$work"/out/*setup*.exe "$dist/Zack-windows-x64-setup.exe"
   cp "$work"/out/*.zip "$dist/Zack-windows-x64.zip"

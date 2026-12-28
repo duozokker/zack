@@ -724,11 +724,17 @@ mod tests {
         fs::rename(lab.root(), &old).unwrap();
         assert!(was_ours(&old, &lab.root(), &[]));
         // Half removed, also its own receipt.
+        for rel in leaves(&old).iter().filter(|rel| !is_dir(&old.join(rel))) {
+            let to = lab.root().join(rel);
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::copy(old.join(rel), to).unwrap();
+        }
         lab.install("2").unwrap();
         fs::remove_file(old.join(RECORD)).unwrap();
         assert!(!was_ours(&old, &lab.root(), &[]));
         let mut r = Record::of(&lab.root()).unwrap();
-        r.before = [("bin/zack-app".into(), hex(lab.get(part).unwrap()))].into();
+        let first = package("1").into_iter();
+        r.before = first.map(|(name, text, _)| (name, hex(&text))).collect();
         r.write(&lab.root()).unwrap();
         for (name, _, _) in package("1")
             .iter()

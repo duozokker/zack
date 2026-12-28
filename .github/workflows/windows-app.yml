@@ -86,6 +86,27 @@ jobs:
           name: windows-app
           path: shots/
 
+  more:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-app-proof
+          path: proof
+      - name: Notifications, links, 150 %, another person
+        shell: pwsh
+        run: scripts/desktop/prove-windows.ps1 proof/old/Zack-windows-x64-setup.exe shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-app-more
+          path: shots/
+
   update:
     needs: build
     runs-on: windows-2025
