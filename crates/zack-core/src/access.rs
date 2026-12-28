@@ -4,7 +4,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use sqlx::{Row, postgres::PgRow};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use zack_proto::{ErrorCode::*, *};
 
 /// A connection scope with which a human lets one agent installation read their private records.
@@ -83,9 +83,11 @@ pub async fn now(tx: &mut Tx<'_>) -> Result<Time, ErrorCode> {
         .map_err(db)
 }
 
+// JIT cost estimates for recursive permissions include the entire workspace.
+// Compiling those plans on every call costs more than reading the block.
 pub async fn scope_tx(tx: &mut Tx<'_>, workspace: Id, actor: Option<Id>) -> Result<(), ErrorCode> {
     sqlx::query(
-        "SELECT set_config('zack.workspace_id',$1,true),set_config('zack.actor_id',$2,true)",
+        "SELECT set_config('zack.workspace_id',$1,true),set_config('zack.actor_id',$2,true),set_config('jit','off',true)",
     )
     .bind(workspace.to_string())
     .bind(actor.map(|a| a.to_string()).unwrap_or_default())
@@ -96,7 +98,7 @@ pub async fn scope_tx(tx: &mut Tx<'_>, workspace: Id, actor: Option<Id>) -> Resu
 }
 
 /// The live caller, reloaded in every transaction so a revocation takes effect at once.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Viewer {
     pub workspace: Id,
     pub actor: Id,
@@ -342,7 +344,11 @@ pub async fn standings(
     }
     let (kinds, ids): (Vec<&str>, Vec<Id>) = records
         .iter()
-        .map(|(kind, id)| (kind.as_str(), *id))
+        .map(|(kind, id)| match kind.as_str() {
+            "memory_fact" => ("fact", *id),
+            "view" => ("saved_view", *id),
+            kind => (kind, *id),
+        })
         .unzip();
     let found: Vec<i32> = sqlx::query_scalar(&format!(
         "SELECT {} FROM unnest($5::text[],$6::uuid[]) WITH ORDINALITY r(kind,id,place) ORDER BY place",
@@ -386,52 +392,90 @@ pub async fn visible(
     kind: &str,
     id: Id,
 ) -> Result<bool, ErrorCode> {
+    Ok(!visible_ids(tx, viewer, kind, &[id]).await?.is_empty())
+}
+
+/// Resolve repeated references once, checking all canonical IDs of each kind together.
+pub async fn resolve_many(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    references: &BTreeSet<Ref>,
+) -> Result<BTreeMap<Ref, (String, Id)>, ErrorCode> {
+    let mut groups = BTreeMap::<String, Vec<(Ref, Id)>>::new();
+    for reference in references {
+        match canonical(tx, viewer, reference).await {
+            Ok((kind, id)) => groups
+                .entry(kind)
+                .or_default()
+                .push((reference.clone(), id)),
+            Err(NotFound) => (),
+            Err(e) => return Err(e),
+        }
+    }
+    let mut resolved = BTreeMap::new();
+    for (kind, group) in groups {
+        let ids: Vec<_> = group.iter().map(|(_, id)| *id).collect();
+        let open: HashSet<_> = visible_ids(tx, viewer, &kind, &ids)
+            .await?
+            .into_iter()
+            .collect();
+        for (reference, id) in group {
+            if open.contains(&id) {
+                resolved.insert(reference, (kind.clone(), id));
+            }
+        }
+    }
+    Ok(resolved)
+}
+
+async fn visible_ids(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    kind: &str,
+    ids: &[Id],
+) -> Result<Vec<Id>, ErrorCode> {
     let sql = match kind {
         "proposal" => concat!(
-            "SELECT EXISTS(SELECT FROM proposals p WHERE p.workspace_id=$1 AND p.id=$5
+            "SELECT EXISTS(SELECT FROM proposals p WHERE p.workspace_id=$1 AND p.id=candidate.id
               AND ($2 IN (p.author_id,p.reviewer_id) OR ($4 AND $3 IN (p.reviewer_id,",
             human_of!("p.workspace_id", "p.author_id"),
             "))))"
         ),
         "request" | "key_batch" | "batch" => concat!(
-            "SELECT EXISTS(SELECT FROM requests r WHERE r.workspace_id=$1 AND r.id=$5 AND r.archived_at IS NULL AND ",
+            "SELECT EXISTS(SELECT FROM requests r WHERE r.workspace_id=$1 AND r.id=candidate.id AND r.archived_at IS NULL AND ",
             request_visible!(),
             ")"
         ),
         "key_collection" | "collection" => {
-            "SELECT EXISTS(SELECT FROM key_collections WHERE workspace_id=$1 AND id=$5 AND archived_at IS NULL
+            "SELECT EXISTS(SELECT FROM key_collections WHERE workspace_id=$1 AND id=candidate.id AND archived_at IS NULL
               AND $2=ANY(owner_id||visible_to||writers||approvers))"
         }
         "key_lease" | "lease" => {
             "SELECT EXISTS(SELECT FROM key_leases l JOIN requests r ON r.workspace_id=l.workspace_id AND r.id=l.batch_id
-              WHERE l.workspace_id=$1 AND l.id=$5 AND $2 IN (l.target_actor_id,r.requester_id,r.target_id))"
+              WHERE l.workspace_id=$1 AND l.id=candidate.id AND $2 IN (l.target_actor_id,r.requester_id,r.target_id))"
         }
         _ => {
-            let kind = match kind {
-                "memory_fact" => "fact",
-                "view" => "saved_view",
-                kind => kind,
+            let records: Vec<_> = ids.iter().map(|id| (kind.to_owned(), *id)).collect();
+            let found = standings(tx, viewer, &records).await?;
+            // An archived contact stays in every replica, with a flag, as projects do. A removed note
+            // does not: it may have been written and removed before others could see the contact.
+            let shown = |s: &Standing| {
+                *s == Standing::Open || *s == Standing::Archived && kind == "contact"
             };
-            return Ok(match standing(tx, viewer, kind, id).await? {
-                Standing::Open => true,
-                // An archived contact stays in every replica, with a flag, as projects do. A removed
-                // note does not: it may have been written and removed before others could see the
-                // contact.
-                Standing::Archived => kind == "contact",
-                Standing::Hidden => false,
-            });
+            let found = ids.iter().zip(found);
+            return Ok(found.filter(|(_, s)| shown(s)).map(|(id, _)| *id).collect());
         }
     };
     // Unused parameters need a type, so every statement sees all five.
     sqlx::query_scalar(&format!(
-        "WITH _ AS (SELECT $2::uuid,$3::uuid,$4::boolean) {sql}"
+        "WITH _ AS (SELECT $2::uuid,$3::uuid,$4::boolean) SELECT candidate.id FROM unnest($5::uuid[]) candidate(id) WHERE ({sql})"
     ))
     .bind(viewer.workspace)
     .bind(viewer.actor)
     .bind(viewer.owner)
     .bind(viewer.delegated)
-    .bind(id)
-    .fetch_one(&mut **tx)
+    .bind(ids)
+    .fetch_all(&mut **tx)
     .await
     .map_err(db)
 }
@@ -604,11 +648,6 @@ pub(crate) async fn concealed_among(
         }
         for r in named.drain(..) {
             if let Ref::Object { kind, id } = r {
-                let kind = if kind == "memory_fact" {
-                    "fact".into()
-                } else {
-                    kind
-                };
                 asked.push((reference, (kind, id)));
             }
         }
@@ -623,14 +662,15 @@ pub(crate) async fn concealed_among(
     Ok(closed)
 }
 
-/// Whether an issue is not for this viewer. What was written for it, a request or the reason for a
-/// key, is no part of it, so it stays when the issue is only archived.
+/// Whether a record is not for this viewer, where one that is only archived still counts: for what a
+/// commit left of it, and for what was written for an issue, a request or the reason for a key.
 pub(crate) async fn withheld(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
-    issue: Id,
+    kind: &str,
+    id: Id,
 ) -> Result<bool, ErrorCode> {
-    Ok(standing(tx, viewer, "issue", issue).await? == Standing::Hidden)
+    Ok(standing(tx, viewer, kind, id).await? == Standing::Hidden)
 }
 
 /// Whether a text somewhere rests on this record, on what belongs to it or on a fact taken from it.
