@@ -52,18 +52,18 @@ async fn target(apply: bool) -> Result<Option<PgPool>> {
 }
 
 /// Prints the report as one line of JSON. Status 1 means that `--apply` wrote nothing.
-pub async fn migrate_v1(from: &str, apply: bool) -> Result<u8> {
+pub async fn migrate_v1(from: &str, apply: bool, contacts: bool) -> Result<u8> {
+    use zack_core::migrate_v1 as import;
     let current = key("ZACK_REQUEST_SECRET_KEY")?;
     let previous = key("ZACK_PREVIOUS_REQUEST_SECRET_KEY")?;
     let pool = target(apply).await?;
-    let report = zack_core::migrate_v1::migrate_v1(
-        from,
-        pool.as_ref(),
-        !apply,
-        current.map(|k| *k),
-        previous.map(|k| *k),
-    )
-    .await
+    let (pool, dry) = (pool.as_ref(), !apply);
+    let report = if contacts {
+        import::migrate_v1_contacts(from, pool, dry).await
+    } else {
+        let (current, previous) = (current.map(|k| *k), previous.map(|k| *k));
+        import::migrate_v1(from, pool, dry, current, previous).await
+    }
     .map_err(|why| Error::Network(format!("The import stopped and wrote nothing: {why}.")))?;
     commands::print_line(&json!(report).to_string())?;
     if apply && !report.applied {

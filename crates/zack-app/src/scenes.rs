@@ -1,4 +1,5 @@
 //! Named still states for `--scene`. Each one is reached through the same actions a person would use.
+use crate::state::contacts::ContactAct;
 use crate::state::*;
 use crate::theme::{Accent, Theme};
 use rune::TextEdit;
@@ -31,6 +32,12 @@ fn accent(s: &mut State, a: Accent) {
 }
 fn projects(s: &mut State, t: PTab) {
     at(s, [Act::Go(Screen::Projects), Act::ProjectTab(t)]);
+}
+
+fn contacts(s: &mut State, acts: impl IntoIterator<Item = ContactAct>) {
+    at(s, [Act::OpenProject("checkout".into())]);
+    let acts = [ContactAct::Tab(true)].into_iter().chain(acts);
+    at(s, acts.map(Act::Contact));
 }
 
 type Scene = (&'static str, fn(&mut State));
@@ -79,4 +86,9 @@ pub static SCENES: &[Scene] = &[
     ("projects-overview", |s| projects(s, PTab::Overview)),
     ("projects-roadmap", |s| projects(s, PTab::Roadmap)),
     ("vault-dark", |s| at(s, [Act::OpenVault])),
+    ("contacts-list", |s| contacts(s, [])),
+    ("contacts-board", |s| contacts(s, [ContactAct::Board(true)])),
+    ("contacts-open", |s| {
+        contacts(s, [ContactAct::Open("lena".into())])
+    }),
 ];

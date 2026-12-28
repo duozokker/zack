@@ -305,6 +305,37 @@ pub(crate) async fn failure(
         error.message = "Only a signed-in person can decide this.".into();
         error.next_step = "Ask them to decide in the browser or in the Zack app.".into();
     }
+    let told = match (op.name, code) {
+        ("contact.save", ErrorCode::Forbidden) if !caller.is_person() => Some((
+            "An agent changes only contacts of its own person and ones without an owner, and only whoever added a contact decides who sees it.",
+            "Leave a note on the contact with note.save.",
+        )),
+        ("contact.save", ErrorCode::Forbidden) => Some((
+            "Only whoever added a contact decides who sees it.",
+            "Ask them to change it.",
+        )),
+        ("contact.save", ErrorCode::InvalidTransition) => Some((
+            "A private contact can only belong to the person who added it, because nobody else sees it.",
+            "Make them the owner first, or keep the contact shared.",
+        )),
+        ("contact.save", ErrorCode::InvalidInput) => Some((
+            "The name, the owner, the next step or the project does not fit this contact.",
+            "Give a new contact a name and a project that is not archived. The owner is a member, and next is an issue of the same project that everybody who sees the contact can read.",
+        )),
+        ("note.save", ErrorCode::Forbidden) => Some((
+            "Only the author changes a note. The person who owns the contact can remove it.",
+            "Write a note of your own.",
+        )),
+        ("note.save", ErrorCode::InvalidTransition) => Some((
+            "A removed note cannot be changed.",
+            "Bring it back as it was with archived false, then change it.",
+        )),
+        _ => None,
+    };
+    if let Some((message, next)) = told {
+        error.message = message.into();
+        error.next_step = next.into();
+    }
     if code != ErrorCode::StaleRevision {
         return error;
     }
@@ -318,6 +349,8 @@ pub(crate) async fn failure(
         "cycle.save" => "cycles",
         "label.save" => "labels",
         "view.save" => "saved_views",
+        "contact.save" => "contacts",
+        "note.save" => "contact_notes",
         "page.save" => "pages",
         "key.collection" => "key_collections",
         "connector.save" => "connectors",
@@ -481,7 +514,7 @@ mod tests {
 
     #[test]
     fn ops_pages_cover_the_registry_once() {
-        for (mcp, total) in [(false, 55), (true, 52)] {
+        for (mcp, total) in [(false, 58), (true, 55)] {
             let mut input = OpsInput {
                 name: None,
                 kind: None,

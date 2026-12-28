@@ -21,14 +21,14 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use tokio::{sync::Notify, task::JoinSet};
 use zack_core::{
     Deadline, Output, Tx,
-    access::{self, Viewer},
+    access::{self, Standing, Viewer},
 };
 use zack_proto::{
     ApiError, ErrorCode, Id, Input, Kind, MCP_CODE_TOOLS_LIST_JSON, MCP_GROUPED_TOOLS_LIST_JSON,
@@ -87,8 +87,10 @@ pub(crate) struct Hub {
 /// readable whenever a part of the text is served.
 struct Offload {
     text: String,
-    sources: Vec<(String, Id)>,
+    sources: Vec<Source>,
 }
+/// A record that a stored result rests on, and how much of it was open to the caller then.
+type Source = (String, Id, Standing);
 impl Default for Hub {
     fn default() -> Self {
         Self {
@@ -505,6 +507,8 @@ impl Named {
                 "issue.list" | "issue.get" | "issue.create" | "issue.update"
                 | "issue.transition" => Some("issue"),
                 "issue.comment" => Some("comment"),
+                "contact.list" | "contact.save" => Some("contact"),
+                "note.save" => Some("contact_note"),
                 "proposal.list" | "proposal.resolve" => Some("proposal"),
                 "page.get" | "page.save" => Some("page"),
                 "fact.list" | "fact.record" => Some("fact"),
@@ -525,8 +529,10 @@ impl Named {
                         ("id", Some(kind)) => self.rows.insert(access::object(kind, id)),
                         // Facts and page versions quote their page.
                         ("page", _) => self.rows.insert(access::object("page", id)),
-                        // Relations carry bare issue IDs.
-                        ("issue" | "children" | "parent" | "from" | "to", _) => {
+                        // A note quotes what was said to its contact.
+                        ("contact", _) => self.rows.insert(access::object("contact", id)),
+                        // Relations carry bare issue IDs, and so does the next step of a contact.
+                        ("issue" | "next" | "children" | "parent" | "from" | "to", _) => {
                             self.others.insert(access::object("issue", id))
                         }
                         _ => false,
@@ -570,7 +576,8 @@ impl Named {
                         "items" | "id" | "current" | "outcome" => row,
                         // `issue.create` and `page.save` answer with either kind.
                         "value" if proposal => Some("proposal"),
-                        "value" | "proposal" => row,
+                        "value" | "proposal" | "contact" => row,
+                        "notes" => Some("contact_note"),
                         "comments" => Some("comment"),
                         _ => None,
                     };
@@ -586,16 +593,35 @@ impl Named {
         self,
         tx: &mut Tx<'_>,
         viewer: &Viewer,
-    ) -> Result<Option<Vec<(String, Id)>>, ErrorCode> {
+    ) -> Result<Option<Vec<Source>>, ErrorCode> {
         let references = self.rows.union(&self.others).cloned().collect();
         let resolved = access::resolve_many(tx, viewer, &references).await?;
         if self.rows.iter().any(|r| {
-            matches!(r, Ref::Object {kind,..} if kind=="issue" || kind=="page")
+            matches!(r, Ref::Object {kind,..} if matches!(&**kind, "issue" | "page" | "contact"))
                 && !resolved.contains_key(r)
         }) {
             return Ok(None);
         }
-        let found: BTreeSet<_> = resolved.into_values().collect();
+        // A history names what was taken away. That can still become private.
+        let gone: Vec<(String, Id)> = references
+            .iter()
+            .filter(|r| !resolved.contains_key(r))
+            .filter_map(|r| match r {
+                Ref::Object { kind, id } => Some((kind.clone(), *id)),
+                _ => None,
+            })
+            .collect();
+        let standings = access::standings(tx, viewer, &gone).await?;
+        let gone = gone.into_iter().zip(standings);
+        let found: HashSet<Source> = gone
+            .filter(|(_, standing)| *standing == Standing::Archived)
+            .map(|((kind, id), standing)| (kind, id, standing))
+            .chain(
+                resolved
+                    .into_values()
+                    .map(|(kind, id)| (kind, id, Standing::Open)),
+            )
+            .collect();
         Ok(Some(found.into_iter().collect()))
     }
 }
@@ -609,18 +635,27 @@ async fn viewer(app: &App, caller: &Caller) -> Result<(Tx<'static>, Viewer), Err
 /// Whether the caller may still read everything a stored result quotes.
 async fn readable(app: &App, caller: &Caller, offload: &Offload) -> Result<bool, ErrorCode> {
     let (mut tx, viewer) = viewer(app, caller).await?;
-    let references = offload
+    let (open, gone): (Vec<_>, Vec<_>) = offload
         .sources
         .iter()
-        .map(|(kind, id)| Ref::Object {
+        .partition(|(.., then)| *then == Standing::Open);
+    let references = open
+        .into_iter()
+        .map(|(kind, id, _)| Ref::Object {
             kind: kind.clone(),
             id: *id,
         })
         .collect();
-    Ok(access::resolve_many(&mut tx, &viewer, &references)
-        .await?
-        .len()
-        == references.len())
+    let gone: Vec<_> = gone
+        .into_iter()
+        .map(|(k, id, _)| (k.clone(), *id))
+        .collect();
+    let now = access::standings(&mut tx, &viewer, &gone).await?;
+    Ok(!now.contains(&Standing::Hidden)
+        && access::resolve_many(&mut tx, &viewer, &references)
+            .await?
+            .len()
+            == references.len())
 }
 async fn store(app: &App, peer: &Peer, answer: &Answer) -> Result<Id, ApiError> {
     let (mut tx, viewer) = viewer(app, &peer.caller).await?;
@@ -1142,7 +1177,7 @@ mod tests {
     #[test]
     fn catalog_bytes_survive_framing() {
         for (catalog, bytes) in [
-            (MCP_GROUPED_TOOLS_LIST_JSON, 2866),
+            (MCP_GROUPED_TOOLS_LIST_JSON, 2918),
             (MCP_CODE_TOOLS_LIST_JSON, 830),
         ] {
             let frame = framed(&json!(7), Ok(catalog.into()));

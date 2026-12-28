@@ -298,3 +298,38 @@ CREATE TABLE workspace_setting (
     CONSTRAINT workspace_setting_ai_budget CHECK (((ai_budget_cents >= 0) AND (ai_budget_cents <= 10000000))),
     CONSTRAINT workspace_setting_singleton CHECK ((id = '00000000-0000-4000-8000-000000000002'::uuid))
 );
+CREATE TABLE crm_contact (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    project_id uuid NOT NULL,
+    name text NOT NULL,
+    company text,
+    role text,
+    email text,
+    phone text,
+    stage text DEFAULT 'lead'::text NOT NULL,
+    value_cents integer,
+    next_step text,
+    next_step_on text,
+    owner_id uuid,
+    notes text,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    archived_at timestamp with time zone,
+    next_task_id uuid,
+    CONSTRAINT crm_contact_stage CHECK ((stage = ANY (ARRAY['lead'::text, 'contacted'::text, 'meeting'::text, 'proposal'::text, 'won'::text, 'lost'::text])))
+);
+CREATE TABLE crm_interaction (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    contact_id uuid NOT NULL,
+    project_id uuid NOT NULL,
+    kind text DEFAULT 'meeting'::text NOT NULL,
+    title text NOT NULL,
+    summary text,
+    occurred_at timestamp with time zone DEFAULT now() NOT NULL,
+    meeting_id uuid,
+    task_id uuid,
+    actor_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT crm_interaction_kind CHECK ((kind = ANY (ARRAY['meeting'::text, 'call'::text, 'email'::text, 'note'::text])))
+);

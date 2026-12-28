@@ -238,7 +238,7 @@ impl Around {
     }
 }
 
-/// Bring the search document and the links of a written issue or comment up to date.
+/// Bring the search document and the links of a written issue, comment or contact up to date.
 pub(crate) async fn refresh(
     tx: &mut Tx<'_>,
     origin: Origin,
@@ -368,7 +368,7 @@ async fn strands(
 ) -> Result<HashMap<Id, Strand>, ErrorCode> {
     let rows = sqlx::query(
         "WITH n AS MATERIALIZED (SELECT id,canonical_ref FROM memory_entities WHERE workspace_id=$1
-             AND kind IN ('page','issue','comment','project') AND object_id=ANY($2)),
+             AND kind IN ('page','issue','comment','project','contact') AND object_id=ANY($2)),
          near AS (SELECT id FROM memory_edges WHERE workspace_id=$1 AND from_id IN (SELECT id FROM n)
              UNION SELECT id FROM memory_edges WHERE workspace_id=$1 AND to_id IN (SELECT id FROM n)
              UNION SELECT id FROM memory_edges WHERE $3 AND workspace_id=$1

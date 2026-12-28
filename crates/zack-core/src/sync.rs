@@ -5,7 +5,7 @@
 
 use crate::access::{
     Cursor, Viewer, accountable, canonical, concealed, concealed_among, db, json, object,
-    provenance, redact, resolve_many, unjson, visible, visible_facts,
+    provenance, redact, resolve_many, unjson, visible, visible_facts, withheld,
 };
 use crate::backlinks::{self, Around};
 use crate::{Call, Output, Tx, human_of, issue_visible};
@@ -1196,7 +1196,11 @@ pub(crate) async fn edge_audience(
          UNION SELECT ",
         human_of!("i.workspace_id", "i.creator_id"),
         " FROM issues i WHERE i.workspace_id=$1 AND i.scope='private' AND (i.id=ANY($5)
-             OR i.id IN (SELECT issue_id FROM comments WHERE workspace_id=$1 AND id=ANY($6)))"
+             OR i.id IN (SELECT issue_id FROM comments WHERE workspace_id=$1 AND id=ANY($6)))
+         UNION SELECT ",
+        human_of!("k.workspace_id", "k.creator_id"),
+        " FROM contacts k WHERE k.workspace_id=$1 AND k.scope='private' AND (k.id=ANY($7)
+             OR k.id IN (SELECT contact_id FROM contact_notes WHERE workspace_id=$1 AND id=ANY($8)))"
     ))
     .bind(workspace)
     .bind(edge)
@@ -1204,6 +1208,8 @@ pub(crate) async fn edge_audience(
     .bind(of("fact"))
     .bind(of("issue"))
     .bind(of("comment"))
+    .bind(of("contact"))
+    .bind(of("contact_note"))
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
@@ -1229,6 +1235,8 @@ const KINDS: &[(&str, &str)] = &[
     ("issue_relation", "issue_relations"),
     ("comment", "comments"),
     ("pr_link", "pr_links"),
+    ("contact", "contacts"),
+    ("contact_note", "contact_notes"),
     ("proposal", "proposals"),
     ("request", "requests"),
     ("page", "pages"),
@@ -1296,6 +1304,8 @@ async fn rows(
         "saved_view" => each!(crate::projects::views(tx, viewer, ids).await?, View),
         "issue" => each!(crate::issues::issues(tx, viewer, ids).await?, Issue),
         "comment" => each!(crate::issues::comments(tx, viewer, ids).await?, Comment),
+        "contact" => each!(crate::contacts::contacts(tx, viewer, ids).await?, Contact),
+        "contact_note" => each!(crate::contacts::notes(tx, viewer, ids).await?, ContactNote),
         "issue_relation" => {
             for (id, edge) in crate::issues::relations(tx, viewer, ids).await? {
                 push(id, Rev::from(1), PublicDto::Edge(Box::new(edge)));
@@ -1725,6 +1735,16 @@ async fn versions(
             Comment,
             |c: &Comment| own(c.id)
         ),
+        "contact" => each!(
+            crate::contacts::stored(tx, workspace, ids).await?,
+            Contact,
+            |c: &Contact| own(c.id)
+        ),
+        "contact_note" => each!(
+            crate::contacts::stored_notes(tx, workspace, ids).await?,
+            ContactNote,
+            |n: &ContactNote| own(n.id)
+        ),
         "fact" => each!(facts(tx, workspace, ids).await?, Fact, |f: &Fact| own(f.id)),
         "memory_edge" => each!(
             edges(tx, workspace, ids, None).await?,
@@ -1855,29 +1875,21 @@ async fn versioned(
         return Ok(None);
     }
     for source in &version.rests_on {
-        if concealed(tx, viewer, source).await? {
+        let closed = match source {
+            // The record itself or what it belongs to. Archived is a state that its reader has to hear
+            // of. A fact and an edge are taken from other texts, and those have to be open.
+            Ref::Object { kind: of, id } if !matches!(&*kind, "fact" | "memory_edge") => {
+                withheld(tx, viewer, of, *id).await?
+            }
+            _ => concealed(tx, viewer, source).await?,
+        };
+        if closed {
             return Ok(None);
         }
     }
     let mut data = decode_replica_data(&kind, version.data)?;
     match &mut data {
-        PublicDto::View(_) => {
-            let withdrawn: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT FROM saved_views WHERE workspace_id=$1 AND id=$2
-                   AND NOT (visibility='workspace' OR owner_id=$3 OR ($5 AND owner_id=$4)))",
-            )
-            .bind(viewer.workspace)
-            .bind(id)
-            .bind(viewer.actor)
-            .bind(viewer.owner)
-            .bind(viewer.delegated)
-            .fetch_one(&mut **tx)
-            .await
-            .map_err(db)?;
-            if withdrawn {
-                return Ok(None);
-            }
-        }
+        PublicDto::View(_) if withheld(tx, viewer, &kind, id).await? => return Ok(None),
         // These are never archived, and who takes part in them changes.
         PublicDto::Collection(_) | PublicDto::Proposal(_) | PublicDto::Request(_)
             if !visible(tx, viewer, &kind, id).await? =>
@@ -1890,6 +1902,14 @@ async fn versioned(
             **r = crate::requests::versioned(tx, viewer, (**r).clone(), read).await?;
         }
         PublicDto::Comment(c) => redact(tx, viewer, &mut c.evidence).await?,
+        // The next step has its own rights, and they may have narrowed since.
+        PublicDto::Contact(c) => {
+            if let Some(next) = c.next
+                && concealed(tx, viewer, &object("issue", next)).await?
+            {
+                c.next = None;
+            }
+        }
         PublicDto::Fact(f) => {
             // A hidden successor stays unnamed. The end of validity is no secret.
             if let Some(next) = f.superseded_by
@@ -2438,8 +2458,9 @@ async fn everything(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<Vec<ReplicaRow>,
     let mut out = vec![];
     for (name, table) in KINDS {
         let archived = match *name {
-            // An archived project is still a project. Its rows carry the flag.
-            "issue_relation" | "project" => "",
+            // An archived project is still a project, and so is a contact. Their rows carry the flag.
+            // Removed notes stay out: this may be the first time that somebody sees the contact.
+            "issue_relation" | "project" | "contact" => "",
             _ => "AND archived_at IS NULL",
         };
         let ids: Vec<Id> = sqlx::query_scalar(&format!(
@@ -2610,6 +2631,11 @@ async fn in_project(
             "SELECT EXISTS(SELECT FROM milestones WHERE workspace_id=$1 AND id=$2 AND project_id=$3)"
         }
         "cycle" => "SELECT EXISTS(SELECT FROM cycles WHERE workspace_id=$1 AND id=$2 AND project_id=$3)",
+        "contact" => "SELECT EXISTS(SELECT FROM contacts WHERE workspace_id=$1 AND id=$2 AND project_id=$3)",
+        "contact_note" => {
+            "SELECT EXISTS(SELECT FROM contact_notes n JOIN contacts k ON k.workspace_id=n.workspace_id AND k.id=n.contact_id
+              WHERE n.workspace_id=$1 AND n.id=$2 AND k.project_id=$3)"
+        }
         _ => return Ok(false),
     };
     sqlx::query_scalar(sql)

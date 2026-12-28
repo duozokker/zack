@@ -213,12 +213,30 @@ pub fn progress_ring(t: &Tokens, done: usize, total: usize) -> El {
     }
     rune::canvas(shape).size(16.0, 16.0)
 }
+/// How far a contact is: a ring that fills up, then the two ways it ends.
+pub fn stage_mark(t: &Tokens, s: Stage) -> El {
+    let e = match s {
+        Stage::Won => ring(t, St::Done),
+        Stage::Lost => disc(t, t.idle, &icons::DISC_CROSS),
+        open => {
+            return progress_ring(t, open as usize, 3)
+                .role("image")
+                .label(s.name());
+        }
+    };
+    row()
+        .size(16.0, 16.0)
+        .items_center()
+        .justify_center()
+        .child(e.role("image").label(s.name()))
+}
 pub fn glyph(s: &State, g: &Glyph) -> Option<El> {
     let t = &s.t;
     Some(match g {
         Glyph::None => return None,
         Glyph::Icon(i) => ic(i, 16.0, t.ink3),
         Glyph::Ring(st) => ring(t, *st),
+        Glyph::Stage(x) => stage_mark(t, *x),
         Glyph::Prio(p) => prio(t, *p),
         Glyph::Badge(w) => badge(s, w),
         Glyph::Bead(b) => bead16(t, *b),
@@ -564,35 +582,38 @@ pub fn overlay(t: &Tokens, e: El) -> El {
 pub fn header(t: &Tokens, title: &str, tabs: Vec<(String, bool, Act)>, tools: Vec<El>) -> El {
     let mut e = head(t).child(txt(title, BOLD, t.ink).role("heading"));
     if !tabs.is_empty() {
-        e = e
-            .child(el().size(1.0, 16.0).ml(6.0).mr(2.0).fill(t.line2))
-            .child(
-                row()
-                    .gap(2.0)
-                    .min_w(0.0)
-                    .shrink()
-                    .clip_x()
-                    .py(4.0)
-                    .children(tabs.into_iter().map(|(l, active, act)| {
-                        let x = row().h(26.0).px(9.0).items_center().radius(6.0);
-                        let x = if active {
-                            x.fill(t.selected)
-                        } else {
-                            x.hover_fill(t.hover)
-                        };
-                        let c = if active { t.ink } else { t.ink3 };
-                        focusable(
-                            x.child(txt(&l, MEDIUM, c))
-                                .role("tab")
-                                .checked(active)
-                                .label(l)
-                                .on_press(on(act)),
-                            t,
-                        )
-                    })),
-            );
+        e = e.children(tab_strip(t, tabs));
     }
     e.child(gap()).children(tools)
+}
+/// The divider and the tabs of a header.
+pub fn tab_strip(t: &Tokens, tabs: Vec<(String, bool, Act)>) -> [El; 2] {
+    [
+        el().size(1.0, 16.0).ml(6.0).mr(2.0).fill(t.line2),
+        row()
+            .gap(2.0)
+            .min_w(0.0)
+            .shrink()
+            .clip_x()
+            .py(4.0)
+            .children(tabs.into_iter().map(|(l, active, act)| {
+                let x = row().h(26.0).px(9.0).items_center().radius(6.0);
+                let x = if active {
+                    x.fill(t.selected)
+                } else {
+                    x.hover_fill(t.hover)
+                };
+                let c = if active { t.ink } else { t.ink3 };
+                focusable(
+                    x.child(txt(&l, MEDIUM, c))
+                        .role("tab")
+                        .checked(active)
+                        .label(l)
+                        .on_press(on(act)),
+                    t,
+                )
+            })),
+    ]
 }
 pub fn head(t: &Tokens) -> El {
     row()

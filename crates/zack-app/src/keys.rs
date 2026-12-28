@@ -1,5 +1,6 @@
 //! Keyboard. Every shortcut ends in the same [`Act`] a click would send, and lands in the next frame.
 use crate::model::*;
+use crate::state::contacts::ContactAct;
 use crate::state::*;
 use crate::theme::{Accent, Theme};
 use rune::{Key, KeyEvent, Tx};
@@ -135,6 +136,8 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
                 Act::Team
             } else if s.open.is_some() {
                 Act::Close
+            } else if s.on_contacts() && s.contacts.open.is_some() {
+                Act::Contact(ContactAct::Close)
             } else if !s.sel.is_empty() {
                 Act::Unselect
             } else if s.proj.is_some() {
@@ -148,6 +151,9 @@ pub fn capture(s: &mut State, e: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if s.screen == Screen::Inbox && s.open.is_none() {
         return inbox(s, &k, tx);
+    }
+    if s.on_contacts() && s.open.is_none() {
+        return contacts(s, &k, tx);
     }
     if s.is_list() {
         return list(s, &k, e.mods.shift, tx);
@@ -303,6 +309,63 @@ fn inbox(s: &mut State, k: &K, tx: &mut Tx) -> bool {
             None => false,
         },
     }
+}
+
+/// The same keys as in an issue list, as far as they mean something here.
+fn contacts(s: &mut State, k: &K, tx: &mut Tx) -> bool {
+    let mut go = |s: &mut State, a: ContactAct| {
+        s.pointer = false;
+        tx.instant();
+        s.run(Act::Contact(a), tx);
+        true
+    };
+    match k {
+        K::Char("v" | "V") => return go(s, ContactAct::Board(!s.contacts.board)),
+        K::Char("n" | "N") => return go(s, ContactAct::Start),
+        _ => {}
+    }
+    let cur = s.contacts.cur.clone();
+    let to = if step(k) != 0 {
+        let order = s.contact_order();
+        let at = order.iter().position(|x| *x == cur);
+        let next = at.map_or(0, |n| n as i32 + step(k));
+        usize::try_from(next)
+            .ok()
+            .and_then(|n| order.get(n).cloned())
+    } else if s.contacts.board && matches!(k, K::Left | K::Right) {
+        let lists = s.stage_lists();
+        let at = lists.iter().position(|l| l.iter().any(|c| c.id == cur));
+        let folded = |n: &usize| *n == 4 && s.contacts.fold.contains(&Stage::Lost);
+        let first = |n: usize| (!folded(&n)).then(|| lists[n].first()).flatten();
+        let at = at.unwrap_or(0);
+        if matches!(k, K::Right) {
+            (at + 1..lists.len()).find_map(first)
+        } else {
+            (0..at).rev().find_map(first)
+        }
+        .map(|c| c.id.clone())
+    } else if s.db.contact(&cur).is_some() {
+        return match k {
+            K::Enter => go(s, ContactAct::Open(cur)),
+            K::Char("s" | "S") => go(s, ContactAct::StageMenu(cur)),
+            K::Char("a" | "A") => go(s, ContactAct::OwnerMenu(cur)),
+            _ => false,
+        };
+    } else {
+        return false;
+    };
+    if let Some(id) = to {
+        let row = format!("contact-{id}");
+        if s.contacts.open.is_some() {
+            go(s, ContactAct::Open(id));
+        } else {
+            s.pointer = false;
+            s.contacts.cur = id;
+            tx.instant();
+        }
+        tx.scroll_into_view(row);
+    }
+    true
 }
 
 fn list(s: &mut State, k: &K, shift: bool, tx: &mut Tx) -> bool {
