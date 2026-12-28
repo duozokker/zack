@@ -228,6 +228,17 @@ pub fn word(s: Stored) -> &'static str {
         Stored::Canceled => "Canceled",
     }
 }
+/// New work arrives in triage, which is backlog to everybody who looks at it.
+fn same(a: Stored, b: Stored) -> bool {
+    let shown = |s| {
+        if s == Stored::Triage {
+            Stored::Backlog
+        } else {
+            s
+        }
+    };
+    shown(a) == shown(b)
+}
 fn closed(s: Stored) -> bool {
     matches!(s, Stored::Done | Stored::Canceled)
 }
@@ -238,7 +249,7 @@ const WARN: i32 = 3;
 const SHOWN: usize = 50;
 
 /// "Z-12", or "3 issues".
-fn what(ids: &[String]) -> String {
+pub fn what(ids: &[String]) -> String {
     match ids {
         [one] => one.clone(),
         many => format!("{} issues", many.len()),
@@ -672,7 +683,7 @@ impl State {
                 .map(|(to, why)| {
                     let act = Do::Status(ids.clone(), to);
                     let mut c = Choice::new(to.wire(), Mark::Status(to), word(to), act)
-                        .on(all(&|i| word(i.stored) == word(to)));
+                        .on(all(&|i| same(i.stored, to)));
                     c.line = to == Stored::Canceled;
                     match why {
                         Some(why) => c.off(why),
@@ -865,7 +876,9 @@ impl State {
             let due = self.due_on(day);
             Choice::new(id, Mark::Icon("calendar"), text, act)
                 .note(note.to_string())
-                .on(list.iter().all(|i| i.due.as_ref() == Some(&due)))
+                .on(list
+                    .iter()
+                    .all(|i| i.due.as_ref().is_some_and(|d| d.day == due.day)))
         };
         if !find.is_empty() {
             let Some(found) = when::find(find, today) else {
@@ -1143,7 +1156,7 @@ impl State {
         if ids.iter().all(|i| self.db.issue(i).is_none_or(|i| i.draft)) {
             return self.say("Approve the draft first", ToastAct::None);
         }
-        let ids = self.those(ids, |i| word(i.stored) != word(to));
+        let ids = self.those(ids, |i| !same(i.stored, to));
         let (held, ids): (Vec<String>, Vec<String>) = ids
             .into_iter()
             .partition(|i| to == Stored::InProgress && !self.db.blockers(i).is_empty());
@@ -1213,7 +1226,9 @@ impl State {
 
     fn set_due(&mut self, ids: Vec<String>, day: Option<NaiveDate>) {
         let due = day.map(|d| self.due_on(d));
-        let ids = self.those(ids, |i| i.due != due);
+        let ids = self.those(ids, |i| {
+            i.due.as_ref().map(|d| d.day) != due.as_ref().map(|d| d.day)
+        });
         if ids.is_empty() {
             return;
         }
