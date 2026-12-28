@@ -92,8 +92,8 @@ OpSpec = {name:str,kind:Kind,input_schema:JSONSchema,output_schema:JSONSchema,gr
 Hit = {source:VersionedRef,title:str,excerpt:str,source_ref?:Ref,rrf:number,at:Time}
 Event = {id:Id,seq:Seq,actor:Id,op:str,subjects:Ref[],at:Time,changes:Change[],undoable:bool,inverse_of?:Id}
 Change = {subject:Ref,field:str,before?:JSON,after?:JSON}
-Card = Row + {kind:proposal|approval|question|handoff|takeover|key|decay,subject:Ref,
-  requester:Id,recipient:Id,summary:str,changes:Change[],target?:Target,expires_at?:Time,url:str}
+Card = Row + {kind:proposal|approval|question|handoff|takeover|key|decay|review,subject:Ref,
+  requester:Id,recipient:Id,summary:str,changes:Change[],target?:Target,expires_at?:Time,waiting?:uint,url:str}
 Proof = {note:str,source_ref:Ref,quote?:str}
 Tier = firma | produkt | beratung
 Side = sales | produkt
@@ -109,13 +109,14 @@ ProjectDetail = Project + {milestones:Milestone[],cycles:Cycle[]}
 Status = triage | backlog | todo | in_progress | in_review | done | canceled
 Priority = urgent | high | medium | low | none
 Filter = {project?:Id,assignee?:Id,parent?:Id,labels?:Id[],status?:Status[],priority?:Priority[],
-  milestone?:Id,cycle?:Id,scope?:Scope,side?:Side}
+  milestone?:Id,cycle?:Id,scope?:Scope,side?:Side,ready?:bool}
 Stand = {goal:str,done:str,next:str,where:str,open:str}
 Fields = {title:str,body?:str,project?:Id,side?:Side,priority?:Priority,assignee?:Id,parent?:Id,
   labels?:Id[],milestone?:Id,cycle?:Id,scope?:Scope,stand?:Stand,due_on?:Date,planned_on?:Date}
 Patch = partial Fields + {renew_backlog?:bool}
 Mode = draft | commit
-Issue = Row + Fields + {number:uint,status:Status,creator:Id,expires_at?:Time,updated_at:Time}
+Issue = Row + Fields + {number:uint,status:Status,creator:Id,expires_at?:Time,updated_at:Time,
+  blocked?:true,ready?:true}
 Relation = blocks | relates | duplicate
 Edge = {from:Id,to:Id,relation:Relation,removed:bool}
 Comment = Row + {issue:Id,author:Id,body:str,evidence?:Proof,at:Time}
@@ -215,6 +216,16 @@ The owner restricts an agent with an explicit `false` in its policy: `commit` fo
 - `proof.by` says whose word the evidence is. `pull_request`: GitHub reported the linked pull request as merged. `person`: a person moved the issue to where it is, or wrote the cited comment or answer on this issue. `agent`: anything else.
 - A second open proposal of the same author with the same op, source, title and base revision answers `invalid_transition` and names the first one. A change without a title counts as the same if the whole patch is.
 - Canceling signals `outcome` to the creator, the assignee and the people behind them.
+
+## Ready, blocked and finished
+
+- `ready`: status `todo`, not archived, project not archived, no open blocker, no open child. `issue.list` filters by the same rule. Open means neither `done` nor `canceled` nor archived.
+- `blocked`: at least one open issue blocks this one. Both flags count issues the caller may not see. Nothing names those.
+- A blocked issue cannot move to `in_progress`, also not through undo. The answer is `invalid_transition`.
+- An issue that moves to `in_review` is a `review` card for one person: whoever is behind its creator, else the project lead, else whoever is behind the assignee. A person who is disabled is skipped. A private issue is a card for the first one only. Issues that were in review before this rule have no card until their next move there.
+- A `review` card has the current `stand`, the `proof` as in `issue.get` and one `pr` per pull request in `changes`. To accept, move the issue to `done`. To send it back, comment what is missing, then move it to `todo`. That ends its proof.
+- `inbox.list` starts with the cards that hold up the most. `waiting` counts the open issues behind the issue of a card, over any number of steps.
+- The answer to a `request.ask` with an `issue` is also a comment on that issue, below the quoted question. Whoever reads the issue reads it. If the issue was private when the question was asked, the comment is only written while it still is.
 
 ## Errors
 

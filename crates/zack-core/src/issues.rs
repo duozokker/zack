@@ -35,8 +35,8 @@ fn issue(row: &PgRow) -> Result<Issue, ErrorCode> {
         creator: row.get("creator_id"),
         expires_at: row.get("expires_at"),
         updated_at: row.get("updated_at"),
-        blocked: Some(true).filter(|_| row.get("blocked")),
-        ready: Some(true).filter(|_| row.get("ready")),
+        blocked: row.get::<bool, _>("blocked").then_some(true),
+        ready: row.get::<bool, _>("ready").then_some(true),
     })
 }
 macro_rules! issue_columns {

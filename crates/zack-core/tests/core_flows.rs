@@ -8,6 +8,9 @@ use zack_core::{Core, Envelope, Output, Principal, access::PRIVATE_SCOPE, auth, 
 use zack_proto::{ErrorCode::*, *};
 use zack_vault::VaultRoot;
 
+#[path = "core_flows/ready.rs"]
+mod ready;
+
 const ROOT: [u8; 32] = [7; 32];
 
 fn url() -> String {
