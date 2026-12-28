@@ -347,8 +347,8 @@ fn a_change_taken_back_offers_no_undo() {
 #[test]
 fn an_answer_about_one_issue_never_shows_on_another() {
     let mut s = State::mock();
-    for n in 0..2 {
-        s.db.issues[n].remote = Some(Remote {
+    for (n, issue) in s.db.issues.iter_mut().take(2).enumerate() {
+        issue.remote = Some(Remote {
             id: id(10 + n as u128).to_string(),
             rev: "1".into(),
         });

@@ -555,7 +555,13 @@ impl State {
         if key == self.history.draft {
             return;
         }
-        // A comment the server refused is kept with its write, not a second time here.
+        // A comment the server refused is kept with its write, not a second time here. What was
+        // changed in it goes back there first, also when the issue only closed.
+        if let Some(edited) = self.editing_comment.take()
+            && let Some(p) = self.refused_comments.iter_mut().find(|p| p.key == edited)
+        {
+            p.input["body"] = json!(self.comment.text);
+        }
         let text = self.comment.text.as_str();
         if self
             .refused_comments
