@@ -92,6 +92,9 @@ class CardSnapshot:
     claims_working: bool
     has_any_receipt: bool
     receipt_evidence: list[str] = field(default_factory=list)
+    receipts_for_req: list[dict[str, Any]] = field(default_factory=list)
+    has_fallback_receipt: bool = False
+    late_at: str | None = None
 
 
 @dataclass
@@ -105,8 +108,10 @@ class StoryExpectation:
     forbidden_ping_marks: tuple[str, ...] = ()
     require_ask_history: bool = True
     require_card_receipt: bool = True
-    allow_withdrawn_zero_wakes: bool = False
     forbid_working_receipt: bool = False
+    forbid_any_receipt: bool = False
+    require_open_session_card: bool = False
+    expected_why: str | None = None
     expected_session_id: str | None = None
 
 
@@ -263,10 +268,10 @@ def _extract_receipt_signals(
                 if isinstance(rec, dict) and (rec.get("request") == req_id or rec.get("request_id") == req_id):
                     has_any_receipt = True
                     rec_state = str(rec.get("state") or rec.get("status") or "").lower()
-                    if rec.get("working_at") or rec_state in ("working", "taken"):
+                    if (rec.get("working_at") or rec_state in ("working", "taken")) and not rec.get("fallback"):
                         claims_working = True
                     evidence.append(
-                        f"session.receipt:{rec_state}:working_at={bool(rec.get('working_at'))}:client={rec.get('client')}"
+                        f"session.receipt:{rec_state}:working_at={bool(rec.get('working_at'))}:fallback={bool(rec.get('fallback'))}:client={rec.get('client')}"
                     )
             continue
         sess_text = json.dumps(sess)
@@ -592,11 +597,15 @@ class DayHarness:
                 cmd, stdin=subprocess.DEVNULL, stdout=lf, stderr=lf, env=env, cwd=home
             )
         link = None
+        typed_code = ""
         for _ in range(200):
             text = connect_log.read_text("utf-8", "replace")
             m = re.search(r"Open http://127\.0\.0\.1:\d+(/connect/\S+)\n", text)
             if m:
                 link = m.group(1)
+                cm = re.search(r"(?m)^Code (\S+)\s*$", text)
+                if cm:
+                    typed_code = cm.group(1)
                 break
             if proc.poll() is not None:
                 break
@@ -607,14 +616,45 @@ class DayHarness:
 
         _, _, page = self.owner_browser("GET", link)
         csrf = _hidden_input(page, "csrf")
-        form_body = urllib.parse.urlencode({"csrf": csrf, "action": "approve"})
-        st, _, _ = self.owner_browser(
+        page_text = page.decode("utf-8", "replace")
+        form_fields: dict[str, str] = {"csrf": csrf, "action": "approve"}
+        if 'name="code"' in page_text:
+            # Wait briefly in case `Code ...` flushes right after `Open ...`.
+            for _ in range(40):
+                cm = re.search(r"(?m)^Code (\S+)\s*$", connect_log.read_text("utf-8", "replace"))
+                if cm:
+                    typed_code = cm.group(1)
+                    break
+                time.sleep(0.05)
+            form_fields["code"] = typed_code
+        form_body = urllib.parse.urlencode(form_fields)
+        st, _, approve_body = self.owner_browser(
             "POST", link, form_body, content_type="application/x-www-form-urlencoded"
         )
+        approve_text = approve_body.decode("utf-8", "replace")
+        if st == 200:
+            back = re.search(r'href="(http://127\.0\.0\.1:\d+/zack\?[^"]+)"', approve_text)
+            if not back:
+                proc.kill()
+                raise HarnessError(f"zack connect ({name}) approval page had no loopback link (HTTP 200)")
+            to = urllib.parse.urlsplit(html.unescape(back.group(1)))
+            cb = http.client.HTTPConnection("127.0.0.1", to.port, timeout=20)
+            try:
+                cb.request("GET", f"{to.path}?{to.query}")
+                cb_resp = cb.getresponse()
+                cb_resp.read()
+                if cb_resp.status not in (200, 302, 303):
+                    proc.kill()
+                    raise HarnessError(f"zack connect ({name}) loopback callback failed: HTTP {cb_resp.status}")
+            finally:
+                cb.close()
+        elif st != 303:
+            proc.kill()
+            raise HarnessError(f"zack connect ({name}) approval failed: HTTP {st}")
         rc = proc.wait(timeout=30)
         out_text = connect_log.read_text("utf-8", "replace")
-        if st != 303 or rc != 0:
-            raise HarnessError(f"zack connect ({name}) failed (HTTP {st}, rc {rc}):\n{out_text}")
+        if rc != 0:
+            raise HarnessError(f"zack connect ({name}) exited {rc}:\n{out_text}")
 
         profiles = list((zack_home / "profiles").glob("*/profile.json"))
         if len(profiles) != 1:
@@ -709,17 +749,20 @@ class DayHarness:
             url = req_json["url"]
         elif inbox_card and isinstance(inbox_card.get("url"), str):
             url = inbox_card["url"]
+        else:
+            url = f"/requests/{req_id}"
         if url:
             st, _, raw = self.owner_browser("GET", url)
             html_status = st
             html_text = raw.decode("utf-8", "replace")
 
         dir_res = self.owner_op("directory", {"actor": actor_id})
-        sessions: list[dict[str, Any]] = []
+        dir_sessions: list[dict[str, Any]] = []
         if dir_res.get("items"):
-            sessions = list(dir_res["items"][0].get("sessions") or [])
+            dir_sessions = list(dir_res["items"][0].get("sessions") or [])
 
         # Also inspect /api/v1/sync for agent_session rows (how the desktop app reads receipts).
+        sync_sessions: list[dict[str, Any]] = []
         cursor: str | None = None
         for _ in range(20):
             sync_path = "/api/v1/sync?since=0&limit=500" + (
@@ -731,10 +774,18 @@ class DayHarness:
             page = json.loads(raw_sync)
             for row in page.get("objects") or []:
                 if isinstance(row, dict) and row.get("kind") == "agent_session" and isinstance(row.get("data"), dict):
-                    sessions.append(row["data"])
+                    sync_sessions.append(row["data"])
             if not page.get("more") or not page.get("cursor"):
                 break
             cursor = str(page["cursor"])
+
+        sessions = [*dir_sessions, *sync_sessions]
+        receipts_for_req: list[dict[str, Any]] = []
+        for sess in sync_sessions:
+            for rec in sess.get("receipts") or []:
+                if isinstance(rec, dict) and (rec.get("request") == req_id or rec.get("request_id") == req_id):
+                    receipts_for_req.append(rec)
+        has_fallback_receipt = any(bool(r.get("fallback")) for r in receipts_for_req)
 
         claims_working, has_any_receipt, evidence = _extract_receipt_signals(
             req_id, req_json, inbox_card, html_text, sessions
@@ -742,6 +793,7 @@ class DayHarness:
         outcome_text = None
         if req_json and isinstance(req_json.get("outcome"), dict):
             outcome_text = req_json["outcome"].get("text")
+        late_at = req_json.get("late_at") if isinstance(req_json, dict) else None
 
         return CardSnapshot(
             request_id=req_id,
@@ -756,6 +808,9 @@ class DayHarness:
             claims_working=claims_working,
             has_any_receipt=has_any_receipt,
             receipt_evidence=evidence,
+            receipts_for_req=receipts_for_req,
+            has_fallback_receipt=has_fallback_receipt,
+            late_at=late_at,
         )
 
     def answer_request(self, req_id: str, expected_rev: str, text: str) -> dict[str, Any]:
@@ -850,11 +905,16 @@ def evaluate_story(
         or expect.expected_answer in all_answers
     )
 
-    # 4. False "working again" check.
+    # 4. False "working again" / forbidden receipt check.
     if expect.forbid_working_receipt and card.claims_working:
         fail(
             "false_working",
             f"card/session falsely claims working again ({card.receipt_evidence}) when request should not be working",
+        )
+    elif expect.forbid_any_receipt and (card.has_any_receipt or card.receipts_for_req):
+        fail(
+            "false_working",
+            f"card/session published receipt ({card.receipt_evidence}) when none should exist",
         )
     elif card.claims_working and (not right_session_woken or not answer_delivered):
         fail(
@@ -864,23 +924,44 @@ def evaluate_story(
         )
 
     # 5. Lost answer / missing wake check.
-    if expect.allow_withdrawn_zero_wakes:
-        # Withdrawn: either 0 wakes (clean silence), or 1 wake that observes withdrawn state and no phantom answer.
-        if len(good_machine_wakes) == 1 and "withdrawn" not in all_states and all_answers:
-            fail("lost_answer", f"withdrawn request woke with unexpected answers={all_answers} states={all_states}")
-    else:
-        if len(good_machine_wakes) < expect.expected_wakes:
-            fail(
-                "lost_answer",
-                f"expected {expect.expected_wakes} wake(s) on {expect.expected_machine}, saw {len(good_machine_wakes)}",
-            )
-        elif expect.expected_answer and expect.expected_answer not in all_answers:
-            fail(
-                "lost_answer",
-                f"session woke {len(good_machine_wakes)} time(s) but never received expected answer {expect.expected_answer} (saw {all_answers})",
-            )
+    if len(good_machine_wakes) < expect.expected_wakes:
+        fail(
+            "lost_answer",
+            f"expected {expect.expected_wakes} wake(s) on {expect.expected_machine}, saw {len(good_machine_wakes)}",
+        )
+    elif expect.expected_answer and expect.expected_answer not in all_answers:
+        fail(
+            "lost_answer",
+            f"session woke {len(good_machine_wakes)} time(s) but never received expected answer {expect.expected_answer} (saw {all_answers})",
+        )
 
-    # 6. Positive card receipt check (only when the session actually continued).
+    # 6. Honest open-session hand-over card check (must be exactly one open_session receipt).
+    if expect.require_open_session_card:
+        open_recs = [
+            r for r in card.receipts_for_req
+            if str(r.get("state") or "").lower() == "open_session"
+        ]
+        if len(card.receipts_for_req) > 1:
+            fail(
+                "duplicate_start",
+                f"expected exactly 1 open_session card receipt, saw {len(card.receipts_for_req)}: {card.receipts_for_req}",
+            )
+        elif len(open_recs) != 1:
+            fail(
+                "missing_card_receipt",
+                f"expected 1 open_session card receipt, saw {card.receipts_for_req}",
+            )
+        else:
+            rec = open_recs[0]
+            if rec.get("working_at"):
+                fail("false_working", f"open_session card has unexpected working_at: {rec}")
+            elif expect.expected_why and rec.get("why") != expect.expected_why:
+                fail(
+                    "missing_card_receipt",
+                    f"expected open_session why={expect.expected_why!r}, got {rec.get('why')!r}",
+                )
+
+    # 7. Positive card receipt check (only when the session actually continued).
     if expect.require_card_receipt and right_session_woken and answer_delivered and not card.has_any_receipt:
         fail(
             "missing_card_receipt",
@@ -898,6 +979,8 @@ def evaluate_story(
         "card_state": card.request_state,
         "card_claims_working": card.claims_working,
         "card_has_receipt": card.has_any_receipt,
+        "card_receipt_count": len(card.receipts_for_req),
+        "card_has_fallback_receipt": card.has_fallback_receipt,
         "card_receipt_evidence": card.receipt_evidence[:5],
     }
     if passed:

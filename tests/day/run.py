@@ -27,6 +27,7 @@ from selftest import run_selftests
 from stories import (
     ADDED_STORY_IDS,
     ALL_STORY_IDS,
+    STORY_CLIENT,
     story_a_claude,
     story_a_codex,
     story_a_hosted,
@@ -38,11 +39,14 @@ from stories import (
     story_e_after,
     story_e_before,
     story_e_during,
+    story_e_handover_kill,
     story_f_two_agents,
+    story_f_two_answers,
     story_g_offline,
     story_h_changed,
     story_h_withdrawn,
     story_i_second_machine,
+    story_j_late_answer,
 )
 
 
@@ -96,7 +100,8 @@ def main() -> int:
     ap.add_argument("--migrations-dir", default=None, help="Directory holding SQL migrations (default: <repo>/migrations)")
     ap.add_argument("--client-bin-dir", default=None, help="Directory holding pinned claude, codex, opencode binaries")
     ap.add_argument("--work-dir", default=None, help="Scratch directory (must not be under /tmp for Codex)")
-    ap.add_argument("--stories", default="added", help="Story set: 'added' (cases beside #46), 'all' (full A-I), 'none', or comma-separated IDs")
+    ap.add_argument("--stories", default="all", help="Story set: 'all' (full A-J), 'added' (cases beside #46), 'none', or comma-separated IDs")
+    ap.add_argument("--client", default="all", choices=("all", "claude", "codex", "opencode"), help="Run only stories for this client")
     ap.add_argument("--skip-selftest", action="store_true", help="Skip the stand-in self-check")
     ap.add_argument("--strict", action="store_true", help="Ignore xfail.json (every story must pass)")
     ap.add_argument("--xfail-file", default=str(HERE / "xfail.json"))
@@ -132,6 +137,9 @@ def main() -> int:
         if unknown:
             print(f"Unknown story id(s): {unknown}. Valid: {list(ALL_STORY_IDS)}", file=sys.stderr)
             return 2
+
+    if args.client != "all":
+        selected = [s for s in selected if STORY_CLIENT.get(s) == args.client]
 
     xfail_map = {} if args.strict else _load_xfail(pathlib.Path(args.xfail_file))
 
@@ -177,11 +185,14 @@ def main() -> int:
             "E-before": lambda: story_e_before(harness, m1, m2, args.wake_timeout, args.settle),
             "E-during": lambda: story_e_during(harness, m1, m2, args.wake_timeout, args.settle),
             "E-after": lambda: story_e_after(harness, m1, m2, args.wake_timeout, args.settle),
+            "E-handover-kill": lambda: story_e_handover_kill(harness, m1, m2, args.wake_timeout, args.settle),
             "F-two-agents": lambda: story_f_two_agents(harness, m1, m2, args.wake_timeout, args.settle),
+            "F-two-answers": lambda: story_f_two_answers(harness, m1, m2, args.wake_timeout, args.settle),
             "G-offline": lambda: story_g_offline(harness, m1, m2, args.wake_timeout, args.settle),
             "H-withdrawn": lambda: story_h_withdrawn(harness, m1, m2, args.wake_timeout, args.settle),
             "H-changed": lambda: story_h_changed(harness, m1, m2, args.wake_timeout, args.settle),
             "I-second-machine": lambda: story_i_second_machine(harness, m1s, m2s, args.wake_timeout, args.settle),
+            "J-late-answer": lambda: story_j_late_answer(harness, m1, m2, args.wake_timeout, args.settle),
         }
 
         for sid in selected:

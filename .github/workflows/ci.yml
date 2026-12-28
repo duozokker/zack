@@ -222,10 +222,47 @@ jobs:
         if: matrix.client == 'codex'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: An answer goes to the session that asked, once
-        run: python3 -I scripts/day-test/run.py --keep
+        timeout-minutes: 10
         env:
           DAY_TEST_SKIP: ${{ matrix.others }}
+          PG_PORT: ${{ job.services.db.ports['5432'] }}
           DATABASE_URL: postgres://zack:zack@127.0.0.1:${{ job.services.db.ports['5432'] }}/zack_v2
+          DAY_TEST_CLIENT: ${{ matrix.client }}
+        run: |
+          set -euo pipefail
+          PGPASSWORD=zack psql -h 127.0.0.1 -p "$PG_PORT" -U zack -d postgres \
+            -c "CREATE DATABASE zack_day_test;"
+          selftest_flag="--skip-selftest"
+          if [ "$DAY_TEST_CLIENT" = "codex" ]; then
+            selftest_flag=""
+          fi
+          python3 -I scripts/day-test/run.py --keep \
+            > "$RUNNER_TEMP/day-scripts.log" 2>&1 &
+          p1=$!
+          DATABASE_URL="postgres://zack:zack@127.0.0.1:${PG_PORT}/zack_day_test" \
+            python3 -I tests/day/run.py \
+              --strict \
+              --stories all \
+              --client "$DAY_TEST_CLIENT" \
+              $selftest_flag \
+              --zack-bin-dir target/debug \
+              --work-dir "$RUNNER_TEMP/zd" \
+              --wake-timeout 25 \
+              --settle 2.5 \
+              --json-out "$RUNNER_TEMP/day-test-${DAY_TEST_CLIENT}.json" \
+              --report-md "$RUNNER_TEMP/day-test-${DAY_TEST_CLIENT}.md" \
+            > "$RUNNER_TEMP/day-stories.log" 2>&1 &
+          p2=$!
+          rc1=0; wait "$p1" || rc1=$?
+          rc2=0; wait "$p2" || rc2=$?
+          echo "=== scripts/day-test/run.py (rc=$rc1) ==="
+          cat "$RUNNER_TEMP/day-scripts.log"
+          echo "=== tests/day/run.py (rc=$rc2) ==="
+          cat "$RUNNER_TEMP/day-stories.log"
+          if [ -f "$RUNNER_TEMP/day-test-${DAY_TEST_CLIENT}.md" ]; then
+            cat "$RUNNER_TEMP/day-test-${DAY_TEST_CLIENT}.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ]
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -236,6 +273,7 @@ jobs:
             /tmp/zack-day-*/*.screen
             /tmp/zack-day-*/*.touched
             /tmp/zack-day-*/lab/.operator/server.log
+            ${{ runner.temp }}/day-test-${{ matrix.client }}.json
           include-hidden-files: true
           if-no-files-found: ignore
 

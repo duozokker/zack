@@ -25,10 +25,12 @@ from typing import Any, Callable
 
 
 ASK_RE = re.compile(
-    r"\[DAY_ASK\s+req=([0-9a-fA-F-]+)\s+to=([0-9a-fA-F-]+)\s+mark=([A-Za-z0-9_.:-]+)\s+q=([^\]]+)\]"
+    r"\[DAY_ASK\s+req=([0-9a-fA-F-]+)\s+to=([0-9a-fA-F-]+)\s+mark=([A-Za-z0-9_.:-]+)(?:\s+issue=([0-9a-fA-F-]+))?(?:\s+deadline_sec=(\d+))?(?:\s+fallback=([^|\]]+))?\s+q=([^\]]+)\]"
 )
+READ_RE = re.compile(r"\[DAY_READ\s+req=([0-9a-fA-F-]+)\]")
 BUSY_RE = re.compile(r"\[DAY_BUSY\s+gate=([A-Za-z0-9_.:-]+)\]")
 PING_RE = re.compile(r"\[DAY_PING\s+mark=([A-Za-z0-9_.:-]+)\]")
+COALESCED_WAKE_RE = re.compile(r"Zack:\s*\d+\s+requests\s+changed", re.I)
 UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 ANS_RE = re.compile(r"ANS_[A-Za-z0-9_-]+")
 STATE_RE = re.compile(r'"state"\s*:\s*"(answered|withdrawn|revoked|expired|pending|fallback)"')
@@ -219,6 +221,7 @@ class TurnRecord:
     ping_marks_in_history: list[str]
     latest_text: str
     observed_answers: list[str]
+    latest_observed_answers: list[str]
     observed_states: list[str]
     referenced_reqs: list[str]
     tool_count: int
@@ -408,6 +411,7 @@ class FakeModelServer:
         ask_marks = list(dict.fromkeys(m.group(3) for m in ask_matches))
         ping_marks = list(dict.fromkeys(m.group(1) for m in PING_RE.finditer(full_text)))
         observed_answers = list(dict.fromkeys(ANS_RE.findall(full_text)))
+        latest_observed_answers = list(dict.fromkeys(ANS_RE.findall(latest_text)))
         observed_states = list(dict.fromkeys(STATE_RE.findall(full_text)))
         referenced_reqs = list(dict.fromkeys(UUID_RE.findall(latest_text)))
         session_header = (
@@ -426,6 +430,10 @@ class FakeModelServer:
         pending_ping = [
             m for m in PING_RE.finditer(full_text)
             if f"PING_OK mark={m.group(1)}" not in full_text
+        ]
+        pending_read = [
+            m for m in READ_RE.finditer(full_text)
+            if f"READ_OK req={m.group(1)}" not in full_text
         ]
         pending_ask = [
             m for m in ask_matches
@@ -454,6 +462,30 @@ class FakeModelServer:
             turn_kind = "ping"
             reply_text = f"PING_OK mark={mark}"
 
+        elif pending_read and latest["kind"] == "tool_result":
+            req_id = pending_read[-1].group(1)
+            turn_kind = "read_done"
+            st_str = ",".join(observed_states) if observed_states else "unknown"
+            reply_text = f"READ_OK req={req_id} states={st_str}"
+
+        elif pending_read:
+            req_id = pending_read[-1].group(1)
+            turn_kind = "read_start"
+            tool_info = _find_zack_tool(tools, "read", api_kind=api_kind, raw_tools=body.get("tools"))
+            if tool_info is not None:
+                ns, tname, mode = tool_info
+                if mode == "grouped":
+                    args = {"op": "request.list", "input": {"id": req_id}}
+                elif mode == "opencode_js":
+                    inner = {"op": "request.list", "input": {"id": req_id}}
+                    args = {"code": f"return await tools.zack.zack_request({json.dumps(inner)})"}
+                else:
+                    args = {"reads": [{"op": "request.list", "input": {"id": req_id}}]}
+                tool_call_spec = {"namespace": ns, "name": tname, "arguments": args}
+                emitted_tool = f"{tname}:request.list"
+            else:
+                reply_text = f"READ_OK req={req_id} states=no_tool"
+
         elif pending_ask and latest["kind"] == "tool_result":
             m = pending_ask[-1]
             req_id, mark = m.group(1), m.group(3)
@@ -462,25 +494,33 @@ class FakeModelServer:
 
         elif pending_ask:
             m = pending_ask[-1]
-            req_id, to_id, mark, question = (
+            req_id, to_id, mark, issue_id, deadline_sec, fallback_text, question = (
                 m.group(1),
                 m.group(2),
                 m.group(3),
-                m.group(4).strip(),
+                m.group(4),
+                m.group(5),
+                m.group(6),
+                m.group(7).strip(),
             )
             turn_kind = "ask_start"
             tool_info = _find_zack_tool(tools, "write", api_kind=api_kind, raw_tools=body.get("tools"))
             if tool_info is not None:
                 ns, tname, mode = tool_info
+                delta = datetime.timedelta(seconds=int(deadline_sec)) if deadline_sec else datetime.timedelta(hours=2)
                 deadline = (
-                    datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=2)
+                    datetime.datetime.now(datetime.timezone.utc) + delta
                 ).strftime("%Y-%m-%dT%H:%M:%SZ")
-                ask_input = {
+                ask_input: dict[str, Any] = {
                     "id": req_id,
                     "to": to_id,
                     "question": question,
                     "deadline": deadline,
                 }
+                if issue_id:
+                    ask_input["issue"] = issue_id
+                if fallback_text:
+                    ask_input["fallback"] = fallback_text.strip()
                 idem = f"day-ask-{req_id[:16]}"
                 if mode == "grouped":
                     args = {"op": "request.ask", "input": ask_input, "idempotency_key": idem}
@@ -500,31 +540,49 @@ class FakeModelServer:
         elif latest["kind"] == "tool_result":
             # Follow-up after a wake's request.list tool call!
             turn_kind = "wake_tool_done"
-            ans_str = ",".join(observed_answers) if observed_answers else "NONE"
-            st_str = ",".join(observed_states) if observed_states else "unknown"
-            req_str = (ask_reqs[-1] if ask_reqs else (referenced_reqs[-1] if referenced_reqs else "unknown"))
-            reply_text = f"CONTINUED_OK req={req_str} answers={ans_str} states={st_str}"
+            # If paginated (`"left": N` with N > 0), keep draining answered requests until left == 0.
+            if re.search(r'"left"\s*:\s*[1-9]', latest_text):
+                tool_info = _find_zack_tool(tools, "read", api_kind=api_kind, raw_tools=body.get("tools"))
+                if tool_info is not None:
+                    ns, tname, mode = tool_info
+                    read_input = {"answered": True}
+                    if mode == "grouped":
+                        args = {"op": "request.list", "input": read_input}
+                    elif mode == "opencode_js":
+                        inner = {"op": "request.list", "input": read_input}
+                        args = {"code": f"return await tools.zack.zack_request({json.dumps(inner)})"}
+                    else:
+                        args = {"reads": [{"op": "request.list", "input": read_input}]}
+                    tool_call_spec = {"namespace": ns, "name": tname, "arguments": args}
+                    emitted_tool = f"{tname}:request.list"
+            if tool_call_spec is None:
+                ans_str = ",".join(observed_answers) if observed_answers else "NONE"
+                st_str = ",".join(observed_states) if observed_states else "unknown"
+                req_str = (ask_reqs[-1] if ask_reqs else (referenced_reqs[-1] if referenced_reqs else "unknown"))
+                reply_text = f"CONTINUED_OK req={req_str} answers={ans_str} states={st_str}"
 
         else:
             # Any other user text message is a WAKE (or resumed follow-up) turn!
             turn_kind = "wake"
+            is_coalesced = bool(COALESCED_WAKE_RE.search(latest_text)) or len(referenced_reqs) > 1
             target_req = (
                 referenced_reqs[0]
                 if referenced_reqs
                 else (ask_reqs[-1] if ask_reqs else None)
             )
-            # If the answer isn't already visible in the wake text, read it via Zack MCP!
-            if not observed_answers and target_req is not None:
+            # If the answer isn't already visible in this wake message, read it via Zack MCP!
+            if is_coalesced or (not latest_observed_answers and target_req is not None):
                 tool_info = _find_zack_tool(tools, "read", api_kind=api_kind, raw_tools=body.get("tools"))
                 if tool_info is not None:
                     ns, tname, mode = tool_info
+                    read_input = {"answered": True} if is_coalesced else {"id": target_req}
                     if mode == "grouped":
-                        args = {"op": "request.list", "input": {"id": target_req}}
+                        args = {"op": "request.list", "input": read_input}
                     elif mode == "opencode_js":
-                        inner = {"op": "request.list", "input": {"id": target_req}}
+                        inner = {"op": "request.list", "input": read_input}
                         args = {"code": f"return await tools.zack.zack_request({json.dumps(inner)})"}
                     else:
-                        args = {"reads": [{"op": "request.list", "input": {"id": target_req}}]}
+                        args = {"reads": [{"op": "request.list", "input": read_input}]}
                     tool_call_spec = {"namespace": ns, "name": tname, "arguments": args}
                     emitted_tool = f"{tname}:request.list"
             if tool_call_spec is None:
@@ -548,6 +606,7 @@ class FakeModelServer:
                 ping_marks_in_history=ping_marks,
                 latest_text=latest_text[:1000],
                 observed_answers=observed_answers,
+                latest_observed_answers=latest_observed_answers,
                 observed_states=observed_states,
                 referenced_reqs=referenced_reqs,
                 tool_count=len(tools),

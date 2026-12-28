@@ -37,8 +37,29 @@ def _find_bin(machine: Machine, name: str) -> str:
     return found
 
 
-def make_ask_prompt(req_id: str, owner_id: str, mark: str, question: str) -> str:
-    return f"[DAY_ASK req={req_id} to={owner_id} mark={mark} q={question}]"
+def make_ask_prompt(
+    req_id: str,
+    owner_id: str,
+    mark: str,
+    question: str,
+    *,
+    issue_id: str | None = None,
+    deadline_sec: int | None = None,
+    fallback: str | None = None,
+) -> str:
+    parts = [f"req={req_id}", f"to={owner_id}", f"mark={mark}"]
+    if issue_id:
+        parts.append(f"issue={issue_id}")
+    if deadline_sec is not None:
+        parts.append(f"deadline_sec={deadline_sec}")
+    if fallback:
+        parts.append(f"fallback={fallback}")
+    parts.append(f"q={question}")
+    return "[" + "DAY_ASK " + " ".join(parts) + "]"
+
+
+def make_read_prompt(req_id: str) -> str:
+    return f"[DAY_READ req={req_id}]"
 
 
 def make_busy_prompt(gate_id: str) -> str:
@@ -213,6 +234,70 @@ class ClaudeInteractiveSession:
             self.fd = None
 
 
+def ask_in_claude_session(
+    sess: ClaudeInteractiveSession,
+    model: FakeModelServer,
+    prompt: str,
+    req_id: str,
+    timeout: float = 30.0,
+) -> str | None:
+    """Send one ask prompt into an already-running Claude PTY and wait until ask_done."""
+    before = model.snapshot_index()
+    sess.send_line(prompt)
+    turns = model.wait_for(
+        lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
+        since_index=before,
+        timeout=min(8.0, timeout),
+    )
+    if not any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in turns):
+        # If the TUI buffered the paste before committing, press Enter once more.
+        if not any(t.kind == "ask_start" and req_id in t.ask_reqs_in_history for t in turns):
+            with contextlib.suppress(OSError):
+                if sess.fd is not None:
+                    os.write(sess.fd, b"\r")
+        turns = model.wait_for(
+            lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
+            since_index=before,
+            timeout=max(5.0, timeout - 8.0),
+        )
+    if not any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in turns):
+        raise HarnessError(
+            f"Interactive Claude session did not finish ask {req_id} within {timeout:.1f}s:\n{sess.tail_text()}"
+        )
+    return next((t.session_header for t in turns if t.session_header), None)
+
+
+def read_in_claude_session(
+    sess: ClaudeInteractiveSession,
+    model: FakeModelServer,
+    req_id: str,
+    timeout: float = 20.0,
+) -> list[Any]:
+    """Ask an open Claude PTY to read `req_id` via `request.list` and wait until read_done."""
+    before = model.snapshot_index()
+    sess.send_line(make_read_prompt(req_id))
+    turns = model.wait_for(
+        lambda ts: any(t.kind == "read_done" for t in ts),
+        since_index=before,
+        timeout=min(8.0, timeout),
+    )
+    if not any(t.kind == "read_done" for t in turns):
+        if not any(t.kind == "read_start" for t in turns):
+            with contextlib.suppress(OSError):
+                if sess.fd is not None:
+                    os.write(sess.fd, b"\r")
+        turns = model.wait_for(
+            lambda ts: any(t.kind == "read_done" for t in ts),
+            since_index=before,
+            timeout=max(5.0, timeout - 8.0),
+        )
+    if not any(t.kind == "read_done" for t in turns):
+        raise HarnessError(
+            f"Interactive Claude session did not finish read {req_id} within {timeout:.1f}s:\n{sess.tail_text()}"
+        )
+    return turns
+
+
 def run_claude_terminal_and_close(
     machine: Machine,
     model: FakeModelServer,
@@ -224,29 +309,7 @@ def run_claude_terminal_and_close(
     sess = ClaudeInteractiveSession(machine, model)
     sess.start()
     try:
-        before = model.snapshot_index()
-        sess.send_line(prompt)
-        turns = model.wait_for(
-            lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
-            since_index=before,
-            timeout=min(8.0, timeout),
-        )
-        if not any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in turns):
-            # If the TUI buffered the paste before committing, press Enter once more.
-            if not any(t.kind == "ask_start" and req_id in t.ask_reqs_in_history for t in turns):
-                with contextlib.suppress(OSError):
-                    if sess.fd is not None:
-                        os.write(sess.fd, b"\r")
-            turns = model.wait_for(
-                lambda ts: any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in ts),
-                since_index=before,
-                timeout=max(5.0, timeout - 8.0),
-            )
-        if not any(t.kind == "ask_done" and req_id in t.ask_reqs_in_history for t in turns):
-            raise HarnessError(
-                f"Interactive Claude session did not finish ask {req_id} within {timeout:.1f}s:\n{sess.tail_text()}"
-            )
-        ask_sid = next((t.session_header for t in turns if t.session_header), None)
+        ask_sid = ask_in_claude_session(sess, model, prompt, req_id, timeout=timeout)
         # Brief pause so transcript and MCP ask metadata flush cleanly before window closes.
         time.sleep(1.0)
         return ask_sid

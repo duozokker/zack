@@ -211,15 +211,18 @@ class StandInSystem:
         }
 
     def card_with_receipt(self, req_id: str, actor_id: str) -> CardSnapshot:
-        """Read real zack-server card and overlay stand-in's session receipt (as session.beat will in dc/agents)."""
+        """Read real zack-server card and overlay stand-in's session receipt (as session.beat does)."""
         snap = self.harness.inspect_card(req_id, actor_id)
         rec = self.receipts.get(req_id)
         if rec:
-            snap.sessions = [*snap.sessions, {"id": "standin", "receipts": [rec]}]
+            recs = rec if isinstance(rec, list) else [rec]
+            snap.sessions = [*snap.sessions, {"id": "standin", "receipts": recs}]
+            snap.receipts_for_req = [*snap.receipts_for_req, *recs]
             snap.has_any_receipt = True
-            if rec.get("status") in ("working", "taken", "delivered", "resumed"):
-                snap.claims_working = True
-            snap.receipt_evidence = [*snap.receipt_evidence, f"standin:{rec['text']}"]
+            for r in recs:
+                if r.get("status") in ("working", "taken", "delivered", "resumed") or r.get("working_at"):
+                    snap.claims_working = True
+                snap.receipt_evidence = [*snap.receipt_evidence, f"standin:{r.get('text') or r.get('state')}"]
         return snap
 
 
@@ -429,11 +432,42 @@ def _run_standin_story_h(harness: DayHarness, m1: Machine, m2: Machine, fault: s
             request_id=req_id,
             expected_machine=m1.name,
             expected_answer=None,
-            expected_wakes=1,
+            expected_wakes=0,
             forbidden_machines=(m2.name,),
             require_card_receipt=False,
-            allow_withdrawn_zero_wakes=True,
             forbid_working_receipt=True,
+            forbid_any_receipt=True,
+            expected_session_id=sess.session_id,
+        ),
+        turns,
+        sys_si.card_with_receipt(req_id, m1.actor_id),
+    )
+
+
+def _run_standin_handover(harness: DayHarness, m1: Machine, m2: Machine, duplicate_card: bool) -> Verdict:
+    sys_si = StandInSystem(harness, fault="good")
+    req_id = str(uuid.uuid4())
+    ans = f"ANS_SI_HO_{uuid.uuid4().hex[:8]}"
+    sess = sys_si.ask(m1, req_id, "Stand-in handover card?")
+    req = harness.owner_op("request.list", {"id": req_id})["items"][0]
+
+    idx = harness.model.snapshot_index()
+    harness.answer_request(req_id, req["rev"], ans)
+    card_rec = {"request": req_id, "state": "open_session", "why": "hosted"}
+    sys_si.receipts[req_id] = [card_rec, dict(card_rec)] if duplicate_card else [card_rec]
+    turns = harness.model.turns_since(idx)
+    return evaluate_story(
+        StoryExpectation(
+            story_id=f"selftest-HO-{'dup' if duplicate_card else 'good'}",
+            request_id=req_id,
+            expected_machine=m1.name,
+            expected_answer=None,
+            expected_wakes=0,
+            forbidden_machines=(m2.name,),
+            require_card_receipt=False,
+            forbid_working_receipt=True,
+            require_open_session_card=True,
+            expected_why="hosted",
             expected_session_id=sess.session_id,
         ),
         turns,
@@ -494,10 +528,12 @@ def run_selftests(
     expect_pass("standin:good:story-EG-restart-offline", _run_standin_story_e_and_g(harness, m1, m2))
     expect_pass("standin:good:story-F-two-agents", _run_standin_story_f(harness, m1, m2))
     expect_pass("standin:good:story-H-withdrawn", _run_standin_story_h(harness, m1, m2, "good"))
+    expect_pass("standin:good:story-E-handover-card", _run_standin_handover(harness, m1, m2, duplicate_card=False))
     expect_pass("standin:good:story-I-second-machine", _run_standin_story_i(harness, m1s, m2s, "good"))
 
     # 2. Faulty stand-ins MUST FAIL, each for the exact right reason!
     expect_fail("standin:fault:double_start", _run_standin_story_a(harness, m1, m2, "double_start"), "duplicate_start")
+    expect_fail("standin:fault:duplicate_handover_card", _run_standin_handover(harness, m1, m2, duplicate_card=True), "duplicate_start")
     expect_fail("standin:fault:wrong_session_after_clear", _run_standin_story_d(harness, m1, m2, "wrong_session"), "wrong_session")
     expect_fail("standin:fault:wrong_machine", _run_standin_story_i(harness, m1s, m2s, "wrong_session"), "wrong_machine")
     expect_fail("standin:fault:lost_answer", _run_standin_story_a(harness, m1, m2, "lost_answer"), "lost_answer")
