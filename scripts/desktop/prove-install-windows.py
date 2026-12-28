@@ -233,19 +233,23 @@ def prove(work, packages, server, cli, shots):
         entry = json.loads((HOME / ".cursor/mcp.json").read_text())["mcpServers"]["zack"]
         check(pathlib.Path(entry["command"]) == APP / "zack.exe", f"agents start the command beside the app: {entry}")
 
-        # An agent that is open all the time keeps the command in use, and Windows writes over no running program.
-        agent = subprocess.Popen([entry["command"], *entry["args"]], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, env=person())
-        time.sleep(2)
-        check(agent.poll() is None, "an agent has the command open")
+        # An agent keeps the command open all the time, and Windows writes over no running program.
+        def an_agent():
+            opened = subprocess.Popen([entry["command"], *entry["args"]], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, env=person())
+            time.sleep(2)
+            check(opened.poll() is None, "an agent has the command open")
+            return opened
+
+        agent = an_agent()
 
         once = base.installed(everything())
-        _, asked = line(site, work, "pwsh")
+        text, asked = line(site, work, "pwsh", says="The agents that are open lost Zack")
         changed = base.differ(once, base.installed(everything()))
         check(not asked and not changed, f"the second run, in PowerShell 7, changes nothing and asks nothing{changed}")
         soon("the app runs again", app)
-        check(agent.poll() is None, "the agent goes on")
-        agent.stdin.close()
-        agent.wait(30)
+        # The setup ends every program in its folder. The line says so, and the agent can start it again.
+        print(f"the command of the open agent: {agent.poll()}")
+        agent = an_agent()
 
         # A list that nobody can read. Nothing may be gone, and the person hears of the other way.
         remove = f"& ([scriptblock]::Create((irm {site.origin}/install.ps1))) -Uninstall"
@@ -266,6 +270,7 @@ def prove(work, packages, server, cli, shots):
                 soon("Apps removes the app", lambda: not APP.exists(), 60)
             else:
                 line(site, work, "powershell", command=remove, says="Zack is removed")
+            check(agent.poll() is not None or way == "Apps", "the command that an agent had open is closed")
             soon("no program of Zack runs", lambda: not processes("zack") and not processes("zack-app"))
             left = soon_nothing(before)
             check(not left, f"after {way}, everything is as it was before{left}")
