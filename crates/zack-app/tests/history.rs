@@ -24,6 +24,10 @@ impl Ui {
         ui.run(Act::Open(id.into()));
         ui
     }
+    /// One frame more: what an element reports when it comes on screen arrives with the next one.
+    fn draw(&mut self) {
+        self.0.frame(1.0 / 60.0);
+    }
     fn run(&mut self, act: Act) {
         self.0.update(|s, tx| s.run(act, tx));
         self.0.frame(1.0 / 60.0);
@@ -267,6 +271,7 @@ fn a_typed_comment_stays_with_its_issue() {
     let other = ui.state().db.issues[1].id.clone();
     ui.click("comment");
     ui.keys("half a thought");
+    ui.draw();
     ui.run(Act::Open(other));
     assert_eq!(ui.state().comment.text, "");
     ui.run(Act::Close);
@@ -283,6 +288,7 @@ fn an_emptied_comment_stays_empty() {
     ui.key(Key::Backspace);
     ui.key(Key::Backspace);
     assert_eq!(ui.state().comment.text, "");
+    ui.draw();
     ui.run(Act::Open(other));
     ui.run(Act::Open(first()));
     assert_eq!(ui.state().comment.text, "");
