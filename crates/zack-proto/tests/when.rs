@@ -18,15 +18,27 @@ fn reads(today: Date, text: &str, day: Date, rest: &str) {
     assert_eq!((found.day, found.rest.as_str()), (day, rest), "{text:?}");
 }
 
+/// Neither taken nor offered.
 #[track_caller]
 fn leaves(today: Date, text: &str) {
     assert_eq!(find(text, today), None, "{text:?}");
 }
 
+/// The day is offered or nothing is found, so the words stay until a key takes it.
+#[track_caller]
+fn keeps(today: Date, text: &str) {
+    let found = find(text, today);
+    assert!(
+        !found.as_ref().is_some_and(|f| f.taken),
+        "{text:?}: {found:?}"
+    );
+}
+
 /// Year, month and day, or nothing.
 type Day = Option<(i32, u32, u32)>;
 
-/// Written before the rule was built: thirty deadlines and thirty lines without one.
+/// Written before the rule was built: thirty deadlines and thirty lines without one. A deadline
+/// may be taken or offered, a line without one is never taken.
 const OWN: [(&str, Day); 60] = [
     (
         "Angebot an Huber bis Freitag rausschicken",
@@ -136,8 +148,8 @@ const FIRST: [(&str, Day); 80] = [
     ("Zahlen bis 1.2 abgeben", Some((2027, 2, 1))),
     ("Protokoll am 02.02.2027 schicken", Some((2027, 2, 2))),
     ("Abnahme in zwei Wochen", Some((2027, 1, 11))),
-    ("Bericht heute fertig machen", None),
-    ("Samstag Blumen holen", None),
+    ("Bericht heute fertig machen", Some((2026, 12, 28))),
+    ("Samstag Blumen holen", Some((2027, 1, 2))),
     ("Foto am Sonntag machen", Some((2027, 1, 3))),
     (
         "Bitte zum Jahreswechsel am 1. Januar posten",
@@ -167,7 +179,7 @@ const FIRST: [(&str, Day); 80] = [
     ("Rotate backup every Friday", None),
     ("Find out if Monday works", None),
     ("Flag invoices from last Tuesday", None),
-    ("Today, fix the printer", None),
+    ("Today, fix the printer", Some((2026, 12, 28))),
     ("Get milk tomorrow", Some((2026, 12, 29))),
     ("Ship the day after tomorrow", Some((2026, 12, 30))),
     ("Pay rent by the end of the month", Some((2026, 12, 31))),
@@ -254,14 +266,136 @@ const SECOND: [(&str, Day); 61] = [
     ("Übernächsten Freitag, 1. Januar abgeben", None),
 ];
 
-/// Deadlines of the first review that are left unread: two words behind, no colon, "for",
-/// and a date that reads both ways.
-const MISSED: [&str; 5] = [
-    "Bericht heute fertig machen",
-    "Samstag Blumen holen",
-    "Today, fix the printer",
-    "Schedule migration for Tuesday of next week",
-    "Report due 01/09/2027",
+/// The sixty sentences of the third review.
+const THIRD: [(&str, Day); 60] = [
+    ("Maximalpreis bis 3.8 reduzieren", None),
+    ("Budget auf 2.5 reduzieren", None),
+    ("Rabatt bis 7.5 Prozent anbieten", None),
+    ("Erhöhe den Betrag um 5.3", None),
+    ("Kosten bis 3.5 deckeln", None),
+    ("Wir liefern Pakete bis 2.5 kg", None),
+    ("Toleranz bis 1.2 mm prüfen", None),
+    ("Freigabe ab Version 3.4", None),
+    ("Rückkehr zu Build 1.2.2028", None),
+    ("Update auf Version 5.6.27", None),
+    ("Kompatibel bis Version 3.4", None),
+    ("Fehler in Release 1.2.2027", None),
+    ("Wir lieferten am Freitag", None),
+    ("Rechnung wurde am Montag bezahlt", None),
+    ("Rechnung am Freitag verschickt", None),
+    ("Kunde kam am 2. Januar", None),
+    ("Das Team traf sich am Dienstag", None),
+    ("Ich war bis Donnerstag krank", None),
+    ("Die Lieferung kam heute", None),
+    ("Der Test lief am Montag", None),
+    ("Ich sprach mit Frau Freitag", None),
+    ("Text über den 4. Mai", None),
+    ("Die Messe läuft vom 2. bis zum 8. März", None),
+    ("Kein Rollout vor Freitag", None),
+    ("Bitte Angebot bis Freitag mailen", Some((2027, 1, 1))),
+    ("Paket am 5. Januar abholen", Some((2027, 1, 5))),
+    ("Morgen: Budget auf 2.5 senken", Some((2026, 12, 29))),
+    ("Rechnung bis zum 3. Januar", Some((2027, 1, 3))),
+    ("Testbericht in 4 Tagen", Some((2027, 1, 1))),
+    ("Reise bis Freitag, 8. Januar buchen", Some((2027, 1, 8))),
+    ("Shipped the order friday", None),
+    ("We sent invoices on Monday", None),
+    ("Released the patch last Friday", None),
+    ("It was due Tuesday", None),
+    ("I signed it on 2 January", None),
+    ("Fixed the issue on Thursday", None),
+    ("Delivery arrived today", None),
+    ("We met on Friday", None),
+    ("She replied by Wednesday", None),
+    ("Closed on Monday", None),
+    ("Lower the price by 2.5", None),
+    ("Increase the margin by 3.2 percent", None),
+    ("Cap the fee at 5.4", None),
+    ("Reduce weight by 2.5 kg", None),
+    ("Round to the nearest 1.5", None),
+    ("Multiply by 2.3", None),
+    ("Discount by 4.5%", None),
+    ("Runs on 1.2.2028", None),
+    ("Roll back to version 3.4.27", None),
+    ("Reproduce on build 3.5", None),
+    ("Verify support through release 1.2", None),
+    ("Not available until Monday", None),
+    ("This is about Tuesday, 5 January", None),
+    ("Book rooms from Wednesday to Friday", None),
+    ("Send invoices by Friday", Some((2027, 1, 1))),
+    ("Check delivery on January 5", Some((2027, 1, 5))),
+    ("Pay the deposit by 2027-01-03", Some((2027, 1, 3))),
+    ("File the report in two days", Some((2026, 12, 30))),
+    ("Deploy on Friday, 1 January", Some((2027, 1, 1))),
+    ("Arrange cover next week", Some((2027, 1, 4))),
+];
+
+/// A day where the line gives somebody something to do by it, or names the day something starts,
+/// where taking it is not wrong.
+const OUTSIDE: [(&str, Day); 60] = [
+    ("Bis Freitag!", None),
+    ("Ich arbeite montags bis freitags.", None),
+    ("Lies bis Freitag Kapitel vier.", Some((2027, 1, 1))),
+    ("Lies bis Freitag Kapitel 4.", Some((2027, 1, 1))),
+    ("Die Anmeldung bleibt bis Freitag geöffnet.", None),
+    ("Lies bis Freitag das vierte Kapitel!", Some((2027, 1, 1))),
+    ("Lest bis Freitag das vierte Kapitel!", Some((2027, 1, 1))),
+    ("Ich arbeite von Montag bis Freitag.", None),
+    ("Kommt am Montag.", Some((2027, 1, 4))),
+    ("Komm am Montag.", Some((2027, 1, 4))),
+    ("Auf Wiedersehen am Montag!", None),
+    ("Fangt am Montag an!", Some((2027, 1, 4))),
+    ("Fang am Montag an!", Some((2027, 1, 4))),
+    ("Am Montag arbeite ich.", None),
+    ("Kommen Sie am Montag.", Some((2027, 1, 4))),
+    ("Ich arbeite am Montag.", None),
+    ("Bis nächste Woche!", None),
+    ("Kommt nächste Woche vorbei!", Some((2027, 1, 4))),
+    ("Komm nächste Woche vorbei!", Some((2027, 1, 4))),
+    ("Ich heirate nächste Woche.", None),
+    ("Nächste Woche ist Ausverkauf.", None),
+    ("Kommst du nächste Woche?", None),
+    ("Bis nächste Woche, Tom!", None),
+    ("Morgen!", None),
+    ("Morgen.", None),
+    ("Morgen?", None),
+    ("Gestern Morgen.", None),
+    ("\"Morgen.\" \"Kaffee.\"", None),
+    ("Komm morgen.", Some((2026, 12, 29))),
+    ("Komm morgen!", Some((2026, 12, 29))),
+    ("Read chapter four by Friday.", Some((2027, 1, 1))),
+    ("Read the fourth chapter by Friday.", Some((2027, 1, 1))),
+    ("The book must be returned by Friday.", Some((2027, 1, 1))),
+    ("We can't do this by Friday.", None),
+    ("Be sure to telephone by Friday, OK?", Some((2027, 1, 1))),
+    ("The book has to be returned by Friday.", Some((2027, 1, 1))),
+    (
+        "We have to animate this scene by Friday!",
+        Some((2027, 1, 1)),
+    ),
+    ("Have your paper on my desk by Friday.", Some((2027, 1, 1))),
+    ("Come on Monday.", Some((2027, 1, 4))),
+    ("Begin on Monday.", Some((2027, 1, 4))),
+    ("She worked on Mondays.", None),
+    ("Everything else on Monday.", Some((2027, 1, 4))),
+    ("Tom works on Mondays.", None),
+    ("See you on Monday!", None),
+    ("I cook on Mondays.", None),
+    ("I quit on Monday.", None),
+    ("Till next week!", None),
+    ("Until next week!", None),
+    ("Until next week.", None),
+    ("Halloween is next week.", None),
+    ("Halloween's next week.", None),
+    ("Classes start next week.", Some((2027, 1, 4))),
+    ("Drop by next week.", Some((2027, 1, 4))),
+    ("Tomorrow?", None),
+    ("Maybe tomorrow.", None),
+    ("Until tomorrow.", None),
+    ("Come tomorrow.", Some((2026, 12, 29))),
+    ("Leave tomorrow.", Some((2026, 12, 29))),
+    ("Is tomorrow Thursday?", None),
+    ("Not tomorrow, today!", None),
 ];
 
 #[track_caller]
@@ -269,9 +403,12 @@ fn all(table: &[(&str, Day)]) {
     let wrong: Vec<String> = table
         .iter()
         .filter_map(|&(text, want)| {
-            let want = want.map(|(y, m, d)| date(y, m, d));
-            let got = find(text, today()).map(|f| f.day);
-            (got != want).then(|| format!("{text:?}: {got:?}, not {want:?}"))
+            let got = find(text, today()).map(|f| (f.day, f.taken));
+            let right = match want {
+                Some((y, m, d)) => got.is_some_and(|(day, _)| day == date(y, m, d)),
+                None => !got.is_some_and(|(_, taken)| taken),
+            };
+            (!right).then(|| format!("{text:?}: {got:?}, not {want:?}"))
         })
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -285,14 +422,113 @@ fn sentences_of_our_own() {
 #[test]
 fn the_sentences_of_the_first_review() {
     all(&FIRST);
-    for text in MISSED {
-        leaves(today(), text);
-    }
 }
 
 #[test]
 fn the_sentences_of_the_second_review() {
     all(&SECOND);
+}
+
+#[test]
+fn the_sentences_of_the_third_review() {
+    all(&THIRD);
+}
+
+/// Sentences nobody here wrote: the first matches for eight searches of the Tatoeba corpus
+/// (tatoeba.org, CC BY 2.0 FR), labelled before the two levels were built.
+#[test]
+fn sentences_from_outside() {
+    all(&OUTSIDE);
+}
+
+/// Without being asked for, only these forms take a day.
+#[test]
+fn what_is_taken_at_once() {
+    for text in [
+        "Angebot bis Freitag schicken",
+        "Vertrag bis zum 15.1. unterschreiben",
+        "Rechnung bis spätestens 15.1. zahlen",
+        "Frist: 9.1. Antrag einreichen",
+        "Steuer fällig am 3.2.",
+        "Send it by Friday",
+        "The book must be returned by Friday.",
+        "Deadline friday for the report",
+        "Tax report due 2027-02-28",
+        "Check logs in 10 days",
+        "Bericht in 4 Tagen",
+        "Call Bob tomorrow",
+        "Call the printer friday",
+        "Rechnung morgen schicken",
+        "Morgen: Vertrag unterschreiben",
+        "Add tests next week",
+        "Drop by next week",
+    ] {
+        let found = find(text, today());
+        assert!(
+            found.as_ref().is_some_and(|f| f.taken),
+            "{text:?}: {found:?}"
+        );
+    }
+    reads(today(), "Drop by next week", date(2027, 1, 4), "Drop by");
+    reads(today(), "Frist: 9.1. Antrag", date(2027, 1, 9), "Antrag");
+    reads(today(), "bis 9.1. um zehn", date(2027, 1, 9), "um zehn");
+}
+
+/// Everything else that reads as a day is offered.
+#[test]
+fn what_is_only_offered() {
+    for text in [
+        "Shipped it friday",
+        "Runs on 1.2.2028",
+        "Wir lieferten am Freitag",
+        "Die Lieferung kam heute",
+        "She replied by Wednesday",
+        "Ich war krank bis Freitag",
+        "Is it due friday?",
+        "Out of office until Monday",
+        "Angebot gültig bis Freitag",
+        "Do not send it friday",
+        "Paket am 5. Januar abholen",
+        "Call the bank on 5th of January",
+        "Zahlen bis 1.2 abgeben",
+        "Kosten bis 3.5 deckeln",
+        "Bis nächste Woche, Tom!",
+        "Bis Freitag!",
+        "Maybe tomorrow",
+        "I heard it friday",
+        "Friday drinks",
+    ] {
+        let found = find(text, today());
+        assert!(
+            found.as_ref().is_some_and(|f| !f.taken),
+            "{text:?}: {found:?}"
+        );
+    }
+}
+
+/// Ranges, two days that do not agree, amounts and versions are not even offered.
+#[test]
+fn what_is_never_read() {
+    for text in [
+        "Wartung 2.1.2027 bis 5.1.2027",
+        "Open 2027-01-02 until 2027-01-05",
+        "Messe 2.1. - 5.1.",
+        "Urlaub 2. bis 8. März",
+        "Monday to Friday",
+        "today or tomorrow",
+        "Termin bis diesen Freitag, 8. Januar",
+        "Send it on this Friday, 8 January",
+        "Abgabe am Freitag, 9. Januar",
+        "Gebote bis 2.5 millionen",
+        "Toleranz bis 1.2 mm prüfen",
+        "Rabatt bis 7.5 Prozent anbieten",
+        "Reproduce on build 3.5",
+        "Freigabe ab Version 3.4",
+        "Fehler in Release 1.2.2027",
+        "Rückruf am Freitag morgen",
+    ] {
+        leaves(today(), text);
+    }
 }
 
 /// The words of the day leave with their preposition and comma, and nothing else does.
@@ -389,8 +625,6 @@ fn what_else_it_leaves_alone() {
         "Demo morgen früh",
         "tomorrow morning",
         "bis heute nicht erledigt",
-        "Freitag oder Montag",
-        "today or tomorrow",
         "Montag bis Freitag",
         "open monday to friday",
         "Montag - Freitag",
@@ -402,7 +636,6 @@ fn what_else_it_leaves_alone() {
         "two days before friday",
         "zwei Tage vor Freitag",
         "check if friday",
-        "bis 9.1. um zehn",
         "31.2. Test",
         // Found while the rule was built.
         "Preisliste gültig ab heute",
@@ -414,11 +647,12 @@ fn what_else_it_leaves_alone() {
         "Raise the timeout by 1.5",
         "Cut latency by 2.5.",
         "Prices as of today",
+        "Freitag oder Montag",
         "",
         "   ",
         "...",
     ] {
-        leaves(today(), text);
+        keeps(today(), text);
     }
 }
 
