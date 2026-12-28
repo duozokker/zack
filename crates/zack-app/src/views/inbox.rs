@@ -271,6 +271,15 @@ fn decision(s: &State, a: &Ask, tight: bool) -> El {
         answer = answer.child(button(t, Kind::Quiet, None, "Send back", "", act).key("send-back"));
     }
     body = body.child(answer.mt(12.0));
+    // These words become a comment on the issue. Whoever writes them has to know who reads that.
+    let comment = matches!(a.kind, AskKind::Single | AskKind::Multi | AskKind::Review);
+    if comment
+        && !edit.text.trim().is_empty()
+        && let Some(i) = s.db.issue(&a.issue).filter(|i| !i.private)
+    {
+        let line = format!("Everyone who can see {} can read this.", i.id);
+        body = body.child(para(line, META, t.ink3).mt(6.0));
+    }
     let mut foot = footer(s);
     // Finished work stays until it is accepted or sent back.
     if !review {

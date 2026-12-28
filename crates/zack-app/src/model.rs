@@ -176,6 +176,8 @@ pub struct Issue {
     pub unmet: bool,
     /// The server says an open issue blocks this. It also counts those we may not see.
     pub held: bool,
+    /// Only its owner reads it.
+    pub private: bool,
     pub act: Vec<Activity>,
     pub remote: Option<Remote>,
 }
@@ -200,6 +202,7 @@ impl Issue {
             draft: false,
             unmet: false,
             held: false,
+            private: false,
             act: vec![],
             remote: None,
         }

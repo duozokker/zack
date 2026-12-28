@@ -1968,6 +1968,7 @@ pub fn project(rows: Vec<Row>, today: NaiveDate, actor: Option<Id>) -> Db {
         );
         i.up = ago(d["updated_at"].as_str().unwrap_or_default());
         i.held = d["blocked"] == true;
+        i.private = d["scope"] == "private";
         fill(d, &mut i);
         i.remote = remote(r);
         if cycle.is_some_and(|c| d["cycle"] == c.id.as_str()) {

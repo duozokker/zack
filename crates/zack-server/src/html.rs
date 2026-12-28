@@ -658,6 +658,7 @@ struct Issue {
     number: i64,
     title: String,
     stand: Option<Value>,
+    private: bool,
 }
 struct Decision {
     id: Id,
@@ -999,7 +1000,7 @@ async fn visible_issue(
     id: Id,
 ) -> Result<Option<Issue>, ErrorCode> {
     let row = sqlx::query(concat!(
-        "SELECT i.number,i.title,i.stand FROM issues i
+        "SELECT i.number,i.title,i.stand,i.scope='private' AS private FROM issues i
          WHERE i.workspace_id=$1 AND i.id=$5 AND i.archived_at IS NULL AND ",
         issue_visible!()
     ))
@@ -1015,6 +1016,7 @@ async fn visible_issue(
         number: r.get("number"),
         title: r.get("title"),
         stand: r.get("stand"),
+        private: r.get("private"),
     }))
 }
 /// A read through Core, which decides what this person may see.
@@ -1364,6 +1366,14 @@ fn card(app: &App, caller: &Caller, d: &Decision, status: u16, message: Option<&
             // Its own form: Enter in the field must not press the first option.
             let _ = write!(out, "</form>{form}");
             out.push_str("<label class=\"f\">Or answer in your own words<input class=\"t\" name=\"answer\" maxlength=\"4000\"></label>");
+            // The answer becomes a comment on the issue.
+            if let Some(issue) = d.issue.as_ref().filter(|i| !i.private) {
+                let _ = write!(
+                    out,
+                    "<p class=\"fine\">Everyone who can see Z-{} can read this.</p>",
+                    issue.number
+                );
+            }
             out.push_str(&button("", "answer", "Send answer"));
         }
         _ => {
