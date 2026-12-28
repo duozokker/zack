@@ -2,8 +2,14 @@
 use super::inspector::{line, section};
 use super::widgets::*;
 use crate::model::*;
+use crate::state::props::Sheet;
 use crate::state::{Act, Prop, State};
 use rune::{El, row};
+
+/// What [`crate::state::Overlay::Props`] shows.
+pub fn sheet(_: &State, _: (f32, f32), x: &Sheet) -> El {
+    match *x {}
+}
 
 /// The row of chips under the title.
 pub fn chips(s: &State, i: &Issue) -> El {

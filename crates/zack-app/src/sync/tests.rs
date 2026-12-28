@@ -2818,3 +2818,54 @@ fn an_old_question_gets_no_answer_and_offline_says_so_at_once() {
     }
     assert_eq!(s.answer(first), None);
 }
+
+#[test]
+fn a_whole_save_keeps_what_the_person_left_alone() {
+    let row = Row {
+        kind: "project".into(),
+        id: I1.into(),
+        rev: "4".into(),
+        data: json!({"name": "Shop", "slug": "shop", "tier": "produkt", "goal": "Sell",
+            "target_date": "2027-02-01", "health": "on_track", "archived": false}),
+    };
+    let edit = |mut input: Value| {
+        (input["id"], input["expected"]) = (json!(I1), json!("4"));
+        Pending {
+            key: "k".into(),
+            op: "project.save".into(),
+            input,
+            base_rev: "4".into(),
+        }
+    };
+    // Two edits before the first receipt: the second one keeps the first.
+    let mut first = edit(json!({"name": "Store"}));
+    complete(&mut first, std::slice::from_ref(&row));
+    let mut second = edit(json!({"target_date": null}));
+    complete(&mut second, &overlay(vec![row], &[first]));
+    assert_eq!(second.input["name"], "Store");
+    assert_eq!(
+        (&second.input["goal"], &second.input["slug"]),
+        (&json!("Sell"), &json!("shop"))
+    );
+    // Null means empty, and the wire leaves an empty field out.
+    assert!(second.input.get("target_date").is_none());
+}
+
+#[test]
+fn unsent_text_is_there_after_a_restart() {
+    let (url, fake) = serve();
+    let device = Device::new(&url);
+    let mut ui = window(&device);
+    wait(&mut ui, "the workspace", |s| !s.db.issues.is_empty());
+    let writes = posts(&fake).len();
+    ui.state.keep_draft("comment/1", "Half a sentence");
+    // The line is in order: with the answer, the text is on the disk.
+    let page = json!({"page": uuid::Uuid::from_u128(1)});
+    let token = ui.state.ask("fact.list", page);
+    wait(&mut ui, "the answer", |s| s.answer(token).is_some());
+    assert_eq!(posts(&fake).len(), writes + 1, "only the question left");
+    drop(ui);
+    let mut ui = window(&device);
+    wait(&mut ui, "the text", |s| s.draft("comment/1").is_some());
+    assert_eq!(ui.state.draft("comment/1").unwrap(), "Half a sentence");
+}

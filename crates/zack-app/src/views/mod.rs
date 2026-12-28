@@ -356,7 +356,8 @@ fn sidebar(s: &State) -> El {
                 .label(format!("{}, {}", p.name, p.health.name()))
                 .checked(active)
                 .on_press(on(Act::OpenProject(p.id.clone())));
-            e = e.child(focusable(k, t));
+            let to = lists::Place::Project(p.id.clone());
+            e = e.child(lists::place(focusable(k, t), to));
         }
     }
     e = e
