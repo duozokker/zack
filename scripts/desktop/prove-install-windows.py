@@ -247,7 +247,9 @@ def prove(work, packages, server, cli, shots):
 
         once = base.installed(everything())
         _, asked = line(site, work, "pwsh")
-        changed = base.differ(once, base.installed(everything()))
+        # The command that the agent started lies beside the app until it ends.
+        now = {name: what for name, what in base.installed(everything()).items() if "zack-old-" not in name}
+        changed = base.differ(once, now)
         check(not asked and not changed, f"the second run, in PowerShell 7, changes nothing and asks nothing{changed}")
         soon("the app runs again", app)
         check(agent.poll() is None, "the agent goes on with the command it started")
