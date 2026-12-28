@@ -72,8 +72,16 @@ def tasks():
     return {row: "task" for row in text.splitlines() if "zack" in row.lower()}
 
 
+def shortcuts():
+    """Where each one in the Start menu leads. The file itself holds times, too."""
+    menu = ROAMING / "Microsoft/Windows/Start Menu/Programs"
+    text = sh("powershell", "-NoProfile", "-Command", "$s = New-Object -ComObject WScript.Shell;"
+              f"Get-ChildItem '{menu}' -Recurse -Filter *.lnk | ForEach-Object {{ \"$($_.FullName)|$($s.CreateShortcut($_.FullName).TargetPath)\" }}")
+    return {row.split("|")[0]: f"leads to {row.split('|')[1]}" for row in text.splitlines() if "|" in row}
+
+
 def everything():
-    return {**base.tree(), **registry(), **{t.split(",")[1]: "task" for t in tasks()}}
+    return {**base.tree(), **shortcuts(), **registry(), **{t.split(",")[1]: "task" for t in tasks()}}
 
 
 def processes(name):
