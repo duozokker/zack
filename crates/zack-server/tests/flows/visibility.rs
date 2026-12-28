@@ -321,7 +321,7 @@ impl Cell {
             for (n, input) in self.asked(op.name).into_iter().enumerate() {
                 let key = Id::new_v4().to_string();
                 let res = side.app.op(lab, op.name, input, &key).await;
-                assert!(res.status < 500, "{}: {}", op.name, res.body);
+                assert!(!res.status.is_server_error(), "{}: {}", op.name, res.body);
                 out.push((format!("{} {n}", op.name), res.body));
             }
         }
@@ -338,7 +338,7 @@ impl Cell {
         paths.extend(self.proposal.iter().map(|p| format!("/approve/{p}")));
         for path in paths {
             let res = lab.get(&path, &side.cookie).await;
-            assert!(res.status < 500, "{path}: {}", res.body);
+            assert!(!res.status.is_server_error(), "{path}: {}", res.body);
             out.push((format!("web {path}"), res.body));
         }
         let (seq, epoch) = &self.since;
@@ -360,7 +360,7 @@ impl Cell {
         }
         for (op, input, key) in &self.writes {
             let res = side.app.op(lab, op, input.clone(), key).await;
-            assert!(res.status < 500, "replay {op}: {}", res.body);
+            assert!(!res.status.is_server_error(), "replay {op}: {}", res.body);
             out.push((format!("replay {op}"), res.body));
         }
         out
