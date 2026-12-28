@@ -246,13 +246,11 @@ def prove(work, packages, server, cli, shots):
         agent = an_agent()
 
         once = base.installed(everything())
-        text, asked = line(site, work, "pwsh", says="The agents that are open lost Zack")
+        _, asked = line(site, work, "pwsh")
         changed = base.differ(once, base.installed(everything()))
         check(not asked and not changed, f"the second run, in PowerShell 7, changes nothing and asks nothing{changed}")
         soon("the app runs again", app)
-        # The setup ends every program in its folder. The line says so, and the agent can start it again.
-        print(f"the command of the open agent: {agent.poll()}")
-        agent = an_agent()
+        check(agent.poll() is None, "the agent goes on with the command it started")
 
         # A list that nobody can read. Nothing may be gone, and the person hears of the other way.
         remove = f"& ([scriptblock]::Create((irm {site.origin}/install.ps1))) -Uninstall"
@@ -269,11 +267,14 @@ def prove(work, packages, server, cli, shots):
         for way in ("the line", "Apps"):
             if way == "Apps":
                 line(site, work, "powershell")
+                agent = an_agent()
                 subprocess.run(apps, env=person(), check=True)
                 soon("Apps removes the app", lambda: not APP.exists(), 60)
             else:
                 line(site, work, "powershell", command=remove, says="Zack is removed")
-            check(agent.poll() is not None or way == "Apps", "the command that an agent had open is closed")
+            print(f"the command of the open agent: {agent.poll()}")
+            agent.stdin.close()
+            agent.wait(30)
             soon("no program of Zack runs", lambda: not processes("zack") and not processes("zack-app"))
             left = soon_nothing(before)
             check(not left, f"after {way}, everything is as it was before{left}")
