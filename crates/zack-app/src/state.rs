@@ -1576,7 +1576,8 @@ impl State {
                     } else {
                         self.say(text, ToastAct::Retry(write.key));
                     }
-                    if let Some(write) = undo {
+                    // Any other refusal, as of a message already sent, proves no later change.
+                    if let Some(write) = undo.filter(|_| stale) {
                         self.history_refused(&write);
                     }
                 }

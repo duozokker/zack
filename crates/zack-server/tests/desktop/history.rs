@@ -63,4 +63,14 @@ async fn an_issue_tells_what_happened_to_it_and_takes_a_change_back() {
             .any(|l| l.key == event && l.undone && l.undo.is_none())
     })
     .await;
+
+    // Taken back once, so the server says no. The undo itself touched the field since, but that is
+    // not why, so nothing names it.
+    ui.state.apply(Act::History(Do::Undo(event.clone())));
+    until(&mut ui, "the refusal", async |s| {
+        s.toast.as_ref().is_some_and(|t| t.text != "Undo requested")
+    })
+    .await;
+    let said = &ui.state.toast.as_ref().expect("a refusal").text;
+    assert!(!said.starts_with("Not undone:"), "{said}");
 }
