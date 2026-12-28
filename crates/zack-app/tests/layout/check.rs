@@ -88,13 +88,14 @@ pub struct Window<'a> {
 
 /// Things that float above the screen. Each is a layer of its own: it may lie over the screen,
 /// never over itself.
-const LAYERS: [&str; 7] = [
+const LAYERS: [&str; 8] = [
     "layer",
     "theme-popover",
     "team",
     "toast",
     "menu",
     "inspector",
+    "contact",
     "capsule",
 ];
 /// Keys that end in an id.
@@ -616,7 +617,7 @@ impl Page<'_> {
             && t[2] <= d[2] + SLACK
             && t[3] <= d[3] + SLACK
     }
-    /// The issue panel is a drawer that closes again, what belongs to a list scrolls out from under
+    /// The panel of an issue or a contact is a drawer that closes again, what belongs to a list scrolls out from under
     /// a bar that floats over it, and a link sits inside its own sentence.
     fn meant_to_cover(&self, i: usize, over: usize) -> bool {
         let (mine, theirs) = (self.layer(i), self.layer(over));
@@ -626,7 +627,7 @@ impl Page<'_> {
                 e.role == "option" || e.key.as_deref().is_some_and(|k| k.starts_with("group-"))
             })
         };
-        mine != theirs && theirs == Some("inspector")
+        mine != theirs && matches!(theirs, Some("inspector" | "contact"))
             || matches!(theirs, Some("toast" | "capsule")) && listed()
             || self.inline(i, over)
     }
