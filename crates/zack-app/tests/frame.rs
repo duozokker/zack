@@ -307,7 +307,7 @@ fn issues_can_leave_their_project() {
     let env = rune::Env::new(true, 1.0);
     let mut ui = rune::Runtime::new(State::mock(), views::view, (1440.0, 900.0), env);
     ui.hooks.on_key_capture = Some(keys::capture);
-    ui.state.apply(Act::Go(Screen::Issues));
+    ui.update(|s, tx| s.run(Act::Go(Screen::Issues), tx));
     ui.frame(0.0);
     let all: Vec<String> = ui
         .state
@@ -318,8 +318,11 @@ fn issues_can_leave_their_project() {
         .take(4)
         .map(|i| i.id.clone())
         .collect();
-    let i = ui.state.db.issue_mut(&all[0]).unwrap();
-    (i.milestone, i.parent, i.cycle) = ("m-launch".into(), String::new(), String::new());
+    assert_eq!(all.len(), 4);
+    ui.update(|s, _| {
+        let i = s.db.issue_mut(&all[0]).unwrap();
+        (i.milestone, i.parent, i.cycle) = ("m-launch".into(), String::new(), String::new());
+    });
     let last = ui.state.db.active().count();
     assert!(last < 9, "the row has a number");
     let press = |ui: &mut rune::Runtime<State>, key: rune::Key| {
@@ -328,7 +331,7 @@ fn issues_can_leave_their_project() {
         ui.frame(0.2);
     };
     for (n, ids) in [&all[..1], &all[1..2], &all[2..]].into_iter().enumerate() {
-        ui.state.apply(Act::IssueMenu(Prop::Project, ids.to_vec()));
+        ui.update(|s, tx| s.run(Act::IssueMenu(Prop::Project, ids.to_vec()), tx));
         ui.frame(0.2);
         ui.frame(0.2);
         let Some(Overlay::Menu(m)) = &ui.state.ov else {
@@ -363,11 +366,12 @@ fn issues_can_leave_their_project() {
         }
     }
     // The menu ticks it for an issue without a project, and one Undo brings both back.
-    ui.state
-        .apply(Act::IssueMenu(Prop::Project, all[..1].to_vec()));
+    ui.update(|s, tx| s.run(Act::IssueMenu(Prop::Project, all[..1].to_vec()), tx));
     assert!(matches!(&ui.state.ov, Some(Overlay::Menu(m)) if m.sel == last && m.items[last].on));
-    ui.state.apply(Act::CloseOverlay);
-    ui.state.apply(Act::Undo { sure: true });
+    ui.update(|s, tx| {
+        s.run(Act::CloseOverlay, tx);
+        s.run(Act::Undo { sure: true }, tx);
+    });
     let back = |id: &String| !ui.state.db.issue(id).unwrap().project.is_empty();
     assert!(all[2..].iter().all(back) && !back(&all[1]));
 }

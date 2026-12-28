@@ -116,20 +116,30 @@ async fn a_choice_right_after_undo_is_no_clash_with_it() {
     };
     let mut rev = 1;
     // The second choice is queued behind the undo, or it comes when the server has just done it.
-    for undone in [false, true] {
+    // Each round ends elsewhere, or the undo would already bring what is chosen next.
+    for (undone, st, prio, chosen, ranked) in [
+        (
+            false,
+            St::Backlog,
+            2,
+            "status='backlog'",
+            "priority='medium'",
+        ),
+        (true, St::Todo, 1, "status='todo'", "priority='low'"),
+    ] {
         for (first, then, one, two, old) in [
             (
                 Act::Status(id(), St::Working),
-                Act::Status(id(), St::Backlog),
+                Act::Status(id(), st),
                 "status='in_progress'",
-                "status='backlog'",
+                chosen,
                 "status<>'in_progress'",
             ),
             (
                 Act::Priority(id(), 4),
-                Act::Priority(id(), 2),
+                Act::Priority(id(), prio),
                 "priority='urgent'",
-                "priority='medium'",
+                ranked,
                 "priority<>'urgent'",
             ),
         ] {
