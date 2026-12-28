@@ -1412,7 +1412,7 @@ impl State {
     }
 
     /// The server's `id` of an issue. The one behind a new issue comes a moment after it.
-    fn known(&self, ids: &[String]) -> bool {
+    fn all_there(&self, ids: &[String]) -> bool {
         self.live.is_none() || ids.iter().all(|i| self.remote(i).is_some())
     }
     fn not_yet(&mut self) {
@@ -1424,7 +1424,7 @@ impl State {
         if ids.is_empty() || (!to.is_empty() && self.db.issue(to).is_none()) {
             return;
         }
-        if !to.is_empty() && !self.known(&[to.to_string()]) {
+        if !to.is_empty() && !self.all_there(&[to.to_string()]) {
             return self.not_yet();
         }
         let old: HashMap<String, String> = self
@@ -1507,7 +1507,7 @@ impl State {
         if pairs.is_empty() {
             return;
         }
-        if !self.known(&from) || !self.known(&to) {
+        if !self.all_there(&from) || !self.all_there(&to) {
             return self.not_yet();
         }
         let (a, b) = (what(&from), what(&to));
@@ -1586,7 +1586,7 @@ impl State {
                 ToastAct::None,
             );
         }
-        if !self.known(&[id.to_string()]) {
+        if !self.all_there(&[id.to_string()]) {
             return self.not_yet();
         }
         self.seq += 1;

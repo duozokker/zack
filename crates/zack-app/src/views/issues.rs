@@ -5,7 +5,7 @@ use crate::actions::{self, On};
 use crate::icons;
 use crate::model::*;
 use crate::state::lists::{Do, Over, Part};
-use crate::state::{Act, Prop, Screen, State};
+use crate::state::{Act, Screen, State};
 use crate::theme::Tokens;
 use rune::{Cx, El, GrowthSpec, col, el, row};
 use std::cell::RefCell;
