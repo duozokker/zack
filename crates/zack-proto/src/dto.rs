@@ -1311,7 +1311,7 @@ pub struct Proposal {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum IssueOrProposal {
-    Issue { value: Issue },
+    Issue { value: Box<Issue> },
     Proposal { value: Proposal },
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

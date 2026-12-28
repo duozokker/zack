@@ -537,7 +537,17 @@ async fn reopen(
     // A double tap is the same write.
     let key = format!("page:{}", hex::encode(sha256(form.csrf.as_bytes())));
     let deadline = Deadline::now() + DEADLINE;
-    match api::run(app, caller, op, input, Some(key), deadline, false).await {
+    match api::run(
+        app,
+        caller,
+        op,
+        input,
+        Some(key),
+        deadline,
+        api::Source::Rest(None),
+    )
+    .await
+    {
         Ok(_) => Ok(redirect(path)),
         Err(
             code @ (ErrorCode::StaleRevision
