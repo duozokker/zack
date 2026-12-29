@@ -373,7 +373,10 @@ if [ -n "${CI:-}" ]; then
   if copy_runs; then
     sleep 3; desktop download-open
     note "the download runs from $(ps -o comm= -p "$(copy)")"
-    check "the first screen of the download is the sign-in" soon 20 eval "desk tree $(copy) | grep -q 'Welcome to Zack'"
+    if ! soon 20 eval "desk tree $(copy) | grep -q 'Welcome to Zack'" && pgrep -x SecurityAgent > /dev/null; then
+      # The machine of GitHub has a user, and nobody knows its password.
+      desktop download-password; words SecurityAgent "It stops here. macOS asks for the password of the Mac"; who
+    else check "the first screen of the download is the sign-in" eval "desk tree $(copy) | grep -q 'Welcome to Zack'"; fi
     kill "$(copy)"
   fi
   calm "the first start of a download"
