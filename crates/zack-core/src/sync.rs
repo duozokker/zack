@@ -1401,6 +1401,7 @@ pub(crate) fn customer_links(kind: &str, value: &serde_json::Value) -> Vec<(Stri
             ids.push((kind.to_owned(), id));
         }
     };
+    let about;
     let about = match kind {
         "contact_note" => {
             add("contact", &value["contact"]);
@@ -1412,6 +1413,15 @@ pub(crate) fn customer_links(kind: &str, value: &serde_json::Value) -> Vec<(Stri
             return ids;
         }
         "contact" | "deal" => value,
+        // Whose private view it is wrote the rules, and keeps it like any record of their own.
+        "crm_view" if value["visibility"] != "private" => {
+            let rules = unjson::<Option<Rules>>(value["rules"].clone());
+            about = json(&rules.ok().flatten().map(|r| crate::crm::links::ruled(&r)));
+            match &about {
+                Ok(about) => about,
+                Err(_) => return ids,
+            }
+        }
         _ => return ids,
     };
     for (field, kind) in [

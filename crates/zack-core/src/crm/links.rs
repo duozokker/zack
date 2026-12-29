@@ -1,14 +1,14 @@
 //! Which customers a record may name. A shared record never points at a private one, so whoever
 //! sees a record sees everything it names, and nothing has to be hidden when it is read.
 use crate::access::{
-    Get, Viewer, accountable, because, db, object, person, refuse, standing_sql, wrong,
+    Get, Viewer, accountable, because, db, json, object, person, refuse, standing_sql, wrong,
 };
 use crate::contacts::some;
-use crate::sync::Audience;
+use crate::sync::{Audience, Frame};
 use crate::{Tx, human_of, issue_live, issue_visible, rights};
 use sqlx::Row;
 use std::collections::HashMap;
-use zack_proto::{ErrorCode::*, *};
+use zack_proto::{ErrorCode::*, crm_fields, *};
 
 /// The kinds that have an audience of their own, with their tables.
 pub(crate) const KINDS: [(&str, &str); 3] = [
@@ -144,23 +144,67 @@ pub(crate) async fn fitting(
     })
 }
 
+/// The customers that the rules of a view name.
+pub(crate) fn ruled(rules: &Rules) -> About {
+    use crm_fields::{Holds, Points};
+    const ALL: [CrmKind; 4] = [
+        CrmKind::Contact,
+        CrmKind::Company,
+        CrmKind::Deal,
+        CrmKind::Task,
+    ];
+    fn ids(value: &RuleValue, to: &mut Vec<Id>) {
+        match value {
+            RuleValue::Text(id) => to.extend(id.parse::<Id>().ok()),
+            RuleValue::Many(all) => all.iter().for_each(|v| ids(v, to)),
+            _ => {}
+        }
+    }
+    let [mut contacts, mut companies, mut deals] = [vec![], vec![], vec![]];
+    for rule in rules.any.iter().flat_map(|g| &g.all) {
+        // A name points at the same kind of record wherever it is a field.
+        let found = ALL
+            .into_iter()
+            .find_map(|of| crm_fields::find(of, &rule.field, &[]));
+        let to = match found.map(|f| f.holds()) {
+            Some(Holds::One(Points::Contact) | Holds::Many(Points::Contact)) => &mut contacts,
+            Some(Holds::One(Points::Company) | Holds::Many(Points::Company)) => &mut companies,
+            Some(Holds::One(Points::Deal) | Holds::Many(Points::Deal)) => &mut deals,
+            _ => continue,
+        };
+        rule.value.iter().for_each(|v| ids(v, to));
+    }
+    let once = |mut all: Vec<Id>| {
+        all.sort_unstable();
+        all.dedup();
+        some(all)
+    };
+    About {
+        contacts: once(contacts),
+        companies: once(companies),
+        deals: once(deals),
+    }
+}
+
 /// Refuses to make a record private while shared ones point at it. Everybody sees those, so the
-/// answer can name the first one.
+/// answer can name the first one. Archived tasks lose the link instead, see [`loosen`].
 pub(crate) async fn unnamed(
     tx: &mut Tx<'_>,
     workspace: Id,
     kind: &str,
     id: Id,
 ) -> Result<(), ErrorCode> {
-    // An issue that was withdrawn is checked again when it comes back.
+    // An issue that was withdrawn and a view that was archived are checked again when they come back.
     let by: Option<(String, Id, String)> = sqlx::query_as(
         "SELECT 'contact',id,name FROM contacts WHERE $2='company' AND workspace_id=$1 AND scope='workspace' AND companies @> ARRAY[$3::uuid]
          UNION ALL SELECT 'company',id,name FROM companies WHERE $2='company' AND workspace_id=$1 AND scope='workspace' AND parent_id=$3
          UNION ALL SELECT 'deal',id,name FROM deals WHERE workspace_id=$1 AND scope='workspace'
            AND ($2='company' AND companies @> ARRAY[$3] OR $2='contact' AND contacts @> ARRAY[$3])
-         UNION ALL SELECT 'issue',id,title FROM issues WHERE workspace_id=$1 AND scope='workspace' AND NOT withdrawn
+         UNION ALL SELECT 'issue',id,title FROM issues WHERE workspace_id=$1 AND scope='workspace' AND NOT withdrawn AND archived_at IS NULL
            AND ($2='company' AND about_companies @> ARRAY[$3] OR $2='contact' AND about_contacts @> ARRAY[$3]
              OR $2='deal' AND about_deals @> ARRAY[$3])
+         UNION ALL SELECT 'crm_view',id,name FROM crm_views WHERE workspace_id=$1 AND visibility='workspace' AND archived_at IS NULL
+           AND position($3::text IN rules::text)>0
          LIMIT 1",
     )
     .bind(workspace)
@@ -174,12 +218,74 @@ pub(crate) async fn unnamed(
         Some((of, by, name)) => Err(refuse(
             InvalidTransition,
             format!(
-                "This {kind} cannot be private, because the shared {of} {name} ({}) points at it.",
+                "This {kind} cannot be private, because the shared {} {name} ({}) points at it.",
+                of.trim_start_matches("crm_"),
                 object(&of, by)
             ),
             "Take the link away there first, or keep this record shared.",
         )),
     }
+}
+
+/// Takes a record that went private off the shared tasks that are archived. Nobody works with them,
+/// and an archived one cannot be edited, so nobody could take the link away there. Only `audience`,
+/// who still sees the record, reads the line about it in the history of the task. Nobody changed the
+/// task, so its revision stays.
+pub(crate) async fn loosen(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    frame: &mut Frame,
+    kind: &str,
+    id: Id,
+    audience: &Audience,
+) -> Result<(), ErrorCode> {
+    let Some((_, table)) = KINDS.into_iter().find(|(k, _)| *k == kind) else {
+        return Err(Unavailable);
+    };
+    let rows = sqlx::query(&format!(
+        "UPDATE issues SET about_{table}=array_remove(about_{table},$2)
+         WHERE workspace_id=$1 AND scope='workspace' AND archived_at IS NOT NULL AND NOT withdrawn
+           AND about_{table}<>'{{}}' AND about_{table} @> ARRAY[$2::uuid]
+         RETURNING id,rev,about_contacts,about_companies,about_deals"
+    ))
+    .bind(workspace)
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    for row in &rows {
+        let issue: Id = row.get("id");
+        let left = About {
+            contacts: some(row.get("about_contacts")),
+            companies: some(row.get("about_companies")),
+            deals: some(row.get("about_deals")),
+        };
+        let mut before = left.clone();
+        let list = match kind {
+            "contact" => &mut before.contacts,
+            "company" => &mut before.companies,
+            _ => &mut before.deals,
+        };
+        list.get_or_insert_default().push(id);
+        let change = Change {
+            subject: object("issue", issue),
+            field: "about".into(),
+            before: Some(json(&before)?),
+            after: (left != About::default())
+                .then(|| json(&left))
+                .transpose()?,
+        };
+        let subjects = vec![object("issue", issue)];
+        frame.event(
+            "issue.update",
+            subjects,
+            vec![change],
+            false,
+            audience.clone(),
+        );
+        frame.follow("issue", issue, row.rev_of("rev")?, Audience::workspace());
+    }
+    Ok(())
 }
 
 /// Whose a contact, a company or a deal is, and who sees it.

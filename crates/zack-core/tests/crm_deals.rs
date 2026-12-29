@@ -1387,6 +1387,180 @@ async fn taking_a_move_back_takes_its_tasks_and_news_as_well() {
     assert_eq!((w.count(tasks).await, w.count(news).await), (1, 1));
 }
 
+/// The news of a stage named the deal. Once it is private, nobody else reads the name, neither here
+/// nor in Slack.
+#[tokio::test]
+async fn news_of_a_deal_that_goes_private_lose_their_words() {
+    let w = World::new().await;
+    let st = w.stages().await;
+    for n in [1, 2] {
+        w.tune(n, json!({"on_enter":[{"do":"tell","who":w.bob.actor}]}))
+            .await;
+    }
+    let other = w.deal(w.ada, json!({"name":"Garden","stage":st[1]})).await;
+    let deal = w.deal(w.ada, json!({"name":"Takeover"})).await;
+    let deal = w.edit(w.ada, &deal, json!({"stage":st[1]})).await;
+    let deal = w.edit(w.ada, &deal, json!({"stage":st[2]})).await;
+    // One of them was read before.
+    let list = w.ok(w.bob, "request.list", json!({})).await;
+    let mut news = list["items"].as_array().unwrap().iter();
+    let read = news.find(|r| r["body"]["question"].to_string().contains("Takeover"));
+    let read = read.unwrap();
+    let seen =
+        json!({"id":read["id"],"expected":read["rev"],"reply":{"type":"answer","text":"ok"}});
+    let _ = w.call(w.bob, "request.answer", seen).await;
+    let public = format!(
+        "SELECT count(*) FROM requests r WHERE r.workspace_id=$1 AND {}",
+        zack_core::slack_request_visible_sql(None)
+    );
+    assert_eq!(w.count(&public).await, 3);
+    w.sql(
+        "WITH c AS (INSERT INTO connectors(workspace_id,provider,external_account_id,config,credential_handle,slack_bot,slack_epoch,slack_envelope,enabled)
+           VALUES($1,'slack','T1','{\"type\":\"slack\"}','slack-dm','B1',1,'{}',true) RETURNING id),
+           w AS (UPDATE workspaces SET slack_active=true WHERE id=$1)
+         INSERT INTO notification_outbox(workspace_id,event_id,connector_id,destination,template_args,status,recipient,item,provider_receipt)
+         SELECT $1,e.id,c.id,'x'||e.id,'{\"event\":\"request.opened\"}','sent',r.target_id,'request:'||r.id,'1.1'
+         FROM c,requests r JOIN audit_events e ON e.workspace_id=$1 AND e.op='request.ask' AND e.subjects @> ARRAY['request:'||r.id] WHERE r.workspace_id=$1",
+    )
+    .await;
+
+    let since: i64 = sqlx::query_scalar("SELECT sync_seq FROM workspaces WHERE id=$1")
+        .bind(w.ada.workspace)
+        .fetch_one(&w.admin)
+        .await
+        .unwrap();
+    w.edit(w.ada, &deal, json!({"scope":"private"})).await;
+    let epoch: i64 = sqlx::query_scalar("SELECT access_epoch FROM workspaces WHERE id=$1")
+        .bind(w.ada.workspace)
+        .fetch_one(&w.admin)
+        .await
+        .unwrap();
+    let mut all = vec![];
+    for who in [w.bob, w.bob_agent, w.ada] {
+        for op in ["request.list", "inbox.list"] {
+            all.push(w.ok(who, op, json!({})).await.to_string());
+        }
+        // Everything from the start, the commits one by one, and only the last one.
+        for from in [Seq::ZERO, Seq::new(1).unwrap(), Seq::new(since).unwrap()] {
+            let epoch = Some(Seq::new(epoch).unwrap());
+            let page = zack_core::sync::sync_page_for(
+                &w.core.pool,
+                who,
+                from,
+                epoch,
+                Some(500),
+                None,
+                true,
+            );
+            let page = json!(page.await.unwrap());
+            if who.actor != w.ada.actor {
+                all.push(page.to_string());
+            }
+        }
+    }
+    for text in all {
+        assert!(!text.contains("Takeover"), "{text}");
+    }
+    let list = w.ok(w.bob, "request.list", json!({})).await.to_string();
+    assert!(list.contains("Garden") && list.contains("This is private now."));
+    let waits = "SELECT count(*) FROM requests WHERE workspace_id=$1 AND state='pending'";
+    assert_eq!(w.count(waits).await, 1);
+    // Slack shows only the other one, and takes back what it showed of this one.
+    assert_eq!(w.count(&public).await, 1);
+    let back = "SELECT count(*) FROM notification_outbox WHERE workspace_id=$1 AND template_args ? 'redact'";
+    assert_eq!(w.count(back).await, 2);
+    w.edit(w.ada, &other, json!({"cents":5})).await;
+    assert_eq!(w.count(back).await, 2);
+}
+
+/// Whoever cannot see a record does not hear from a refusal, a place or a project that it is there.
+#[tokio::test]
+async fn nothing_counts_what_its_reader_cannot_see() {
+    let w = World::new().await;
+    let st = w.stages().await;
+    let two = json!({"pipeline":{"id":id(),"expected":"0","name":"Two","stages":[
+        {"id":id(),"name":"O","kind":"open","probability":10},{"id":id(),"name":"W","kind":"won","probability":100},
+        {"id":id(),"name":"L","kind":"lost","probability":0}]}});
+    w.ok(w.ada, "crm.save", two).await;
+    let line = w.setup().await["pipelines"][0].clone();
+    let mut left = line["stages"].as_array().unwrap().clone();
+    left.remove(1);
+    let mut turned = line["stages"].clone();
+    for (n, kind, probability) in [(1, "won", 100), (5, "open", 90)] {
+        turned[n]["kind"] = json!(kind);
+        turned[n]["probability"] = json!(probability);
+    }
+    let line = |more: Value| json!({"pipeline":with(json!({"id":line["id"],"expected":line["rev"]}), more)});
+    let mut refused = vec![
+        line(json!({ "stages": left })),
+        line(json!({ "stages": turned })),
+        line(json!({"archived":true})),
+    ];
+    for of in ["contact", "company", "deal"] {
+        let field = w.field(of, "secret", "text", json!({})).await;
+        let edit = json!({"id":field["id"],"expected":field["rev"],"type":"number"});
+        refused.push(json!({ "field": edit }));
+        let more = match of {
+            "deal" => json!({"name":"Hidden","stage":st[1]}),
+            _ => json!({"name":"Hidden"}),
+        };
+        let new = json!({"id":id(),"expected":"0","scope":"private","fields":{"secret":"x"}});
+        w.ok(w.bob, &format!("{of}.save"), with(new, more)).await;
+    }
+    for input in &refused {
+        let said = w.says(w.ada, "crm.save", input.clone()).await;
+        let words = "Records you cannot see may be in the way.".to_owned();
+        assert_eq!(said, (InvalidTransition, words), "{input}");
+    }
+    // What the admin sees is named.
+    w.deal(w.ada, json!({"stage":st[1]})).await;
+    for input in &refused[..3] {
+        let (_, words) = w.says(w.ada, "crm.save", input.clone()).await;
+        assert!(words.starts_with("There are "), "{words}");
+    }
+
+    // The place of a view.
+    let view = |visibility: &str| json!({"view":{"id":id(),"expected":"0","of":"deal","name":"V","visibility":visibility}});
+    for place in [0.0, 1000.0, 2000.0] {
+        let mine = w.ok(w.ada, "crm.save", view("private")).await;
+        assert_eq!(mine["view"]["position"], place);
+    }
+    for (who, visibility, place) in [
+        (w.bob, "private", 0.0),
+        (w.bob, "workspace", 0.0),
+        (w.bob, "workspace", 1000.0),
+        (w.bob, "private", 2000.0),
+        (w.ada, "private", 3000.0),
+    ] {
+        let saved = w.ok(who, "crm.save", view(visibility)).await;
+        assert_eq!(saved["view"]["position"], place, "{visibility}");
+    }
+
+    // A project that sleeps.
+    let project = id();
+    w.sql(&format!("INSERT INTO projects(workspace_id,id,name,slug,tier,archived_at,quiet_at) VALUES($1,'{project}','Harbor','harbor','produkt',now(),now())"))
+        .await;
+    let sleeps = "SELECT count(*) FROM projects WHERE workspace_id=$1 AND quiet_at IS NOT NULL";
+    let hidden = w.deal(w.ada, json!({"scope":"private","project":project}));
+    let hidden = hidden.await;
+    let new = json!({"id":id(),"expected":"0","name":"Jo","scope":"private","project":project});
+    w.ok(w.ada, "contact.save", new).await;
+    let open = json!({"id":id(),"expected":"0","name":"Ann"});
+    let open = w.ok(w.ada, "contact.save", open).await;
+    w.sql(&format!(
+        "UPDATE contacts SET project_id='{project}' WHERE workspace_id=$1 AND name='Ann'"
+    ))
+    .await;
+    let note =
+        |about: Value| json!({"id":id(),"expected":"0","kind":"note","text":"Hi","about":about});
+    let about = json!({"contacts":[open["id"]],"deals":[hidden["id"]]});
+    w.ok(w.ada, "note.save", note(about)).await;
+    assert_eq!(w.count(sleeps).await, 1);
+    w.ok(w.ada, "note.save", note(json!({"contacts":[open["id"]]})))
+        .await;
+    assert_eq!(w.count(sleeps).await, 0);
+}
+
 #[tokio::test]
 async fn a_search_looks_into_any_number_of_own_fields() {
     let w = World::new().await;

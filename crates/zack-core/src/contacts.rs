@@ -624,8 +624,13 @@ pub async fn contact_save(
         Some(next) => concealed(tx, &viewer, &object("issue", next)).await?,
         None => false,
     };
-    // Whoever may not know the next step reads none, so their null does not clear it.
+    // Whoever may not know the next step reads none, so their null does not clear it. What they
+    // write instead of it does, and so does a project where it cannot be: a refusal would tell of it.
     c.next = input.next.unwrap_or(held).or(held.filter(|_| hidden));
+    if hidden && c.next == held && c.next_step.is_some() {
+        c.next = None;
+        derived.push("next");
+    }
     if c.next_step.is_some() && c.next.is_some() || c.next_step.is_none() && c.next_on.is_some() {
         return Err(InvalidInput);
     }
@@ -648,7 +653,11 @@ pub async fn contact_save(
         let elsewhere = (new || moved) && c.project.is_some() && place != c.project;
         let secret = (new || turned) && private && c.scope == Scope::Workspace;
         if live && (elsewhere || secret) {
-            return Err(InvalidInput);
+            if !hidden || new {
+                return Err(InvalidInput);
+            }
+            c.next = None;
+            derived.push("next");
         }
     }
     let told = input.told == Some(true);
@@ -722,10 +731,19 @@ pub async fn contact_save(
     let old = before.as_ref().map(json).transpose()?;
     let changes = diff(&subject, old.as_ref(), Some(&json(&saved)?));
     let mut frame = Frame::default();
-    frame.event("contact.save", vec![subject], changes, true, audience);
+    frame.event(
+        "contact.save",
+        vec![subject],
+        changes,
+        true,
+        audience.clone(),
+    );
     frame.upsert("contact", saved.id, saved.rev);
     if before.as_ref().is_some_and(|b| b.scope != saved.scope) {
         notes::turned(tx, workspace, &mut frame, "contact", saved.id).await?;
+        if saved.scope == Scope::Private {
+            links::loosen(tx, workspace, &mut frame, "contact", saved.id, &audience).await?;
+        }
     }
     frame.stage(tx, call.auth).await?;
     indexed(tx, call, saved.id).await?;

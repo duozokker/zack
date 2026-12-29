@@ -631,7 +631,7 @@ async fn save(
     let subject = object("deal", saved.id);
     let start = old.map(json).transpose()?;
     let changes = diff(&subject, start.as_ref(), Some(&json(&saved)?));
-    let event = frame.event("deal.save", vec![subject], changes, true, audience);
+    let event = frame.event("deal.save", vec![subject], changes, true, audience.clone());
     frame.upsert("deal", saved.id, saved.rev);
     let linked = old.is_none_or(|d| d.companies != saved.companies || d.contacts != saved.contacts);
     if past.is_none() && !saved.archived && (moved || linked) {
@@ -639,8 +639,14 @@ async fn save(
     }
     if old.is_some() && turned {
         super::notes::turned(tx, workspace, &mut frame, "deal", saved.id).await?;
+        if saved.scope == Scope::Private {
+            links::loosen(tx, workspace, &mut frame, "deal", saved.id, &audience).await?;
+        }
     }
     frame.stage(tx, call.auth).await?;
+    if old.is_some() && turned && saved.scope == Scope::Private {
+        untell(tx, workspace, saved.id).await?;
+    }
     if enters {
         act(tx, call, &viewer, stage, &saved, today, event).await?;
     }
@@ -1097,6 +1103,21 @@ async fn unact(
     // As many as one stage has.
     let ids: Vec<Id> = (0..10).map(|n| made(original.id, n)).collect();
     crate::audit::take_back(tx, call, viewer, &ids, original.seq).await
+}
+/// The news of every stage named the deal. Those who read them may not know it any more.
+async fn untell(tx: &mut Tx<'_>, workspace: Id, deal: Id) -> Result<(), ErrorCode> {
+    let moves: Vec<Id> = sqlx::query_scalar(
+        "SELECT id FROM audit_events WHERE workspace_id=$1 AND subjects[1]=$2 AND op='deal.save'",
+    )
+    .bind(workspace)
+    .bind(object("deal", deal).to_string())
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    let news = moves
+        .iter()
+        .flat_map(|event| (0..10).map(|n| made(*event, n)));
+    crate::requests::hide_told(tx, workspace, &news.collect::<Vec<_>>()).await
 }
 /// Tasks and news for a deal that just came to a stage. `Set` was part of the save. An admin wrote
 /// down that this happens, so nobody is asked, also when an agent moves the deal.

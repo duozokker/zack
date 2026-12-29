@@ -1,7 +1,7 @@
 //! The companies behind the people.
 use super::deals::keeper;
 use super::hand::{by_hand, line, list};
-use super::links::{Whose, circle, fits, labelled, next_tasks, settle, unnamed};
+use super::links::{Whose, circle, fits, labelled, loosen, next_tasks, settle, unnamed};
 use super::notes;
 use super::query::{Query, Setup};
 use super::setup::own_fields;
@@ -581,10 +581,19 @@ pub(crate) async fn write(
         Some(&json(&saved)?),
     );
     let mut frame = Frame::default();
-    frame.event("company.save", vec![subject], changes, true, audience);
+    frame.event(
+        "company.save",
+        vec![subject],
+        changes,
+        true,
+        audience.clone(),
+    );
     frame.upsert("company", saved.id, saved.rev);
     if old.is_some_and(|b| b.scope != saved.scope) {
         notes::turned(tx, workspace, &mut frame, "company", saved.id).await?;
+        if saved.scope == Scope::Private {
+            loosen(tx, workspace, &mut frame, "company", saved.id, &audience).await?;
+        }
     }
     let renamed = old.is_some_and(|b| b.name != saved.name);
     let people = match renamed {

@@ -337,7 +337,8 @@ async fn backlog(tx: &mut Tx<'_>, workspace: Id, time: Time) -> Result<u32, Erro
 }
 
 /// A project nobody touched for two weeks steps aside. Work that is under way, asked about or due
-/// keeps it. What counts as a change here is what `projects::wake` looks for.
+/// keeps it. What counts as a change here is what `projects::wake` looks for, and
+/// what is private: whoever works there keeps the project.
 async fn quiet(tx: &mut Tx<'_>, workspace: Id, time: Time) -> Result<u32, ErrorCode> {
     let due: Vec<(Id, i64, Id)> = sqlx::query_as(
         "UPDATE projects p SET archived_at=now(),quiet_at=now(),rev=rev+1,updated_at=now()

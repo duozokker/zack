@@ -546,7 +546,7 @@ async fn company_mentions_in_own_fields_reach_the_page_only_for_its_readers() {
 }
 
 #[tokio::test]
-async fn archived_issues_still_name_the_deal() {
+async fn archived_issues_lose_a_deal_that_goes_private() {
     let l = Lab::new().await;
     let deal = Id::new_v4();
     l.ok("crm.setup", json!({})).await;
@@ -556,20 +556,52 @@ async fn archived_issues_still_name_the_deal() {
             json!({"id":deal,"expected":"0","name":"Installation"}),
         )
         .await;
-    sqlx::query("INSERT INTO issues(workspace_id,number,title,creator_id,about_deals,archived_at) VALUES($1,1,'Archived',$2,ARRAY[$3::uuid],now())")
-        .bind(l.owner.workspace).bind(l.owner.actor).bind(deal).execute(&l.db).await.unwrap();
+    let issue: Id = sqlx::query_scalar("INSERT INTO issues(workspace_id,number,title,creator_id,about_deals) VALUES($1,1,'Survey',$2,ARRAY[$3::uuid]) RETURNING id")
+        .bind(l.owner.workspace).bind(l.owner.actor).bind(deal).fetch_one(&l.db).await.unwrap();
+    // An open one stands in the way.
     let input = json!({"id":deal,"expected":saved["rev"],"scope":"private"});
     assert_eq!(
         l.call(l.owner, "deal.save", input.clone(), Id::new_v4(), true)
             .await,
         Err(ErrorCode::InvalidTransition)
     );
-    sqlx::query("UPDATE issues SET withdrawn=true WHERE workspace_id=$1")
+    sqlx::query("UPDATE issues SET archived_at=now() WHERE workspace_id=$1")
         .bind(l.owner.workspace)
         .execute(&l.db)
         .await
         .unwrap();
     l.ok("deal.save", input).await;
+    let left: Vec<Id> = sqlx::query_scalar("SELECT about_deals FROM issues WHERE id=$1")
+        .bind(issue)
+        .fetch_one(&l.db)
+        .await
+        .unwrap();
+    assert!(left.is_empty());
+    let epoch: i64 = sqlx::query_scalar("SELECT access_epoch FROM workspaces WHERE id=$1")
+        .bind(l.owner.workspace)
+        .fetch_one(&l.db)
+        .await
+        .unwrap();
+    for since in [Seq::ZERO, Seq::from(1)] {
+        let epoch = Some(Seq::new(epoch).unwrap());
+        let page =
+            sync::sync_page_for(&l.core.pool, l.other, since, epoch, Some(500), None, true).await;
+        let page = json!(page.unwrap()).to_string();
+        assert!(!page.contains(&deal.to_string()), "{page}");
+    }
+    // Only whoever sees the deal reads in the history that it was there.
+    let subject = json!({"subject":format!("issue:{issue}")});
+    let own = l.ok("event.list", subject.clone()).await;
+    let change = &own["items"][0]["changes"][0];
+    assert_eq!(
+        (&change["field"], &change["before"], &change["after"]),
+        (&json!("about"), &json!({"deals":[deal]}), &Value::Null)
+    );
+    let other = l
+        .call(l.other, "event.list", subject, Id::new_v4(), true)
+        .await
+        .unwrap();
+    assert_eq!(other["items"], json!([]));
 }
 
 #[tokio::test]

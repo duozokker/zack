@@ -4,9 +4,10 @@
 //! in it, and a deal names one of them, so a stage only goes once its deals have another place.
 use crate::access::{Get, Viewer, accountable, db, json, object, refuse, rows_by_id, wire, wrong};
 use crate::contacts::some;
+use crate::crm::links;
 use crate::projects::guard;
 use crate::sync::{Audience, Frame, Origin, bump_epoch, diff, hint, next_seq};
-use crate::{Call, Core, Tx, human_of};
+use crate::{Call, Core, Tx, company_visible, contact_visible, deal_visible, human_of};
 use sqlx::{Row, postgres::PgRow};
 use std::collections::{BTreeMap, BTreeSet};
 use zack_proto::{ErrorCode::*, crm_fields, *};
@@ -679,9 +680,19 @@ async fn view_save(
     let sort = edit.sort.unwrap_or(old.and_then(|v| v.sort.clone()));
     let position = match edit.position.or(old.map(|v| v.position)) {
         Some(position) => position,
-        None => last(tx, workspace, "crm_views", Some(of)).await?,
+        None => behind(tx, viewer, of, visibility).await?,
     };
     let archived = edit.archived.unwrap_or(old.is_some_and(|v| v.archived));
+    // What the rules name is for everybody who sees the view. An archived one can wait until it is back.
+    let same =
+        |v: &CrmView| v.visibility == visibility && v.rules == rules && (archived || !v.archived);
+    if visibility == Scope::Workspace
+        && !old.is_some_and(same)
+        && let Some(rules) = &rules
+    {
+        let named = links::ruled(rules);
+        links::fits(tx, viewer, Some(visibility), &named, "rules").await?;
+    }
     let row = sqlx::query(
         "INSERT INTO crm_views AS v(workspace_id,id,owner_id,of,name,layout,rules,columns,sort,pipeline_id,position,visibility,archived_at)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,CASE WHEN $13 THEN now() END)
@@ -718,6 +729,28 @@ async fn view_save(
     let subject = ("crm_view", saved.id);
     record(tx, call, subject, old, &saved, audience, Frame::default()).await?;
     Ok(saved)
+}
+/// The place behind all views that this one stands among. The place of a shared one says nothing
+/// about private ones, and that of a private one nothing about those of others.
+async fn behind(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    of: CrmKind,
+    visibility: Scope,
+) -> Result<f64, ErrorCode> {
+    sqlx::query_scalar(
+        "SELECT COALESCE(max(position)+1000,0) FROM crm_views WHERE workspace_id=$1 AND of=$5
+           AND (visibility='workspace' OR $6 AND (owner_id=$2 OR $4 AND owner_id=$3))",
+    )
+    .bind(viewer.workspace)
+    .bind(viewer.actor)
+    .bind(viewer.owner)
+    .bind(viewer.delegated)
+    .bind(wire(&of))
+    .bind(visibility == Scope::Private)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)
 }
 /// The place behind all others.
 async fn last(
@@ -790,9 +823,11 @@ async fn field_save(
             return Err(TooLarge);
         }
     }
-    if old.is_some_and(|f| !alike(f.r#type, kind)) && used(tx, workspace, of, &key).await? {
-        return Err(refuse(
-            InvalidTransition,
+    if old.is_some_and(|f| !alike(f.r#type, kind))
+        && let Some(seen) = used(tx, viewer, of, &key).await?
+    {
+        return Err(blocked(
+            seen,
             format!("{name} has values already, and they do not fit another type."),
             "Make a new field and switch this one off.",
         ));
@@ -890,18 +925,35 @@ async fn field_save(
     record(tx, call, subject, old, &saved, all, Frame::default()).await?;
     Ok(saved)
 }
-/// Whether any record holds something under this key.
-async fn used(tx: &mut Tx<'_>, workspace: Id, of: CrmKind, key: &str) -> Result<bool, ErrorCode> {
-    let table = match of {
-        CrmKind::Contact => "contacts",
-        CrmKind::Company => "companies",
-        CrmKind::Deal => "deals",
-        CrmKind::Task => return Ok(false),
+/// A refusal because records are in the way. Those that the caller cannot see are not counted out
+/// loud, so nobody learns from it that there are any.
+fn blocked(seen: bool, why: String, next: &'static str) -> ErrorCode {
+    let why = match seen {
+        true => why,
+        false => "Records you cannot see may be in the way.".into(),
+    };
+    refuse(InvalidTransition, why, next)
+}
+/// Whether any record holds something under this key, and whether the caller sees one of them.
+async fn used(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    of: CrmKind,
+    key: &str,
+) -> Result<Option<bool>, ErrorCode> {
+    let (from, seen) = match of {
+        CrmKind::Contact => ("contacts k", contact_visible!()),
+        CrmKind::Company => ("companies c", company_visible!()),
+        CrmKind::Deal => ("deals d", deal_visible!()),
+        CrmKind::Task => return Ok(None),
     };
     sqlx::query_scalar(&format!(
-        "SELECT EXISTS(SELECT FROM {table} WHERE workspace_id=$1 AND fields ? $2)"
+        "SELECT bool_or({seen}) FROM {from} WHERE workspace_id=$1 AND fields ? $5"
     ))
-    .bind(workspace)
+    .bind(viewer.workspace)
+    .bind(viewer.actor)
+    .bind(viewer.owner)
+    .bind(viewer.delegated)
     .bind(key)
     .fetch_one(&mut **tx)
     .await
@@ -948,17 +1000,22 @@ async fn pipeline_save(
                 "Make another one first.",
             ));
         }
-        let open: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT FROM deals WHERE workspace_id=$1 AND pipeline_id=$2 AND state='open' AND archived_at IS NULL)",
-        )
+        let open: Option<bool> = sqlx::query_scalar(concat!(
+            "SELECT bool_or(",
+            deal_visible!(),
+            ") FROM deals d WHERE d.workspace_id=$1 AND d.pipeline_id=$5 AND d.state='open' AND d.archived_at IS NULL"
+        ))
         .bind(workspace)
+        .bind(viewer.actor)
+        .bind(viewer.owner)
+        .bind(viewer.delegated)
         .bind(edit.id)
         .fetch_one(&mut **tx)
         .await
         .map_err(db)?;
-        if open {
-            return Err(refuse(
-                InvalidTransition,
+        if let Some(seen) = open {
+            return Err(blocked(
+                seen,
                 "There are open deals in this pipeline.".into(),
                 "Win, lose or move them first.",
             ));
@@ -1011,21 +1068,26 @@ async fn rehome(
         {
             continue;
         }
-        let used: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT FROM deals WHERE workspace_id=$1 AND pipeline_id=$2 AND stage_id=$3)",
-        )
+        let used: Option<bool> = sqlx::query_scalar(concat!(
+            "SELECT bool_or(",
+            deal_visible!(),
+            ") FROM deals d WHERE d.workspace_id=$1 AND d.pipeline_id=$5 AND d.stage_id=$6"
+        ))
         .bind(viewer.workspace)
+        .bind(viewer.actor)
+        .bind(viewer.owner)
+        .bind(viewer.delegated)
         .bind(saved.id)
         .bind(old.id)
         .fetch_one(&mut **tx)
         .await
         .map_err(db)?;
-        if !used {
+        let Some(seen) = used else {
             continue;
-        }
+        };
         if now(old.id).is_some() {
-            return Err(refuse(
-                InvalidTransition,
+            return Err(blocked(
+                seen,
                 format!(
                     "There are deals in {}, so it stays open, won or lost as it is.",
                     &*old.name
@@ -1035,8 +1097,8 @@ async fn rehome(
         }
         let to = moved.get(&old.id).and_then(|to| now(*to));
         let Some(to) = to.filter(|to| to.kind == old.kind) else {
-            return Err(refuse(
-                InvalidTransition,
+            return Err(blocked(
+                seen,
                 format!("There are deals in {}.", &*old.name),
                 "Say in moved to which other stage they go. It has to be open, won or lost like this one.",
             ));

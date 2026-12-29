@@ -34,6 +34,7 @@ async fn shown(tx: &mut Tx<'_>, viewer: &Viewer, row: &PgRow) -> Result<Event, E
     let mut entry = event(row)?;
     let mut kept = Vec::with_capacity(entry.changes.len());
     let all = std::mem::take(&mut entry.changes);
+    let unnamed = employer_hidden(tx, viewer, row, &all).await?;
     for change in all.clone() {
         let mut open = true;
         // The next step of a contact is an issue, and an issue has its own rights as well.
@@ -53,7 +54,7 @@ async fn shown(tx: &mut Tx<'_>, viewer: &Viewer, row: &PgRow) -> Result<Event, E
         if let Ref::Object { kind, .. } = &change.subject
             && matches!(
                 change.field.as_str(),
-                "contact" | "about" | "contacts" | "companies" | "parent"
+                "contact" | "about" | "contacts" | "companies" | "parent" | "rules"
             )
         {
             for value in [&change.before, &change.after].into_iter().flatten() {
@@ -63,6 +64,9 @@ async fn shown(tx: &mut Tx<'_>, viewer: &Viewer, row: &PgRow) -> Result<Event, E
                     .await?
                     .contains(&crate::access::Standing::Hidden);
             }
+        }
+        if change.field == "company" {
+            open &= !unnamed;
         }
         if change.field == "evidence" {
             for proof in [&change.before, &change.after].into_iter().flatten() {
@@ -76,6 +80,63 @@ async fn shown(tx: &mut Tx<'_>, viewer: &Viewer, row: &PgRow) -> Result<Event, E
     }
     entry.changes = kept;
     Ok(entry)
+}
+
+/// Whether the text `company` of a contact came from a company that is hidden now. An entry can carry
+/// the name without the link: the main company was renamed, or somebody typed over it. Then the links
+/// of that time count, from the last entry that changed them.
+async fn employer_hidden(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    row: &PgRow,
+    changes: &[Change],
+) -> Result<bool, ErrorCode> {
+    let contact = changes.iter().find_map(|c| match &c.subject {
+        Ref::Object { kind, id } if kind == "contact" && c.field == "company" => Some(*id),
+        _ => None,
+    });
+    let Some(contact) = contact else {
+        return Ok(false);
+    };
+    let mut lists: Vec<serde_json::Value> = changes
+        .iter()
+        .filter(|c| c.field == "companies")
+        .flat_map(|c| [&c.before, &c.after])
+        .flatten()
+        .cloned()
+        .collect();
+    if !changes.iter().any(|c| c.field == "companies") {
+        let of = |side: &str, next: &str, order: &str| {
+            format!(
+                "(SELECT COALESCE((SELECT c->'{side}' FROM jsonb_array_elements(e.safe_changes) c WHERE c->>'field'='companies' LIMIT 1),'[]')
+                  FROM audit_events e WHERE e.workspace_id=$1 AND e.subjects[1]=$2 AND (e.sync_seq,e.id){next}($3,$4)
+                    AND e.safe_changes @> '[{{\"field\":\"companies\"}}]' ORDER BY e.sync_seq {order},e.id {order} LIMIT 1)"
+            )
+        };
+        let then: Option<serde_json::Value> = sqlx::query_scalar(&format!(
+            "SELECT COALESCE({},{},(SELECT to_jsonb(companies) FROM contacts WHERE workspace_id=$1 AND id=$5))",
+            of("after", "<", "DESC"),
+            of("before", ">", "ASC")
+        ))
+        .bind(viewer.workspace)
+        .bind(object("contact", contact).to_string())
+        .bind(row.get::<i64, _>("sync_seq"))
+        .bind(row.get::<Id, _>("id"))
+        .bind(contact)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(db)?;
+        lists.extend(then);
+    }
+    let mut links = vec![];
+    for list in lists {
+        links.extend(crate::sync::customer_links(
+            "contact",
+            &serde_json::json!({ "companies": list }),
+        ));
+    }
+    let found = crate::access::standings(tx, viewer, &links).await?;
+    Ok(found.contains(&crate::access::Standing::Hidden))
 }
 
 /// The audience at commit time and today's rights both have to allow an entry. Alias `e`, binds

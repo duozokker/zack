@@ -640,6 +640,12 @@ pub async fn issue_list(
         .map_err(db)?;
     let more = rows.len() as i64 > limit;
     let shown = &rows[..rows.len().min(limit as usize)];
+    let mut items: Vec<Issue> = shown.iter().map(issue).collect::<Result<_, _>>()?;
+    if drafts {
+        for draft in items.iter_mut().filter(|i| i.number == 0) {
+            unhide(tx, &viewer, &mut draft.about).await?;
+        }
+    }
     Ok(List {
         cursor: match shown.last() {
             Some(r) if more => Some(cursors.write(&(
@@ -650,7 +656,7 @@ pub async fn issue_list(
             ))?),
             _ => None,
         },
-        items: shown.iter().map(issue).collect::<Result<_, _>>()?,
+        items,
         total_count: total(&rows)?,
     })
 }
@@ -2335,6 +2341,59 @@ fn frozen_proof(input: &mut TypedInput) -> &mut Option<Proof> {
         TypedInput::LabelSave(v) => &mut v.evidence,
     }
 }
+/// Leaves out of a draft the customers that went private since it was written. Once there is an issue,
+/// they cannot go private under it, see `links::unnamed`.
+async fn unhide(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    about: &mut Option<About>,
+) -> Result<(), ErrorCode> {
+    let Some(named) = about else {
+        return Ok(());
+    };
+    let links = crate::sync::customer_links("issue", &serde_json::json!({ "about": json(named)? }));
+    let found = crate::access::standings(tx, viewer, &links).await?;
+    let hidden: Vec<Id> = links
+        .iter()
+        .zip(found)
+        .filter(|(_, standing)| *standing == crate::access::Standing::Hidden)
+        .map(|((_, id), _)| *id)
+        .collect();
+    if hidden.is_empty() {
+        return Ok(());
+    }
+    for list in [&mut named.contacts, &mut named.companies, &mut named.deals] {
+        *list = list.take().and_then(|mut ids| {
+            ids.retain(|id| !hidden.contains(id));
+            (!ids.is_empty()).then_some(ids)
+        });
+    }
+    if *named == About::default() {
+        *about = None;
+    }
+    Ok(())
+}
+/// The same for what a proposal would write.
+async fn unhide_input(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    input: &mut TypedInput,
+) -> Result<(), ErrorCode> {
+    match input {
+        TypedInput::IssueCreate(v) => unhide(tx, viewer, &mut v.fields.about).await,
+        // Nothing left means that nothing changes there, and not that every link goes.
+        TypedInput::IssueUpdate(v) => {
+            if let Some(about @ Some(_)) = &mut v.patch.about {
+                unhide(tx, viewer, about).await?;
+                if about.is_none() {
+                    v.patch.about = None;
+                }
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
 /// A proposal as its readers see it, without a proof they may not read.
 pub(crate) async fn redact_proposal(
     tx: &mut Tx<'_>,
@@ -2342,6 +2401,7 @@ pub(crate) async fn redact_proposal(
     p: &mut Proposal,
 ) -> Result<(), ErrorCode> {
     redact(tx, viewer, &mut p.evidence).await?;
+    unhide_input(tx, viewer, &mut p.input).await?;
     redact(tx, viewer, frozen_proof(&mut p.input)).await
 }
 async fn reviewed(
@@ -2554,7 +2614,10 @@ pub async fn proposal_resolve(
     person(tx, viewer.workspace, p.author)
         .await
         .map_err(|_| Forbidden)?;
-    let applied = match *p.input {
+    // They approved what they read, and that names nothing hidden from them.
+    let mut input = p.input;
+    unhide_input(tx, &viewer, &mut input).await?;
+    let applied = match *input {
         TypedInput::IssueCreate(v) => {
             let issue = from_fields(tx, &viewer, v.id, p.author, &v.fields).await?;
             check(tx, &viewer, &issue, None, owner).await?;

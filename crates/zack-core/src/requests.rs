@@ -26,6 +26,8 @@ const LATE: &str = "late_at";
 const SHARED: &str = "_shared";
 /// When a person allowed the call of a question. Their words alone allow nothing.
 pub(crate) const ALLOWED: &str = "_allowed";
+/// The news named a record that is private by now. Nobody reads the old words, and Slack takes them back.
+const HIDDEN: &str = "_hidden";
 
 /// A deadline that passed before the sweep ran already counts for every reader.
 /// `r` is the request.
@@ -126,6 +128,7 @@ impl Record {
             fields.remove(RELEASED);
             fields.remove(SHARED);
             fields.remove(ALLOWED);
+            fields.remove(HIDDEN);
         }
         unjson(body)
     }
@@ -713,6 +716,11 @@ pub(crate) async fn open_to(
         None => Ok(false),
     }
 }
+/// Whether the words of this request were taken back.
+async fn unsaid(tx: &mut Tx<'_>, workspace: Id, request: Id) -> Result<bool, ErrorCode> {
+    let found = records(tx, workspace, &[request]).await?.pop();
+    Ok(found.is_some_and(|r| r.body[HIDDEN] == true))
+}
 /// An earlier answer again. It stays as it was while the caller may read it, otherwise the caller
 /// gets what is left for them now.
 pub(crate) async fn replayed(
@@ -720,7 +728,7 @@ pub(crate) async fn replayed(
     viewer: &Viewer,
     mut saved: Request,
 ) -> Result<Request, ErrorCode> {
-    if !open_to(tx, viewer, saved.id).await? {
+    if !open_to(tx, viewer, saved.id).await? || unsaid(tx, viewer.workspace, saved.id).await? {
         return answer(tx, viewer, saved.id).await;
     }
     if let Some(issue) = saved.issue
@@ -803,6 +811,12 @@ pub(crate) async fn versioned(
             files: None,
             ..saved
         });
+    }
+    // The words of back then are gone for everybody, whichever commit is read.
+    if unsaid(tx, viewer.workspace, saved.id).await? {
+        let current = one(tx, viewer.workspace, saved.id).await?;
+        saved.body = current.body()?;
+        saved.card = None;
     }
     if saved.card.as_ref().map(|c| c.recipient) != Some(viewer.actor) {
         saved.snoozed_until = None;
@@ -1732,6 +1746,35 @@ pub(crate) async fn forget_told(
     .await
     .map_err(db)?;
     Ok(())
+}
+/// Takes back news about a record that went private, together with their words, wherever they are.
+pub(crate) async fn hide_told(tx: &mut Tx<'_>, workspace: Id, ids: &[Id]) -> Result<(), ErrorCode> {
+    let mut hidden = vec![];
+    for mut r in records(tx, workspace, ids).await? {
+        let before = r.state;
+        let Some(body) = r.body.as_object_mut() else {
+            continue;
+        };
+        if body.insert(HIDDEN.into(), true.into()) == Some(true.into()) {
+            continue;
+        }
+        body.insert("question".into(), "This is private now.".into());
+        if live(before) {
+            r.state = RequestState::Withdrawn;
+        }
+        let r = save(tx, workspace, &r).await?;
+        let mut frame = Frame::default();
+        match r.state == before {
+            true => frame.upsert("request", r.id, r.rev),
+            false => drop(moved(&mut frame, "request.stop", Some(before), &r, vec![])?),
+        }
+        frame.stage(tx, itself(workspace, r.requester)).await?;
+        hidden.push(r.id);
+    }
+    if hidden.is_empty() {
+        return Ok(());
+    }
+    crate::index::redact_requests(tx, workspace, &hidden).await
 }
 /// Whether this card still waits to be read.
 pub(crate) async fn waits(tx: &mut Tx<'_>, workspace: Id, id: Id) -> Result<bool, ErrorCode> {

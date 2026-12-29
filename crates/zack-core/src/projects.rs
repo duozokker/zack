@@ -98,7 +98,8 @@ pub(crate) async fn quiet(tx: &mut Tx<'_>, workspace: Id, id: Id) -> Result<bool
         .await
         .map_err(db)
 }
-/// The first change in a quiet project brings it back. `next_seq` calls this for every commit.
+/// The first change in a quiet project brings it back. `next_seq` calls this for every commit. Everybody
+/// sees that it is back, so a private contact or deal, or a note about one, does not do it.
 pub(crate) async fn wake(tx: &mut Tx<'_>, workspace: Id) -> Result<(), ErrorCode> {
     let back: Vec<(Id, i64)> = sqlx::query_as(
         "WITH t AS MATERIALIZED (SELECT t->>'kind' AS kind,(t->>'id')::uuid AS id
@@ -116,10 +117,13 @@ pub(crate) async fn wake(tx: &mut Tx<'_>, workspace: Id) -> Result<(), ErrorCode
              JOIN pages p ON p.workspace_id=$1 AND p.id=f.page_id WHERE f.workspace_id=$1 AND t.kind='fact'
            UNION ALL SELECT project_id FROM milestones JOIN t USING (id) WHERE workspace_id=$1 AND t.kind='milestone'
            UNION ALL SELECT project_id FROM cycles JOIN t USING (id) WHERE workspace_id=$1 AND t.kind='cycle'
-           UNION ALL SELECT project_id FROM contacts JOIN t USING (id) WHERE workspace_id=$1 AND t.kind='contact'
+           UNION ALL SELECT project_id FROM contacts JOIN t USING (id) WHERE workspace_id=$1 AND t.kind='contact' AND scope='workspace'
            UNION ALL SELECT k.project_id FROM contact_notes n JOIN t USING (id)
              JOIN contacts k ON k.workspace_id=$1 AND k.id=ANY(n.contacts) WHERE n.workspace_id=$1 AND t.kind='contact_note'
-           UNION ALL SELECT project_id FROM deals JOIN t USING (id) WHERE workspace_id=$1 AND t.kind='deal'
+               AND NOT EXISTS(SELECT FROM contacts x WHERE x.workspace_id=$1 AND x.id=ANY(n.contacts) AND x.scope='private')
+               AND NOT EXISTS(SELECT FROM companies x WHERE x.workspace_id=$1 AND x.id=ANY(n.companies) AND x.scope='private')
+               AND NOT EXISTS(SELECT FROM deals x WHERE x.workspace_id=$1 AND x.id=ANY(n.deals) AND x.scope='private')
+           UNION ALL SELECT project_id FROM deals JOIN t USING (id) WHERE workspace_id=$1 AND t.kind='deal' AND scope='workspace'
            UNION ALL SELECT project_id FROM time_entries JOIN t USING (id) WHERE workspace_id=$1 AND t.kind='time_entry')
          RETURNING p.id,p.rev",
     )

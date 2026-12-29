@@ -20,12 +20,14 @@ pub async fn forget(tx: &mut Tx<'_>, workspace: Id, kind: &str, id: Id) -> Resul
     Ok(())
 }
 
-/// A live request (alias r) can outlast its issue. Pass the recipient's SQL
+/// A live request (alias r) can outlast its issue, and its words can be taken back. Pass the recipient's SQL
 /// bind for a private link, or None for text and buttons visible in Slack.
 pub fn slack_request_visible_sql(reader: Option<&str>) -> String {
     let reader = reader.unwrap_or("NULL::uuid");
     let standing = zack_memory::scope::standing("'issue'", "r.issue_id", reader, reader);
-    format!("(r.issue_id IS NULL OR {standing}<2)")
+    format!(
+        "((r.issue_id IS NULL OR {standing}<2) AND r.body->'_hidden' IS DISTINCT FROM 'true'::jsonb)"
+    )
 }
 
 /// Only identifiers go into the queue. Resolve content and DM membership again
@@ -236,13 +238,21 @@ pub(crate) async fn redact_cards(
     event: Id,
     issue: Id,
 ) -> Result<(), ErrorCode> {
-    queue_redactions(tx, workspace, Some(event), Some(issue)).await
+    queue_redactions(tx, workspace, Some(event), Some(issue), &[]).await
+}
+/// The same for requests whose words were taken back.
+pub(crate) async fn redact_requests(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    requests: &[Id],
+) -> Result<(), ErrorCode> {
+    queue_redactions(tx, workspace, None, None, requests).await
 }
 
 /// Called under the workspace lock on activation and installation. Never
 /// reuse a receipt with another team's bot, even if the DM IDs coincide.
 pub async fn catch_up_redactions(tx: &mut Tx<'_>, workspace: Id) -> Result<(), ErrorCode> {
-    queue_redactions(tx, workspace, None, None).await
+    queue_redactions(tx, workspace, None, None, &[]).await
 }
 
 async fn queue_redactions(
@@ -250,13 +260,17 @@ async fn queue_redactions(
     workspace: Id,
     event: Option<Id>,
     issue: Option<Id>,
+    requests: &[Id],
 ) -> Result<(), ErrorCode> {
+    // Without an issue and without requests it is about everything.
     sqlx::query(
         "WITH private AS (
-            SELECT id FROM issues WHERE workspace_id=$1 AND scope='private' AND ($3::uuid IS NULL OR id=$3)
+            SELECT id FROM issues WHERE workspace_id=$1 AND scope='private' AND ($3::uuid IS NULL OR id=$3) AND $4::uuid[]='{}'
          ), items AS (
             SELECT 'issue:'||id::text AS item FROM private UNION ALL
             SELECT 'request:'||r.id::text FROM requests r JOIN private i ON i.id=r.issue_id WHERE r.workspace_id=$1
+            UNION SELECT 'request:'||r.id::text FROM requests r WHERE r.workspace_id=$1 AND r.body->'_hidden'='true'::jsonb
+              AND $3::uuid IS NULL AND ($4::uuid[]='{}' OR r.id=ANY($4))
          )
          INSERT INTO notification_outbox(workspace_id,event_id,connector_id,destination,template_args,
                                         recipient,item,commit_seq)
@@ -272,6 +286,6 @@ async fn queue_redactions(
            AND ((o.status='sent' AND o.provider_receipt IS NOT NULL)
              OR o.uncertain OR (o.connector_id=c.id AND o.status='claimed'))
          ON CONFLICT DO NOTHING"
-    ).bind(workspace).bind(event).bind(issue).execute(&mut **tx).await.map_err(db)?;
+    ).bind(workspace).bind(event).bind(issue).bind(requests).execute(&mut **tx).await.map_err(db)?;
     Ok(())
 }

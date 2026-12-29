@@ -237,6 +237,33 @@ async fn private_redacts_existing_and_queued() {
     }
 }
 #[tokio::test]
+async fn news_of_a_private_deal_are_taken_back() {
+    let l = setup().await;
+    l.sql("UPDATE connections SET scopes=ARRAY['private'] WHERE workspace_id=$1")
+        .await;
+    let line = l.op(l.a, "crm.setup", json!({})).await["pipelines"][0].clone();
+    let mut stages = line["stages"].clone();
+    for n in [1, 2] {
+        stages[n]["on_enter"] = json!([{"do":"tell","who":l.a.actor}]);
+    }
+    let edit = json!({"pipeline":{"id":line["id"],"expected":line["rev"],"stages":stages}});
+    l.op(l.a, "crm.save", edit).await;
+    let id = Id::new_v4();
+    let new = json!({"id":id,"expected":"0","name":"Takeover","stage":stages[1]["id"]});
+    let deal = l.op(l.b, "deal.save", new).await;
+    // One message is there, and the next one still waits.
+    assert!(l.last().await.to_string().contains("Takeover"));
+    let on = json!({"id":id,"expected":deal["rev"],"stage":stages[2]["id"]});
+    let deal = l.op(l.b, "deal.save", on).await;
+    let hide = json!({"id":id,"expected":deal["rev"],"scope":"private"});
+    l.op(l.b, "deal.save", hide).await;
+    l.drain().await;
+    let f = l.fake.lock().unwrap();
+    assert_eq!(f.posts.len(), 1);
+    let last = f.edits.iter().rfind(|e| e["ts"] == f.posts[0].1["ts"]);
+    assert!(!last.unwrap().to_string().contains("Takeover"));
+}
+#[tokio::test]
 async fn match_late_member() {
     let l = setup().await;
     l.sql("UPDATE actors SET slack_user_id=NULL WHERE workspace_id=$1")
