@@ -21,6 +21,8 @@ check() { local what=$1; shift; if "$@" > /dev/null 2>&1; then note "ok    $what
 desk mode >> "$report" & display=$!
 trap 'kill $display 2>/dev/null; rm -rf "$work"' EXIT
 sleep 4
+# A window left over from another test would stand between the glass and the wall.
+pkill -f 'Zack.app/Contents/MacOS/zack-app'
 desk move 5 700
 mkfifo "$work/wall"
 "$work/backdrop" < "$work/wall" & exec 3> "$work/wall"
