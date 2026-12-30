@@ -249,7 +249,7 @@ pub fn model() -> Option<Embedder> {
 /// Writes `count` more copies of the texts, each under a title of its own, with the passages
 /// and vectors the server would have made. A little noise tells the vectors apart, as other
 /// texts would be.
-async fn copies(
+pub async fn copies(
     tx: &mut Transaction<'_, Postgres>,
     w: &World,
     model: &dyn Model,

@@ -280,7 +280,7 @@ impl State {
             return Default::default();
         }
         let best = |kind, icon, mut all: Vec<(&str, String)>| -> Vec<PalItem> {
-            all.sort_by_cached_key(|x| !x.1.to_lowercase().starts_with(q));
+            all.sort_by_cached_key(|x| !search_text(&x.1).starts_with(q));
             let item = |(id, text): (&str, String)| PalItem {
                 glyph: Glyph::Icon(icon),
                 text,

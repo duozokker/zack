@@ -25,7 +25,7 @@ impl State {
             return vec![];
         }
         let db = &self.db;
-        let low = find.to_lowercase();
+        let low = search_text(find);
         let private = list.iter().all(|i| i.private);
         let chosen: Vec<_> = list.iter().map(|i| db.chosen_for(i)).collect();
         let on = |r: &RecordId| chosen.iter().all(|c| c.as_ref() == Some(r));
@@ -44,18 +44,19 @@ impl State {
         let mut all: Vec<_> = firms
             .chain(people)
             .filter(|(r, name, firm)| {
-                let has = |words: &str| words.to_lowercase().contains(&low);
+                let has = |words: &str| search_text(words).contains(&low);
                 (has(name) || has(firm)) && (private || !db.is_private_customer(r))
             })
             .map(|(r, name, firm)| {
-                let sort = name.to_lowercase();
+                let sort = search_text(name);
                 // Whom it has stands first, then whose name begins like that, then their people.
                 let rank = (!on(&r), !sort.starts_with(&low), !sort.contains(&low));
                 (rank, sort, r, name, firm)
             })
             .collect();
         all.sort_by(|a, b| (a.0, &a.1, &a.2).cmp(&(b.0, &b.1, &b.2)));
-        let same = |name: &str| name.to_lowercase() == low;
+        let exact = find.to_lowercase();
+        let same = |name: &str| name.to_lowercase() == exact;
         let taken =
             db.companies.iter().any(|c| same(&c.name)) || db.contacts.iter().any(|c| same(&c.name));
         let mut out: Vec<Choice> = all

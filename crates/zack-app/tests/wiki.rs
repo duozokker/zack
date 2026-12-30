@@ -204,6 +204,16 @@ fn the_first_save_of_a_new_page_leaves_caret_and_menu_alone() {
 }
 
 #[test]
+fn the_link_menu_accepts_either_spelling() {
+    let mut ui = Ui::of("Start\n");
+    ui.0.state.db.page_mut("refunds").unwrap().name = "Отчёт".into();
+    ui.enter(0);
+    ui.write(" [[отчет");
+    assert_eq!(ui.0.state.wiki_choices()[0].0, "Отчёт");
+    assert_eq!(ui.0.state.wiki_choices().len(), 1);
+}
+
+#[test]
 fn the_menu_at_the_caret_makes_blocks_and_links() {
     let mut ui = Ui::of("Start\n");
     ui.enter(0);

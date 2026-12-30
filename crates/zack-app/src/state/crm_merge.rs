@@ -131,7 +131,7 @@ pub fn choices(s: &State) -> Vec<RecordId> {
             .collect(),
         _ => vec![],
     };
-    let q = here.find.text.trim().to_lowercase();
+    let q = search_text(here.find.text.trim());
     let same = marks(db, first);
     let fits = |id: &str, words: &str| match q.is_empty() {
         true => marks(db, &RecordId::new(kind, id))
@@ -139,9 +139,7 @@ pub fn choices(s: &State) -> Vec<RecordId> {
             .any(|m| same.contains(m)),
         false => words.contains(&q),
     };
-    let all = all
-        .into_iter()
-        .map(|(id, words)| (words.to_lowercase(), id));
+    let all = all.into_iter().map(|(id, words)| (search_text(&words), id));
     let mut all: Vec<_> = all
         .filter(|(w, id)| *id != first.id && fits(id, w))
         .collect();

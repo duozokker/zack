@@ -1026,6 +1026,16 @@ fn draft() -> Draft {
     }
 }
 
+/// The palette and wiki links accept either spelling of Russian names.
+fn search_text(text: &str) -> String {
+    let lower = text.to_lowercase();
+    if lower.contains('ё') {
+        lower.replace('ё', "е")
+    } else {
+        lower
+    }
+}
+
 /// What follows "due " in the palette. Both words count in both languages.
 fn after_due(q: &str) -> Option<&str> {
     ["due ", "fällig "].iter().find_map(|w| q.strip_prefix(w))
@@ -5646,12 +5656,12 @@ impl State {
     /// Palette rows: `Err` is a group title.
     pub fn results(&self) -> Vec<PalRow> {
         let raw = self.query.text.trim();
-        let q = raw.to_lowercase();
+        let q = search_text(raw);
         // Of several words each is a whole one, the last may still be typed: "on" is not in
         // "notifications".
         let last = q.split_whitespace().count().saturating_sub(1);
         let hit = |t: &str| {
-            let t = t.to_lowercase();
+            let t = search_text(t);
             let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
             q.split_whitespace().enumerate().all(|(n, w)| {
                 t.match_indices(w).any(|(at, _)| {
@@ -5733,7 +5743,7 @@ impl State {
             .filter(|i| numbered(i) || hit(&format!("{} {}", i.number(), i.title)))
             .collect();
         // The whole name comes before names that contain it, or six of those would hide it.
-        let whole = |name: &str| name.trim().to_lowercase() == q;
+        let whole = |name: &str| search_text(name.trim()) == q;
         issues.sort_by_key(|i| (!numbered(i), !whole(&i.title)));
         let sure = issues.first().is_some_and(|i| numbered(i));
         let issues_named = issues.first().is_some_and(|i| whole(&i.title));
@@ -5763,7 +5773,7 @@ impl State {
         let named = |items: &[PalItem]| {
             items
                 .first()
-                .is_some_and(|c| c.text.to_lowercase().starts_with(&q))
+                .is_some_and(|c| search_text(&c.text).starts_with(&q))
         };
         if named(&cmds) {
             group(app, cmds);

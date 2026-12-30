@@ -79,6 +79,9 @@ const READY: &str = "SELECT (SELECT count(restores) FROM workspaces WHERE false)
         AND conname='memory_facts_source_check')
     AND to_regprocedure('zack_customer_text(contact_notes)') IS NOT NULL
     AND to_regclass('postings_by_term') IS NOT NULL
+    AND (SELECT count(ts_ru) FROM search_documents WHERE false)=0
+    AND to_regprocedure('zack_russian(text)') IS NOT NULL
+    AND to_regprocedure('zack_russian_text(text)') IS NOT NULL
     AND EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('connectors')
         AND conname='connectors_type_check')
     AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('notification_outbox') AND attname='slack_redacted')";

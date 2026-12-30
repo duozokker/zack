@@ -213,6 +213,33 @@ fn question(text: &str, limit: u32) -> SearchInput {
 }
 
 #[tokio::test]
+async fn mixed_words_count_even_when_the_model_reads_the_page() {
+    let w = World::new().await;
+    let page = w
+        .page(
+            w.ada,
+            "workspace",
+            "Release",
+            "We deployed containers. Проверили отчеты сборки.",
+        )
+        .await;
+    let ask = async || {
+        let answer = w
+            .ask(w.bob, question("deploying container отчётов сборка", 5))
+            .await;
+        let hit = &answer.items[0];
+        assert_eq!(hit.source.r#ref.to_string(), format!("page:{page}"));
+        assert!(hit.excerpt.contains("**отчеты**"), "{}", hit.excerpt);
+        // A match by words counts twice, even without matching the spelling.
+        assert!(hit.rrf >= 2.0 / 61.0);
+    };
+    ask().await;
+    w.settle(&[(EntityKind::Page, page)]).await;
+    ask().await;
+    w.done().await;
+}
+
+#[tokio::test]
 async fn private_content_changes_nothing_for_others() {
     let w = World::new().await;
     let mut open = vec![];

@@ -283,7 +283,8 @@ async fn found_among(
     // `OFFSET 0` keeps Postgres from reading texts that the condition before it leaves out.
     // Letters are compared with the 50 nearest passages, and with the whole of the ten texts that
     // have most of the words, wherever their meaning is. So the closest spelling is found when no text
-    // has all of them. What the model has not read, or never reads, is compared as a whole.
+    // has all of them. A whole unread body can score 0.35 only if it shares at least 35% of
+    // the query's distinct trigrams. Postings also include the title, so they only overestimate.
     let rows: Vec<Columns> = sqlx::query_as(&format!(
         "WITH {OBJECTS}, {QUERY}, {ASKED}, taken AS MATERIALIZED (
             SELECT * FROM (SELECT document_id,ordinal,digest,-(embedding <#> (SELECT $10::vector)) AS near
@@ -297,6 +298,12 @@ async fn found_among(
             UNION SELECT document_id FROM search_passages WHERE workspace_id=$1 AND embedding IS NULL
             UNION SELECT d.id FROM memory_entities e JOIN search_documents d ON d.workspace_id=$1 AND d.entity_id=e.id
                 WHERE e.workspace_id=$1 AND e.kind='actor'
+         ), grams AS MATERIALIZED (
+            SELECT show_trgm(fuzzy) AS query FROM q
+         ), spelling_candidates AS (
+            SELECT p.document_id FROM search_postings p JOIN unread u ON u.doc=p.document_id
+            WHERE p.workspace_id=$1 AND p.term=ANY(ARRAY(SELECT 't'||unnest(query) FROM grams))
+            GROUP BY p.document_id HAVING count(*)*100 >= 35*(SELECT cardinality(query) FROM grams)
          ), counted AS MATERIALIZED (
             SELECT p.document_id AS doc,count(DISTINCT a.w) AS has FROM asked a JOIN search_postings p ON p.workspace_id=$1 AND p.term=a.term
                 GROUP BY p.document_id HAVING count(DISTINCT a.w)*2>=(SELECT count(DISTINCT w) FROM asked)
@@ -307,7 +314,7 @@ async fn found_among(
             SELECT doc,max(words) AS words,bool_or(whole) AS whole,max(has) AS has FROM (
                 SELECT d.id AS doc,{SCORE} AS words,false AS whole,NULL::bigint AS has FROM q,counted c
                     JOIN search_documents d ON d.workspace_id=$1 AND d.id=c.doc
-                    WHERE c.has=(SELECT count(DISTINCT w) FROM asked) AND d.ts_multi @@ q.multi
+                    WHERE c.has=(SELECT count(DISTINCT w) FROM asked) AND (d.ts_multi @@ q.multi OR d.ts_ru @@ q.ru)
                 UNION ALL SELECT document_id,NULL,false,NULL FROM nearest
                 UNION ALL SELECT doc,NULL,true,NULL FROM unread
                 UNION ALL SELECT doc,NULL,false,has FROM partly
@@ -318,23 +325,25 @@ async fn found_among(
                 FROM q,texts t LEFT JOIN nearest n ON n.document_id=t.doc
                 JOIN LATERAL (SELECT * FROM search_documents WHERE workspace_id=$1 AND id=t.doc LIMIT 1) d ON true
                 JOIN memory_entities e ON e.workspace_id=$1 AND e.id=d.entity_id
-                WHERE $8='' OR NOT d.ts_multi @@ q.excluded
+                WHERE $8='' OR NOT d.ts_multi @@ q.excluded AND (d.ts_ru @@ q.excluded_ru) IS NOT TRUE
             UNION ALL
             SELECT kind,object_id,NULL,NULL,NULL,true,NULL,NULL,NULL,NULL,NULL FROM search_sources
                 WHERE workspace_id=$1 AND rev IS DISTINCT FROM document_rev
          ), visible AS MATERIALIZED (
             SELECT o.kind,o.id,o.rev,o.title,o.at,o.source_ref,k.doc,k.ordinal,k.whole,k.has,f.body AS folded,k.near AS close,
                 CASE WHEN k.near>=$11 AND k.digest={READ} THEN k.near END AS near,
-                coalesce(k.words,CASE WHEN f.ts @@ q.multi THEN ts_rank_cd(f.ts,q.multi) END) AS words,
+                coalesce(k.words,CASE WHEN f.ts @@ q.multi OR f.ru @@ q.ru
+                    THEN ts_rank_cd(f.ts,q.multi)+coalesce(ts_rank_cd(f.ru,q.ru),0) END) AS words,
                 coalesce(k.said,f.plain @@ q.plain) AS said,
                 {named} AS named
             FROM q,known k JOIN objects o ON o.kind=k.kind AND o.id=k.id AND (k.rev IS NULL OR o.rev=k.rev)
             LEFT JOIN LATERAL (
                 SELECT body,to_tsvector('german',title||' '||body)||to_tsvector('english',title||' '||body)||to_tsvector('simple',title||' '||body) AS ts,
-                    to_tsvector('simple',title||' '||body) AS plain
+                    to_tsvector('simple',title||' '||body) AS plain,zack_russian(title||' '||body) AS ru
                     FROM (SELECT title,left(body,100000) AS body FROM (SELECT {FOLDED}) x) x WHERE k.rev IS NULL OFFSET 0
             ) f ON true
-            WHERE o.id=ANY(ARRAY(SELECT id FROM known)) AND (k.rev IS NOT NULL OR $8='' OR NOT f.ts @@ q.excluded)
+            WHERE o.id=ANY(ARRAY(SELECT id FROM known)) AND (k.rev IS NOT NULL OR $8=''
+                OR NOT f.ts @@ q.excluded AND (f.ru @@ q.excluded_ru) IS NOT TRUE)
             AND NOT o.archived AND ($4::text[] IS NULL OR o.kind=ANY($4))
             AND (o.valid_from IS NULL OR o.valid_from<=$5) AND (o.valid_until IS NULL OR o.valid_until>$5)
             AND {open}
@@ -347,6 +356,7 @@ async fn found_among(
                     similarity(t.title,q.fuzzy) AS title FROM (
                     SELECT CASE WHEN v.kind IN ('fact','comment','contact_note') THEN '' ELSE lower(v.title) END AS title,
                         CASE WHEN v.folded IS NOT NULL THEN v.folded
+                            WHEN v.whole AND v.doc NOT IN (SELECT document_id FROM spelling_candidates) THEN NULL
                             WHEN v.whole OR v.has IS NOT NULL AND v.most<=10 AND NOT v.worded THEN (SELECT normalized_text FROM search_documents WHERE workspace_id=$1 AND id=v.doc)
                             ELSE (SELECT lower(content) FROM search_passages WHERE workspace_id=$1 AND document_id=v.doc AND ordinal=v.ordinal)
                         END AS body) t
