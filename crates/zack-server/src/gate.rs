@@ -98,6 +98,7 @@ pub(crate) const DOORS: &[(&str, &str, Door)] = &[
     ("POST", "/runner", Yes),
     ("POST", "/ssh-key", Yes),
     ("POST", "/wiki/{*slug}", Yes),
+    ("POST", "/saved/{id}/{action}", Yes),
     ("POST", "/keys", Yes),
     ("POST", "/keys/collections", Yes),
     ("POST", "/keys/use", Yes),
@@ -241,6 +242,8 @@ pub(crate) fn weigh(input: &Input) -> Word {
         // They hand over keys or a whole issue.
         | Input::RequestHandoff(_)
         | Input::RequestDeliver(_)
+        | Input::SavedDelete(_)
+        | Input::SavedRedact(_)
         | Input::ConnectorSave(_)
         // It acts at a service without the question that an agent has to ask.
         | Input::ToolCall(_)
@@ -303,6 +306,8 @@ pub(crate) fn weigh(input: &Input) -> Word {
         | Input::CrmMerge(_)
         | Input::CrmImport(_)
         | Input::TimeSave(_)
+        | Input::SavedAdd(_)
+        | Input::SavedMark(_)
         | Input::FactRecord(_) => Word::No,
         Input::Prime(_)
         | Input::Ops(_)
@@ -319,6 +324,8 @@ pub(crate) fn weigh(input: &Input) -> Word {
         | Input::TimeList(_)
         | Input::IssueList(_)
         | Input::IssueGet(_)
+        | Input::SavedList(_)
+        | Input::SavedGet(_)
         | Input::TalkRead(_)
         | Input::ProposalList(_)
         | Input::PageGet(_)

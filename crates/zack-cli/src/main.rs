@@ -20,6 +20,7 @@ fn work() -> ExitCode {
             Err(_) => return ExitCode::FAILURE,
         }
     }
+    zack_i18n::follow(zack_i18n::Choice::System);
     let cli = zack_cli::Cli::parse();
     // Before any other thread, see `zack_hands::stdio`.
     if let zack_cli::Command::Hands(hands) = &cli.command {

@@ -313,6 +313,7 @@ fn fact(page: Id, text: &str, from: Time) -> FactRecordInput {
         kind: FactKind::Fact,
         text: text.into(),
         source_ref: object("page", page),
+        quote: None,
         valid_from: from,
         valid_until: None,
         supersedes: None,
@@ -1996,8 +1997,8 @@ async fn migration_holds_back_history_whose_audience_was_guessed() {
     .execute(&pool)
     .await
     .unwrap();
-    // Exercise today's writer on both sides of 0008. Install only its derived
-    // indexes here so the pre-0008 audience still comes from 0007.
+    // Exercise today's writer on both sides of 0008. Install the derived indexes
+    // and private citation tables here so the pre-0008 audience still comes from 0007.
     for file in [
         "0020_link_mentions.sql",
         "0021_search_candidates.sql",
@@ -2005,6 +2006,7 @@ async fn migration_holds_back_history_whose_audience_was_guessed() {
         "0101_contact_details.sql",
         "0102_customers.sql",
         "0103_customer_search.sql",
+        "0124_saved_chats.sql",
     ] {
         sqlx::raw_sql(&std::fs::read_to_string(directory.join(file)).unwrap())
             .execute(&pool)
@@ -2145,7 +2147,7 @@ async fn migration_holds_back_history_whose_audience_was_guessed() {
         2
     );
     // The three that stand in for the hours have no rule of their own.
-    assert_eq!(tables(&pool).await, (57, 54));
+    assert_eq!(tables(&pool).await, (60, 57));
 
     // The owner can still publish the old name on purpose.
     let current = read!(w, ada, pages::get, get(object("page", plan))).unwrap();

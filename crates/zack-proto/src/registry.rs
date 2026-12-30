@@ -184,6 +184,12 @@ registry! {
 "key.redeem",KeyRedeem,KeyRedeemInput,KeyRedeemOutput,Write,Private,false;
 "key.ssh",KeySsh,KeySshInput,KeySshOutput,Write,Public,true;
 "key.receive",KeyReceive,KeyReceiveInput,KeyReceiveOutput,Destructive,Private,false;
+"saved.add",SavedAdd,SavedAddInput,SavedReceipt,Write,Public,true;
+"saved.list",SavedList,SavedListInput,List<SavedChat>,Read,Public,true;
+"saved.get",SavedGet,SavedGetInput,SavedGetOutput,Read,Public,true;
+"saved.mark",SavedMark,SavedMarkInput,SavedReceipt,Write,Public,true;
+"saved.redact",SavedRedact,SavedRedactInput,SavedRedactOutput,Write,Public,true;
+"saved.delete",SavedDelete,SavedDeleteInput,SavedDeleteOutput,Destructive,Public,false;
 "connector.list",ConnectorList,ConnectorListInput,ConnectorListOutput,Read,Public,true;
 "connector.save",ConnectorSave,ConnectorSaveInput,ConnectorSaveOutput,Write,Public,false;
 "tool.find",ToolFind,ToolFindInput,ToolFindOutput,Read,Public,true;
@@ -505,6 +511,7 @@ impl Input {
             CompanyList(v) => v.limit,
             DealList(v) => v.limit,
             NoteList(v) => v.limit,
+            SavedList(v) => v.limit,
             TimeList(v) => v.limit,
             IssueList(v) => v.limit,
             IssueGet(v) => v.limit,
@@ -522,6 +529,9 @@ impl Input {
         }
         let existing_revision = match self {
             IssueUpdate(v) => Some(v.expected),
+            SavedMark(v) => Some(v.expected),
+            SavedRedact(v) => Some(v.expected),
+            SavedDelete(v) => Some(v.expected),
             IssueTransition(v) => Some(v.expected),
             IssueRelate(v) => Some(v.expected),
             ProposalResolve(v) => Some(v.expected),
@@ -555,6 +565,16 @@ impl Input {
             return Err(ErrorCode::InvalidInput);
         }
         let valid = match self {
+            SavedAdd(v) => v.valid(),
+            SavedMark(v) => v.valid(),
+            SavedRedact(v) => {
+                (1..=50).contains(&v.passages.len())
+                    && v.passages.iter().all(|p| !p.expose().is_empty())
+            }
+            SavedList(v) => v
+                .query
+                .as_ref()
+                .is_none_or(|s| !s.contains('\0') && s.chars().count() <= 4000),
             FactRecord(v) => v.valid_until.is_none_or(|t| t > v.valid_from),
             IssueRelate(v) => v.to != v.id,
             KeyRedeem(v) => crate::fsm::vault::valid_refs(&v.refs) && !v.leases.is_empty(),

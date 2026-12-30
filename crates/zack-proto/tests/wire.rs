@@ -85,9 +85,8 @@ fn patches_distinguish_omission_and_clear() {
 }
 #[test]
 fn registry_is_closed_and_complete() {
-    // CRM adds four reads, four writes (including import) and one destructive merge.
-    assert_eq!(OPERATIONS.len(), 69);
-    for (kind, n) in [(Kind::Read, 28), (Kind::Write, 36), (Kind::Destructive, 5)] {
+    assert_eq!(OPERATIONS.len(), 75);
+    for (kind, n) in [(Kind::Read, 30), (Kind::Write, 39), (Kind::Destructive, 6)] {
         assert_eq!(OPERATIONS.iter().filter(|o| o.kind == kind).count(), n)
     }
     for op in OPERATIONS {

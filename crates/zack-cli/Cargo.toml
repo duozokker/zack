@@ -15,6 +15,7 @@ n0-error = "1"
 pulldown-cmark = { version = "0.13", default-features = false }
 portable-pty = "0.9"
 rand.workspace = true
+regress = { version = "0.12", features = ["utf16"] }
 reqwest.workspace = true
 russh = { version = "0.67.1", default-features = false, features = ["ring"] }
 serde.workspace = true
@@ -27,6 +28,7 @@ unicode-normalization = "0.1"
 uuid.workspace = true
 yaml-rust2.workspace = true
 zack-hands = { path = "../zack-hands" }
+zack-i18n.workspace = true
 zack-proto = { workspace = true, features = ["files", "http"] }
 zeroize.workspace = true
 zack-core = { workspace = true, optional = true }

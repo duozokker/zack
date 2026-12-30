@@ -950,6 +950,22 @@ fn examples() -> Vec<(Event, &'static str)> {
             "A request ran out of time",
         ),
         (
+            save("saved.add", "saved", json!([])),
+            "Mira saved a private chat",
+        ),
+        (
+            save("saved.mark", "saved", json!([])),
+            "Mira updated the filing of a private chat",
+        ),
+        (
+            save("saved.redact", "saved", json!([])),
+            "Mira removed text from a private chat",
+        ),
+        (
+            save("saved.delete", "saved", json!([])),
+            "Mira deleted a private chat",
+        ),
+        (
             save("time.save", "time_entry", json!([])),
             "Mira changed tracked time",
         ),

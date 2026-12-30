@@ -17,9 +17,9 @@ async fn postgres_inventory_and_tenant_isolation() -> Result<(), Box<dyn std::er
         sqlx::query_scalar("SELECT count(*) FROM pg_extension WHERE extname='vector'")
             .fetch_one(&pool)
             .await?;
-    assert_eq!(count, 103 + 2 * vectors);
+    assert_eq!(count, 106 + 2 * vectors);
     let forced:i64=sqlx::query_scalar("SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relrowsecurity AND relforcerowsecurity").fetch_one(&pool).await?;
-    assert_eq!(forced, 103 + 2 * vectors);
+    assert_eq!(forced, 106 + 2 * vectors);
     // An unknown type compares to NULL, which an ordinary check lets pass.
     let mut tx = pool.begin().await?;
     let ws: String = sqlx::query_scalar(

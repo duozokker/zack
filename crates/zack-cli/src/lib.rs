@@ -37,6 +37,7 @@ pub mod receipt;
 pub mod report;
 pub mod road;
 pub mod runner;
+mod save;
 pub mod screen;
 pub mod seat;
 pub mod setup;
@@ -221,6 +222,8 @@ pub enum Command {
         #[arg(long, conflicts_with_all = ["name", "days"])]
         stop: bool,
     },
+    #[command(about = zack_i18n::t!("saved.about"))]
+    Save(save::Args),
     /// Write everything you may see into a folder that reads without Zack.
     Export(export_workspace::Args),
     /// Take messages out of your own T3 Code threads into the wiki, as a suggestion only you see.
@@ -961,6 +964,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
                 Some(folder) => share::add(&client, &folder, name.as_deref(), days).await?,
             })?;
         }
+        Command::Save(args) => save::run(args, open).await?,
         Command::Export(args) => export_workspace::run(&open()?, args).await?,
         Command::Keep { project } => {
             commands::print_line(&keep::run(&open()?, &project).await?)?;

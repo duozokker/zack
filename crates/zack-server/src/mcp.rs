@@ -98,6 +98,7 @@ enum Basis {
     Key(String),
     /// These conversations about an issue.
     Talks(Id, Vec<Id>),
+    Saved(Vec<Id>, zack_proto::Seq),
     /// Nothing can be asked again, so nothing is stored.
     Unknown,
 }
@@ -112,7 +113,7 @@ impl Basis {
             _ => match op.split_once('.').map_or(op, |(kind, _)| kind) {
                 "event" | "project" | "milestone" | "cycle" | "label" | "view" | "contact"
                 | "company" | "deal" | "crm" | "note" | "time" | "issue" | "proposal" | "page"
-                | "fact" | "request" | "feedback" | "connector" => Self::Records,
+                | "fact" | "request" | "feedback" | "connector" | "saved" => Self::Records,
                 // The answer of `key.call` is no record of this place.
                 "key" if op != KEY_CALL => Self::Records,
                 _ => Self::Unknown,
@@ -131,6 +132,9 @@ impl Basis {
             }
             Self::Key(key) => {
                 zack_vault::calls::stands(tx, viewer.workspace, viewer.connection, key).await
+            }
+            Self::Saved(ids, since) => {
+                zack_core::saved::still_visible(tx, viewer, ids, *since).await
             }
             Self::Talks(issue, quoted) => {
                 let open = zack_core::runner::readable_talks(tx, viewer, *issue).await?;
@@ -622,6 +626,7 @@ struct Answer {
 /// `rows`, while the others are only mentioned.
 #[derive(Default)]
 struct Named {
+    chats: BTreeSet<Id>,
     rows: BTreeSet<Ref>,
     others: BTreeSet<Ref>,
 }
@@ -629,6 +634,10 @@ impl Named {
     fn from(answer: &Answer) -> Self {
         let mut named = Self::default();
         let row = match answer.op {
+            "saved.get" | "saved.list" => {
+                named.walk(&answer.value["data"]["pages"], "", None);
+                return named;
+            }
             // The words of another service, a page or a file name no records of this one.
             KEY_CALL | "tool.find" | "tool.call" | "file.find" | "file.read" | WEB_SEARCH
             | WEB_READ | WEB_BROWSE => return named,
@@ -677,7 +686,14 @@ impl Named {
                         _ => false,
                     };
                 } else if let Ok(found) = text.parse() {
-                    self.others.insert(found);
+                    if field == "source_ref"
+                        && let Ref::Object { kind, id } = &found
+                        && kind == "saved"
+                    {
+                        self.chats.insert(*id);
+                    } else {
+                        self.others.insert(found);
+                    }
                 }
             }
             Value::Array(items) => {
@@ -783,7 +799,32 @@ async fn store(app: &App, peer: &Peer, answer: &Answer) -> Result<Id, ApiError> 
         return Err(error);
     }
     let (mut tx, viewer) = viewer(app, &peer.caller).await?;
-    let sources = Named::from(answer).sources(&mut tx, &viewer).await?;
+    let chat_id = |chat: &Value| {
+        chat["id"]
+            .as_str()
+            .and_then(|s| s.parse().ok())
+            .ok_or(ErrorCode::NotFound)
+    };
+    let mut named = Named::from(answer);
+    let saved_ids = match answer.op {
+        "saved.get" => vec![chat_id(&answer.value["data"]["chat"])?],
+        "saved.list" => answer.value["data"]["items"]
+            .as_array()
+            .ok_or(ErrorCode::NotFound)?
+            .iter()
+            .map(chat_id)
+            .collect::<Result<_, _>>()?,
+        _ => std::mem::take(&mut named.chats).into_iter().collect(),
+    };
+    let sources = named.sources(&mut tx, &viewer).await?;
+    let basis = if saved_ids.is_empty() {
+        answer.basis.clone()
+    } else {
+        Basis::Saved(
+            saved_ids,
+            serde_json::from_value(answer.value["seq"].clone()).unwrap_or(zack_proto::Seq::ZERO),
+        )
+    };
     let off = zack_core::parts::off(&mut tx, viewer.workspace).await?;
     drop(tx);
     let sources = sources.ok_or_else(|| {
@@ -816,7 +857,7 @@ async fn store(app: &App, peer: &Peer, answer: &Answer) -> Result<Id, ApiError> 
                 text,
                 sources,
                 parts,
-                basis: answer.basis.clone(),
+                basis,
                 caller: (&viewer).into(),
             },
             bytes,

@@ -20,7 +20,7 @@ Use `dispatch(Principal, Envelope, Deadline)` with a server-created principal. D
 
 ## Physical inventory
 
-Postgres has **75 application tables** including 68 core domain tables, 3 derived indexes and 4 v1-compat tables (`api_tokens`, `removed_logins`, `files`, `legacy_records`), and two more derived tables with pgvector. This excludes sqlx migration metadata, extension internals, indexes, views, temporary staging and the separate local SQLite cache. Keep one ordered SQL chain under workspace `migrations/`. Run `sqlx::migrate::Migrator` from disk under the migration lock before readiness. Bundle the directory alongside the server. Local target `127.0.0.1:54517` uses pgvector (extension `vector` 1.0.0), `pg_trgm` 1.6 and built-in `tsvector`. Check extension versions at startup. No embedding key is required.
+Postgres has **106 application tables**, and two more derived tables with pgvector. This excludes sqlx migration metadata, extension internals, indexes, views, temporary staging and the separate local SQLite cache. Keep one ordered SQL chain under workspace `migrations/`. Run `sqlx::migrate::Migrator` from disk under the migration lock before readiness. Bundle the directory alongside the server. Local target `127.0.0.1:54517` uses pgvector (extension `vector` 1.0.0), `pg_trgm` 1.6 and built-in `tsvector`. Check extension versions at startup. No embedding key is required.
 
 All tenant rows have workspace_id, globally random UUID id and created_at unless a composite key below subsumes id. Mutable domain objects have rev starting at 1, updated_at and optional archived_at. Common fields and matching [wire fields](API_CONTRACT.md) are implicit below. Use composite tenant foreign keys, unique constraints scoped to workspace, timestamptz, bigint counters and checked text enums. Use transaction-local principal settings with forced RLS and a non-owner runtime role. Separate administrative migration credentials.
 
@@ -103,6 +103,11 @@ All tenant rows have workspace_id, globally random UUID id and created_at unless
 | 75 | room_files | Copies of files, deleted when the room ends |
 | 76 | search_passages | Only with pgvector: document ID, ordinal, model, content, embedding, and the digest of the text and titles the model read |
 | 77 | search_unread | Only with pgvector: document ID and since when the server's model has to read it |
+| 78 | saved_chats | Owner, saving actor, session and part, original content digest, transcript, note, filing state and page IDs |
+| 79 | deleted_saved_sessions | Owner and session digest to prevent a retry after deletion |
+| 80 | saved_citations | Fact ID, chat ID and optional position, length and digest of a quotation |
+
+Saved chats outlive issue handovers. They never enter shared search, replication or a room. Row policies check the current connection and its live private grant. Receipts and events contain no transcript. A fact stores its page as the public source. The private citation is resolved at read time, after checking access to the fact. A redaction invalidates older downloadable answers that mention saved chats.
 
 Tables 44 to 46 store lookup keys without timestamps. Triggers keep them current within the source transaction. They have the same forced tenant isolation as the source tables. Matching keys confer no permission to read an object.
 

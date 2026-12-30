@@ -51,7 +51,7 @@ impl Part {
         Some(match op.split_once('.')?.0 {
             "contact" | "note" | "company" | "deal" | "crm" => Self::Contacts,
             "time" => Self::Time,
-            "page" | "fact" => Self::Wiki,
+            "page" | "fact" | "saved" => Self::Wiki,
             "cycle" => Self::Cycles,
             "tool" => Self::Services,
             _ => return None,

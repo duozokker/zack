@@ -448,6 +448,38 @@ mod tests {
     }
 
     #[test]
+    fn private_access_explains_saved_chat_rights() {
+        let en = ["read", "saved chats", "write", "permanently remove text"];
+        let de = [
+            "lesen",
+            "gespeicherte Chats",
+            "Schreibzugriff",
+            "Text dauerhaft entfernen",
+        ];
+        for (language, terms) in [(0, en), (1, de)] {
+            speak(language);
+            for notice in [
+                t!("html.also_let_agents_read_my"),
+                t!("html.also_let_it_read_my"),
+            ] {
+                for term in terms {
+                    assert!(notice.contains(term), "{notice} lacks {term}");
+                }
+            }
+        }
+        // Behind "Require my approval" an agent reads chats and changes none.
+        for (language, reads, removes) in [
+            (0, "still read your saved chats", "gone for good"),
+            (1, "gespeicherten Chats weiterhin lesen", "endgültig weg"),
+        ] {
+            speak(language);
+            let approval = t!("agents.if_you_require_your_approval");
+            assert!(approval.contains(reads) && !approval.contains(removes));
+            assert!(t!("agents.an_allowed_agent_creates_issues").contains(removes));
+        }
+    }
+
+    #[test]
     fn data_is_worded_where_it_is_drawn() {
         speak(0);
         for same in ["Done", "4m", "Dec 27", "A title"] {

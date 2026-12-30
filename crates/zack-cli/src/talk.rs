@@ -388,7 +388,7 @@ fn claude(lines: &[Value], dir: &Path) -> Vec<Raw> {
 }
 /// The branch of the conversation that counts. Whoever goes back in Claude Code and says something
 /// else leaves the rest in the same file. By `_active_conversation_records` of session-migrate.
-fn active(lines: &[Value]) -> Vec<&Value> {
+pub(crate) fn active(lines: &[Value]) -> Vec<&Value> {
     let said = |line: &&Value| {
         matches!(line["type"].as_str(), Some("user" | "assistant")) && line["isSidechain"] != true
     };
@@ -511,6 +511,15 @@ impl Twice {
         }
     }
 }
+/// Only the two speakers. Calls, tool output, instructions and reasoning have other forms.
+pub(crate) fn codex_message(item: &Value) -> Option<(StepKind, &Value)> {
+    let kind = match item["role"].as_str() {
+        Some("user") => StepKind::Person,
+        Some("assistant") => StepKind::Agent,
+        _ => return None,
+    };
+    Some((kind, &item["content"]))
+}
 fn codex(lines: &[Value], dir: &Path) -> Vec<Raw> {
     let of = |line: &Value, kind: &str| line["payload"]["item"]["type"] == kind;
     let (mut steps, mut twice) = (Steps::default(), Twice::default());
@@ -542,13 +551,11 @@ fn codex(lines: &[Value], dir: &Path) -> Vec<Raw> {
                 }
             }
             (Some("response_item"), Some("message")) => {
-                let kind = match item["role"].as_str() {
-                    Some("user") => StepKind::Person,
-                    Some("assistant") => StepKind::Agent,
-                    _ => continue,
+                let Some((kind, content)) = codex_message(item) else {
+                    continue;
                 };
                 // Codex puts blocks of its own beside the words.
-                let blocks = item["content"].as_array().into_iter().flatten();
+                let blocks = content.as_array().into_iter().flatten();
                 let blocks = blocks.filter_map(|b| words(kind, b["text"].as_str()?, at));
                 let blocks: Vec<String> = blocks.map(|b| b.text).collect();
                 twice.say(&mut steps.all, words(kind, &blocks.join("\n"), at), false);
@@ -677,13 +684,17 @@ fn named(text: &str) -> (String, u64) {
     out.push_str(rest);
     (out, found)
 }
+pub(crate) fn censor(text: &str) -> (String, u64) {
+    let (text, found) = secrets::censor(text, MARK);
+    let (text, more) = named(&text);
+    (text, found + more)
+}
 /// Takes the keys out, then cuts. The other way round a cut could leave half of one.
 fn clean(raw: Vec<Raw>) -> Course {
     let mut keys = 0;
     let mut censor = |text: &str| {
-        let (text, found) = secrets::censor(text, MARK);
-        let (text, more) = named(&text);
-        keys += found + more;
+        let (text, found) = censor(text);
+        keys += found;
         text
     };
     let mut steps = vec![];

@@ -46,6 +46,8 @@ mod phone;
 mod rights_table;
 #[path = "flows/rooms.rs"]
 mod rooms;
+#[path = "flows/saved.rs"]
+mod saved;
 #[path = "flows/trust.rs"]
 mod trust;
 #[path = "flows/visibility.rs"]
@@ -774,6 +776,12 @@ async fn only_a_person_decides() {
 /// Every operation that leaves keys alone, and why the ones that look like it are fine for the
 /// sign-in that the app saves. A new operation has to be put here or into the test below.
 const NOTHING_ABOUT_KEYS: &[&str] = &[
+    "saved.add",
+    "saved.list",
+    "saved.get",
+    "saved.mark",
+    "saved.redact",
+    "saved.delete",
     "feedback.send",
     // These end access.
     "key.revoke",

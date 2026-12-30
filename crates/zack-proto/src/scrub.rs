@@ -58,6 +58,10 @@ impl Scrubber {
         }
     }
     pub fn push(&mut self, chunk: &[u8]) -> Vec<u8> {
+        self.scan(chunk);
+        self.release(self.held.len() - self.open[&self.at])
+    }
+    fn scan(&mut self, chunk: &[u8]) {
         for byte in chunk {
             self.held.push(*byte);
             self.at = self.search.next_state(Anchored::No, self.at, *byte);
@@ -74,7 +78,25 @@ impl Scrubber {
             }
             self.found.push((from, end));
         }
-        self.release(self.held.len() - self.open[&self.at])
+    }
+    /// One complete UTF-8 field between streams. Match the original bytes only,
+    /// so a later pattern cannot change a marker written for an earlier one.
+    pub fn replace_text(&mut self, text: &str, marker: &str) -> (String, u32) {
+        use zeroize::Zeroize;
+        assert!(self.held.is_empty());
+        self.scan(text.as_bytes());
+        let count = self.found.len() as u32;
+        let mut clean = Vec::with_capacity(text.len());
+        let mut previous = 0;
+        for (from, to) in self.found.drain(..) {
+            clean.extend_from_slice(&self.held[previous..from]);
+            clean.extend_from_slice(marker.as_bytes());
+            previous = to;
+        }
+        clean.extend_from_slice(&self.held[previous..]);
+        self.held.zeroize();
+        self.at = self.start;
+        (String::from_utf8_lossy(&clean).into_owned(), count)
     }
     pub fn finish(&mut self) -> Vec<u8> {
         self.at = self.start;

@@ -28,6 +28,7 @@ struct World {
     agent: Device,
     /// Everybody reads this issue. A conversation and a room hang on it.
     open: Id,
+    chat: Id,
     ids: std::collections::BTreeMap<&'static str, Id>,
     event: String,
     room: String,
@@ -95,6 +96,9 @@ impl World {
         .map(|name| (name, Id::new_v4()))
         .into();
         let id = |name: &str| ids[name];
+        let chat = lab.browser_op(&noor.cookie, "saved.add", &json!({
+            "app":"Editor","session":"blue","part":1,"title":hers("chat", ME),"text":hers("speech", ME)
+        })).await.is(200).json();
         let mut event = String::new();
         let deadline = Utc::now() + TimeDelta::hours(5);
         let person = [
@@ -299,6 +303,7 @@ impl World {
             omar,
             agent,
             open,
+            chat: serde_json::from_value(chat["data"]["id"].clone()).unwrap(),
             ids,
             event,
             room,
@@ -408,6 +413,7 @@ impl World {
             "crm_pipelines",
             "time_entries",
             "saved_views",
+            "saved_chats",
             "key_collections",
             "requests",
             "proposals",
@@ -600,6 +606,37 @@ fn operations(w: &World) -> Vec<Row> {
             "hers",
             json!({"page":id("page"),"history":true}),
             "404 200 404 404 401",
+        ),
+        ("saved.list", "", json!({}), "200 200 200 200 401"),
+        (
+            "saved.get",
+            "hers",
+            json!({"id":w.chat}),
+            "404 200 404 404 401",
+        ),
+        (
+            "saved.add",
+            "own",
+            json!({"app":"Editor","session":"green","part":1,"title":"New","text":"Hello"}),
+            "200 200 200 403 401",
+        ),
+        (
+            "saved.mark",
+            "hers",
+            json!({"id":w.chat,"expected":"1","state":"filed"}),
+            "404 200 404 404 401",
+        ),
+        (
+            "saved.redact",
+            "hers",
+            json!({"id":w.chat,"expected":"2","passages":["words"]}),
+            "404 200 404 404 401",
+        ),
+        (
+            "saved.delete",
+            "hers",
+            json!({"id":w.chat,"expected":"3"}),
+            "404 200 404 403 401",
         ),
         ("request.list", "", json!({}), "200 200 200 200 401"),
         (
@@ -1169,6 +1206,7 @@ GET /help/{id} hers: 404 404 404 200 200
 GET /approve/{id} her draft: 404 200 404 200 200
 POST /issues/{id} hers: 404 303 404 403 403
 POST /wiki/{*slug} hers: 303 303 303 403 403
+POST /saved/{id}/{action} hers: 404 303 404 403 403
 POST /approve/{id} hers: 404 303 404 403 403
 POST /runner her computer: 404 303 404 403 403
 POST /agents her agent: 404 303 404 403 403
@@ -1711,6 +1749,12 @@ fn ways(w: &World) -> Vec<Way> {
             "hers",
             at("/wiki/hers"),
             at("action=save&text=x"),
+        ),
+        (
+            "/saved/{id}/{action}",
+            "hers",
+            format!("/saved/{}/redact", w.chat),
+            at("action=redact&rev=1&text=words"),
         ),
         (
             "/approve/{id}",

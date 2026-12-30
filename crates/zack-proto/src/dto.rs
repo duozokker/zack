@@ -91,6 +91,9 @@ macro_rules! record {
         record! { @ $head { $($done)* $(#[$at])* pub $name: $type, } $($rest)* }
     };
 }
+mod saved;
+pub use saved::*;
+
 /// Takes back the `null` that schemars adds to the schema of an `Option`.
 fn never_null(schema: &mut schemars::Schema) {
     use serde_json::Value;
@@ -1348,6 +1351,8 @@ record! {
         pub kind: FactKind,
         pub text: String,
         pub source_ref: Ref,
+        pub source: Option<String>,
+        pub quote: Option<String>,
         pub author: Id,
         pub valid_from: Time,
         pub valid_until: Option<Time>,
@@ -2831,7 +2836,11 @@ record! {
         #[serde(deserialize_with = "text::<_, 4000>")]
         #[schemars(length(max = 4000))]
         pub text: String,
+        /// Use saved:<id> to cite a private chat as its owner. Only you see the citation.
         pub source_ref: Ref,
+        /// Words to verify in a saved chat. The fact text is visible to readers of the page.
+        #[schemars(length(max = 4000))]
+        pub quote: Option<String>,
         pub valid_from: Time,
         pub valid_until: Option<Time>,
         pub supersedes: Option<VersionedRef>,

@@ -1,6 +1,6 @@
 //! Temporal facts with half-open validity `[valid_from, valid_until)`.
 use crate::{
-    Tx, index,
+    Tx, index, saved,
     scope::{self, Viewer, object_ref, open},
     wire::{
         Cursor, count, db, from_micros, instant, micros, nonblank, page_size, rev, unword, word,
@@ -32,6 +32,8 @@ fn fact(row: Row) -> Result<Fact, ErrorCode> {
         page,
         kind: unword(kind)?,
         text,
+        source: None,
+        quote: None,
         source_ref: source_ref.parse().map_err(|_| ErrorCode::Unavailable)?,
         author,
         valid_from,
@@ -94,11 +96,12 @@ pub async fn list(
     .await
     .map_err(db)?;
     let more = rows.len() > size;
-    let items = rows
+    let mut items = rows
         .into_iter()
         .take(size)
         .map(fact)
         .collect::<Result<Vec<_>, _>>()?;
+    saved::citations(tx, auth, &mut items).await?;
     Ok(List {
         cursor: items.last().filter(|_| more).map(|f| {
             cursor.encode(&[
@@ -127,10 +130,24 @@ pub async fn record(
     let viewer = &Viewer::load(tx, auth).await?;
     scope::caller(tx, viewer).await?;
     let page = scope::resolve(tx, viewer, &object_ref("page", input.page)).await?;
-    let source = scope::resolve(tx, viewer, &input.source_ref).await?;
+    let citation = if let Some(chat) = saved::id(&input.source_ref) {
+        let location = saved::verify(tx, viewer, chat, input.quote.as_deref()).await?;
+        Some((chat, location))
+    } else {
+        if input.quote.is_some() {
+            return Err(ErrorCode::InvalidInput);
+        }
+        None
+    };
+    let source = if citation.is_some() {
+        // Keep the private address out of the fact, its search document and its history.
+        &page
+    } else {
+        &scope::resolve(tx, viewer, &input.source_ref).await?
+    };
     // A shared page must not republish what a private source says.
     let private = scope::is_private(tx, viewer.workspace, &page).await?;
-    if !private && scope::is_private(tx, viewer.workspace, &source).await? {
+    if !private && scope::is_private(tx, viewer.workspace, source).await? {
         return Err(ErrorCode::Forbidden);
     }
     viewer.may_change(private)?;
@@ -172,6 +189,19 @@ pub async fn record(
     .fetch_one(&mut **tx)
     .await
     .map_err(db)?;
+    if let Some((chat, location)) = citation {
+        sqlx::query(
+            "INSERT INTO saved_citations(workspace_id,fact_id,chat_id,location)
+                     VALUES($1,$2,$3,$4)",
+        )
+        .bind(viewer.workspace)
+        .bind(id)
+        .bind(chat)
+        .bind(location)
+        .execute(&mut **tx)
+        .await
+        .map_err(db)?;
+    }
     for id in old.into_iter().chain([id]) {
         index::refresh(tx, viewer.workspace, EntityKind::Fact, id).await?;
     }

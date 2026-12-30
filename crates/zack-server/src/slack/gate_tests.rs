@@ -361,6 +361,11 @@ async fn every_kind_of_yes_is_refused_there_and_counts_elsewhere() {
             "key.collection",
             json!({"id":id,"expected":"0","slug":"shop","purpose":"The shop","visible_to":[],"writers":[],"approvers":[]}),
         ),
+        (
+            "saved.redact",
+            json!({"id":id,"expected":"1","passages":["words"]}),
+        ),
+        ("saved.delete", json!({"id":id,"expected":"1"})),
         ("event.undo", json!({"event_id":id})),
         ("tool.call", json!({"name":"notion/search","arguments":{}})),
         (
@@ -494,7 +499,9 @@ async fn every_kind_of_yes_is_refused_there_and_counts_elsewhere() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 /// What a person writes with these is no yes.
-const ORDINARY: [&str; 20] = [
+const ORDINARY: [&str; 22] = [
+    "saved.add",
+    "saved.mark",
     "feedback.send",
     "session.beat",
     "project.save",

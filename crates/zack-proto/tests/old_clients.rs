@@ -276,3 +276,21 @@ fn a_view_by_customer_has_no_groups_for_an_older_client() {
     leave_out_of_page(&knows(), &mut current);
     assert_eq!(current, page);
 }
+
+#[test]
+fn customer_sources_and_saved_citations_are_separate_additions() {
+    for (known, customers, chats) in [
+        ("crm", true, false),
+        ("saved-chats", false, true),
+        ("crm,saved-chats", true, true),
+    ] {
+        let mut fact = json!({"items":[{"source":"Meeting","quote":"Tuesday"}]});
+        leave_out("fact.list", known, &mut fact);
+        for field in ["source", "quote"] {
+            assert_eq!(fact["items"][0].get(field).is_some(), chats, "{known}");
+        }
+        let mut contact = json!({"source":"Trade fair"});
+        leave_out("contact.save", known, &mut contact);
+        assert_eq!(contact.get("source").is_some(), customers, "{known}");
+    }
+}

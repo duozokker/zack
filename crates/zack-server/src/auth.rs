@@ -117,7 +117,10 @@ pub fn needs(input: &Input) -> Needs {
             Reply::ReleaseWithKey { .. } | Reply::Allow { .. } => Needs::Browser,
             _ => Needs::Person,
         },
-        Input::KeyGrant(_) | Input::KeyRevoke(_) | Input::ProposalResolve(_) => Needs::Person,
+        Input::KeyGrant(_)
+        | Input::KeyRevoke(_)
+        | Input::ProposalResolve(_)
+        | Input::SavedDelete(_) => Needs::Person,
         // The house rules are orders to every agent.
         Input::PageSave(v) if House::reserved(&v.slug) => Needs::Person,
         // One names who approves, the other is the key.

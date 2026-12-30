@@ -900,8 +900,12 @@ pub fn leave_out(homes: &Homes, receipt: &Receipt) -> Vec<Gone> {
             );
         }
     }
-    for place in homes.accounts.iter().filter(|p| p.wish == Wish::LeaveOut) {
-        let skill = place.account.dir.join("skills/zack/SKILL.md");
+    let removed = homes.accounts.iter().filter(|p| p.wish == Wish::LeaveOut);
+    for skill in removed.flat_map(|place| {
+        skills(place.account.client)
+            .iter()
+            .map(|(name, _)| place.account.dir.join("skills").join(name).join("SKILL.md"))
+    }) {
         let Ok(skill) = os::canonicalize(&skill) else {
             continue;
         };
@@ -1075,19 +1079,41 @@ pub fn skill_folders(homes: &Homes, receipt: &Receipt) -> Vec<(&'static str, Pat
     usual.chain(accounts).collect()
 }
 
-/// Installs the base skill once per distinct root. A file with other content stays as it is
+fn skills(client: &str) -> &'static [(&'static str, &'static [u8])] {
+    const ALL: &[(&str, &[u8])] = &[
+        ("zack", zack_proto::BASE_SKILL_MD.as_bytes()),
+        (
+            "save",
+            include_bytes!("../../../docs/agents/skills/save/SKILL.md"),
+        ),
+        (
+            "save-asap",
+            include_bytes!("../../../docs/agents/skills/save-asap/SKILL.md"),
+        ),
+    ];
+    if matches!(client, "Claude Code" | "Codex") {
+        ALL
+    } else {
+        &ALL[..1]
+    }
+}
+
+/// Installs each supported skill once per distinct root. A file with other content stays as it is
 /// unless an earlier `zack connect` wrote exactly that content.
 pub fn install_skills(homes: &Homes, receipt: &Receipt) -> Vec<Report> {
     let mut seen = BTreeSet::new();
     let mut reports = vec![];
-    for (name, root) in skill_folders(homes, receipt) {
-        let dir = root.join("zack");
+    let roots = skill_folders(homes, receipt);
+    for (name, dir, skill) in roots.into_iter().flat_map(|(name, root)| {
+        skills(name)
+            .iter()
+            .map(move |&(folder, skill)| (name, root.join(folder), skill))
+    }) {
         let result = receipt.folder(&dir).and_then(|()| {
             let path = os::canonicalize(&dir).at("cannot open")?.join("SKILL.md");
             if !seen.insert(path.clone()) {
                 return Ok(None);
             }
-            let skill = zack_proto::BASE_SKILL_MD.as_bytes();
             // Somebody else put the same words there.
             let outcome = match fs::read(&path) {
                 Ok(old) if old == skill => Outcome::Unchanged,

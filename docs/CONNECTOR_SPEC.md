@@ -31,6 +31,12 @@ All adapters share [the operation registry](API_CONTRACT.md) and [the same state
 
 Require HTTPS outside loopback, trusted configured public origin, explicit allowed browser origins, secure HttpOnly SameSite session cookies, no embedded third-party scripts, no-referrer and no-store for sensitive pages. Suppress URL tokens in access logs. Render each tiny public route with Rust, under 50,000 uncompressed bytes including inline styles. No JavaScript dependency. Forms must work on phone and desktop with keyboard, clear human-readable consequences and actionable stale-state recovery. A code, link preview, redirect or provider notification alone authorizes no change. Release downloads are platform-selected, versioned and verified against a signed manifest with a pinned release key before install.
 
+## Saving a chat
+
+In Claude Code or Codex, use `/save` with an optional note, or `/save-asap` to mark it urgent. Both skills run `zack save` on request. The command finds the session by `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`. Use `--session <id>` to choose one. The selected profile needs private access and permission to write.
+
+The command reads the conversation locally, skips tools and generated context, and filters known key formats and sensitive environment values before upload. This cannot catch every secret. Open the returned link or go to `/wiki/saved` to search and remove text. Further saves send new speech. If a reply is lost, repeat the command. A profile-local checkpoint tracks confirmed parts without keeping a copy of the transcript.
+
 ## Installation and rotation
 
 ```sh

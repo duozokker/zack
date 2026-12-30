@@ -357,6 +357,8 @@ impl Cell {
                 json!({"ref":format!("issue:{}", self.root.1)}),
                 json!({"ref":format!("issue:{}", self.ended)}),
             ],
+            "saved.list" => vec![json!({"query":self.word})],
+            "saved.get" => vec![json!({"id":self.id})],
             "talk.read" => [self.board, self.id, self.root.1, self.ended]
                 .map(|i| json!({ "issue": i }))
                 .to_vec(),

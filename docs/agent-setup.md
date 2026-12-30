@@ -69,7 +69,7 @@ For every write or deletion via `POST /api/v1/op/{name}`, send an `Idempotency-K
 ```http
 POST /api/v1/op/contact.save HTTP/1.1
 Content-Type: application/json
-X-Zack-Knows: key-call,2026-12,contact-details,crm
+X-Zack-Knows: key-call,2026-12,contact-details,crm,saved-chats,feedback
 Idempotency-Key: 23bd676b-d7d3-4acf-b527-bab94adf89f4
 
 {"id":"cb182a23-a99f-44c5-9290-86c216cc401f","expected":"0","name":"Anna Berg","company":"Example GmbH","role":"Buyer"}

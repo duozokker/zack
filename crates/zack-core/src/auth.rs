@@ -594,7 +594,8 @@ fn canonical_bytes(input: &Input) -> Result<Zeroizing<Vec<u8>>, ErrorCode> {
         IssueRelate IssueComment TalkRead ProposalList ProposalResolve PageGet PageSave PageHistory FactList FactRecord
         RequestList RequestAsk RequestHandoff RequestClaim RequestAnswer
         RequestDeliver RequestStop RequestWait FeedbackSend KeyList KeyGet KeyCollection KeySet
-        KeyGrant KeyExtend KeyRevoke KeyRedeem KeySsh KeyReceive ConnectorList ConnectorSave ToolFind ToolCall FileFind FileRead)
+        KeyGrant KeyExtend KeyRevoke KeyRedeem KeySsh KeyReceive ConnectorList ConnectorSave ToolFind ToolCall FileFind FileRead
+        SavedAdd SavedGet SavedList SavedMark SavedRedact SavedDelete)
     .map(Zeroizing::new)
     .map_err(|_| InvalidInput)
 }
@@ -861,6 +862,15 @@ async fn replayed(
             }
             json(&edge)
         }
+        Input::SavedRedact(v) => {
+            crate::saved::check_receipt(tx, viewer, v.id).await?;
+            Ok(result)
+        }
+        Input::SavedAdd(_) | Input::SavedMark(_) => {
+            crate::saved::check_receipt(tx, viewer, unjson::<SavedReceipt>(result.clone())?.id)
+                .await?;
+            Ok(result)
+        }
         Input::FactRecord(_) => {
             let fact: Fact = unjson(result)?;
             if concealed(tx, viewer, &object("fact", fact.id)).await? {
@@ -894,6 +904,7 @@ async fn replayed(
         | Input::MilestoneSave(_)
         | Input::CycleSave(_)
         | Input::LabelSave(_)
+        | Input::SavedDelete(_)
         | Input::ViewSave(_)
         | Input::ConnectorSave(_)
         | Input::KeyCollection(_)
@@ -911,6 +922,8 @@ async fn replayed(
         | Input::InboxList(_)
         | Input::EventList(_)
         | Input::ProjectList(_)
+        | Input::SavedList(_)
+        | Input::SavedGet(_)
         | Input::ContactList(_)
         | Input::NoteList(_)
         | Input::CompanyList(_)

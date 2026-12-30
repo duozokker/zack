@@ -90,9 +90,14 @@ pub fn clean(mut about: FeedbackAbout) -> FeedbackAbout {
     about.recent = about.recent.map(steps);
     about
 }
+/// Even the fact that a chat was saved belongs only to its owner.
+pub fn reportable(op: &str) -> bool {
+    !op.starts_with("saved.") && callable(op).is_some()
+}
+
 /// The newest first, and only names and codes that Zack has.
 pub fn steps(mut all: Vec<FeedbackStep>) -> Vec<FeedbackStep> {
-    all.retain(|s| callable(&s.op).is_some() && is_outcome(&s.outcome));
+    all.retain(|s| reportable(&s.op) && is_outcome(&s.outcome));
     all.sort_by_key(|s| std::cmp::Reverse(s.at));
     all.truncate(STEPS);
     all
@@ -1081,6 +1086,7 @@ mod tests {
             recent: Some(vec![
                 step("issue.update", "stale_revision"),
                 step("mia.moe", "ok"),
+                step("saved.add", "ok"),
                 step("issue.get", "Mia"),
             ]),
         };

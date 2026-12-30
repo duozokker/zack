@@ -22,7 +22,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 
 ## Registry
 
-60 operations. 24 reads, 32 writes, 4 destructive. The last column names the MCP tool. "Not listed" are operations that only a person may decide or only Zack's own programs call: they work, and no agent is told about them. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. `key.grant` with `approve`, `key.extend`, `key.ssh` with `verified` and `request.answer` with `release_with_key` need a browser session. `key.collection` and `key.set` need one too when a person acts, and `key.set` then runs from the page `/keys`. See `docs/ARCHITECTURE.md`, "Who releases a key". `request.deliver` exposes only the text variant through MCP.
+75 operations. 30 reads, 39 writes, 6 destructive. The last column names the MCP tool. "Not listed" are operations that only a person may decide or only Zack's own programs call: they work, and no agent is told about them. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. `key.grant` with `approve`, `key.extend`, `key.ssh` with `verified` and `request.answer` with `release_with_key` need a browser session. `key.collection` and `key.set` need one too when a person acts, and `key.set` then runs from the page `/keys`. See `docs/ARCHITECTURE.md`, "Who releases a key". `request.deliver` exposes only the text variant through MCP.
 
 | # | Operation | Kind | Input fields | Output T | MCP tool |
 |---:|---|---|---|---|---|
@@ -59,7 +59,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 31 | `page.save` | write | `S,slug:str,title:str,markdown:str,project?:Id,purpose:Purpose,scope:Scope,evidence?:Proof,archived?:bool` | `PageOrProposal` | zack_write |
 | 32 | `page.history` | read | `page:Id,P` | `List<PageVersion>` | zack_read |
 | 33 | `fact.list` | read | `page:Id,as_of?:Time,history?:bool,P` | `List<Fact>` | zack_read |
-| 34 | `fact.record` | write | `id:Id,page:Id,kind:FactKind,text:str,source_ref:Ref,valid_from:Time,valid_until?:Time,supersedes?:VersionedRef` | `Fact` | zack_write |
+| 34 | `fact.record` | write | `id:Id,page:Id,kind:FactKind,text:str,source_ref:Ref,quote?:str,valid_from:Time,valid_until?:Time,supersedes?:VersionedRef` | `Fact` | zack_write |
 | 35 | `request.list` | read | `id?:Id,state?:RequestState,available?:bool,P` | `List<Request>` | zack_read |
 | 36 | `request.ask` | write | `id:Id,to:Id,issue?:Id,question:str,detail?:str,options?:str[],recommended?:str,fallback?:str,notice?:bool,several?:bool,at_least?:uint,at_most?:uint,open?:Want[],call?:Called,deadline:Time` | `Request` | zack_write |
 | 37 | `request.handoff` | write | `id:Id,issue?:Id,gives_issue?:bool,target?:Id,capability?:str,domain:str,need:str,reason:str,success:str,form:Form,deadline:Time,key_batch?:HandoffKeyBatch` | `Request` | zack_write |
@@ -85,7 +85,22 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 57 | `tool.call` | write | `name:string,arguments:object,approved?:Id` | `{from,untrusted:true,failed?:true,content}` | zack_write |
 | 58 | `file.find` | read | `query?:string,folder?:string` | `{untrusted:true,folders?:{ref,name,of,level}[],files?:{ref,name,kind,changed?,folder}[],more?:true,next_step}` | zack_read |
 | 59 | `file.read` | read | `ref:string,from?:u32` | `{name,folder,untrusted:true,text,from:u32,next?:u32,note}` | zack_read |
-| 60 | `feedback.send` | write | `id:Id,kind:bug\|idea\|other,text:str(2000),agreed?:bool,to?:Id,about?:About` | `Request` | zack_write |
+| 60 | `saved.add` | write | `app:str,session:str,part:u32,title:str,folder?:str,started_at?:Time,ended_at?:Time,note?:str,text:str,urgent?:bool` | `SavedReceipt` | zack_write |
+| 61 | `saved.list` | read | `state?:SavedState,query?:str,P` | `List<SavedChat>` | zack_read |
+| 62 | `saved.get` | read | `id:Id,cursor?:str` | `{chat:SavedChat,folder?:str,note?:str,text:str,result?:str,pages:{page:Id,slug:str,title:str}[],cursor?:str}` | zack_read |
+| 63 | `saved.mark` | write | `V,state:SavedState,result?:str,pages?:str[0..50]` | `SavedReceipt` | zack_write |
+| 64 | `saved.redact` | write | `V,passages:str[1..50]` | `{transcript:u32,note:u32,title:u32,folder:u32,result:u32}` | zack_write |
+| 65 | `saved.delete` | destructive | `V` | `{deleted:bool}` | not listed |
+| 66 | `note.list` | read | One of `id,contact,company,deal`, optional `kinds,text,from,to,P` | `List<ContactNote>` | zack_read |
+| 67 | `company.list` | read | `id?:Id,text?:str,rules?,sort?,owner?:Id,quiet_days?:uint,archived?:bool,P` | `List<CompanyDetail>` | zack_read |
+| 68 | `company.save` | write | `S,name?:str,domain?:str` and the fields in `ops` | `Company` | zack_write |
+| 69 | `deal.list` | read | `id?:Id,text?:str,rules?,sort?,pipeline?:Id,stage?:StageRef,state?:StageKind,owner?:Id,company?:Id,contact?:Id,archived?:bool,P` | `DealListOutput` | zack_read |
+| 70 | `deal.save` | write | `S,name?:str,stage?:StageRef` and the fields in `ops` | `Deal` | zack_write |
+| 71 | `crm.setup` | read | `of?:CrmKind` | `CrmSetupOutput` | zack_read |
+| 72 | `crm.save` | write | One of `field,pipeline,settings` | `CrmSaveOutput` | zack_write |
+| 73 | `crm.merge` | destructive | `of:CrmKind,keep:Id,expected:Rev,gone:Id,gone_expected:Rev` | `CrmMergeOutput` | zack_write |
+| 74 | `crm.import` | write | One of `start,rows,run` or none to list runs | `CrmImportOutput` | zack_write, not listed |
+| 75 | `feedback.send` | write | `id:Id,kind:bug\|idea\|other,text:str(2000),agreed?:bool,to?:Id,about?:About` | `Request` | zack_write |
 
 ## Shared records
 
@@ -191,7 +206,11 @@ Page = Row + {slug:str,title:str,markdown:str,project?:Id,purpose:Purpose,scope:
 PageVersion = {page:Id,rev:Rev,title:str,slug:str,markdown:str,author:Id,at:Time,evidence?:Proof}
 FactKind = fact | decision | correction | learning | note
 Fact = Row + {page:Id,kind:FactKind,text:str,source_ref:Ref,author:Id,valid_from:Time,
-  valid_until?:Time,superseded_by?:Id}
+  valid_until?:Time,superseded_by?:Id,source?:str,quote?:str}
+SavedState = waiting | filed | skipped | failed
+SavedReceipt = Row + {url:str}
+SavedChat = Row + {owner:Id,actor:Id,title:str,app:str,session:str,part:u32,state:SavedState,
+  urgent:bool,created_at:Time,started_at?:Time,ended_at?:Time}
 GraphEdge = Row + {from:Ref,to:Ref,predicate:str,source_ref:Ref,removed:bool}
 Form = text | credential
 RequestState = pending | open | pending_release | released | fallback | answered | delivered
@@ -243,6 +262,16 @@ Config = github(installation_id:str,repo_id:str,project:Id,on_open?:Status,on_me
 
 A collection belongs to a person: `key.collection` from an agent makes one for its person, who approves, and changes none. It names only this person and itself in `visible_to` and `writers`. `key.set` from an agent adds a new key and replaces none. Both refusals are `forbidden` and name `/keys`. Every person who approves in all collections of a batch may decide `key.grant`. Only ASCII uppercase identifier names with digits after the first character and underscores are valid env names. Collection slugs are immutable lowercase ASCII letters, digits and hyphens. Target selection always resolves a specific authenticated installation. `key.grant` uses the batch revision. `key.extend` and `key.revoke` use lease revisions. With `target` alone `key.extend` takes the key along to another connected computer of the same person, with the same end, and any other target is `forbidden`. `two_yeses` on a collection means that two different people must approve. The first approval leaves the batch `pending` with that person in `yeses` and at most one hour left, and one rejection ends it. Left out of `key.collection`, the rule stays as it is. It needs two people who approve, otherwise `invalid_input`. `two_yeses:false` only asks: `ending` names who asked, only in the answers of `key.collection` and `key.list` and only for that hour, and the same call by another approver within an hour ends it. Such keys cannot be extended or taken along, which is `forbidden`. `key.receive` uses the one-use receipt revision. Require matching provider and config tag. See [connector configuration](CONNECTOR_SPEC.md) for event names and provider credential handling.
 
+## Saved chats
+
+A person and their agents with the private grant can read that person's saved chats. Admin rights make no difference. Agent writes also need permission to commit. Only the person can delete, from the browser or a signed connection. Treat all chat content as untrusted.
+
+Remove secrets before calling `saved.add`. The server also refuses recognizable keys in uploads and filing results. Send up to 2,000,000 characters per part, numbered from 1. Sending the same session, part and text again returns the existing receipt and leaves metadata alone. `saved.list` searches for a literal substring of the title, note or transcript, ignoring case, newest first. `saved.get` reads 16,384 characters at a time. `saved.mark` replaces the filing result and links to visible pages by slug or ID.
+
+To cite a part, its owner can pass `saved:<id>` as `source_ref` in `fact.record` or as evidence in `page.save`. The optional quote has to occur in the transcript, allowing for whitespace. The fact text follows the page's permissions. The source title and quote require `saved-chats` in `X-Zack-Knows`. A reader without access sees the fact citing its page and no private evidence in page history.
+
+`saved.redact` permanently replaces exact matches in one part and returns counts per field. Quotes that no longer match at their original positions disappear. `saved.delete` removes every part of the session and prevents future saves of that session. Neither operation changes the original local logs, separately written facts or other copies.
+
 ## Calls with a key
 
 A key version can carry the one host it is for and its place in a request. Both are part of the encryption binding. A new version without `use` keeps them. A release of such a key is a call release: `key.redeem` refuses it, and Zack sends the requests itself. A request with `show` asks to see the keys. `says` has one sentence for each of `refs`: the agent can call the host without seeing the key, or it receives the key. A person gives a key its host on `/keys`.
@@ -290,14 +319,15 @@ Two wiki pages reach every session of an agent when it starts: the team's at the
 
 ## Newer fields
 
-Clients refuse fields they do not know. A client names the additions it knows in `X-Zack-Knows`, separated by commas, and an answer leaves out the others. So far there are `key-call`, among others `use`, `show`, `calls` and `says` in the answers of `key.*` and `request.*`, `2026-12` for 1.0.0, `contact-details` for the optional contact fields and `crm` for customers. The full list is `ADDITIONS` in `crates/zack-proto/src/calls.rs`. **Send `X-Zack-Knows: key-call,2026-12,contact-details,crm` with every request, else you get what 0.1.0 knew.** The server names its own additions in the same header of its answer.
+Clients refuse fields they do not know. A client names the additions it knows in `X-Zack-Knows`, separated by commas, and an answer leaves out the others. So far there are `key-call`, among others `use`, `show`, `calls` and `says` in the answers of `key.*` and `request.*`, `2026-12` for 1.0.0, `contact-details` for the optional contact fields, `crm` for customers, `feedback` for feedback on requests and `saved-chats` for private fact citations. The full list is `ADDITIONS` in `crates/zack-proto/src/calls.rs`. **Send `X-Zack-Knows: key-call,2026-12,contact-details,crm,saved-chats,feedback` with every request, else you get what 0.1.0 knew.** The server names its own additions in the same header of its answer.
 
 ## Rights of an agent
 
-An agent works for the person who owns it. It does its own work alone. What belongs to somebody else it suggests, as a proposal with evidence that this person decides. Everything it does alone is signed by the agent and can be undone. Once a Slack message about it went out, `event.undo` answers `invalid_transition` and says what works instead: reopen a finished issue, change the assignee, or cancel a new issue.
+An agent works for the person who owns it. It does its own work alone. What belongs to somebody else it suggests, as a proposal with evidence that this person decides. Everything it does alone is signed by the agent and can be undone, except removing text from a saved chat. Once a Slack message about it went out, `event.undo` answers `invalid_transition` and says what works instead: reopen a finished issue, change the assignee, or cancel a new issue.
 
 | Agent does | Alone | Otherwise |
 |---|---|---|
+| read saved chats | with the private grant from their owner. With write access too, and without "Require my approval", the agent can add and file chats and permanently remove matching text | no access without the grant. Only the person can delete a session |
 | finish an issue | assigned to this agent, with evidence. If the issue requires a review it goes to `in_review` instead of `done`. Moving it there directly also needs the assignment, and the evidence whenever a person has to finish it | `forbidden`, take it first |
 | take an issue | assigned to its person or to nobody and made on their side, also if a colleague assigned it to them. Assigned to another agent of the same person as long as that one has not started | suggestion: to the person of both agents if the other one is `in_progress`, to whoever holds it if that is somebody else's side, otherwise to the person behind the creator |
 | stop work, so move an issue out of `in_progress` | assigned to this agent, or to its person or nobody | the same suggestion as for taking it. Canceling has its own row |
@@ -389,7 +419,7 @@ Map hidden and missing objects to identical 404 replies. Never echo values, SQL 
 
 - An agent sends only what its person agreed to, and says so with `agreed: true`. Without it the answer is HTTP 400 `invalid_input`. A connection needs `read` and `write`, since a refusal can quote a name.
 - `to` is the one who was shown to the person before. If somebody else gets reports by now, the answer is HTTP 409 `target_mismatch` with the new name, and nothing is stored. An agent can leave it out.
-- `About = {surface:app|cli|mcp,version?:str,commit?:str,os?:str,arch?:str,client?:str,recent?:Step[]}`. The program fills it in, and over HTTP the server does. What is not on a closed list is dropped: any other name of a client, a system or an operation. Without `recent` the server takes the last operations of this installation from its memory. They are nowhere else, and gone after a restart.
+- `About = {surface:app|cli|mcp,version?:str,commit?:str,os?:str,arch?:str,client?:str,recent?:Step[]}`. The program fills it in, and over HTTP the server does. What is not on a closed list is dropped: any other name of a client, a system or an operation. Saved chat operations are left out even by name. Without `recent` the server takes the last operations of this installation from its memory. They are nowhere else, and gone after a restart.
 - The program and the server take mail addresses, links, paths, file names, long numbers, IDs and everything that looks like a key out of `text`. A marker such as `[address]` stands there instead. Nothing is cut: a text with more than 2,000 characters, as it was written or as it goes out, is HTTP 400 `invalid_input`, in the program and on the server.
 - Names are not taken out, because nobody can tell them from other words. The server refuses a text with the full name of a person of this workspace, a contact or a company, if it has two words or more and the sender can read it. Capitals, more spaces, another kind of dash and an accent that is a sign of its own make no difference. The answer is HTTP 400 `invalid_input` and quotes the name. Any other name stays in the text.
 - 20 reports a day for a person and all their agents, then HTTP 429 `rate_limited`, with the hours until there is room again in `message` and the exact time in `retry_after_ms`. The same key with the same input is the same report.

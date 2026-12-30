@@ -13,7 +13,9 @@ use std::{
     collections::{HashMap, VecDeque},
     sync::{Mutex, PoisonError},
 };
-use zack_proto::feedback::{EACH_DAY, SHORTER, STEPS, TOO_LONG, comparable, details, outgoing};
+use zack_proto::feedback::{
+    EACH_DAY, SHORTER, STEPS, TOO_LONG, comparable, details, outgoing, reportable,
+};
 use zack_proto::parts::Part;
 
 /// A fix can take a while, and the answer comes after it.
@@ -34,7 +36,7 @@ impl Recent {
     /// What goes on by itself says nothing about a problem as long as it works.
     pub fn note(&self, connection: Id, op: &str, outcome: Result<(), ErrorCode>, at: Time) {
         let by_itself = matches!(op, "session.beat" | "request.wait") && outcome.is_ok();
-        if by_itself || op == "feedback.send" || callable(op).is_none() {
+        if by_itself || op == "feedback.send" || !reportable(op) {
             return;
         }
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);

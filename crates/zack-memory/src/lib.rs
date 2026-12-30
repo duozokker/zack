@@ -5,6 +5,7 @@ pub mod index;
 mod links;
 pub mod meaning;
 pub mod pages;
+pub mod saved;
 pub mod scope;
 pub mod search;
 mod wire;
