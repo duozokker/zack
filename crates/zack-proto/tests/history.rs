@@ -897,6 +897,14 @@ fn examples() -> Vec<(Event, &'static str)> {
             "Mira turned notifications off for a device",
         ),
         (
+            save("expiry.on", "workspace_parts", json!([])),
+            "Mira let drafts and backlog end after a week again",
+        ),
+        (
+            save("expiry.off", "workspace_parts", json!([])),
+            "Mira made drafts and backlog stay until somebody decides",
+        ),
+        (
             save("browser.open", "actor", json!([])),
             "Mira opened a browser",
         ),

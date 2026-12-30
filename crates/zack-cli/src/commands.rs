@@ -29,7 +29,8 @@ pub fn print_line(text: &str) -> Result<()> {
         .at("stdout")
 }
 /// A person may read this before they agree, so characters that nobody sees stand there as escapes.
-pub fn print_reply(reply: &Reply) -> Result<()> {
+pub fn print_reply(mut reply: Reply) -> Result<()> {
+    zack_proto::parts::show_proposals(&mut reply.body["data"]);
     print_line(&spelled_json(&reply.body.to_string()))
 }
 
@@ -271,7 +272,7 @@ pub async fn op(
         Ok(input) if asks::concerns(name) => call_noted(&client, name, &input, key).await?,
         _ => (client.call_op_body(name, &body, key).await?, Reading(None)),
     };
-    read.done(&client, print_reply(&reply)).await
+    read.done(&client, print_reply(reply)).await
 }
 fn check_object(bytes: &[u8]) -> Result<Value> {
     let text =
@@ -703,7 +704,7 @@ pub async fn words(client: impl AsyncFnOnce() -> Result<Client>, words: &Words) 
     }
     let key = parsed.key.as_deref();
     let (reply, read) = call_noted(&client, op.name, &parsed.input, key).await?;
-    read.done(&client, print_reply(&reply)).await
+    read.done(&client, print_reply(reply)).await
 }
 async fn deliver_credential(client: &Client, parsed: Parsed) -> Result<()> {
     let field = |name: &str| parsed.input[name].clone();
@@ -722,7 +723,7 @@ async fn deliver_credential(client: &Client, parsed: Parsed) -> Result<()> {
     let body = keys::private_json(&input)?;
     drop(input);
     print_reply(
-        &client
+        client
             .call_op_body("request.deliver", &body, parsed.key.as_deref())
             .await?,
     )

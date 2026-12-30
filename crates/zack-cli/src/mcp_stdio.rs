@@ -415,7 +415,9 @@ impl Server {
         if op.name == HELP_LOOK {
             return Ok(json!({ "data": self.client()?.help_look(&input).await? }));
         }
-        Ok(self.dispatch(op, &input, key, turn).await?.body)
+        let mut body = self.dispatch(op, &input, key, turn).await?.body;
+        zack_proto::parts::show_proposals(&mut body["data"]);
+        Ok(body)
     }
     async fn dispatch(
         &self,

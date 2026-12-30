@@ -15,7 +15,7 @@ use crate::{
     issue_live, issue_ready, issue_visible, ready,
 };
 use sqlx::{Row, postgres::PgRow};
-use zack_proto::{ErrorCode::*, fsm, *};
+use zack_proto::{ErrorCode::*, fsm, parts::NEVER, *};
 
 fn issue(row: &PgRow) -> Result<Issue, ErrorCode> {
     let labels: Vec<Id> = row.try_get("labels").map_err(db)?;
@@ -39,7 +39,9 @@ fn issue(row: &PgRow) -> Result<Issue, ErrorCode> {
         number: u32::try_from(row.get::<i64, _>("number")).map_err(|_| Unavailable)?,
         status: row.code("status")?,
         creator: row.get("creator_id"),
-        expires_at: row.get("expires_at"),
+        expires_at: row
+            .get::<Option<Time>, _>("expires_at")
+            .filter(|t| *t < NEVER),
         updated_at: row.get("updated_at"),
         blocked: row.get::<bool, _>("blocked").then_some(true),
         ready: row.get::<bool, _>("ready").then_some(true),
@@ -983,12 +985,13 @@ async fn write(
             .map_err(db)?
             .flatten();
     let done = sqlx::query(
-        "UPDATE issues SET title=$3,body=$4,project_id=$5,side=$6,priority=$7,assignee_id=$8,parent_id=$9,milestone_id=$10,
-           cycle_id=$11,scope=$12,stand=$13,due_on=$14,planned_on=$15,status=$16,expires_at=$17,evidence=$18,
+        concat!("UPDATE issues SET title=$3,body=$4,project_id=$5,side=$6,priority=$7,assignee_id=$8,parent_id=$9,milestone_id=$10,
+           cycle_id=$11,scope=$12,stand=$13,due_on=$14,planned_on=$15,status=$16,evidence=$18,
+           expires_at=CASE WHEN $16='backlog' THEN ",zack_memory::ends_at!("COALESCE($17,now()+interval '168 hours')")," END,
            review_at=CASE WHEN $16<>'in_review' THEN NULL WHEN status='in_review' THEN review_at ELSE clock_timestamp() END,
            archived_at=CASE WHEN $20 THEN COALESCE(archived_at,now()) END,position=$21,
            about_contacts=$22,about_companies=$23,about_deals=$24,task=$25,due_time=$26,
-           rev=rev+1,updated_at=clock_timestamp() WHERE workspace_id=$1 AND id=$2 AND rev=$19",
+           rev=rev+1,updated_at=clock_timestamp() WHERE workspace_id=$1 AND id=$2 AND rev=$19"),
     )
     .bind(viewer.workspace)
     .bind(i.id)
@@ -1341,8 +1344,8 @@ pub(crate) async fn propose(
     let (state, _) = fsm::proposal::step(None, event, ctx)?;
     let id = Id::new_v4();
     sqlx::query(
-        "INSERT INTO proposals(workspace_id,id,kind,target_id,base_rev,op,frozen_input,evidence,author_id,reviewer_id,expires_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+        concat!("INSERT INTO proposals(workspace_id,id,kind,target_id,base_rev,op,frozen_input,evidence,author_id,reviewer_id,expires_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,",zack_memory::ends_at!("$11"),")"),
     )
     .bind(viewer.workspace)
     .bind(id)

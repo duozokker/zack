@@ -176,6 +176,11 @@ pub fn sentence(event: &Event, names: &dyn Names) -> Vec<Part> {
         "google.sign_out" => l.say("{actor} disconnected a Google account", &[]),
         "part.on" => l.say("{actor} turned a part of Zack on", &[]),
         "part.off" => l.say("{actor} turned a part of Zack off", &[]),
+        "expiry.on" => l.say("{actor} let drafts and backlog end after a week again", &[]),
+        "expiry.off" => l.say(
+            "{actor} made drafts and backlog stay until somebody decides",
+            &[],
+        ),
         "room.open" => l.say("{actor} opened a room for people outside", &[]),
         "room.invite" => l.say("{actor} invited somebody to a room", &[]),
         "room.uninvite" => l.say("{actor} ended a link to a room", &[]),

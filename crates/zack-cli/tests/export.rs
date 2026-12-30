@@ -450,6 +450,36 @@ fn beside(home: &Path) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn a_draft_that_can_stay_has_no_date_in_the_list_or_export() {
+    let stack = Stack::new().await;
+    let mara = stack.sign_in(OWNER).await;
+    let cli = stack.cli(&mara, "Laptop", true).await;
+    let mut tx = stack.pool.begin().await.unwrap();
+    zack_core::parts::switch(&mut tx, stack.ws, zack_proto::parts::Part::Expiry, false)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let input = json!({"id":Id::new_v4(),"mode":"draft","fields":{"title":"Review the route"},
+        "evidence":{"note":"New map","source_ref":format!("actor:{}", mara.actor)}});
+    let card = cli
+        .client()
+        .call_op("issue.create", &input, None)
+        .await
+        .unwrap();
+    let output = cli.run(&["proposal", "list"]).await;
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let list: Value = serde_json::from_slice(&output.stdout).unwrap();
+    cli.export(&["backup"]).await;
+    let rows: Value =
+        serde_json::from_slice(&fs::read(cli.home.0.join("backup/data/proposal.json")).unwrap())
+            .unwrap();
+    for row in [&list["data"]["items"][0], &rows[0]["data"]] {
+        assert_eq!(row["id"], card.data()["id"]);
+        assert!(row.get("expires_at").is_none());
+    }
+}
+
+#[tokio::test]
 async fn the_folder_reads_without_zack_and_is_complete() {
     let stack = Stack::new().await;
     let mara = stack.sign_in(OWNER).await;

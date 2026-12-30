@@ -3,8 +3,8 @@ use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::{path::Path, time::Duration};
 use tokio::time::Instant;
-use zack_core::{Core, Envelope, Output, Principal, sweep, sync};
-use zack_proto::{ErrorCode::*, *};
+use zack_core::{Core, Envelope, Output, Principal, parts, sweep, sync};
+use zack_proto::{ErrorCode::*, parts::Part, *};
 
 mod common;
 
@@ -493,4 +493,216 @@ async fn bringing_back_what_is_there_renews_nothing() {
         .await
         .unwrap();
     assert_eq!(w.row(&issue).await["expires_at"], before);
+}
+
+impl World {
+    async fn expiry(&self, on: bool) -> bool {
+        let mut tx = self.pool.begin().await.unwrap();
+        let changed = parts::switch(&mut tx, self.ada.workspace, Part::Expiry, on).await;
+        tx.commit().await.unwrap();
+        changed.unwrap().is_some()
+    }
+    /// A year goes by for everything that ends by itself.
+    async fn a_year(&self) {
+        for table in ["issues", "proposals"] {
+            self.sql(&format!(
+                "UPDATE {table} SET created_at=created_at-interval '1 year',updated_at=updated_at-interval '1 year',
+                 expires_at=CASE WHEN expires_at<'9999-01-01' THEN expires_at-interval '1 year' ELSE expires_at END
+                 WHERE workspace_id=$1"
+            ))
+            .await;
+        }
+    }
+    async fn ended(&self) -> (u32, u32) {
+        let swept = sweep::sweep_workspace(&self.core, self.ada.workspace);
+        let swept = swept.await.unwrap();
+        (swept.backlog, swept.proposals)
+    }
+    async fn backlog(&self, title: &str) -> String {
+        let issue = self.issue(json!({"title":title})).await;
+        let away = json!({"id":issue,"expected":"1","status":"backlog"});
+        self.ok("issue.transition", away).await;
+        issue
+    }
+    /// One draft of an issue and one suggestion for a page, both from an agent.
+    async fn drafts(&self, page: &str) -> [String; 2] {
+        let source = self.issue(json!({"title":"Source"})).await;
+        let proof = json!({"note":"See","source_ref":format!("issue:{source}")});
+        let draft = json!({"id":id(),"fields":{"title":"Maybe"},"mode":"draft","evidence":proof});
+        let better = json!({"id":page,"expected":"1","slug":"notes","title":"Notes","markdown":"Better",
+            "purpose":"knowledge","scope":"workspace","evidence":proof});
+        let mut made = vec![];
+        for (op, input) in [("issue.create", draft), ("page.save", better)] {
+            let done = self.call(self.agent, op, input).await.unwrap();
+            assert_eq!(done["value"]["state"], "pending", "{op}: {done}");
+            made.push(done["value"]["id"].as_str().unwrap().to_owned());
+        }
+        made.try_into().unwrap()
+    }
+    async fn page(&self) -> String {
+        let page = id();
+        let input = json!({"id":page,"expected":"0","slug":"notes","title":"Notes","markdown":"Text",
+            "purpose":"knowledge","scope":"workspace"});
+        self.ok("page.save", input).await;
+        page
+    }
+    async fn cards(&self) -> Vec<Value> {
+        let page = self.ok("inbox.list", json!({})).await;
+        page["items"].as_array().unwrap().clone()
+    }
+}
+fn days(row: &Value) -> i64 {
+    let until: Time = serde_json::from_value(row["expires_at"].clone()).unwrap();
+    (until - chrono::Utc::now()).num_hours() / 24
+}
+
+#[tokio::test]
+async fn a_week_without_an_answer_ends_a_draft_and_the_backlog() {
+    let w = World::new().await;
+    let issue = w.backlog("Later").await;
+    let drafts = w.drafts(&w.page().await).await;
+    for id in [&issue, &drafts[0], &drafts[1]] {
+        assert_eq!(days(&w.row(id).await), 6);
+    }
+    assert_eq!(w.ended().await, (0, 0));
+    w.a_year().await;
+    assert_eq!(w.ended().await, (1, 2));
+    assert_eq!(w.row(&issue).await["status"], "canceled");
+
+    // Taken back after the switch, it stays like the others.
+    w.expiry(false).await;
+    let swept: Id = sqlx::query_scalar(
+        "SELECT id FROM audit_events WHERE workspace_id=$1 AND op='sweep.backlog'",
+    )
+    .bind(w.ada.workspace)
+    .fetch_one(&w.pool)
+    .await
+    .unwrap();
+    w.ok("event.undo", json!({"event_id":swept})).await;
+    let back = w.row(&issue).await;
+    assert_eq!(
+        (&back["status"], &back["expires_at"]),
+        (&json!("backlog"), &Value::Null)
+    );
+}
+
+#[tokio::test]
+async fn nothing_ends_by_itself_until_expiry_is_back() {
+    let w = World::new().await;
+    let page = w.page().await;
+    let old = w.backlog("Old").await;
+    let drafts = w.drafts(&page).await;
+    // The backlog asks two days before its end, and stops asking.
+    w.sql("UPDATE issues SET expires_at=now()+interval '1 hour' WHERE workspace_id=$1 AND status='backlog'").await;
+    let asks = |cards: Vec<Value>| cards.iter().filter(|c| c["kind"] == "decay").count();
+    assert_eq!(asks(w.cards().await), 1);
+    // One is overdue, and no sweep has come by yet.
+    let late = w.backlog("Late").await;
+    w.sql("UPDATE issues SET expires_at=now()-interval '1 hour' WHERE workspace_id=$1 AND title='Late'").await;
+    let rev = w.row(&old).await["rev"].clone();
+    assert!(w.expiry(false).await);
+    assert!(!w.expiry(false).await, "twice is once");
+    assert_eq!(asks(w.cards().await), 0);
+    // A change that waits on a computer without a connection still fits.
+    assert_eq!(w.row(&old).await["rev"], rev);
+
+    let new = w.backlog("New").await;
+    let back = w.issue(json!({"title":"Back"})).await;
+    for archived in [true, false] {
+        let patch = json!({"archived":archived});
+        w.patch(w.ada, &back, patch).await.unwrap();
+    }
+    w.a_year().await;
+    assert_eq!(w.ended().await, (0, 0));
+    // An older app may still ask for another week.
+    w.patch(w.ada, &old, json!({"renew_backlog":true}))
+        .await
+        .unwrap();
+    for id in [&old, &late, &new] {
+        let row = w.row(id).await;
+        assert_eq!(
+            (&row["status"], &row["expires_at"]),
+            (&json!("backlog"), &Value::Null)
+        );
+    }
+    for id in &drafts {
+        let row = w.row(id).await;
+        assert_eq!(row["state"], "pending");
+        assert_eq!(row["expires_at"], json!(zack_proto::parts::NEVER));
+    }
+    for card in w.cards().await {
+        assert_eq!(card["expires_at"], Value::Null, "{card}");
+    }
+    // It leaves the backlog and comes back like always.
+    for status in ["todo", "backlog"] {
+        let rev = w.row(&new).await["rev"].clone();
+        let to = json!({"id":new,"expected":rev,"status":status});
+        w.ok("issue.transition", to).await;
+    }
+
+    assert!(w.expiry(true).await);
+    assert_eq!(w.ended().await, (0, 0), "a full week first");
+    for id in [&old, &late, &new, &drafts[0], &drafts[1]] {
+        assert_eq!(days(&w.row(id).await), 6);
+    }
+    let approve = json!({"id":drafts[0],"expected":"1","decision":"approve"});
+    w.ok("proposal.resolve", approve).await;
+    w.a_year().await;
+    assert_eq!(w.ended().await, (3, 1));
+}
+
+/// A draft whose week was over is not brought back, whatever happens to the others.
+#[tokio::test]
+async fn what_is_over_stays_over() {
+    let w = World::new().await;
+    let drafts = w.drafts(&w.page().await).await;
+    w.sql("UPDATE proposals SET expires_at=now()-interval '1 hour' WHERE workspace_id=$1")
+        .await;
+    w.expiry(false).await;
+    assert_eq!(w.ended().await, (0, 2));
+    assert_eq!(w.row(&drafts[0]).await["state"], "expired");
+}
+
+#[tokio::test]
+async fn a_draft_that_ended_while_the_switch_waited_stays_over() {
+    let w = World::new().await;
+    w.drafts(&w.page().await).await;
+    let lock = "SELECT id FROM workspaces WHERE id=$1 FOR UPDATE";
+    let workspace = w.ada.workspace;
+    let mut first = w.pool.begin().await.unwrap();
+    sqlx::query(lock)
+        .bind(workspace)
+        .execute(&mut *first)
+        .await
+        .unwrap();
+    let mut waiting = w.pool.begin().await.unwrap();
+    // End both proposals after the second transaction began, before it gets the lock.
+    let (locked, ()) = tokio::join!(
+        sqlx::query(lock).bind(workspace).execute(&mut *waiting),
+        async {
+            sqlx::query("UPDATE proposals SET expires_at=clock_timestamp() WHERE workspace_id=$1")
+                .bind(workspace)
+                .execute(&mut *first)
+                .await
+                .unwrap();
+            first.commit().await.unwrap();
+        }
+    );
+    locked.unwrap();
+    parts::switch(&mut waiting, workspace, Part::Expiry, false)
+        .await
+        .unwrap();
+    waiting.commit().await.unwrap();
+    assert_eq!(w.ended().await, (0, 2));
+}
+
+#[tokio::test]
+async fn a_replica_starts_over_when_the_ends_change() {
+    let w = World::new().await;
+    w.backlog("Later").await;
+    let at = sync::sync_page(&w.pool, w.ada, Seq::ZERO, None, Some(500), None);
+    let at = at.await.unwrap();
+    w.expiry(false).await;
+    let next = sync::sync_page(&w.pool, w.ada, at.through, Some(at.epoch), Some(500), None);
+    assert_eq!(next.await.unwrap_err(), CursorExpired);
 }

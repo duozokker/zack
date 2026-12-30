@@ -289,7 +289,7 @@ async fn overview(app: &App, caller: &Caller) -> Result<Response, ErrorCode> {
         "<section class=\"card\"><h1>{w0}</h1>{needs}</section>{customers}
 <details class=\"card you\" id=\"road\"><summary>{act}</summary><p class=\"fine\">{as_of}</p>{road}</details>
 <details class=\"card you\"><summary><span>{w1} <b>{}</b></span></summary>
-<div class=\"ways\"><a href=\"/access\">{access}</a><a href=\"/agents\">{w4}</a><a href=\"/people\">{w3}</a><a href=\"/notifications\">{w2}</a><a href=\"/slack\">{}Slack</a>{}</div>
+<div class=\"ways\"><a href=\"/access\">{access}</a><a href=\"/agents\">{w4}</a><a href=\"/people\">{w3}</a><a href=\"/notifications\">{w2}</a><a href=\"/settings\">{w7}</a><a href=\"/slack\">{}Slack</a>{}</div>
 <section id=\"computers\"><h2>{w6}</h2>{computers}</section>
 <form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button class=\"q\">{w5}</button></form></details>
 {GET_ZACK}<script>{FRESH}</script>",
@@ -308,6 +308,7 @@ async fn overview(app: &App, caller: &Caller) -> Result<Response, ErrorCode> {
         w4 = t!("state.agents"),
         w5 = t!("home.sign_out"),
         w6 = t!("home.signed_in_as_you"),
+        w7 = t!("company.settings"),
         act = t!("map.current_activity"),
         as_of = t!("map.as_of", time = clock(Utc::now())),
         access = t!("access.access")

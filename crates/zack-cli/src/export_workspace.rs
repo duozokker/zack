@@ -120,11 +120,14 @@ async fn list(client: &Client, data: &mut Data) -> Result<bool> {
             }
             page => page?,
         };
-        let page: Listing = serde_json::from_slice(&page).map_err(|_| unreadable())?;
+        let mut page: Listing = serde_json::from_slice(&page).map_err(|_| unreadable())?;
         if page.newer == Some(true) {
             return Ok(false);
         }
-        for row in &page.objects {
+        for row in &mut page.objects {
+            if row["kind"] == "proposal" {
+                zack_proto::parts::show_proposals(&mut row["data"]);
+            }
             data.add(row)?;
         }
         if !page.more {

@@ -62,11 +62,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2 # only main writes, so its set is not pushed out
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # These four tests of files coming in and going out need Postgres and a server. The job `test` has both.
+      # These five tests of files coming in and going out need Postgres and a server. The job `test` has both.
       - run: >-
           cargo test --locked -p zack-cli -p zack-hands --no-fail-fast -- --test-threads=4
           --skip a_half_export_never_takes_the_final_name --skip the_folder_reads_without_zack_and_is_complete
           --skip customers_come_in_from_files_and_go_out_again --skip a_team_moves_in_where_most_of_its_people_are_already
+          --skip a_draft_that_can_stay_has_no_date_in_the_list_or_export
 
   test:
     runs-on: ubuntu-24.04

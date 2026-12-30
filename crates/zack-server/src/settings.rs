@@ -15,8 +15,8 @@ use serde::Deserialize;
 use serde_json::{Value, json as value};
 use sqlx::Row;
 use std::sync::Arc;
-use zack_core::{Tx, parts};
-use zack_proto::{ErrorCode, parts::Part};
+use zack_core::{Principal, Tx, parts};
+use zack_proto::{ErrorCode, Hint, parts::Part};
 
 pub fn routes() -> Router<Arc<App>> {
     Router::new().route("/api/v1/settings", routing::get(show).post(save))
@@ -58,6 +58,8 @@ async fn known(app: &App, tx: &mut Tx<'_>, caller: &auth::Caller) -> Result<Valu
         (true, true, false) => "on",
     };
     Ok(value!({
+        // An app asks a server of 1.0 for nothing it does not have.
+        "expiry": !off.contains(&Part::Expiry.name()),
         "off": off,
         "name": row.get::<String, _>("name"),
         "email": row.get::<Option<String>, _>("verified_email"),
@@ -67,6 +69,41 @@ async fn known(app: &App, tx: &mut Tx<'_>, caller: &auth::Caller) -> Result<Valu
         "slack": slack,
         "server": crate::VERSION,
     }))
+}
+
+/// Who may change what counts for the whole team. A change asks under the lock, because somebody may
+/// have taken the role away just now.
+pub(crate) async fn decides(tx: &mut Tx<'_>, p: Principal) -> Result<bool, ErrorCode> {
+    sqlx::query_scalar(
+        "SELECT role IN ('owner','admin') AND enabled FROM actors WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(p.workspace)
+    .bind(p.actor)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)
+}
+/// Switches a part and puts it on record. `None` if it was like that already. The caller holds the
+/// workspace lock and has asked `decides`.
+pub(crate) async fn switch(
+    tx: &mut Tx<'_>,
+    p: Principal,
+    part: Part,
+    on: bool,
+) -> Result<Option<Hint>, ErrorCode> {
+    let Some(rev) = parts::switch(tx, p.workspace, part, on).await? else {
+        return Ok(None);
+    };
+    let op = match (part, on) {
+        (Part::Expiry, true) => "expiry.on",
+        (Part::Expiry, false) => "expiry.off",
+        (_, true) => "part.on",
+        (_, false) => "part.off",
+    };
+    let subject = [("workspace_parts", p.workspace, rev)];
+    let by = Some(p.connection);
+    let hint = oauth::record_touching(tx, p.workspace, p.actor, by, op, &[], &subject).await?;
+    Ok(Some(hint))
 }
 
 #[derive(Deserialize)]
@@ -154,31 +191,14 @@ async fn save(State(app): AppRef, request: Request) -> Result<Response, Problem>
             part: Some(part),
             on: Some(on),
         } => {
-            // Read again under the lock: somebody may have taken the role away just now.
-            let admin: bool = sqlx::query_scalar(
-                "SELECT role IN ('owner','admin') AND enabled FROM actors WHERE workspace_id=$1 AND id=$2",
-            )
-            .bind(p.workspace)
-            .bind(p.actor)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(db)?;
-            if !admin {
+            if !decides(&mut tx, p).await? {
                 return Err(Problem::new(
                     ErrorCode::Forbidden,
                     "Only an owner or an admin decides which parts the team uses.",
                 ));
             }
             let part = Part::parse(&part).ok_or(ErrorCode::InvalidInput)?;
-            if let Some(rev) = parts::switch(&mut tx, p.workspace, part, on).await? {
-                let op = if on { "part.on" } else { "part.off" };
-                let subject = [("workspace_parts", p.workspace, rev)];
-                let by = Some(p.connection);
-                hint = Some(
-                    oauth::record_touching(&mut tx, p.workspace, p.actor, by, op, &[], &subject)
-                        .await?,
-                );
-            }
+            hint = switch(&mut tx, p, part, on).await?;
         }
         _ => return Err(ErrorCode::InvalidInput.into()),
     }

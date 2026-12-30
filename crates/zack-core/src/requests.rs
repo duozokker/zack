@@ -1164,7 +1164,7 @@ pub fn proposal_card(p: &Proposal) -> Result<Card, ErrorCode> {
             .collect(),
         subject,
         target: None,
-        expires_at: Some(p.expires_at),
+        expires_at: Some(p.expires_at).filter(|t| *t < parts::NEVER),
         waiting: None,
         url: format!("/requests/{}", p.id),
     })

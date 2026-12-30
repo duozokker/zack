@@ -139,6 +139,8 @@ You see first what would be new, what changes and what stays out, and nothing is
 
 An owner or admin turns off a part that nobody needs, such as time or contacts. It leaves the sidebar and what agents see. Nothing in it is deleted.
 
+A draft, a suggestion or a backlog issue ends after a week that nobody answers. An owner or admin turns on **Drafts and backlog never expire** under Team, or at `/settings` on your server, and they stay until somebody decides. Turned off again, everything there gets a full week first.
+
 **The morning mail** lists what waits for you, what is due, and what your agents finished. It comes on workdays, only if you turn it on, and not when there is nothing to say.
 
 **[LeStack](https://github.com/duozokker/lestack)** is a set of skills for agents. Zack asks once whether to take it along. `zack lestack on` and `zack lestack off` do the same.

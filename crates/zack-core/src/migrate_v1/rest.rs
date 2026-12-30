@@ -1010,6 +1010,12 @@ pub(super) async fn record(
     };
     frame.stage(tx, origin).await.map_err(code(finish))?;
     next_seq(tx, workspace).await.map_err(code(finish))?;
+    // Where nothing expires, nothing that came over does.
+    let off = crate::parts::off(tx, workspace).await;
+    if off.map_err(code(finish))?.contains(&parts::Part::Expiry) {
+        let kept = crate::parts::date_anew(tx, workspace).await;
+        kept.map_err(|e| format!("{finish}: {e}"))?;
+    }
     bump_epoch(tx, workspace).await.map_err(code(finish))
 }
 

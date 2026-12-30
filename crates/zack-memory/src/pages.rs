@@ -478,8 +478,8 @@ async fn suggest(
     .map_err(db)?
     .ok_or(ErrorCode::Forbidden)?;
     let (id, number, expires_at): (Id, i64, Time) = sqlx::query_as(
-        "INSERT INTO proposals(workspace_id,kind,target_id,base_rev,op,frozen_input,evidence,author_id,reviewer_id,expires_at)
-         VALUES ($1,'suggestion',$2,$3,'page.save',$4,$5,$6,$7,now()+interval '168 hours') RETURNING id,rev,expires_at",
+        concat!("INSERT INTO proposals(workspace_id,kind,target_id,base_rev,op,frozen_input,evidence,author_id,reviewer_id,expires_at)
+         VALUES ($1,'suggestion',$2,$3,'page.save',$4,$5,$6,$7,",crate::ends_at!("now()+interval '168 hours'"),") RETURNING id,rev,expires_at"),
     )
     .bind(viewer.workspace)
     .bind(input.id)

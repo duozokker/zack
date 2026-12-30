@@ -1519,3 +1519,48 @@ async fn review_creations(interrupt: bool) {
     assert_eq!(stack.count("SELECT count(*) FROM contact_notes n JOIN contacts c ON c.id=n.contact_id JOIN projects p ON p.id=c.project_id WHERE n.workspace_id=$1 AND p.slug='shop' AND c.name='Alex' AND n.text='Call Alex'").await,1);
     proxy.abort();
 }
+
+/// Somebody lets the backlog stay while this computer has no connection. What was written here goes
+/// out as it is, and the issue loses its last day.
+#[tokio::test]
+async fn an_offline_edit_fits_after_the_backlog_may_stay() {
+    let stack = Stack::new().await;
+    for title in ["Alpha", "Beta"] {
+        let issue = stack.issue(title).await;
+        let away = json!({"id":issue["id"],"expected":"1","status":"backlog"});
+        stack.op("issue.transition", away).await;
+    }
+    let (mut login, _) = intercept(&stack).await;
+    let upstream = login.origin.clone();
+    let (port, proxy) = relay(&upstream, 0).await;
+    login.origin = format!("http://127.0.0.1:{port}");
+    let home = Temp::new();
+    let file = home.0.join("db");
+    let mut ui = window(&login, &file);
+    until(&mut ui, "snapshot", |s| s.db.issue("Z-2").is_some()).await;
+    assert!(ui.state.db.issue("Z-1").unwrap().ends.is_some());
+    let cache = Store::open(Some(&file)).unwrap();
+    disconnect(&mut ui, proxy, &login, &file).await;
+    edit_title(&mut ui, "Z-1", "Kept title");
+    until(&mut ui, "offline edit", |s| s.offline && s.queued == 1).await;
+
+    let csrf = stack.get("/settings").await.is(200).hidden("csrf");
+    let keep = [("csrf", csrf.as_str()), ("action", "keep")];
+    stack.submit("/settings", &keep).await.is(303);
+    let (_, proxy) = relay(&upstream, port).await;
+    ui.state.live.as_mut().unwrap().vault(false);
+    until(&mut ui, "sent", |s| {
+        let stays = |id| s.db.issue(id).is_some_and(|i| i.ends.is_none());
+        !s.offline && s.queued == 0 && stays("Z-1") && stays("Z-2")
+    })
+    .await;
+    assert_eq!(ui.state.db.issue("Z-1").unwrap().title, "Kept title");
+    assert!(ui.state.off(zack_proto::parts::Part::Expiry));
+    assert!(ui.state.ov.is_none() && cache.conflicts().unwrap().is_empty());
+    let saved = stack.op("issue.get", json!({"ref":"Z-1"})).await;
+    assert_eq!(
+        (&saved["title"], &saved["status"]),
+        (&json!("Kept title"), &json!("backlog"))
+    );
+    proxy.abort();
+}

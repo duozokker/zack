@@ -155,7 +155,7 @@ pub async fn run(client: impl AsyncFnOnce() -> Result<Client>, args: &[String]) 
         }
         e => e,
     })?;
-    commands::print_reply(&reply)
+    commands::print_reply(reply)
 }
 /// Only a person at the keyboard can say yes.
 fn agreed() -> Result<bool> {

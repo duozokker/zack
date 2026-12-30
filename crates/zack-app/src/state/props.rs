@@ -11,7 +11,7 @@ use chrono::{Datelike, Days, NaiveDate};
 use rune::{Key, KeyEvent};
 use std::collections::BTreeMap;
 use zack_i18n::worded;
-use zack_proto::when;
+use zack_proto::{parts::Part, when};
 
 /// A question the window can ask.
 #[derive(Clone, Debug, PartialEq)]
@@ -503,6 +503,9 @@ impl State {
     }
     /// Days until it is canceled, once that is worth a word.
     pub fn runs_out(&self, i: &Issue) -> Option<i32> {
+        if self.off(Part::Expiry) {
+            return None;
+        }
         let left = i.expires.as_ref()?.day - self.db.timeline.today;
         (i.stored == Stored::Backlog && !i.draft && left <= WARN).then_some(left.max(0))
     }

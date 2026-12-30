@@ -10,6 +10,7 @@ use crate::theme::Tokens;
 use rune::{Align, Color, El, Side as Edge, col, el, row, text_input};
 use zack_i18n::worded;
 use zack_proto::nudge::Nudge;
+use zack_proto::parts::Part;
 use zack_proto::{StepKind, TalkReadOutput, TalkStep};
 
 pub fn view(s: &State) -> El {
@@ -82,7 +83,7 @@ pub fn view(s: &State) -> El {
     }
     body = body.child(props::chips(s, i));
     body = body.children(others(s, i)).children(quiet(s, i));
-    if let Some(end) = i.ends {
+    if let Some(end) = i.ends.filter(|_| !s.off(Part::Expiry)) {
         let end = end.format("%b %-d, %Y").to_string();
         let words = t!("first-morning.leaves_the_backlog", day = worded(&end));
         body = body.child(para(words, BODY, t.ink3).mt(10.0));

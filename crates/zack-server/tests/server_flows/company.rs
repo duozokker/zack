@@ -301,6 +301,70 @@ async fn only_an_owner_or_an_admin_with_the_app_decides_about_parts() {
     assert_eq!(lab.count(rows).await, 1);
 }
 
+/// The page in the browser and the app switch the same thing, and only an owner or an admin does.
+#[tokio::test]
+async fn an_admin_lets_drafts_and_backlog_stay_in_the_browser_or_the_app() {
+    const PAGE: &str = "/settings";
+    let lab = Lab::new().await;
+    let (_, cookie) = lab.owner().await;
+    let app = lab.connect(&cookie, "Zack for Mac", "zack-app").await;
+    let agent = lab.connect(&cookie, "Codex", "zack-cli").await;
+    let issue = Id::new_v4();
+    let create = json!({"id": issue, "mode": "commit", "fields": {"title": "Later"}});
+    op(&lab, &app, "issue.create", create).await;
+    let away = json!({"id": issue, "expected": "1", "status": "backlog"});
+    let kept = op(&lab, &app, "issue.transition", away).await;
+    assert!(kept["expires_at"].is_string(), "{kept}");
+    let of = json!({"ref": format!("issue:{issue}")});
+    let ends = async || {
+        let read = op(&lab, &agent, "issue.get", of.clone()).await.to_string();
+        read.contains("expires_at")
+    };
+    assert!(ends().await);
+    let known = settings(&lab, &app, None).await.is(200).json();
+    assert_eq!(known["expiry"], true);
+
+    // A member reads how it is, and the form of somebody else does not help.
+    let (_, email) = lab.human("noor", "member").await;
+    let noor = lab.sign_in(&email).await;
+    let page = lab.get(PAGE, &noor).await.is(200).body;
+    assert!(page.contains("Only an owner or an admin") && !page.contains("<form method=\"post\">"));
+    let csrf = lab.get(PAGE, &cookie).await.is(200).hidden("csrf");
+    let keep = |csrf: &str| [("csrf", csrf.to_owned()), ("action", "keep".to_owned())];
+    let press = async |cookie: &str, fields: [(&str, String); 2]| {
+        let fields = fields.each_ref().map(|(name, value)| (*name, &**value));
+        lab.submit(PAGE, cookie, &fields).await
+    };
+    press(&noor, keep(&csrf)).await.is(403);
+    press(&cookie, keep("wrong")).await.is(403);
+    let part = |on: bool| Some(json!({"part": "expiry", "on": on}));
+    settings(&lab, &agent, part(false)).await.is(403);
+    assert!(ends().await, "nothing has changed");
+
+    press(&cookie, keep(&csrf)).await.is(303);
+    assert!(!ends().await);
+    let known = settings(&lab, &app, None).await.is(200).json();
+    assert_eq!(
+        (&known["expiry"], &known["off"]),
+        (&json!(false), &json!(["expiry"]))
+    );
+    let told = settings(&lab, &agent, None).await.is(200).json();
+    assert_eq!(told, json!({"off": ["expiry"]}));
+    let page = lab.get(PAGE, &cookie).await.is(200).body;
+    assert!(page.contains("value=\"expire\""), "{page}");
+    // It switches nothing off: what an agent may call and find is the same.
+    op(&lab, &agent, "issue.list", json!({})).await;
+    new_page(&lab, &app).await;
+
+    settings(&lab, &app, part(true)).await.is(200);
+    assert!(ends().await);
+    for record in ["expiry.off", "expiry.on"] {
+        let sql =
+            format!("SELECT count(*) FROM audit_events WHERE workspace_id=$1 AND op='{record}'");
+        assert_eq!(lab.count(&sql).await, 1, "{record}");
+    }
+}
+
 #[tokio::test]
 async fn the_morning_mail_comes_once_and_only_with_something_to_say() {
     let lab = Lab::new().await;

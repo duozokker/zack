@@ -367,7 +367,7 @@ fn team(s: &State) -> Vec<El> {
         } else {
             t!("company.parts_member")
         };
-        let parts = Part::ALL.map(|part| {
+        let one = |part: Part| {
             let on_ = !k.off.contains(&part);
             let (name, text) = match part {
                 Part::Contacts => (t!("state.contacts"), t!("company.contacts_text")),
@@ -375,12 +375,20 @@ fn team(s: &State) -> Vec<El> {
                 Part::Wiki => (t!("actions.wiki_memory"), t!("company.wiki_text")),
                 Part::Cycles => (t!("projects.cycles"), t!("company.cycles_text")),
                 Part::Services => (t!("rune.services"), t!("company.services_text")),
+                Part::Expiry => (t!("company.keep"), t!("company.keep_text")),
             };
             let to = (k.admin() && !s.offline).then(|| act(Do::Part(part, !on_)));
-            switch(t, part.name(), name, text, on_, to)
-        });
+            // This one is on when the clock is off.
+            let shown = on_ != (part == Part::Expiry);
+            switch(t, part.name(), name, text, shown, to)
+        };
         let note = para(note, META, t.ink3).px(8.0).pb(8.0);
-        std::iter::once(note).chain(parts).collect()
+        let parts = Part::ALL.into_iter().filter(|p| *p != Part::Expiry);
+        let mut all: Vec<El> = std::iter::once(note).chain(parts.map(one)).collect();
+        if k.expiry {
+            all.extend([group(t, t!("state.issues")), one(Part::Expiry)]);
+        }
+        all
     }));
     if s.has_crm() {
         all.push(group(t, t!("crm_app.customers")));

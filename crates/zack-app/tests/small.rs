@@ -847,3 +847,39 @@ fn the_row_of_an_opened_contact_is_in_sight() {
         seen(&rt, "issues", "row-more-39", "a contact");
     }
 }
+
+/// It is ticked while the clock is off, the other way round than a part. A server that cannot do it
+/// shows no switch.
+#[test]
+fn the_team_can_let_drafts_and_backlog_stay() {
+    use zack_app::state::settings::{Do, Page};
+    use zack_proto::parts::Part;
+    let team = |able: bool| {
+        ui(SIZES[1], |s| {
+            s.apply(Act::Go(Screen::Settings));
+            s.apply(Act::Settings(Do::Show(Page::Team)));
+            s.settings.known.as_mut().unwrap().expiry = able;
+        })
+    };
+    let mut rt = team(true);
+    // The tick is one more thing in the line.
+    let ticked = |rt: &Runtime<State>, key: &str| {
+        let all = rt.elements();
+        let line = all.iter().find(|e| e.key.as_deref() == Some(key))?;
+        Some(
+            all.iter()
+                .filter(|e| e.path.starts_with(&line.path))
+                .count(),
+        )
+    };
+    assert_eq!(ticked(&rt, "set-wiki"), ticked(&rt, "set-time"));
+    assert_ne!(ticked(&rt, "set-expiry"), ticked(&rt, "set-wiki"));
+    let name = words(&rt, "Drafts and backlog never expire");
+    assert!(end(name) <= end(by_key(&rt, "set-expiry")));
+    rt.update(|s, _| s.apply(Act::Settings(Do::Part(Part::Expiry, false))));
+    rt.frame(0.0);
+    assert_eq!(ticked(&rt, "set-expiry"), ticked(&rt, "set-wiki"));
+    let rt = team(false);
+    assert_eq!(ticked(&rt, "set-expiry"), None);
+    assert!(ticked(&rt, "set-wiki").is_some());
+}

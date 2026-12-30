@@ -133,7 +133,7 @@ Let O = {triage, backlog, todo, in_progress, in_review}, C = {done, canceled}.
 | O | cancel by authorized editor. An agent gives evidence, and alone only for work that it holds and that no person made | canceled, notify creator and assignee |
 | C | reopen by authorized editor | todo |
 | backlog | renew_backlog by owner | backlog, reset deadline |
-| backlog | sweep when due | canceled, notify owner with undo |
+| backlog | sweep when due, never while the workspace has `expiry` off | canceled, notify owner with undo |
 
 Review-required work passes through in_review and a human finish. Reject start while a visible open blocker remains. Blocks is directed from prerequisite to dependent. Duplicate points at the canonical issue. Reject cycles in parent, blocks and duplicate chains under the workspace lock. Store relates in sorted endpoint order. Relating a duplicate never closes it implicitly. A stand replaces all five fields together. Reject incomplete evidence where required, including empty note, inaccessible source or a supplied quote absent from the source. Validate structural provenance only.
 
@@ -145,7 +145,7 @@ Review-required work passes through in_review and a human finish. Reject start w
 | absent | agent edit of title or body somebody else wrote, of a published page, or of a project or label that belongs to another person, agent cancel of work that is not its own, or new agent page | pending suggestion with base revision, zero for new |
 | pending | human reviewer approves unchanged base and evidence before expiry | accepted, issue creation or exact patch/page save once |
 | pending | reviewer rejects | rejected |
-| pending | sweep when due | expired |
+| pending | sweep when due, never while the workspace has `expiry` off | expired |
 
 Unreviewed proposals have no active issue number, compiled page, search document or downstream automation. Agent proposals require sourced evidence. Never split a protected patch to apply some fields early. An agent closing work that is assigned to it needs a one-line proof other than the issue itself. Its owner can take that right away on `/agents`, see [Rights of an agent](API_CONTRACT.md#rights-of-an-agent). Cross-owner reassignment is reviewed as a suggestion. The sweep selects pending proposals and backlog entries due seven days (168 h) after entry or explicit renewal. Run every hour and on startup, recheck under lock and use a stable (object, revision, deadline) key. No permanent deletion or incidental renewal on read.
 

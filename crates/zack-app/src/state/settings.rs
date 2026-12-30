@@ -46,6 +46,8 @@ pub struct Known {
     pub slack: Slack,
     pub server: String,
     pub off: Vec<Part>,
+    /// The server can let drafts and backlog stay. One of 1.0 cannot.
+    pub expiry: bool,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Slack {
@@ -74,6 +76,7 @@ impl Known {
             },
             server: text("server"),
             off: off(&v["off"]),
+            expiry: v["expiry"].is_boolean(),
         }
     }
     /// Who decides for the team.
@@ -160,6 +163,7 @@ impl State {
                     mail: true,
                     slack: Slack::On,
                     server: crate::platform::VERSION.into(),
+                    expiry: true,
                     ..Known::default()
                 });
             }
@@ -389,6 +393,25 @@ mod tests {
         assert_eq!(names(&s), before);
         s.apply(Act::Go(Screen::Wiki));
         assert_eq!(s.screen, Screen::Wiki);
+    }
+    /// The switch turns the clock off, so no issue says when it leaves the backlog. A server without it
+    /// offers nothing.
+    #[test]
+    fn nothing_says_it_runs_out_while_nothing_expires() {
+        let mut s = open();
+        let today = s.db.timeline.today;
+        let mut i = (*s.db.issues[0]).clone();
+        (i.stored, i.draft) = (crate::model::Stored::Backlog, false);
+        i.expires = Some(crate::model::Due {
+            label: "Tomorrow".into(),
+            day: today + 1,
+        });
+        assert_eq!(s.runs_out(&i), Some(1));
+        s.apply(Act::Settings(Do::Part(Part::Expiry, false)));
+        assert_eq!(s.runs_out(&i), None);
+        assert_eq!(off(&json!(["expiry", "of a newer server"])), [Part::Expiry]);
+        assert!(Known::read(&json!({"off": [], "expiry": true})).expiry);
+        assert!(!Known::read(&json!({"off": []})).expiry);
     }
     /// The sample is read again in the other language, and the person stays where they picked it.
     #[test]

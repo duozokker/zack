@@ -1059,9 +1059,10 @@ fn typed(
 }
 fn entry(reply: Reply) -> Result<Value, ErrorCode> {
     // Private outputs cannot reach this point. If one did, it stays here.
-    let Output::Public(data) = reply.data else {
+    let Output::Public(mut data) = reply.data else {
         return Err(ErrorCode::Forbidden);
     };
+    zack_proto::parts::show_proposals(&mut data);
     let mut out = json!({ "data": data, "seq": reply.seq });
     if let Some(event) = reply.event {
         out["event_id"] = json!(event);
@@ -1201,6 +1202,20 @@ pub(crate) fn check_key(key: Option<&str>) -> Result<(), ApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_draft_that_can_stay_has_no_date_in_mcp() {
+        let data = json!({"items":[{"kind":"draft","expires_at":zack_proto::parts::NEVER}]});
+        let reply = Reply {
+            data: Output::Public(data),
+            seq: zack_proto::Seq::ZERO,
+            event: None,
+        };
+        assert_eq!(
+            entry(reply).unwrap()["data"]["items"][0],
+            json!({"kind":"draft"})
+        );
+    }
 
     #[test]
     fn catalog_bytes_survive_framing() {

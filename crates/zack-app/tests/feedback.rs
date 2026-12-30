@@ -148,12 +148,12 @@ fn it_is_where_somebody_looks_for_it() {
         cmd: true,
         ..Default::default()
     };
-    for (locale, queries) in [
-        (0, ["bug", "report", "give feedback", "problem"]),
-        (1, ["bug", "fehler", "feedback geben", "problem"]),
+    for (locale, queries, expiry) in [
+        (0, ["bug", "report", "give feedback", "problem"], "expiry"),
+        (1, ["bug", "fehler", "feedback geben", "problem"], "ablauf"),
     ] {
         speak(locale);
-        for query in queries {
+        for query in queries.into_iter().chain([expiry]) {
             let (view, size) = (views::view, (1280.0, 800.0));
             let mut rt = Runtime::new(State::mock(), view, size, Env::new(true, 1.0));
             rt.hooks.on_key_capture = Some(keys::capture);
@@ -163,8 +163,12 @@ fn it_is_where_somebody_looks_for_it() {
                 press(&mut rt, Key::Text(c.into()), Mods::default());
             }
             press(&mut rt, Key::Enter, Mods::default());
-            let open = matches!(rt.state.ov, Some(Overlay::Feedback));
-            assert!(open, "{query} in language {locale}");
+            if query == expiry {
+                assert_eq!(rt.state.screen, Screen::Settings, "{query}");
+            } else {
+                let open = matches!(rt.state.ov, Some(Overlay::Feedback));
+                assert!(open, "{query} in language {locale}");
+            }
         }
     }
     speak(0);

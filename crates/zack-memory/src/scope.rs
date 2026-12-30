@@ -53,6 +53,21 @@ impl Viewer {
     }
 }
 
+/// The end of a draft, a suggestion or a backlog issue in the workspace `$1` that has time until
+/// `$until`. While nothing expires there it is `zack_proto::parts::NEVER`, so whatever compares an end
+/// with now, such as the sweep, needs to know nothing about it.
+#[macro_export]
+macro_rules! ends_at {
+    ($until:literal) => {
+        concat!(
+            "(CASE WHEN EXISTS(SELECT FROM workspace_parts WHERE workspace_id=$1 AND 'expiry'=ANY(off))
+               THEN '9999-12-31T23:59:59Z'::timestamptz ELSE ",
+            $until,
+            " END)"
+        )
+    };
+}
+
 /// Whether somebody takes part in the request `$r`: they asked, were asked or picked it up, or it is
 /// still open to everybody with the tag they carry. The issue it hangs on changes nothing about that.
 /// `$actor` is the caller, `$reader` the human whose private records the caller reads, or null.
