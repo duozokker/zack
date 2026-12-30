@@ -3963,6 +3963,7 @@ fn a_closed_worker_never_reports_a_write_as_saved() {
     let (tx, cmds) = chan::unbounded_channel();
     let (_out, rx) = mpsc::channel();
     let mut handle = Handle {
+        tree_file: None,
         origin: String::new(),
         legacy: vec![],
         agents: None,
@@ -4969,6 +4970,7 @@ fn an_edit_uses_the_counter_shown_to_its_window() {
     let (tx, mut cmds) = chan::unbounded_channel();
     let (out, rx) = mpsc::channel();
     let mut handle = Handle {
+        tree_file: None,
         origin: String::new(),
         agents: None,
         legacy: vec![],

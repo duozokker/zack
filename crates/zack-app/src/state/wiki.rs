@@ -376,6 +376,7 @@ impl State {
                 };
                 if !same {
                     let key = p.key().to_string();
+                    self.tree.follow(&self.db, &self.page);
                     self.wake(key, &now);
                 }
                 let w = &self.wiki;
@@ -685,6 +686,7 @@ impl State {
         if to != page {
             self.readdress(page, &to);
             self.db.place_pages();
+            self.tree.follow(&self.db, &self.page);
         } else if renamed {
             self.db.sort_pages();
         }
@@ -718,6 +720,7 @@ impl State {
         }
         if self.db.page(to).is_some_and(|p| p.remote.is_none()) {
             // In the demo the address is all a page has.
+            self.tree.rename(from, to);
             for page in self
                 .undo
                 .iter_mut()
@@ -1000,6 +1003,7 @@ impl State {
             return;
         };
         self.db.pages.retain(|q| q.id != page);
+        self.tree.set(p.key(), false);
         let named = self.db.pages.iter_mut().filter(|p| p.names(page));
         for q in named.map(Arc::make_mut) {
             q.back.retain(|b| b != page);

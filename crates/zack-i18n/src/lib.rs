@@ -495,6 +495,50 @@ mod tests {
     }
 
     #[test]
+    fn the_page_tree_has_controls_in_both_languages() {
+        let labels = || {
+            [
+                t!("wiki.show_open"),
+                t!("wiki.fold_all"),
+                t!("wiki.unfold_all"),
+                t!("wiki.fold_others"),
+            ]
+        };
+        speak(0);
+        assert_eq!(t!("wiki.fold_branch", name = "Team"), "Fold Team");
+        assert_eq!(t!("wiki.unfold_branch", name = "Team"), "Unfold Team");
+        assert_eq!(
+            labels(),
+            [
+                "Show the open page",
+                "Fold all",
+                "Unfold all",
+                "Fold other branches when a page opens"
+            ]
+        );
+        speak(1);
+        assert_eq!(t!("wiki.fold_branch", name = "Team"), "Team einklappen");
+        assert_eq!(t!("wiki.unfold_branch", name = "Team"), "Team ausklappen");
+        assert_eq!(
+            labels(),
+            [
+                "Geöffnete Seite anzeigen",
+                "Alle einklappen",
+                "Alle ausklappen",
+                "Beim Öffnen einer Seite andere Zweige einklappen"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_lock_explains_who_can_read_a_private_page() {
+        speak(0);
+        assert!(t!("wiki.private_page").contains("your agents with private access"));
+        speak(1);
+        assert!(t!("wiki.private_page").contains("deine Agenten mit privatem Zugriff"));
+    }
+
+    #[test]
     fn a_card_of_zack_reads_german() {
         let cards = [
             (

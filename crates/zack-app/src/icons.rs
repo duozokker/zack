@@ -41,6 +41,9 @@ lucide! {
     X = "x", r##"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"##;
     CHECK = "check", r##"<path d="M20 6 9 17l-5-5"/>"##;
     RIGHT = "right", r##"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"##;
+    LOCATE = "locate", r##"<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>"##;
+    FOLD = "fold", r##"<path d="m7 3 5 5 5-5M7 21l5-5 5 5M3 12h18"/>"##;
+    UNFOLD = "unfold", r##"<path d="m7 8 5-5 5 5M7 16l5 5 5-5M3 12h18"/>"##;
     CHEVL = "chevl", r##"<path d="m15 18-6-6 6-6"/>"##;
     CHEV = "chev", r##"<path d="m9 18 6-6-6-6"/>"##;
     DOWN = "down", r##"<path d="m6 9 6 6 6-6"/>"##;

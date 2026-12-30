@@ -16,10 +16,15 @@ pub(super) struct Desk {
 impl Desk {
     /// The questions of the demo from `first` on, answered by a server.
     pub(super) fn new(first: &str) -> Self {
+        Self::with_tree(first, None)
+    }
+
+    fn with_tree(first: &str, tree_file: Option<std::path::PathBuf>) -> Self {
         let (tx, cmds) = chan::unbounded_channel();
         let (news, rx) = mpsc::channel();
         let (files, asked) = chan::unbounded_channel();
         let state = State::live(Handle {
+            tree_file,
             origin: "https://zack.test".into(),
             agents: None,
             legacy: vec![],
@@ -2474,4 +2479,25 @@ fn an_agreement_that_did_not_count_starts_again_at_the_card() {
             assert!(matches!(d.ui.state.ov, Some(Overlay::Conflict(_))));
         }
     }
+}
+
+#[test]
+fn signing_in_again_restores_the_tree_and_keeps_saving_changes() {
+    let file = std::env::temp_dir().join(format!("zack-tree-{}", uuid::Uuid::new_v4()));
+    let mut d = Desk::with_tree("i2", Some(file.clone()));
+    d.ui.state.tree.switch();
+    d.ui.state.tree.set("import", true);
+    d.tell(News::Locked("Signed out".into()));
+    d.poll(Ok(()));
+    assert!(d.ui.state.locked.is_some());
+    d.sync(|_| {});
+    assert!(d.ui.state.locked.is_none());
+    assert!(d.ui.state.tree.fold_others);
+    let page = d.db.page("import").unwrap();
+    assert!(d.ui.state.tree.expanded(page));
+    d.ui.state.tree.set("import", false);
+    let restarted = Desk::with_tree("i2", Some(file.clone()));
+    assert!(restarted.ui.state.tree.fold_others);
+    assert!(!restarted.ui.state.tree.expanded(page));
+    std::fs::remove_file(file).unwrap();
 }

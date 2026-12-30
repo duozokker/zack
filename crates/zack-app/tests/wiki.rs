@@ -656,7 +656,128 @@ fn keys_mean_the_same_with_a_block_picked() {
     assert_eq!(ui.md(), "one!\n\ntwo\n");
 }
 
-/// The tree shows the way to the open page and what is below it. Everything else is folded.
+fn two_branches() -> Ui {
+    let mut ui = Ui::live("x\n");
+    ui.change(|db| {
+        db.page_mut("regions").unwrap().parent = Some("import".into());
+        db.sort_pages();
+    });
+    ui
+}
+
+#[test]
+fn an_arrow_changes_the_tree_without_opening_a_page() {
+    let mut ui = two_branches();
+    ui.click("branch-import");
+    assert_eq!(ui.0.state.page, "payments");
+    assert!(ui.0.find("page-regions").is_some());
+    ui.click("page-import");
+    ui.click("page-import");
+    assert_eq!(ui.0.state.page, "import");
+    assert!(ui.0.find("page-regions").is_some());
+    assert!(ui.0.find("page-refunds").is_some());
+    ui.0.update(|_, tx| tx.focus("page-payments", true));
+    ui.frames();
+    ui.0.update(|_, tx| assert_eq!(tx.focused(), Some("page-payments")));
+    ui.key(Key::Left);
+    assert!(ui.0.find("page-refunds").is_none());
+    ui.key(Key::Right);
+    assert!(ui.0.find("page-refunds").is_some());
+    assert_eq!(ui.0.state.page, "import");
+}
+
+#[test]
+fn an_arrow_in_feedback_moves_the_caret_without_folding_the_tree() {
+    use zack_app::state::feedback;
+    let mut ui = two_branches();
+    ui.click("branch-import");
+    ui.0.update(|_, tx| tx.focus("page-import", true));
+    ui.frames();
+    ui.0.update(|s, tx| s.run(feedback::Do::Open.into(), tx));
+    ui.frames();
+    ui.write("ac");
+    ui.key(Key::Left);
+    ui.write("b");
+    assert_eq!(ui.0.state.feedback.text.text, "abc");
+    ui.key(Key::Escape);
+    assert!(ui.0.find("page-regions").is_some());
+    assert_eq!(ui.0.state.page, "payments");
+}
+
+#[test]
+fn a_fold_above_the_open_page_survives_sync_until_a_link_leads_back() {
+    use zack_app::document::inline::Style;
+    let mut ui = two_branches();
+    ui.open("refunds");
+    ui.click("branch-payments");
+    ui.change(|_| {});
+    assert_eq!(ui.0.state.page, "refunds");
+    assert!(ui.0.find("page-refunds").is_none());
+    ui.open("regions");
+    ui.0.update(|s, tx| s.open_link(Style::Page("refunds".into()), tx));
+    ui.frames();
+    assert_eq!(ui.0.state.page, "refunds");
+    assert!(ui.0.find("page-refunds").is_some());
+    assert!(ui.0.find("page-regions").is_some());
+    ui.click("branch-import");
+    ui.change(|db| {
+        db.page_mut("refunds").unwrap().parent = Some("import".into());
+        db.sort_pages();
+    });
+    assert!(ui.0.find("page-refunds").is_some());
+}
+
+#[test]
+fn tree_tools_change_branches_and_leave_the_editor_alone() {
+    let mut ui = two_branches();
+    ui.open("refunds");
+    let branches = |ui: &Ui| ["page-refunds", "page-regions"].map(|key| ui.0.find(key).is_some());
+    ui.click("tree-unfold");
+    assert_eq!(branches(&ui), [true, true]);
+    ui.click("tree-fold");
+    assert_eq!(branches(&ui), [false, false]);
+    ui.click("tree-show");
+    assert_eq!(branches(&ui), [true, false]);
+    assert_eq!(ui.0.state.page, "refunds");
+    ui.click("tree-unfold");
+    ui.click("tree-auto");
+    assert_eq!(branches(&ui), [true, false]);
+    ui.open("regions");
+    assert_eq!(branches(&ui), [false, true]);
+    ui.click("tree-auto");
+    assert_eq!(branches(&ui), [false, true]);
+    ui.open("refunds");
+    assert_eq!(branches(&ui), [true, true]);
+}
+
+#[test]
+fn showing_a_distant_page_only_draws_the_rows_near_it() {
+    let mut ui = Ui::of("x\n");
+    ui.change(|db| {
+        let sample = db.page("refunds").unwrap().clone();
+        for n in db.pages.len()..1400 {
+            let mut p = sample.clone();
+            p.id = format!("item-{n}");
+            p.name = format!("Item {n:04}");
+            db.pages.push(p.into());
+        }
+        db.sort_pages();
+    });
+    ui.open("item-1399");
+    ui.click("tree-fold");
+    ui.click("tree-unfold");
+    let rows =
+        ui.0.elements()
+            .iter()
+            .filter(|e| e.role == "treeitem")
+            .count();
+    assert!((2..100).contains(&rows), "{rows} rows drawn");
+    ui.click("tree-fold");
+    ui.click("tree-show");
+    let (_, y) = ui.middle("page-item-1399");
+    assert!((0.0..900.0).contains(&y));
+}
+
 #[test]
 fn the_tree_unfolds_on_the_way_to_the_open_page() {
     let mut ui = Ui::of("x\n");
@@ -665,13 +786,12 @@ fn the_tree_unfolds_on_the_way_to_the_open_page() {
         let there = pages.filter(|p| ui.0.find(&format!("page-{}", p.id)).is_some());
         there.map(|p| p.id.clone()).collect()
     };
-    let top = ["payments", "import", "regions", "release"];
     let all = [
         "payments", "webhooks", "refunds", "import", "regions", "release",
     ];
     assert_eq!(rows(&ui), all);
     ui.open("import");
-    assert_eq!(rows(&ui), top);
+    assert_eq!(rows(&ui), all);
     ui.open("refunds");
     assert_eq!(rows(&ui), all);
     // A page never goes below one that stands below it.
@@ -1385,4 +1505,29 @@ fn an_example_goes_where_the_caret_is() {
     ui.click("example-0");
     assert_eq!(ui.0.state.house.team.text.text, "Roll out without asking.");
     assert!(!ui.0.state.house.own.text.text.contains("Roll out"));
+}
+
+#[test]
+fn dropping_the_first_child_on_the_open_page_shows_it_at_once() {
+    let mut ui = Ui::live("x\n");
+    ui.open("release");
+    let key = ui.0.state.db.page("regions").unwrap().key().to_owned();
+    let (from, to) = (ui.middle("page-regions"), ui.middle("page-release"));
+    ui.drag(from, to);
+    ui.frames();
+    let page = ui.0.state.db.page_by(&key).unwrap();
+    assert_eq!(page.parent.as_deref(), Some("release"));
+    assert_eq!(ui.0.state.page, "release");
+    assert!(ui.0.find(&format!("page-{}", page.id)).is_some());
+}
+
+#[test]
+fn the_first_child_received_while_reading_a_page_appears_at_once() {
+    let mut ui = Ui::live("x\n");
+    ui.open("release");
+    ui.change(|db| {
+        db.page_mut("regions").unwrap().parent = Some("release".into());
+        db.sort_pages();
+    });
+    assert!(ui.0.find("page-regions").is_some());
 }
