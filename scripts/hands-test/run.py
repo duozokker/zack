@@ -394,7 +394,7 @@ def the_way(agents):
     found(SERVER, "/tmp/server.log", "listening")
     for name in (HOME, FAR):
         docker("exec", "-d", name, "python3", "/t/inside.py", "pipe", "3000", SERVER, "3000")
-    connect = f"exec zack connect --url {ORIGIN} --no-daemon >/tmp/connect.log 2>&1"
+    connect = f"exec zack connect --store file --url {ORIGIN} --no-daemon >/tmp/connect.log 2>&1"
     docker("exec", "-d", HOME, "sh", "-c", connect)
     link = found(HOME, "/tmp/connect.log", r"Open (http\S+/connect/\S+)")[1]
     code = found(HOME, "/tmp/connect.log", r"Code (\S+)")[1]

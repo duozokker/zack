@@ -445,6 +445,32 @@ mod tests {
     }
 
     #[test]
+    fn the_sign_in_store_has_a_name_in_both_languages() {
+        for (lang, expected, label) in [
+            (0, "app sign-in: system keyring", "Zack sign-in"),
+            (
+                1,
+                "Anmeldung für app: Schlüsselbund des Systems",
+                "Zack-Anmeldung",
+            ),
+        ] {
+            speak(lang);
+            assert_eq!(t!("credentials.label"), label);
+            let place = t!("credentials.keyring");
+            assert_eq!(
+                t!("credentials.store", name = "app", place = place),
+                expected
+            );
+            let advice = t!("credentials.linger", user = "alex");
+            assert!(advice.contains("loginctl enable-linger alex"));
+            assert!(advice.contains("zack disconnect") && advice.contains("zack computer add"));
+            assert!(t!("credentials.restart").contains(["restart", "Neustart"][lang]));
+            assert!(t!("credentials.setup").contains("ZACK_CREDENTIAL_STORE=file"));
+            assert!(t!("credentials.setup").contains("zack login"));
+        }
+    }
+
+    #[test]
     fn data_is_worded_where_it_is_drawn() {
         speak(0);
         for same in ["Done", "4m", "Dec 27", "A title"] {

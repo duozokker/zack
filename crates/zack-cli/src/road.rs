@@ -560,7 +560,12 @@ async fn paste(to: &str, line: &str) -> Result<tokio::process::Child> {
     // Its arguments are for everybody on both computers to see.
     if let Some(mut input) = ssh.stdin.take() {
         // Whoever does not read this ends, and that is what counts.
-        let line = format!("export {BY_SSH}=1; {line}\n");
+        let store = if zack_credentials::file_requested() {
+            " ZACK_CREDENTIAL_STORE=file"
+        } else {
+            ""
+        };
+        let line = format!("export {BY_SSH}=1{store}; {line}\n");
         let _ = input.write_all(line.as_bytes()).await;
     }
     Ok(ssh)

@@ -13,6 +13,8 @@ Reach each of your computers from the others, wherever they are. You open nothin
 2. Paste the line it prints into a terminal on the other computer. It works once, for 15 minutes.
 3. Both show a number. If it is the same, press Enter on both. The new one also asks whether your agents may work there.
 
+Does the new computer need to work before anyone unlocks its keyring? Set `ZACK_CREDENTIAL_STORE=file` in the environment of the terminal there before pasting the line. With `zack computer add <host>` over SSH, set it for that command on the first computer. This explicitly allows the new computer to keep its sign-in in a private plaintext file.
+
 From then on:
 
 ```sh

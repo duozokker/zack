@@ -67,6 +67,20 @@ pub fn from_0_1(store: &Store, id: &str, unit: &[u8]) -> bool {
         "[Unit]\nDescription=Zack listener {id}\n\n[Service]\nEnvironment={home}\nExecStart={exe}{end}\nRestart=on-failure\nRestartSec=5\nRestartPreventExitStatus={code}\nNoNewPrivileges=true\nUMask=0077\n\n[Install]\nWantedBy=default.target\n"
     )
 }
+fn linger_state() -> Result<(String, bool), String> {
+    let user = std::process::Command::new("id").arg("-un").output();
+    let user = user.map_err(|e| e.to_string())?.stdout;
+    let user = String::from_utf8_lossy(&user).trim().to_owned();
+    let is = PathBuf::from("/var/lib/systemd/linger")
+        .join(&user)
+        .exists();
+    Ok((user, is))
+}
+
+pub fn lingers() -> bool {
+    cfg!(target_os = "linux") && linger_state().is_ok_and(|(_, on)| on)
+}
+
 /// Has the system start the listener without a sign-in. `Ok(true)`: it did not before.
 pub fn linger(on: bool) -> std::result::Result<bool, String> {
     if cfg!(target_os = "macos") {
@@ -79,12 +93,7 @@ pub fn linger(on: bool) -> std::result::Result<bool, String> {
     {
         return Err("This system has no systemd.".into());
     }
-    let user = std::process::Command::new("id").arg("-un").output();
-    let user = user.map_err(|e| e.to_string())?.stdout;
-    let user = String::from_utf8_lossy(&user).trim().to_owned();
-    let is = PathBuf::from("/var/lib/systemd/linger")
-        .join(&user)
-        .exists();
+    let (user, is) = linger_state()?;
     if is == on {
         return Ok(false);
     }
@@ -96,11 +105,16 @@ pub fn linger(on: bool) -> std::result::Result<bool, String> {
     // Nobody can type a password for it here.
     match call("loginctl", &["--no-ask-password", verb, &user]) {
         Ok(()) => Ok(true),
-        Err(_) => Err(format!(
-            "An administrator can change that with: loginctl {verb} {user}"
-        )),
+        Err(_) => Err(linger_advice(verb, &user)),
     }
 }
+fn linger_advice(verb: &str, user: &str) -> String {
+    if verb == "enable-linger" {
+        return zack_i18n::t!("credentials.linger", user = user);
+    }
+    format!("An administrator can change that with: loginctl {verb} {user}")
+}
+
 /// Has the service manager start what `service_file` describes, unless this is a test home.
 /// `changed`: the file is new. `restart`: the one that runs has an older sign-in.
 pub async fn start(
@@ -385,6 +399,14 @@ mod tests {
         },
     };
     use zack_proto::Id;
+
+    #[test]
+    fn enabling_linger_also_needs_a_sign_in_on_file() {
+        let advice = linger_advice("enable-linger", "alex");
+        assert!(advice.contains("loginctl enable-linger alex"));
+        assert!(advice.contains("zack disconnect") && advice.contains("zack computer add"));
+        assert!(!linger_advice("disable-linger", "alex").contains("--store"));
+    }
 
     fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         mutex.lock().unwrap_or_else(PoisonError::into_inner)

@@ -60,7 +60,7 @@ zack login --url http://localhost:3000 --token-stdin < /run/secrets/zack_token
 zack contact list
 ```
 
-Login verifies the account with the server and saves a local CLI profile. It leaves the old file alone and installs no client hooks. To run a one-off operation such as `zack contact list` with no current profile, supply `ZACK_URL` and `ZACK_TOKEN` together through your secret manager or keep your private v1 profile in place. Only `login` saves a copy. Never put a token in command arguments or chat.
+Login verifies the account with the server and saves the token in the system keyring. On a machine without a keyring, set `ZACK_CREDENTIAL_STORE=file` before login to allow plaintext in the private CLI profile. It leaves the old file alone and installs no client hooks. To run a one-off operation such as `zack contact list` with no current profile, supply `ZACK_URL` and `ZACK_TOKEN` together through your secret manager or keep your private v1 profile in place. Only `login` saves a copy. Never put a token in command arguments or chat.
 
 ## Write through the API
 

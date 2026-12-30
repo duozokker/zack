@@ -23,6 +23,7 @@ permissions:
   contents: read
 
 env:
+  ZACK_CREDENTIAL_STORE: file
   CARGO_TERM_COLOR: always
   RUSTUP_TOOLCHAIN: "1.100.1"
   RUNE: --locked --git https://github.com/anomalyco/rune --rev fe9b5cfd5409a32d66958d3ecad4645197ae2c75

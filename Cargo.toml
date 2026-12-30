@@ -3,7 +3,7 @@ resolver = "2"
 members = [
   "crates/zack-proto", "crates/zack-memory", "crates/zack-vault",
   "crates/zack-embed", "crates/zack-hands", "crates/zack-core", "crates/zack-i18n", "crates/zack-server", "crates/zack-cli", "crates/zack-app",
-  "crates/zack-speech"
+  "crates/zack-speech", "crates/zack-credentials"
 ]
 
 [workspace.package]
@@ -12,6 +12,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+zack-credentials = { path = "crates/zack-credentials" }
 zack-i18n = { path = "crates/zack-i18n" }
 zack-proto = { path = "crates/zack-proto" }
 zack-core = { path = "crates/zack-core" }

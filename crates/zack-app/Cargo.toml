@@ -18,6 +18,7 @@ path = "src/main.rs"
 tooling = ["rune/tooling"]
 
 [dependencies]
+zack-credentials.workspace = true
 zack-i18n.workspace = true
 zack-proto = { workspace = true, features = ["http", "files"] }
 rusqlite.workspace = true

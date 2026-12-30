@@ -2492,6 +2492,73 @@ fn a_bare_token_is_confirmed_by_the_server_too() {
     assert_eq!(asked(&fake, "zk_live")[0], "GET /api/v1/whoami");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "scripts/test-keyring.sh"]
+fn locked_store_during_an_offline_edit_keeps_only_the_same_login() {
+    assert_eq!(std::env::var("ZACK_TEST_PRIVATE_KEYRING").unwrap(), "1");
+    assert!(!zack_credentials::file_requested());
+    let (origin, fake) = serve();
+    let device = Device::new(&origin);
+    let path = device.0.join("profile.json");
+    let mut profile: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    profile["profile_id"] = "app".into();
+    profile["proof_public_key_b64"] = "public".into();
+    profile["refresh_token"] = "refresh".into();
+    profile["token_expires_at"] = "2099-01-01T00:00:00Z".into();
+    let write = |v: &Value| std::fs::write(&path, v.to_string()).unwrap();
+    let mut others = Vec::new();
+    for field in ["workspace_id", "actor_id", "connection_id", "origin"] {
+        let mut other = profile.clone();
+        other[field] = if field == "origin" {
+            "https://other.example".into()
+        } else {
+            json!(uuid::Uuid::new_v4())
+        };
+        others.push(zack_credentials::seal(other, false).unwrap());
+    }
+    let ours = zack_credentials::seal(profile.clone(), false).unwrap();
+    write(&ours);
+    let login = device.login();
+    zack_credentials::retire(&ours, &Value::Null).unwrap();
+    assert!(login.reload().is_none(), "a missing entry ends access");
+    zack_credentials::seal(profile, false).unwrap();
+    let mut ui = window(&device);
+    wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
+    fake.lock().unwrap().gone = true;
+    let locked = std::process::Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.secrets",
+            "--object-path",
+            "/org/freedesktop/secrets",
+            "--method",
+            "org.freedesktop.Secret.Service.Lock",
+            "['/org/freedesktop/secrets/collection/login']",
+        ])
+        .output()
+        .unwrap();
+    assert!(locked.status.success());
+    assert!(Login::from_profile(&path).is_err());
+    ui.update(|s, tx| s.run(Act::Priority(vec!["Z-42".into()], 1), tx));
+    wait(&mut ui, "offline edit", |s| {
+        s.locked.is_some() || (s.offline && s.queued == 1)
+    });
+    assert_eq!(ui.state.locked, None);
+    assert!(ui.state.db.issue("Z-42").is_some());
+    assert!(login.reload().is_some());
+    let mut invalid = ours;
+    invalid["proof_public_key_b64"] = "changed".into();
+    write(&invalid);
+    assert!(login.reload().is_none());
+    for other in others {
+        write(&other);
+        assert!(login.reload().is_none());
+    }
+}
+
 #[test]
 fn refused_replacement_credentials_close_the_open_window() {
     let renewed = "new-token";

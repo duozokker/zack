@@ -80,6 +80,10 @@ fn at_login(store: &Store, id: &str) -> Result<Option<String>> {
         ))),
     }
 }
+pub fn lingers() -> bool {
+    false
+}
+
 /// Starts the listener again, also if the person does not want it at sign-in. It lives on when
 /// whoever asked for it ends. `None`: it is not set up here.
 /// Windows starts the listener once somebody has signed in.

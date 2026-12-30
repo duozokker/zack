@@ -1,4 +1,6 @@
 //! Private profile files and the lock shared by the CLI, daemon and stdio MCP processes.
+mod credentials;
+
 use crate::{
     dir::{Access, Accounts, Dir},
     door::own,
@@ -27,6 +29,9 @@ pub struct Profile {
     pub workspace_id: Id,
     pub actor_id: Id,
     pub connection_id: Id,
+    /// Absent in profiles written before keyring support.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_store: Option<zack_credentials::Storage>,
     pub access_token: String,
     pub refresh_token: String,
     pub token_expires_at: Time,
@@ -117,6 +122,7 @@ pub struct Store {
     profiles: Dir,
     closed: Vec<PathBuf>,
     made: Vec<PathBuf>,
+    pub file_store: bool,
 }
 /// Released when dropped or when the process dies, so a crash never leaves it stale.
 pub struct Lock {
@@ -134,19 +140,29 @@ impl Lock {
 pub struct ProfileLock {
     lock: Lock,
     id: String,
+    file_store: bool,
 }
 impl ProfileLock {
     pub fn dir(&self) -> &Dir {
         self.lock.dir()
     }
     pub fn load(&self) -> Result<Profile> {
-        load(self.dir(), &self.id)
+        load(self.dir(), &self.id, zack_credentials::open)
+    }
+    pub(crate) fn load_for_setup(&self) -> Result<Profile> {
+        load(self.dir(), &self.id, zack_credentials::open_for_setup)
     }
     pub fn save(&self, profile: &Profile) -> Result<()> {
+        self.write(profile, true)
+    }
+    pub(crate) fn save_existing(&self, profile: &Profile) -> Result<()> {
+        self.write(profile, false)
+    }
+    fn write(&self, profile: &Profile, new: bool) -> Result<()> {
         if profile.profile_id != self.id {
             return Err(Error::invalid("This lock belongs to another profile."));
         }
-        save(self.dir(), profile)
+        save(self.dir(), profile, self.file_store, new)
     }
 }
 
@@ -154,27 +170,74 @@ const PROFILE: &str = "profile.json";
 fn unknown(id: &str) -> Error {
     Error::invalid(format!("Unknown profile {id:?}."))
 }
-fn load(dir: &Dir, id: &str) -> Result<Profile> {
+/// The uninstaller checks the shape without needing to unlock the keyring again.
+pub(crate) fn is_profile(bytes: &[u8]) -> bool {
+    let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return false;
+    };
+    if value["credential_store"]["keyring"].is_string() {
+        for k in ["access_token", "refresh_token", "proof_private_key_b64"] {
+            value[k] = "".into();
+        }
+    }
+    serde_json::from_value::<Profile>(value).is_ok()
+}
+fn load(
+    dir: &Dir,
+    id: &str,
+    open: fn(&mut serde_json::Value) -> Result<(), zack_credentials::Error>,
+) -> Result<Profile> {
     let bytes = match dir.read_private(PROFILE) {
         Err(e) if e.is_not_found() => return Err(unknown(id)),
         bytes => bytes?,
     };
     let path = dir.path().join(PROFILE);
-    let profile = serde_json::from_slice::<Profile>(&bytes)
-        .map_err(|_| Error::invalid(format!("{} is not a valid profile.", path.display())))?;
-    if profile.profile_id != id {
+    let invalid = || Error::invalid(format!("{} is not a valid profile.", path.display()));
+    let mut value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+    if value["profile_id"] != id {
         return Err(Error::invalid(format!(
             "{} belongs to another profile.",
             path.display()
         )));
     }
-    Ok(profile)
+    open(&mut value).map_err(Error::invalid)?;
+    serde_json::from_value(value).map_err(|_| invalid())
 }
-fn save(dir: &Dir, profile: &Profile) -> Result<()> {
+fn lingering_listener(dir: &Dir, lingers: impl FnOnce() -> bool) -> bool {
+    let own = crate::road::trust::Own::load(dir).ok().flatten();
+    own.is_some_and(|o| o.lingers || lingers())
+}
+
+#[test]
+fn a_computer_that_already_lingered_keeps_its_file() {
+    use crate::road::trust::{Own, new_secret};
+    let own = Own::new(&new_secret(), Id::new_v4(), "https://example.org".into());
+    let root = std::env::temp_dir().join(format!("zack-linger-{}", Id::new_v4()));
+    let store = Store::open(&root).unwrap();
+    let dir = store.home();
+    assert!(!lingering_listener(dir, || true));
+    assert!(!own.lingers);
+    own.save(dir).unwrap();
+    assert!(!lingering_listener(dir, || false));
+    assert!(lingering_listener(dir, || true));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+fn save(dir: &Dir, profile: &Profile, file: bool, new: bool) -> Result<()> {
+    let replacing = profile.credential_store.is_none();
+    let value = serde_json::json!(profile);
+    let profile = if new || !replacing {
+        zack_credentials::seal(value, file)
+    } else {
+        // A lingering listener must still start before anyone unlocks the keyring.
+        let lingers = lingering_listener(dir, os::service::lingers);
+        zack_credentials::seal_existing(&value, file || lingers)
+    }
+    .map_err(Error::invalid)?;
     // Sized up front, so growth leaves no stray copy of a token behind.
     let mut bytes = Zeroizing::new(Vec::with_capacity(16 * 1024));
-    serde_json::to_writer(&mut *bytes, profile).map_err(|_| Error::invalid("profile encoding"))?;
-    own::write(dir, PROFILE, &bytes)
+    serde_json::to_writer(&mut *bytes, &profile).map_err(|_| Error::invalid("profile encoding"))?;
+    credentials::publish(dir, &profile, &bytes, replacing)
 }
 
 /// A path from the environment, if there is one in it.
@@ -248,6 +311,7 @@ impl Store {
             profiles,
             closed,
             made,
+            file_store: zack_credentials::file_requested(),
         })
     }
     /// Folders above the store that only now nobody but the user can write to.
@@ -309,11 +373,19 @@ impl Store {
         Ok(ids)
     }
     pub fn load(&self, id: &str) -> Result<Profile> {
-        load(&self.profile_dir(id)?, id)
+        load(&self.profile_dir(id)?, id, zack_credentials::open)
+    }
+    pub(crate) fn load_for_setup(&self, id: &str) -> Result<Profile> {
+        load(&self.profile_dir(id)?, id, zack_credentials::open_for_setup)
     }
     /// For a profile nobody else uses yet. Later changes go through `ProfileLock::save`.
     pub fn save(&self, profile: &Profile) -> Result<()> {
-        save(&self.make_profile_dir(&profile.profile_id)?, profile)
+        save(
+            &self.make_profile_dir(&profile.profile_id)?,
+            profile,
+            self.file_store,
+            true,
+        )
     }
     pub async fn lock(&self, id: &str) -> Result<ProfileLock> {
         loop {
@@ -324,6 +396,7 @@ impl Store {
                 return Ok(ProfileLock {
                     lock,
                     id: id.into(),
+                    file_store: self.file_store,
                 });
             }
         }
@@ -356,7 +429,7 @@ impl Store {
         let lock = self.lock(id).await?;
         let mut profile = lock.load()?;
         change(&mut profile);
-        lock.save(&profile)?;
+        lock.save_existing(&profile)?;
         Ok(profile)
     }
     pub fn set_default(&self, id: &str) -> Result<()> {

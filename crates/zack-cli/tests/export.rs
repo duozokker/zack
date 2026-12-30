@@ -332,6 +332,7 @@ impl Cli {
         command
             .args(args)
             .env_clear()
+            .env("ZACK_CREDENTIAL_STORE", "file")
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", &self.home.0)
             .env("ZACK_HOME", self.home.0.join("zack"))

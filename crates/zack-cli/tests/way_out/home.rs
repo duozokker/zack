@@ -357,6 +357,7 @@ impl Life {
         let out = command
             .current_dir(&self.home)
             .env_clear()
+            .env("ZACK_CREDENTIAL_STORE", "file")
             .env("HOME", &self.home)
             .env("ZACK_TEST_HOME", &self.home)
             .env("ZACK_HOME", self.home.join(".config/zack"))

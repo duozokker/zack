@@ -678,9 +678,43 @@ impl Login {
     /// A profile file: the person's own, which `signin` writes and renews, or one named by a flag,
     /// which belongs to the CLI and is only read here.
     pub fn from_profile(path: &std::path::Path) -> Result<Self, String> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let v: Value =
-            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        Self::read_profile(path, None)
+    }
+
+    fn read_profile(path: &std::path::Path, previous: Option<&Self>) -> Result<Self, String> {
+        // An unreadable file can be temporary. A missing or invalid credential ends access.
+        let read = || {
+            let text =
+                std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            serde_json::from_str::<Value>(&text).map_err(|e| format!("{}: {e}", path.display()))
+        };
+        let mut v = match read() {
+            Ok(v) => v,
+            Err(e) => return previous.cloned().ok_or(e),
+        };
+        if v["credential_store"]["keyring"].is_string()
+            && path.parent().and_then(std::path::Path::file_name) == Some("app".as_ref())
+            && v["profile_id"] != "app"
+        {
+            return Err(t!("credentials.desktop").into());
+        }
+        match zack_credentials::open(&mut v) {
+            Ok(()) => Self::from_fields(path, &v).or_else(|e| previous.cloned().ok_or(e)),
+            Err(e @ zack_credentials::Error::Unavailable) => previous
+                .filter(|login| {
+                    let id = login.identity();
+                    v["workspace_id"] == id.workspace_id
+                        && v["actor_id"] == id.actor_id
+                        && v["connection_id"] == id.connection_id
+                        && v["origin"] == id.origin
+                })
+                .cloned()
+                .ok_or_else(|| e.into()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    fn from_fields(path: &std::path::Path, v: &Value) -> Result<Self, String> {
         let field = |k: &str| {
             v[k].as_str()
                 .map(str::to_string)
@@ -741,11 +775,11 @@ impl Login {
     /// then the file may be the one of somebody else that is just being written. None when the file names another server, workspace, actor or
     /// connection, or its token was issued to another one than it says.
     fn renewed(&self, strict: bool) -> Res<Option<Self>> {
-        let file = self.profile.as_ref().map(|p| Self::from_profile(&p.path));
-        let new = match file {
-            Some(Ok(new)) => new,
-            Some(Err(e)) if strict => return Err(Fail::Later(e)),
-            _ => self.clone(),
+        let new = match &self.profile {
+            Some(p) => {
+                Self::read_profile(&p.path, (!strict).then_some(self)).map_err(Fail::Later)?
+            }
+            None => self.clone(),
         };
         Ok((new.identity() == self.identity() && new.token_fits()).then_some(new))
     }

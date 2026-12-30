@@ -1,6 +1,8 @@
 //! Sign-in from inside the app. One approval in the browser covers this window and, through the
 //! `zack` command next to it, every agent client on this computer. The person's own sign-in lives
 //! in a file of its own, so no agent profile is ever opened as a person.
+mod credentials;
+
 use crate::sync::{Login, canonical_origin, http_client};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
@@ -109,6 +111,8 @@ pub struct Options {
     pub cli: Option<PathBuf>,
     /// A browser of this computer shows the page, so it can come back to this window.
     pub browser: bool,
+    /// Explicit permission to keep credentials in the private profile.
+    pub file_store: bool,
     /// Length of one protocol second. Tests shorten it.
     pub second: Wait,
 }
@@ -269,6 +273,9 @@ impl Agents {
     /// for the person.
     fn start(cli: &Path, options: &Options) -> Result<Self, String> {
         let mut command = behind(cli);
+        if options.file_store {
+            command.env("ZACK_CREDENTIAL_STORE", "file");
+        }
         command
             .args(["connect", "--json", "--url", &options.origin])
             .env("ZACK_HOME", &options.root)
@@ -327,6 +334,7 @@ impl Agents {
 }
 
 async fn sign_in(options: &Options, tell: &impl Fn(News)) -> Result<(), String> {
+    zack_credentials::check(options.file_store)?;
     let origin = &options.origin;
     let http = http_client(origin)?;
     let had = had_agents(&options.root);
@@ -470,7 +478,7 @@ async fn sign_in(options: &Options, tell: &impl Fn(News)) -> Result<(), String> 
         let text = if had { UNKNOWN } else { UNFINISHED };
         save(&question(&path), &json!({"text":text})).map_err(saved)?;
     }
-    save(&path, &profile).map_err(saved)?;
+    credentials::install(&path, profile, options.file_store)?;
     let login = Login::from_profile(&path)?;
 
     let person = login.profile.as_ref().map(|p| p.actor_id.to_string());
@@ -680,13 +688,13 @@ fn private(path: &Path) -> std::io::Result<std::fs::File> {
 const REPLAY: i64 = 24;
 
 /// Renews the app's own token when it is about to expire, or at once with `stale`, the token that
-/// the server just refused. Does nothing for a profile that belongs to the CLI. Only the network
-/// can fail here: a sign-in that ended stays in the file without its token.
+/// the server just refused. Does nothing for a profile that belongs to the CLI. A sign-in that
+/// ended stays in its store without a refresh token.
 pub async fn renew(http: &reqwest::Client, path: &Path, stale: Option<&str>) {
     if path.parent().and_then(Path::file_name) != Some("app".as_ref()) {
         return;
     }
-    let read = || -> Option<Value> { serde_json::from_slice(&std::fs::read(path).ok()?).ok() };
+    let read = || credentials::read(path);
     let due = |v: &Value| match stale {
         Some(old) => v["access_token"] == old,
         None => {
@@ -717,6 +725,12 @@ pub async fn renew(http: &reqwest::Client, path: &Path, stale: Option<&str>) {
     let (Some(key), false) = (key, refresh.is_empty()) else {
         return;
     };
+    if v["credential_store"].is_null()
+        && let Err(e) = credentials::persist(path, &mut v)
+    {
+        tracing::warn!("sign-in not moved: {e}");
+        return;
+    }
     let key = SigningKey::from_bytes(&key);
     let origin = text(&v, "origin");
     let open = |v: &Value| {
@@ -743,21 +757,21 @@ pub async fn renew(http: &reqwest::Client, path: &Path, stale: Option<&str>) {
                 }
                 v["token_expires_at"] = expiry(&new).into();
                 v.as_object_mut().map(|o| o.remove("refresh_unknown_since"));
-                if let Err(e) = save(path, &v) {
+                if let Err(e) = credentials::persist(path, &mut v) {
                     tracing::warn!("sign-in not saved: {e}");
                 }
                 return;
             }
             Posted::Refused(e) if e == "invalid_grant" => {
                 v["refresh_token"] = "".into();
-                let _ = save(path, &v);
+                let _ = credentials::persist(path, &mut v);
                 return;
             }
             Posted::Refused(_) | Posted::Lost { sent: false } => return,
             Posted::Lost { sent: true } => {
                 if open(&v).is_none() {
                     v["refresh_unknown_since"] = began.into();
-                    let _ = save(path, &v);
+                    let _ = credentials::persist(path, &mut v);
                 }
             }
         }
@@ -765,7 +779,7 @@ pub async fn renew(http: &reqwest::Client, path: &Path, stale: Option<&str>) {
     }
     if over(&v) {
         v["refresh_token"] = "".into();
-        let _ = save(path, &v);
+        let _ = credentials::persist(path, &mut v);
     }
 }
 
@@ -785,6 +799,7 @@ mod tests {
             root: dir.join("zack"),
             cli: None,
             browser: false,
+            file_store: true,
             second: Wait::from_secs(1),
         };
         let cli = dir.join("command");
@@ -823,14 +838,50 @@ mod tests {
     /// their own. The app passes on what the person ticked.
     #[tokio::test]
     async fn the_command_hears_who_signed_in_and_what_was_ticked() {
-        use std::io::{Read, Write};
-        let dir = std::env::temp_dir().join(format!("zack-signin-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&dir).unwrap();
+        approval(true).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "scripts/test-keyring.sh"]
+    async fn keyring_desktop_approval() {
+        assert_eq!(
+            std::env::var("ZACK_TEST_PRIVATE_KEYRING").as_deref(),
+            Ok("1")
+        );
+        approval(false).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "scripts/test-keyring.sh"]
+    async fn legacy_desktop_refreshes_without_a_bus() {
+        assert!(!zack_credentials::file_requested());
+        assert!(zack_credentials::check(false).is_err());
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let path = file(&root);
         let person = "00000000-0000-0000-0000-000000000002";
-        let chosen = json!({"t3":false,"accounts":[1]});
+        let origin = approval_server(person, Value::Null);
+        let legacy = json!({
+            "profile_id":"test-01234567", "origin":origin, "actor_id":person,
+            "connection_id":person, "workspace_id":person, "access_token":"old",
+            "refresh_token":"first", "token_expires_at":"2020-01-01T00:00:00Z",
+            "proof_private_key_b64":URL_SAFE_NO_PAD.encode([7;32]), "proof_public_key_b64":"public"
+        });
+        assert!(credentials::install(&path, legacy.clone(), false).is_err());
+        assert!(!path.exists());
+        save(&path, &legacy).unwrap();
+        renew(&http_client(&origin).unwrap(), &path, None).await;
+        let saved = credentials::read(&path).unwrap();
+        assert_eq!(saved["refresh_token"], "r");
+        assert_eq!(saved["profile_id"], legacy["profile_id"]);
+        assert!(saved.get("credential_store").is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    fn approval_server(person: &'static str, ticked: Value) -> String {
+        use std::io::{Read, Write};
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let origin = format!("http://{}", server.local_addr().unwrap());
-        let (own, ticked) = (origin.clone(), chosen.clone());
+        let own = origin.clone();
         std::thread::spawn(move || {
             for stream in server.incoming() {
                 let mut stream = stream.unwrap();
@@ -859,6 +910,15 @@ mod tests {
                 .unwrap();
             }
         });
+        origin
+    }
+
+    async fn approval(file_store: bool) {
+        let dir = std::env::temp_dir().join(format!("zack-signin-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let person = "00000000-0000-0000-0000-000000000002";
+        let chosen = json!({"t3":false,"accounts":[1]});
+        let origin = approval_server(person, chosen.clone());
         let (cli, said) = (dir.join("command"), dir.join("said"));
         let waits = json!({"event":"waiting","device_code":"agents","person":person,"name":"Ada"});
         let script = format!(
@@ -872,9 +932,37 @@ mod tests {
             root: dir.join("zack"),
             cli: Some(cli),
             browser: false,
+            file_store,
             second: Wait::from_millis(100),
         };
         sign_in(&options, &|_| {}).await.unwrap();
+        let path = file(&options.root);
+        let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        if file_store {
+            assert_eq!(saved["credential_store"], "file");
+        } else {
+            assert!(saved["credential_store"]["keyring"].is_string());
+            for key in ["access_token", "refresh_token", "proof_private_key_b64"] {
+                assert!(saved.get(key).is_none());
+            }
+            assert_eq!(Login::from_profile(&path).unwrap().token, "a");
+
+            // Older commands wrote a generated profile id for the app, too.
+            let mut legacy = credentials::read(&path).unwrap();
+            zack_credentials::retire(&legacy, &Value::Null).unwrap();
+            legacy.as_object_mut().unwrap().remove("credential_store");
+            legacy["profile_id"] = "test-01234567".into();
+            legacy["access_token"] = "stale".into();
+            save(&path, &legacy).unwrap();
+            renew(&http_client(&options.origin).unwrap(), &path, Some("stale")).await;
+            let moved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            assert_eq!(moved["profile_id"], "app");
+            assert_eq!(moved["credential_store"], saved["credential_store"]);
+            for key in ["access_token", "refresh_token", "proof_private_key_b64"] {
+                assert!(moved.get(key).is_none());
+            }
+            assert_eq!(Login::from_profile(&path).unwrap().token, "a");
+        }
         let said = std::fs::read(&said).unwrap();
         let said: Value = serde_json::from_slice(&said).unwrap();
         assert_eq!(said, json!({"person":person,"chosen":chosen}));

@@ -93,6 +93,7 @@ impl Home {
         Command::new(env!("CARGO_BIN_EXE_zack"))
             .args(args)
             .env_clear()
+            .env("ZACK_CREDENTIAL_STORE", "file")
             .envs(system)
             .env("ZACK_TEST_HOME", &self.0)
             .env("ZACK_HOME", self.root())
@@ -124,6 +125,7 @@ fn sign_in(store: &Store, origin: &str) {
         replica_seq: Seq::ZERO,
         briefing_seq: Seq::ZERO,
         signal_seq: Seq::ZERO,
+        credential_store: Some(zack_credentials::Storage::File),
         refresh_unknown_since: None,
     };
     store.save(&profile).unwrap();
@@ -1064,7 +1066,11 @@ fn a_home_open_to_its_own_group_is_accepted_as_it_is() {
     chmod(&person, 0o775);
     let zack = |args: &[&str]| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_zack"));
-        let command = command.args(args).env_clear().env("HOME", &person);
+        let command = command
+            .args(args)
+            .env_clear()
+            .env("ZACK_CREDENTIAL_STORE", "file")
+            .env("HOME", &person);
         String::from_utf8(command.output().unwrap().stderr).unwrap()
     };
     let meta = fs::metadata(&person).unwrap();

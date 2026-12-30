@@ -16,6 +16,7 @@ permissions:
   contents: read
 
 env:
+  ZACK_CREDENTIAL_STORE: file
   CARGO_TERM_COLOR: always
   RUSTUP_TOOLCHAIN: "1.100.1"
 
@@ -97,7 +98,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev
+            mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev dbus-daemon gnome-keyring libglib2.0-bin
+      - run: scripts/test-keyring.sh
       - uses: actions/cache@v5
         with:
           path: ~/search-model

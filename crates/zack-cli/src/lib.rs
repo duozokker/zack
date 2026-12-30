@@ -103,6 +103,8 @@ pub enum Command {
         /// Server to use. Default: the one this computer is connected to.
         #[arg(long)]
         url: Option<String>,
+        #[arg(long, value_parser = ["file"], help = zack_i18n::t!("credentials.allow_file"))]
+        store: Option<String>,
         /// Sign in with another account.
         #[arg(long)]
         switch: bool,
@@ -751,6 +753,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
             login::run(Store::from_env()?, profile.as_deref(), url, token_stdin).await?;
         }
         Command::Connect {
+            store: storage,
             url,
             switch,
             json,
@@ -760,7 +763,8 @@ pub async fn run(cli: Cli) -> Result<u8> {
             no_t3,
         } => {
             let homes = adapters::Homes::from_env()?;
-            let store = Store::from_env_for_setup(&homes.home)?;
+            let mut store = Store::from_env_for_setup(&homes.home)?;
+            store.file_store |= storage.is_some();
             let options = connect::Options {
                 url,
                 mode: if switch {
@@ -787,6 +791,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
         Command::Doctor => {
             let homes = adapters::Homes::from_env()?;
             let store = Store::from_env_for_setup(&homes.home)?;
+            store.show_stores()?;
             let id = store.select(profile.as_deref())?;
             let home = homes.home.clone();
             let options = connect::Options {

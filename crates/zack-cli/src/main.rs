@@ -11,6 +11,7 @@ fn main() -> ExitCode {
     done.ok().and_then(Result::ok).unwrap_or(ExitCode::FAILURE)
 }
 fn work() -> ExitCode {
+    zack_i18n::follow(zack_i18n::Choice::System);
     #[cfg(windows)]
     {
         let help = || drop(<zack_cli::Cli as clap::CommandFactory>::command().print_help());

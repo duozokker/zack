@@ -95,6 +95,7 @@ async fn verify(origin: String, token: Secret) -> Result<Profile> {
         replica_seq: Seq::ZERO,
         briefing_seq: Seq::ZERO,
         signal_seq: Seq::ZERO,
+        credential_store: None,
         refresh_unknown_since: None,
     })
 }
@@ -198,16 +199,16 @@ pub async fn run(
 /// sign-in, even for the same actor, must stay in its own profile.
 async fn save(store: &Store, new: &mut Profile) -> Result<String> {
     let same = |p: &Profile| {
-        p.api_token()
+        p.proof_public_key_b64.is_empty()
             && p.origin == new.origin
             && p.connection_id == new.connection_id
             && p.workspace_id == new.workspace_id
             && p.actor_id == new.actor_id
     };
     for id in store.list()? {
-        if same(&store.load(&id)?) {
+        if store.token_at(&id, &new.origin)? && same(&store.load_for_setup(&id)?) {
             let lock = store.lock(&id).await?;
-            let mut profile = lock.load()?;
+            let mut profile = lock.load_for_setup()?;
             if !same(&profile) {
                 return Err(Error::Replaced);
             }

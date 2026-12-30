@@ -165,7 +165,7 @@ class Lab:
     def cli_env(self, who):
         home = self.dir / f"home-{who}"
         return {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(home),
-                "ZACK_HOME": str(home / ".config/zack")}
+                "ZACK_HOME": str(home / ".config/zack"), "ZACK_CREDENTIAL_STORE": "file"}
 
     def cli(self, who, *args, stdin=""):
         began = time.monotonic()

@@ -583,6 +583,11 @@ pub async fn start_detached(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    // Only the listener needs our Secret Service bus. Keep it out of agent environments.
+    #[cfg(target_os = "linux")]
+    if let Some(bus) = std::env::var_os("DBUS_SESSION_BUS_ADDRESS") {
+        command.env("DBUS_SESSION_BUS_ADDRESS", bus);
+    }
     if asked.is_some() && os::is_bound() {
         command.env(TEMPORARY, "1");
     }

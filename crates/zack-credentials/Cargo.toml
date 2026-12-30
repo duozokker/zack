@@ -1,0 +1,21 @@
+[package]
+name = "zack-credentials"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+zack-i18n.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+async-io = "2"
+futures-lite = "2"
+secret-service = { version = "5.1", features = ["rt-async-io-crypto-rust"] }
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+keyring = { version = "3.6", features = ["apple-native", "windows-native"] }

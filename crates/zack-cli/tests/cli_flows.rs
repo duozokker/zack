@@ -4,6 +4,9 @@
 #[cfg(unix)]
 #[path = "common/handover.rs"]
 mod handover;
+#[cfg(target_os = "linux")]
+#[path = "common/keyring.rs"]
+mod keyring;
 #[cfg(unix)]
 #[path = "common/script.rs"]
 mod script;
@@ -324,7 +327,8 @@ struct Bench {
 impl Bench {
     fn new() -> Self {
         let home = Temp::new();
-        let store = Store::open(home.0.join("z")).unwrap();
+        let mut store = Store::open(home.0.join("z")).unwrap();
+        store.file_store = true;
         Self {
             home,
             store,
@@ -352,6 +356,7 @@ impl Bench {
                 replica_seq: Seq::ZERO,
                 briefing_seq: Seq::ZERO,
                 signal_seq: Seq::ZERO,
+                credential_store: Some(zack_credentials::Storage::File),
                 refresh_unknown_since: None,
             })
             .unwrap();
@@ -394,6 +399,9 @@ impl Bench {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        if self.store.file_store {
+            command.env("ZACK_CREDENTIAL_STORE", "file");
+        }
         system::prepare(&mut command);
         command
     }
@@ -1036,6 +1044,10 @@ async fn concurrent_refreshes_rotate_once() {
     let bench = Bench::new();
     let mock = bench.mock(rotating()).await;
     bench.sign_in(&mock.origin, 30);
+    check_rotation(&bench, &mock).await;
+}
+
+async fn check_rotation(bench: &Bench, mock: &Mock) {
     // Independent clients stand in for the daemon and MCP, real processes for the CLI.
     let mut tasks = tokio::task::JoinSet::new();
     for _ in 0..12 {
@@ -4728,6 +4740,7 @@ async fn connect_ends_the_runner_of_version_one_and_keeps_its_files() {
         let mut command = bench.command(args);
         command
             .env_clear()
+            .env("ZACK_CREDENTIAL_STORE", "file")
             .env("HOME", &home.0)
             .env("ZACK_HOME", root)
             .env("XDG_RUNTIME_DIR", home.0.join("run"))

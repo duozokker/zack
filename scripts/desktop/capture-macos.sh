@@ -202,7 +202,7 @@ open "$link"
 check "a zack://connect link fills in the address, and the screen names the host" soon 20 says "Sign in only if $origin is"
 shot link-connect; quit
 home dark steel 160 110 1200 760
-open -n -a "$app" --env HOME="$home" --stdout "$work/app.out" --stderr "$work/app.err" "$link"
+open -n -a "$app" --env HOME="$home" --env ZACK_CREDENTIAL_STORE=file --stdout "$work/app.out" --stderr "$work/app.err" "$link"
 check "the same link starts Zack" soon 40 says "Sign in only if $origin is"
 sleep 2; shot link-connect-start
 check "and nobody signs in before the button is pressed" says "Sign in only if $origin is"

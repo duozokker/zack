@@ -314,7 +314,7 @@ def start():
     MODEL = "http://127.0.0.1:" + until("the model", lambda: port.read_text().strip())
     server = Server()
     {"claude": claude_files, "codex": codex_files, "opencode": opencode_files}[CLIENT]()
-    done = run(str(ZACK), "connect", "--url", server.origin, "--label", "test", "--no-daemon")
+    done = run(str(ZACK), "connect", "--store", "file", "--url", server.origin, "--label", "test", "--no-daemon")
     print(done.stdout + done.stderr, flush=True)
     if done.returncode:
         raise Wrong(f"zack connect ended with {done.returncode}")

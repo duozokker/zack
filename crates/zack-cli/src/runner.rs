@@ -357,8 +357,7 @@ impl Runner {
             return self.off().await.map(|()| Duration::ZERO);
         }
         if let Some(run) = run.iter().find(|run| !self.mine(run)) {
-            let theirs = self.client.store().load(&run.profile);
-            if theirs.is_ok_and(|p| p.signed_in()) {
+            if self.client.store().may_be_signed_in(&run.profile) {
                 return Ok(IDLE);
             }
             // Nobody comes back for it. What rests here is another one.
@@ -1480,7 +1479,7 @@ impl Runner {
             let theirs = || {
                 let dir = store.profile_dir(id).ok()?.child("runner").ok()?;
                 let consent: Option<Consent> = load(&dir, CONSENT).ok()?;
-                consent.filter(|_| store.load(id).is_ok_and(|p| p.signed_in()))
+                consent.filter(|_| store.may_be_signed_in(id))
             };
             let theirs = theirs().unwrap_or_default();
             let mut same = false;
@@ -1504,11 +1503,15 @@ impl Runner {
             left += &format!("\nThe server of {id} does not know it yet: {e}");
         };
         for id in store.list()? {
+            // The local stop must reach a listener even while its keyring is locked.
+            if let Ok(dir) = store
+                .profile_dir(&id)
+                .and_then(|dir| dir.private_child("runner"))
+            {
+                own::write(&dir, STOP, b"")?;
+            }
             match Client::open(store.clone(), &id).and_then(Self::open) {
-                Ok(runner) => {
-                    own::write(&runner.dir, STOP, b"")?;
-                    all.push(runner);
-                }
+                Ok(runner) => all.push(runner),
                 Err(e) => not(&id, e),
             }
         }
@@ -1593,6 +1596,7 @@ mod tests {
                 replica_seq: Seq::ZERO,
                 briefing_seq: Seq::ZERO,
                 signal_seq: Seq::ZERO,
+                credential_store: Some(zack_credentials::Storage::File),
                 refresh_unknown_since: None,
             };
             store.save(&profile).unwrap();
@@ -1656,6 +1660,22 @@ mod tests {
         store.save(&gone).unwrap();
         assert_eq!(two.round(true).await.unwrap(), Duration::ZERO);
         assert!(two.at_work().unwrap().is_none());
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_keyring_entry_does_not_free_the_runner_or_prevent_a_stop() {
+        let (home, store, [one, two]) = computer();
+        one.save(&at_work(PROFILES[0])).unwrap();
+        let dir = store.profile_dir(PROFILES[0]).unwrap();
+        // A mismatched reference fails before reaching any real keyring.
+        let mut profile = json!(one.client.profile());
+        profile["credential_store"] = json!({"keyring":"wrong"});
+        own::write(&dir, "profile.json", profile.to_string().as_bytes()).unwrap();
+        assert_eq!(two.round(true).await.unwrap(), IDLE);
+        assert!(two.only_here(Path::new("/work")).await.is_err());
+        Runner::stop(&store).await.unwrap();
+        assert!(one.stopped() && two.stopped());
         std::fs::remove_dir_all(home).unwrap();
     }
 

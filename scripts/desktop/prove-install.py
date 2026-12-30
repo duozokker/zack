@@ -335,7 +335,7 @@ def person(**more):
     path = "/usr/bin:/bin:/usr/sbin:/sbin" if MAC else os.environ["PATH"]
     path = [p for p in path.split(":") if pathlib.Path(p) != HOME / ".local/bin"]
     names = ("HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR",
-             "DBUS_SESSION_BUS_ADDRESS")
+             "DBUS_SESSION_BUS_ADDRESS", "ZACK_CREDENTIAL_STORE")
     return {**{n: os.environ[n] for n in names if n in os.environ}, "PATH": ":".join(path), **more}
 
 
@@ -399,6 +399,10 @@ def over_ssh(site, work, cli):
     status, text, asked = attended(site, work, command, env)
     check(status == 0 and asked and f"Connected to {site.origin}" in text,
           f"with the typed code the command ends signed in (status {status})")
+    if os.environ.get("ZACK_CREDENTIAL_STORE") == "file":
+        profiles = list((home / ".config/zack/profiles").glob("*/profile.json"))
+        check(len(profiles) == 1 and json.loads(profiles[0].read_text()).get("credential_store") == "file",
+              "the command remembers file storage over SSH without a desktop session")
 
 
 def handler():

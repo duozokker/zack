@@ -56,7 +56,7 @@ PY
 database
 gate "cargo fmt" cargo fmt --all --check
 gate "cargo clippy" cargo clippy --locked --workspace --all-targets -- -D warnings
-gate "cargo test" cargo test --locked --workspace --no-fail-fast
+gate "cargo test" env ZACK_CREDENTIAL_STORE=file cargo test --locked --workspace --no-fail-fast
 
 echo
 printf '%s\n' "${results[@]}"
