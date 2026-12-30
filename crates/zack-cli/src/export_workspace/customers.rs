@@ -150,6 +150,20 @@ fn own_value(field: &Field, value: &FieldValue, book: &Book) -> String {
     }
 }
 
+/// Where to look up a fact's source by its Record ID, if this export contains it.
+pub(super) fn table_of(data: &Data, kind: &str, id: Id) -> Option<&'static str> {
+    if !data.kinds.get(kind)?.rows.contains_key(&id) {
+        return None;
+    }
+    match kind {
+        "contact" => Some("customers/contacts.csv"),
+        "company" => Some("customers/companies.csv"),
+        "deal" => Some("customers/deals.csv"),
+        "contact_note" => Some("customers/activities.csv"),
+        _ => None,
+    }
+}
+
 /// Writes `customers/` and says what is in it. Nothing if there is nobody.
 pub(super) fn folder(book: &Book, data: &Data, root: &Dir) -> Result<Option<String>> {
     let companies: Vec<Company> = data

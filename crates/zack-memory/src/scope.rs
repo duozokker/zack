@@ -44,13 +44,6 @@ impl Viewer {
             epoch,
         })
     }
-    /// A private grant lets an agent read. Changing private knowledge stays with its owner.
-    pub fn may_change(&self, private: bool) -> Result<(), ErrorCode> {
-        if private && self.actor != self.reader {
-            return Err(ErrorCode::Forbidden);
-        }
-        Ok(())
-    }
 }
 
 /// Whether somebody takes part in the request `$r`: they asked, were asked or picked it up, or it is

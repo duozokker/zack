@@ -732,6 +732,7 @@ impl Book {
             Some(minute(&page.updated_at)),
             Some(self.person(page.author)),
             (page.scope == Scope::Private).then(|| "private".into()),
+            page.review.as_ref().map(|r| self.review(r)),
         ];
         let foot: Vec<String> = foot.into_iter().flatten().collect();
         let body = self.markdown(from, &page.markdown);
@@ -744,12 +745,31 @@ impl Book {
             }
             let (at, by) = (minute(&version.at), self.person(version.author));
             text.push_str(&format!("\n### {at} · {by} · {}\n", plain(&version.title)));
+            if version.rev != page.rev
+                && let Some(review) = &version.review
+            {
+                text.push_str(&format!("\n{}\n", self.review(review)));
+            }
             text.extend(version.evidence.as_ref().map(|p| self.evidence(from, p)));
             if version.rev != page.rev {
                 text.push_str(&format!("\n{}\n", self.markdown(from, &version.markdown)));
             }
         }
         Ok(text)
+    }
+
+    fn review(&self, review: &zack_proto::PageReview) -> String {
+        let mut state = match (review.checked_at, review.checked_by) {
+            (Some(at), Some(by)) => format!("Last checked {} by {}", minute(&at), self.person(by)),
+            _ => "Not checked".to_owned(),
+        };
+        if review.fixed {
+            state.push_str(" · Fixed");
+        }
+        if review.due {
+            state.push_str(" · Due for review");
+        }
+        state
     }
 
     fn project(&self, data: &Data, id: Id, from: &str) -> Result<String> {
@@ -797,8 +817,24 @@ impl Book {
                 for line in self.markdown(from, &fact.text).lines() {
                     text.push_str(&format!("\n  {line}"));
                 }
-                let source = self.source(from, &fact.source_ref);
+                let reference = fact.source_ref.to_string();
+                let source = match (&fact.source, self.refs.get(&reference)) {
+                    (Some(label), Some((_, place))) => link(&plain(label), from, place),
+                    (Some(label), None) => {
+                        let mut name = plain(label);
+                        if let zack_proto::Ref::Object { kind, id } = &fact.source_ref
+                            && let Some(path) = customers::table_of(data, kind, *id)
+                        {
+                            name = link(&name, from, path);
+                        }
+                        format!("{name} ({})", plain(&reference))
+                    }
+                    (None, _) => self.source(from, &reference),
+                };
                 text.push_str(&format!("\n  Source: {source}\n"));
+                if let Some(quote) = &fact.quote {
+                    text.push_str(&format!("  Quote: \"{}\"\n", plain(quote)));
+                }
             }
         }
         Ok(text)

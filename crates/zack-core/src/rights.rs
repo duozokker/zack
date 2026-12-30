@@ -23,6 +23,15 @@ pub const ACT: &[&str] = &["commit"];
 /// Finishing what is assigned to it. `complete` is the narrower word, so it decides if both are set.
 pub const FINISH: &[&str] = &["complete", "commit"];
 
+/// An explicit grant for just this connection. A new installation starts without it.
+pub fn pages(connection: Id) -> String {
+    format!("pages:{connection}")
+}
+
+pub(crate) fn writes_pages(viewer: &Viewer) -> bool {
+    viewer.allowed(ACT) && viewer.granted(&pages(viewer.connection))
+}
+
 /// The first of these words that a policy sets decides, and anything but `true` restricts.
 pub fn allows(policy: &serde_json::Value, words: &[&str]) -> bool {
     words

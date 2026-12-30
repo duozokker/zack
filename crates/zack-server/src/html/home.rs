@@ -870,6 +870,7 @@ pub(super) async fn issues(
 pub(super) async fn pages(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
+    show: &str,
     from: i64,
 ) -> Result<String, ErrorCode> {
     // A shared name wins over a private one, so a private page behind it needs its id.
@@ -878,6 +879,7 @@ pub(super) async fn pages(
                 CASE WHEN p.scope='private' AND EXISTS(SELECT FROM page_aliases a WHERE a.workspace_id=$1
                   AND a.slug=p.slug AND a.scope='workspace' AND a.page_id<>p.id) THEN p.id::text ELSE p.slug END AS name
          FROM pages p WHERE p.workspace_id=$1 AND p.archived_at IS NULL AND {open}
+           AND (NOT $7 OR p.review->>'due'='true')
          ORDER BY p.updated_at DESC,p.id LIMIT $5 OFFSET $6",
         open = open_sql("'page'", "p.id")
     ))
@@ -887,10 +889,11 @@ pub(super) async fn pages(
     .bind(viewer.delegated)
     .bind(ROWS)
     .bind(from)
+    .bind(show == "review")
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
-    Ok(paged(&rows, "wiki", from, |row| Item {
+    Ok(paged(&rows, show, from, |row| Item {
         href: Some(format!("/wiki/{}", row.get::<&str, _>("name"))),
         title: row.get("title"),
         detail: row.get("slug"),
@@ -932,10 +935,34 @@ pub(super) async fn wiki_post(
     Path(slug): Path<String>,
     request: Request,
 ) -> Response {
-    match wiki_path(&slug) {
-        Some(path) => enter(&app, &path, request).await,
-        None => missing(),
-    }
+    let run = async {
+        let path = wiki_path(&slug).ok_or(ErrorCode::NotFound)?;
+        let (parts, form) = submitted(&app, request).await?;
+        let Some(caller) = person(&app, &parts).await? else {
+            return Ok(front(&path).post(&app, &parts, &form).await);
+        };
+        if matches!(form.action.as_str(), "" | "email" | "verify") {
+            return Ok(redirect(&path));
+        }
+        if form.by != caller.principal.actor.to_string()
+            || !csrf_valid(&app, &holder(&caller), &path, &form.csrf)
+        {
+            return Err(ErrorCode::Forbidden);
+        }
+        let input = zack_proto::PageReviewInput {
+            id: slug.parse().map_err(|_| ErrorCode::NotFound)?,
+            expected: form.rev.ok_or(ErrorCode::InvalidInput)?,
+            action: zack_core::access::unwire(&form.action).map_err(|_| ErrorCode::InvalidInput)?,
+        };
+        match phone::write(&app, &caller, &form, Input::PageReview(Box::new(input))).await {
+            Ok(_) => Ok(redirect(&path)),
+            Err(ErrorCode::StaleRevision) => {
+                Ok(notice(409, t!("wiki.changed"), t!("wiki.read_again")))
+            }
+            Err(code) => Err(code),
+        }
+    };
+    run.await.unwrap_or_else(unread)
 }
 
 pub(super) async fn issue(
@@ -1253,66 +1280,8 @@ pub(super) async fn issue_page(
     ))
 }
 
-/// Core reads the page and its facts. A fact also needs access to all it was taken from.
-async fn wiki_page(
-    app: &App,
-    caller: &Caller,
-    slug: String,
-    full: bool,
-) -> Result<Response, ErrorCode> {
-    let room = |short| if full { WHOLE } else { short };
-    let input = PageGetInput {
-        r#ref: Ref::Wiki(slug),
-        version: None,
-    };
-    let page = fetch(app, caller, Input::PageGet(Box::new(input))).await?;
-    let page: Page = serde_json::from_value(page).map_err(|_| ErrorCode::Unavailable)?;
-    let input = FactListInput {
-        page: page.id,
-        as_of: None,
-        history: None,
-        limit: Some(50),
-        cursor: None,
-    };
-    let known = fetch(app, caller, Input::FactList(Box::new(input))).await?;
-    let known: List<Fact> = serde_json::from_value(known).map_err(|_| ErrorCode::Unavailable)?;
-
-    let mut text = Bounded::new(room(18_000));
-    markdown(&page.markdown, &mut text);
-    let mut main = format!(
-        "<article class=\"card\"><div class=\"top\"><code>{}</code><span>{w0}</span></div><h1>{}</h1>{}{}</article>",
-        cut(&page.slug, 120),
-        cut(&page.title, 180),
-        text.html,
-        if text.full { part(full) } else { String::new() },
-        w0 = t!("home.updated", updated_at = day(page.updated_at))
-    );
-    let mut facts = Bounded::new(room(10_000));
-    for fact in known.items.iter().filter(|f| f.valid_until.is_none()) {
-        let kind = serde_json::to_value(fact.kind).map_err(|_| ErrorCode::Unavailable)?;
-        facts.push(&format!(
-            "<li><div><span>{}<small>{w0}</small></span><span class=\"chip\">{}</span></div></li>",
-            cut(&fact.text, 800),
-            words(kind.as_str().unwrap_or_default()),
-            w0 = t!("home.since", valid_from = day(fact.valid_from))
-        ));
-    }
-    if !facts.html.is_empty() {
-        let more = if facts.full || known.cursor.is_some() {
-            part(full)
-        } else {
-            String::new()
-        };
-        let _ = write!(
-            main,
-            "<section class=\"card\"><h2>{w0}</h2><ul class=\"rows\">{}</ul>{more}</section>",
-            facts.html,
-            w0 = t!("home.known_facts")
-        );
-    }
-    let extra = if full { 2 * WHOLE } else { 0 };
-    Ok(phone::shell(200, &page.title, "", extra, &main))
-}
+mod wiki;
+use wiki::wiki_page;
 
 #[cfg(test)]
 mod tests {

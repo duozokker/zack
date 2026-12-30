@@ -589,6 +589,8 @@ fn operations(w: &World) -> Vec<Row> {
             json!({"ref":"wiki:hers"}),
             "404 200 404 404 401",
         ),
+        ("page.list", "", json!({}), "200 200 200 200 401"),
+        ("page.due", "", json!({}), "200 200 200 200 401"),
         (
             "page.history",
             "hers",
@@ -758,6 +760,12 @@ fn operations(w: &World) -> Vec<Row> {
             "hers",
             json!({"id":"NEW","issue":id("issue"),"body":"x"}),
             "404 200 404 404 401",
+        ),
+        (
+            "page.review",
+            "hers",
+            json!({"id":id("page"),"expected":rev("pages","page"),"action":"check"}),
+            "404 200 404 403 401",
         ),
         (
             "page.save",
@@ -1168,7 +1176,7 @@ GET /agents/browser/{id} hers: 404 404 404 404 404
 GET /help/{id} hers: 404 404 404 200 200
 GET /approve/{id} her draft: 404 200 404 200 200
 POST /issues/{id} hers: 404 303 404 403 403
-POST /wiki/{*slug} hers: 303 303 303 403 403
+POST /wiki/{*slug} hers: 404 303 404 403 403
 POST /approve/{id} hers: 404 303 404 403 403
 POST /runner her computer: 404 303 404 403 403
 POST /agents her agent: 404 303 404 403 403
@@ -1709,8 +1717,8 @@ fn ways(w: &World) -> Vec<Way> {
         (
             "/wiki/{*slug}",
             "hers",
-            at("/wiki/hers"),
-            at("action=save&text=x"),
+            format!("/wiki/{}", id("page")),
+            at("action=check&rev=1&by=ACTOR"),
         ),
         (
             "/approve/{id}",
@@ -1969,6 +1977,7 @@ impl World {
                 .header("sec-fetch-site", "same-origin")
                 .header(header::ACCEPT, "text/html");
             if let Some(side) = self.side(who) {
+                body = body.replace("by=ACTOR", &format!("by={}", side.id));
                 request = request.header(header::COOKIE, &side.cookie);
             }
         } else if let Some(device) = self.device(who) {

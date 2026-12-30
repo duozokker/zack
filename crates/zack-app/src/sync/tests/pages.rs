@@ -3,6 +3,15 @@ use super::*;
 use crate::document::edit::{Caret, Spot};
 use crate::state::wiki::Do;
 
+#[test]
+fn a_page_names_its_agent_as_the_editor() {
+    let db = project(rows(), today(), None);
+    let page = db.page("payments").unwrap();
+    assert!(page.editor.starts_with("codex-hetzner (agent), "));
+    assert_eq!(db.page_author(U1), "Leo");
+    assert_eq!(db.page_author("leo"), "Someone");
+}
+
 /// Types at the start of the page, a moment before the window would save it.
 fn type_words(ui: &mut Window, text: &str) {
     ui.update(|s, tx| {
@@ -1093,4 +1102,105 @@ fn a_page_that_was_moved_stays_where_it_was_put() {
     s.undo(true);
     let p = s.db.page_by(P1).unwrap();
     assert_eq!((&*p.id, p.parent.as_deref()), ("gone/c3", Some("a1")));
+}
+
+#[test]
+fn a_released_server_gets_page_edits_without_a_review_in_the_way() {
+    let (fake, device, mut ui) = released_window();
+    ui.update(|s, tx| s.run(Act::OpenPage("payments".into()), tx));
+    let shown = words(&mut ui);
+    let page = ui
+        .state
+        .db
+        .page("payments")
+        .unwrap()
+        .remote
+        .clone()
+        .unwrap();
+    let review = Act::Wiki(Do::Review(page, zack_proto::PageAction::Check));
+    ui.update(|s, tx| s.run(review, tx));
+    type_words(&mut ui, "Typed ");
+    ui.update(|s, _| s.wiki_save());
+    wait(&mut ui, "the page write", |_| {
+        let f = fake.lock().unwrap();
+        f.seen.iter().any(|s| s.line.contains("/op/page."))
+    });
+    let sent = asked(&fake, "old-token");
+    assert!(!sent.iter().any(|l| l.ends_with("page.review")), "{sent:?}");
+    assert!(sent.iter().any(|l| l.ends_with("page.save")), "{sent:?}");
+    wait(&mut ui, "no waiting edits", |_| kept(&device) == (0, 0));
+    for label in [t!("wiki.check"), t!("wiki.request_review"), t!("wiki.fix")] {
+        assert!(!shown.iter().any(|word| word == label));
+    }
+
+    // The same window learns when the server is updated.
+    {
+        let mut f = fake.lock().unwrap();
+        f.released = false;
+        f.title = "Updated".into();
+        f.rev += 1;
+    }
+    round_now(&mut ui);
+    wait(&mut ui, "server update", |s| {
+        s.db.issue("Z-42").is_some_and(|i| i.title == "Updated") && s.queued == 0
+    });
+    assert!(words(&mut ui).iter().any(|w| w == t!("wiki.check")));
+}
+
+#[test]
+fn a_released_cache_loads_existing_checks_and_citations_once() {
+    let (origin, fake) = serve();
+    let mut all = rows();
+    let page = all.iter_mut().find(|r| r.id == G1).unwrap();
+    page.data["review"] = json!({"due":true, "fixed":true});
+    all.push(row(
+        "fact",
+        S9,
+        "1",
+        json!({"id":S9,"rev":"1","page":G1,"kind":"decision","text":"Start here",
+            "source_ref":format!("page:{G1}"),"source":"Guide","quote":"Intro",
+            "author":U1,"valid_from":AT}),
+    ));
+    fake.lock().unwrap().pages = vec![(200, super::part(&all, None))];
+    let device = Device::new(&origin);
+    // As 1.0.1 left it: all the same kinds, without the fields it never received.
+    let path = device.0.join("replica.sqlite3");
+    let mut cache = Store::open(Some(&path)).unwrap();
+    assert!(cache.bind(&device.login().identity()).unwrap());
+    cache.replace(store::MAIN, &all, "7", "1").unwrap();
+    cache.prove(&device.login().installation()).unwrap();
+    drop(cache);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute(
+        "UPDATE checkpoint SET kinds=?1",
+        [zack_proto::REPLICA_KINDS],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE replica SET json=json_remove(json,'$.review','$.source','$.quote')
+         WHERE kind IN ('page','fact')",
+        [],
+    )
+    .unwrap();
+    drop(db);
+
+    for since in ["since=0&", "since=7&"] {
+        fake.lock().unwrap().seen.clear();
+        let mut ui = window(&device);
+        wait(&mut ui, "first pull", |_| {
+            asked(&fake, "old-token").iter().any(|l| l.contains(SYNC))
+        });
+        let lines = asked(&fake, "old-token");
+        let pull = lines.iter().find(|l| l.contains(SYNC)).unwrap();
+        assert!(pull.contains(since), "{pull}");
+        wait(&mut ui, "the refreshed page", |s| {
+            s.db.page("payments").is_some_and(|p| p.review.is_some())
+        });
+        let page = ui.state.db.page("payments").unwrap();
+        assert!(page.review.as_ref().is_some_and(|r| r.due && r.fixed));
+        assert_eq!(page.facts[0].source, "Guide");
+        assert_eq!(page.facts[0].quote.as_deref(), Some("Intro"));
+        fake.lock().unwrap().pages.clear();
+        fake.lock().unwrap().rev = 7;
+    }
 }

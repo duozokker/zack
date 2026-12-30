@@ -40,7 +40,7 @@ pub fn keep_rules(data: &mut serde_json::Value, rules: &str) {
 }
 
 /// What an agent has to send with a page, in `ops` and in the refusal.
-pub const PAGE_PROOF: &str = "An agent sends evidence: a note and as source_ref an issue, comment, page, fact, project or contact it can read. A request is no source. A quote is word for word from the source.";
+pub const PAGE_PROOF: &str = "An agent sends evidence for a suggestion. Optional on a direct save. Evidence is a note and as source_ref an issue, comment, page, fact, project or contact it can read. A request is no source. A quote is word for word from the source.";
 
 /// The answer to a tool of an earlier version.
 pub const OLD_TOOL: &str = "Zack has two tools now: zack_read and zack_write. Start a new session.";

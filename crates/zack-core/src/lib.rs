@@ -263,7 +263,7 @@ impl Core {
                 crm,
             };
             let mut output = self
-                .route(&mut tx, call, envelope.input, question.as_ref(), crm)
+                .route(&mut tx, call, envelope.input, question.as_ref(), false)
                 .await?;
             if !crm {
                 sync::legacy(&mut tx, p.workspace, op, &mut output).await?;
@@ -378,7 +378,15 @@ impl Core {
         let start = sync::progress(tx, p.workspace).await?;
         let seen = sync::before(tx, p, &input).await?;
         // On the heap: it is as large as the largest operation, and this one is part of others.
-        let output = match Box::pin(self.route(tx, call, input, None, true)).await {
+        let output = match Box::pin(self.route(
+            tx,
+            call,
+            input,
+            None,
+            rights::writes_pages(&viewer),
+        ))
+        .await
+        {
             // The first one reserved the id of this new record. That it exists is the answer.
             Err(ErrorCode::StaleRevision) if creates && twin.is_some() => {
                 return Err(ErrorCode::InvalidTransition);
@@ -429,7 +437,7 @@ impl Core {
         call: Call<'_>,
         input: Input,
         question: Option<&zack_memory::meaning::Question>,
-        crm: bool,
+        writes_pages: bool,
     ) -> Result<Output, ErrorCode> {
         let auth = call.auth;
         let root = || self.root.as_ref().ok_or(ErrorCode::Unavailable);
@@ -450,7 +458,7 @@ impl Core {
                 serde_json::to_value(sync::ops(auth, &v, zack_proto::WebAccess::None, &off)?)
             }
             Input::Search(v) => serde_json::to_value(
-                zack_memory::search::search_for(tx, auth, *v, question, crm).await?,
+                zack_memory::search::search_for(tx, auth, *v, question, call.crm).await?,
             ),
             Input::Directory(v) => serde_json::to_value(auth::directory(tx, call, *v).await?),
             Input::SessionBeat(v) => serde_json::to_value(auth::session_beat(tx, call, *v).await?),
@@ -470,7 +478,7 @@ impl Core {
             Input::LabelSave(v) => serde_json::to_value(projects::label_save(tx, call, *v).await?),
             Input::ViewSave(v) => serde_json::to_value(projects::view_save(tx, call, *v).await?),
             Input::ContactList(v) => {
-                serde_json::to_value(contacts::contact_list(tx, call, *v, crm).await?)
+                serde_json::to_value(contacts::contact_list(tx, call, *v, call.crm).await?)
             }
             Input::ContactSave(v) => {
                 serde_json::to_value(contacts::contact_save(tx, call, *v).await?)
@@ -520,8 +528,15 @@ impl Core {
                 serde_json::to_value(issues::proposal_resolve(tx, call, *v).await?)
             }
             Input::PageGet(v) => serde_json::to_value(zack_memory::pages::get(tx, auth, *v).await?),
-            Input::PageSave(v) => {
-                serde_json::to_value(zack_memory::pages::save(tx, auth, *v).await?)
+            Input::PageSave(v) => serde_json::to_value(
+                zack_memory::pages::save_with_grant(tx, auth, *v, writes_pages).await?,
+            ),
+            Input::PageReview(v) => {
+                serde_json::to_value(zack_memory::pages::review(tx, auth, *v).await?)
+            }
+            Input::PageDue(v) => serde_json::to_value(zack_memory::pages::due(tx, auth, *v).await?),
+            Input::PageList(v) => {
+                serde_json::to_value(zack_memory::pages::list(tx, auth, *v).await?)
             }
             Input::PageHistory(v) => {
                 serde_json::to_value(zack_memory::pages::history(tx, auth, *v).await?)
@@ -529,9 +544,9 @@ impl Core {
             Input::FactList(v) => {
                 serde_json::to_value(zack_memory::facts::list(tx, auth, *v).await?)
             }
-            Input::FactRecord(v) => {
-                serde_json::to_value(zack_memory::facts::record(tx, auth, *v).await?)
-            }
+            Input::FactRecord(v) => serde_json::to_value(
+                zack_memory::facts::record_with_grant(tx, auth, *v, writes_pages).await?,
+            ),
             Input::FeedbackSend(v) => {
                 serde_json::to_value(requests::feedback::send(tx, call, *v).await?)
             }

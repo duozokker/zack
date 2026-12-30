@@ -98,6 +98,8 @@ async fn what_is_off_answers_nobody_and_is_kept() {
     let note = json!({"id": Id::new_v4(), "expected": "0", "contact": contact, "text": "Called"});
     let closed = [
         ("Wiki", "page.get", get.clone()),
+        ("Wiki", "page.list", json!({})),
+        ("Wiki", "page.due", json!({})),
         ("Wiki", "page.save", more),
         ("Wiki", "fact.list", json!({"page": page})),
         ("Contacts", "contact.list", json!({})),

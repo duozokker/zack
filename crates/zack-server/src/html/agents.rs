@@ -8,9 +8,15 @@ const PATH: &str = "/agents";
 
 pub(super) async fn show(State(app): AppRef, request: Request) -> Response {
     let (parts, _) = request.into_parts();
+    let start = parts
+        .uri
+        .query()
+        .and_then(|q| q.strip_prefix("start="))
+        .and_then(|n| n.parse::<u32>().ok())
+        .unwrap_or_default();
     let run = async {
         match person(&app, &parts).await? {
-            Some(caller) => list(&app, &caller, 200, None).await,
+            Some(caller) => list(&app, &caller, start, 200, None).await,
             None => Ok(home::front(PATH).show(&app, &parts, 200, None)),
         }
     };
@@ -20,25 +26,30 @@ pub(super) async fn show(State(app): AppRef, request: Request) -> Response {
 async fn list(
     app: &App,
     caller: &Caller,
+    start: u32,
     status: u16,
     message: Option<&str>,
 ) -> Result<Response, ErrorCode> {
     let p = caller.principal;
     let mut tx = app.scoped(p.workspace, p.actor).await?;
     let agents = sqlx::query(
-        "SELECT id,name,policy FROM actors
-         WHERE workspace_id=$1 AND owner_id=$2 AND kind='agent' AND enabled AND archived_at IS NULL
-         ORDER BY name,id LIMIT 101",
+        "SELECT a.id,a.name,a.policy,c.id AS connection,c.device_label,c.host
+         FROM actors a LEFT JOIN connections c ON c.workspace_id=a.workspace_id AND c.actor_id=a.id
+             AND c.revoked_at IS NULL AND c.archived_at IS NULL
+         WHERE a.workspace_id=$1 AND a.owner_id=$2 AND a.kind='agent' AND a.enabled AND a.archived_at IS NULL
+         ORDER BY a.name,a.id,c.id LIMIT 101 OFFSET $3",
     )
     .bind(p.workspace)
     .bind(p.actor)
+    .bind(i64::from(start))
     .fetch_all(&mut *tx)
     .await
     .map_err(db)?;
     drop(tx);
     let token = csrf(app, &holder(caller), PATH);
     let browsers = browsers(app, caller, &token).await?;
-    let mut rows = String::new();
+    let mut rows = Bounded::new(CARD.saturating_sub(browsers.len() + 2500));
+    let mut shown = 0;
     for agent in agents.iter().take(100) {
         let policy = agent.get("policy");
         let (creates, finishes) = (
@@ -63,37 +74,56 @@ async fn list(
         if !(creates && finishes) {
             ways += &button("alone", t!("agents.allow_creating_and_finishing"));
         }
-        // One short form for each, so a hundred of them stay below the page limit.
-        let _ = write!(
-            rows,
-            "<li><form class=\"bar\" method=\"post\"><p><b>{}{}</b><small>{now}</small></p><input type=\"hidden\" name=\"csrf\" value=\"{token}\"><input type=\"hidden\" name=\"agent\" value=\"{}\">{ways}</form></li>",
+        let mut device = String::new();
+        if let Some(id) = agent.get::<Option<Id>, _>("connection") {
+            let name = agent.get::<&str, _>("device_label");
+            let host = agent.get::<Option<&str>, _>("host").unwrap_or_default();
+            device = format!(
+                "<small>{} {} · {}</small><input type=\"hidden\" name=\"connection\" value=\"{id}\">",
+                cut(name, 60),
+                cut(host, 60),
+                &id.to_string()[..8]
+            );
+            ways += &if policy[rights::pages(id)] == true {
+                button("suggest", t!("agents.review_pages"))
+            } else {
+                button("pages", t!("agents.allow_pages"))
+            };
+        }
+        if !rows.push(&format!(
+            "<li><form class=\"bar\" method=\"post\"><p><b>{}{}</b><small>{now}</small>{device}</p><input type=\"hidden\" name=\"csrf\" value=\"{token}\"><input type=\"hidden\" name=\"agent\" value=\"{}\">{ways}</form></li>",
             super::mark::one(policy["client"].as_str().unwrap_or(agent.get("name"))),
             cut(agent.get("name"), 80),
             agent.get::<Id, _>("id")
-        );
+        )) {
+            break;
+        }
+        shown += 1;
     }
-    let rows = if rows.is_empty() {
-        format!("<p>{w0}</p>", w0 = t!("agents.no_agent_is_connected_for"))
-    } else {
-        format!("<ul class=\"rows\">{rows}</ul>")
-    };
-    let more = if agents.len() > 100 {
-        &format!(
-            "<p class=\"fine\">{w0}</p>",
-            w0 = t!("agents.only_the_first_100_are")
+    let more = if rows.full || agents.len() > 100 {
+        let next = start.saturating_add(shown);
+        format!(
+            "<p class=\"more\"><a href=\"?start={next}\">{}</a></p>",
+            t!("agents.more")
         )
     } else {
-        ""
+        String::new()
+    };
+    let rows = if rows.html.is_empty() {
+        format!("<p>{}</p>", t!("agents.no_agent_is_connected_for"))
+    } else {
+        format!("<ul class=\"rows\">{}</ul>", rows.html)
     };
     let main = format!(
         "<div class=\"bar\"><p><a href=\"/\">{w0}</a></p></div>
-{browsers}<section class=\"card\">{}<h1>{w1}</h1>{rows}{more}<details><summary>{w4}</summary><p>{w2}</p><p>{w3}</p></details></section>",
+{browsers}<section class=\"card\">{}<h1>{w1}</h1>{rows}{more}<details><summary>{w4}</summary><p>{w2}</p><p>{w3}</p><p>{w5}</p></details></section>",
         note(message),
         w0 = t!("html.back_to_inbox"),
         w1 = t!("agents.your_agents"),
         w2 = t!("agents.an_allowed_agent_creates_issues"),
         w3 = t!("agents.if_you_require_your_approval"),
-        w4 = t!("calm.what_agents_may")
+        w4 = t!("calm.what_agents_may"),
+        w5 = t!("agents.page_grant")
     );
     Ok(layout(
         status,
@@ -187,7 +217,7 @@ pub(super) async fn save(State(app): AppRef, request: Request) -> Response {
         };
         if !csrf_valid(&app, &holder(&caller), PATH, &form.csrf) {
             let message = t!("html.this_page_was_open_too_2");
-            return list(&app, &caller, 403, Some(message)).await;
+            return list(&app, &caller, 0, 403, Some(message)).await;
         }
         if form.action == "stop" {
             let id = form.browser.ok_or(ErrorCode::InvalidInput)?;
@@ -206,9 +236,34 @@ pub(super) async fn save(State(app): AppRef, request: Request) -> Response {
         }
         let agent = form.agent.ok_or(ErrorCode::InvalidInput)?;
         // Working alone is the default, so allowing it clears what restricted it.
-        let (op, policy) = match form.action.as_str() {
-            "ask" => ("agent.restrict", serde_json::json!({ "commit": false })),
-            "alone" => ("agent.allow", serde_json::json!({})),
+        let issues = vec![String::from("commit"), String::from("complete")];
+        let (op, clear, policy, on) = match form.action.as_str() {
+            "ask" => (
+                "agent.restrict",
+                issues,
+                serde_json::json!({ "commit": false }),
+                None,
+            ),
+            "alone" => ("agent.allow", issues, serde_json::json!({}), None),
+            "pages" | "suggest" => {
+                let id = form.connection.ok_or(ErrorCode::InvalidInput)?;
+                let word = rights::pages(id);
+                if form.action == "pages" {
+                    (
+                        "agent.allow_pages",
+                        vec![],
+                        serde_json::json!({ (word): true }),
+                        Some(id),
+                    )
+                } else {
+                    (
+                        "agent.restrict_pages",
+                        vec![word],
+                        serde_json::json!({}),
+                        Some(id),
+                    )
+                }
+            }
             _ => return Err(ErrorCode::InvalidInput),
         };
         let p = caller.principal;
@@ -220,13 +275,17 @@ pub(super) async fn save(State(app): AppRef, request: Request) -> Response {
             .await
             .map_err(db)?;
         let changed = sqlx::query(
-            "UPDATE actors SET policy=policy-'commit'-'complete'||$4,rev=rev+1,updated_at=clock_timestamp()
-             WHERE workspace_id=$1 AND id=$2 AND owner_id=$3 AND kind='agent' AND enabled AND archived_at IS NULL",
+            "UPDATE actors SET policy=(policy-$5::text[])||$4,rev=rev+1,updated_at=clock_timestamp()
+             WHERE workspace_id=$1 AND id=$2 AND owner_id=$3 AND kind='agent' AND enabled AND archived_at IS NULL
+             AND ($6::uuid IS NULL OR EXISTS(SELECT FROM connections WHERE workspace_id=$1 AND actor_id=$2
+                  AND id=$6 AND revoked_at IS NULL AND archived_at IS NULL))",
         )
         .bind(p.workspace)
         .bind(agent)
         .bind(p.actor)
         .bind(policy)
+        .bind(clear)
+        .bind(on)
         .execute(&mut *tx)
         .await
         .map_err(db)?
@@ -246,7 +305,8 @@ pub(super) async fn save(State(app): AppRef, request: Request) -> Response {
             web.end_of(agent);
         }
         tracing::info!(target: "security", workspace = %p.workspace, actor = %p.actor, %agent, op, "agent rights");
-        Ok(redirect(PATH))
+        let here = parts.uri.path_and_query().map_or(PATH, |p| p.as_str());
+        Ok(redirect(here))
     };
     run.await.unwrap_or_else(failed)
 }

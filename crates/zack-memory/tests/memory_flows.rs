@@ -313,6 +313,8 @@ fn fact(page: Id, text: &str, from: Time) -> FactRecordInput {
         kind: FactKind::Fact,
         text: text.into(),
         source_ref: object("page", page),
+        source: None,
+        quote: None,
         valid_from: from,
         valid_until: None,
         supersedes: None,
@@ -734,6 +736,8 @@ async fn facts_disappear_with_their_private_source() {
     let source = w.page(w.ada, "source", "Source", "Beleg").await;
     let base = FactRecordInput {
         source_ref: wiki("source"),
+        source: Some("Field notes".into()),
+        quote: Some("Beleg".into()),
         ..fact(page.id, "Kolibri eins", at("2026-01-01"))
     };
     let base = write!(w, w.ada, facts::record, base).unwrap();
@@ -890,7 +894,15 @@ async fn superseding_splits_validity_and_time_travel_finds_both() {
     let w = World::new().await;
     let page = w.page(w.ada, "acme", "Acme", "").await;
     let (january, march) = (at("2026-01-01"), at("2026-03-01"));
-    let old = w.fact(page.id, "Vertrag kostet 100 Euro", january).await;
+    let mut first = fact(page.id, "Vertrag kostet 100 Euro", january);
+    first.source = Some("Contract".into());
+    first.quote = Some("Missing".into());
+    assert_eq!(
+        write!(w, w.ada, facts::record, first.clone()),
+        Err(ErrorCode::InvalidInput)
+    );
+    first.quote = Some("Acme".into());
+    let old = write!(w, w.ada, facts::record, first).unwrap();
     let next = FactRecordInput {
         kind: FactKind::Decision,
         supersedes: Some(versioned(&old)),
@@ -936,6 +948,9 @@ async fn superseding_splits_validity_and_time_travel_finds_both() {
         (Some(march), Some(new.id), 2)
     );
     assert_eq!(closed.text, old.text);
+    assert_eq!(closed.source.as_deref(), Some("Contract"));
+    assert_eq!(closed.quote.as_deref(), Some("Acme"));
+    assert_eq!(new.source.as_deref(), Some("Acme"));
 
     let mut paged = listing(page.id, None, true);
     paged.limit = Some(1);
@@ -1996,8 +2011,8 @@ async fn migration_holds_back_history_whose_audience_was_guessed() {
     .execute(&pool)
     .await
     .unwrap();
-    // Exercise today's writer on both sides of 0008. Install only its derived
-    // indexes here so the pre-0008 audience still comes from 0007.
+    // Today's reader also needs these indexes and nullable columns.
+    // The pre-0008 audience must still come from 0007.
     for file in [
         "0020_link_mentions.sql",
         "0021_search_candidates.sql",
@@ -2005,6 +2020,7 @@ async fn migration_holds_back_history_whose_audience_was_guessed() {
         "0101_contact_details.sql",
         "0102_customers.sql",
         "0103_customer_search.sql",
+        "0122_page_review.sql",
     ] {
         sqlx::raw_sql(&std::fs::read_to_string(directory.join(file)).unwrap())
             .execute(&pool)
@@ -2229,5 +2245,321 @@ async fn a_hidden_fact_id_is_no_obstacle_and_stays_untouched() {
             Err(ErrorCode::StaleRevision)
         );
     }
+    w.done().await;
+}
+
+#[tokio::test]
+async fn only_a_person_can_review_a_visible_version() {
+    let w = World::new().await;
+    let own = w
+        .page(w.ada, &House::Own(w.ada).slug(), "Rules", "Ask first")
+        .await;
+    let check = PageReviewInput {
+        id: own.id,
+        expected: own.rev,
+        action: PageAction::Check,
+    };
+    assert_eq!(
+        write!(w, w.bob, pages::review, check.clone()),
+        Err(ErrorCode::Forbidden)
+    );
+    write!(w, w.ada, pages::review, check).unwrap();
+    let page = w.page(w.ada, "guide", "Guide", "Open on Monday").await;
+    let change = |expected, action| PageReviewInput {
+        id: page.id,
+        expected,
+        action,
+    };
+    for action in [
+        PageAction::Check,
+        PageAction::Due,
+        PageAction::Fix,
+        PageAction::Unfix,
+    ] {
+        assert_eq!(
+            write!(w, w.agent, pages::review, change(page.rev, action)),
+            Err(ErrorCode::Forbidden)
+        );
+    }
+    let fixed = write!(w, w.ada, pages::review, change(page.rev, PageAction::Fix)).unwrap();
+    assert!(fixed.review.fixed);
+    let saved = read!(w, w.ada, pages::get, get(page_ref(&page))).unwrap();
+    let suggestion = PageSaveInput {
+        markdown: "Open on Tuesday".into(),
+        evidence: Some(proof(page_ref(&page), Some("Open"))),
+        ..edit(&saved)
+    };
+    assert!(matches!(
+        write!(w, w.agent, pages::save, suggestion),
+        Ok(PageOrProposal::Proposal { .. })
+    ));
+    assert_eq!(fixed.rev, page.rev);
+    let checked = write!(
+        w,
+        w.bob,
+        pages::review,
+        change(fixed.rev, PageAction::Check)
+    )
+    .unwrap();
+    assert_eq!(checked.review.checked_by, Some(w.bob));
+    assert!(checked.review.checked_at.is_some() && checked.review.fixed && !checked.review.due);
+    let current = read!(w, w.ada, pages::get, get(page_ref(&page))).unwrap();
+    assert_eq!(current.markdown, page.markdown);
+    assert_eq!(current.author, page.author);
+    assert_eq!(current.updated_at, page.updated_at);
+    let changed = w
+        .save(
+            w.ada,
+            PageSaveInput {
+                markdown: "New hours".into(),
+                ..edit(&current)
+            },
+        )
+        .await;
+    assert!(changed.review.as_ref().unwrap().due);
+    let history = read!(w, w.bob, pages::history, past(&page)).unwrap();
+    assert_eq!(history.items.len(), 2);
+    assert_eq!(history.items[0].review, changed.review);
+    assert_eq!(history.items[1].review, None);
+    assert_eq!(
+        write!(w, w.ada, pages::review, change(page.rev, PageAction::Check)),
+        Err(ErrorCode::StaleRevision)
+    );
+    let original = read!(w, w.bob, pages::get, version(&page, page.rev)).unwrap();
+    assert_eq!(original.review, None);
+    let unpublished = w.save(w.ada, rescope(&changed, Scope::Private)).await;
+    let request = change(unpublished.rev, PageAction::Due);
+    assert_eq!(
+        write!(w, w.bob, pages::review, request.clone()),
+        Err(ErrorCode::NotFound)
+    );
+    let delegated = w.connect(w.agent, "'private'").await;
+    assert_eq!(
+        write!(w, delegated, pages::review, request),
+        Err(ErrorCode::Forbidden)
+    );
+    let checked = write!(
+        w,
+        w.ada,
+        pages::review,
+        change(unpublished.rev, PageAction::Check)
+    )
+    .unwrap();
+    let shared = w
+        .save(
+            w.ada,
+            PageSaveInput {
+                expected: checked.rev,
+                ..rescope(&unpublished, Scope::Workspace)
+            },
+        )
+        .await;
+    assert!(shared.review.unwrap().checked_by.is_none());
+    w.done().await;
+}
+
+#[tokio::test]
+async fn due_pages_count_only_visible_open_pages_on_every_call() {
+    let w = World::new().await;
+    let a = w.page(w.ada, "a", "Alpha", "First").await;
+    let b = w.page(w.ada, "b", "Beta", "Second").await;
+    let secret = w.save(w.ada, private("mine", "Personal", "Third")).await;
+    let gone = w.page(w.ada, "archived", "Archived", "Fourth").await;
+    let change = |page: &Page, action| PageReviewInput {
+        id: page.id,
+        expected: page.rev,
+        action,
+    };
+    for page in [&a, &b, &secret, &gone] {
+        write!(w, w.ada, pages::review, change(page, PageAction::Due)).unwrap();
+    }
+    let gone = read!(w, w.ada, pages::get, get(page_ref(&gone))).unwrap();
+    w.save(
+        w.ada,
+        PageSaveInput {
+            archived: Some(true),
+            ..edit(&gone)
+        },
+    )
+    .await;
+    let input = |cursor| PageDueInput {
+        limit: Some(1),
+        cursor,
+    };
+    let first = read!(w, w.bob, pages::due, input(None)).unwrap();
+    assert_eq!(first.total_count, 2);
+    assert!(first.cursor.is_some());
+    let next = input(first.cursor);
+    assert_eq!(
+        read!(w, w.ada, pages::due, next.clone()),
+        Err(ErrorCode::CursorExpired)
+    );
+    let second = read!(w, w.bob, pages::due, next).unwrap();
+    assert_eq!(second.cursor, None);
+    assert_eq!(
+        [first.items[0].id, second.items[0].id],
+        [a.id.min(b.id), a.id.max(b.id)]
+    );
+    assert_eq!(
+        read!(w, w.agent, pages::due, input(None))
+            .unwrap()
+            .total_count,
+        2
+    );
+    let delegated = w.connect(w.agent, "'private'").await;
+    assert_eq!(
+        read!(w, delegated, pages::due, input(None))
+            .unwrap()
+            .total_count,
+        3
+    );
+    let page = read!(w, w.ada, pages::get, get(page_ref(&a))).unwrap();
+    write!(w, w.ada, pages::review, change(&page, PageAction::Check)).unwrap();
+    let remaining = read!(w, w.bob, pages::due, input(None)).unwrap();
+    assert_eq!(remaining.total_count, 1);
+    assert_eq!(remaining.items[0].id, b.id);
+    w.done().await;
+}
+
+#[tokio::test]
+async fn page_list_resolves_visible_parents_before_filtering_and_paging() {
+    let w = World::new().await;
+    let root = w
+        .save(w.ada, private("book", "Private book", "Hidden"))
+        .await;
+    let child = w
+        .page(w.ada, "book/map", "Map", "Not listed in summaries")
+        .await;
+    let leaf = w.page(w.ada, "book/map/key", "Legend", "Details").await;
+    let draft = w
+        .save(w.ada, private("book/draft", "Draft", "Details"))
+        .await;
+    let gone = w.page(w.ada, "book/old", "Old", "Details").await;
+    w.save(
+        w.ada,
+        PageSaveInput {
+            archived: Some(true),
+            ..edit(&gone)
+        },
+    )
+    .await;
+    write!(
+        w,
+        w.ada,
+        pages::review,
+        PageReviewInput {
+            id: child.id,
+            expected: child.rev,
+            action: PageAction::Check
+        }
+    )
+    .unwrap();
+    let all = PageListInput {
+        parent: None,
+        changed_since: None,
+        cursor: None,
+        limit: None,
+    };
+    let by_parent = |parent| PageListInput {
+        parent: Some(parent),
+        ..all.clone()
+    };
+    for who in [w.bob, w.agent] {
+        let visible = read!(w, who, pages::list, all.clone()).unwrap();
+        assert_eq!(visible.total_count, 2);
+        assert_eq!(
+            visible
+                .items
+                .iter()
+                .find(|p| p.id == child.id)
+                .unwrap()
+                .parent,
+            None
+        );
+        assert_eq!(
+            visible
+                .items
+                .iter()
+                .find(|p| p.id == leaf.id)
+                .unwrap()
+                .parent,
+            Some(child.id)
+        );
+        for parent in [root.id, Uuid::new_v4()] {
+            assert_eq!(
+                read!(w, who, pages::list, by_parent(parent))
+                    .unwrap()
+                    .total_count,
+                0
+            );
+        }
+    }
+    let delegated = w.connect(w.agent, "'private'").await;
+    let listing = read!(w, delegated, pages::list, all.clone()).unwrap();
+    assert_eq!(listing.total_count, 4);
+    let summary = listing.items.iter().find(|p| p.id == draft.id).unwrap();
+    assert_eq!(
+        summary,
+        &PageSummary {
+            id: draft.id,
+            rev: draft.rev,
+            slug: draft.slug.clone(),
+            title: draft.title.clone(),
+            parent: Some(root.id),
+            scope: Scope::Private,
+            updated_at: draft.updated_at
+        }
+    );
+    let query = PageListInput {
+        limit: Some(1),
+        ..by_parent(root.id)
+    };
+    let first = read!(w, delegated, pages::list, query.clone()).unwrap();
+    assert_eq!(first.total_count, 2);
+    assert!(first.cursor.is_some());
+    let next = PageListInput {
+        cursor: first.cursor,
+        ..query
+    };
+    for changed in [
+        PageListInput {
+            parent: None,
+            ..next.clone()
+        },
+        PageListInput {
+            changed_since: Some(child.updated_at),
+            ..next.clone()
+        },
+    ] {
+        assert_eq!(
+            read!(w, delegated, pages::list, changed),
+            Err(ErrorCode::CursorExpired)
+        );
+    }
+    assert_eq!(
+        read!(w, w.ada, pages::list, next.clone()),
+        Err(ErrorCode::CursorExpired)
+    );
+    let second = read!(w, delegated, pages::list, next).unwrap();
+    assert_eq!(second.total_count, 2);
+    assert_eq!(second.cursor, None);
+    assert_eq!(
+        [first.items[0].id, second.items[0].id],
+        [child.id.min(draft.id), child.id.max(draft.id)]
+    );
+    let changed = PageListInput {
+        changed_since: Some(child.updated_at),
+        ..by_parent(root.id)
+    };
+    let newer = read!(w, w.ada, pages::list, changed).unwrap();
+    assert_eq!(newer.total_count, 1);
+    assert_eq!(newer.items[0].id, draft.id);
+    let shared = w.page(w.bob, "book", "Shared book", "Text").await;
+    assert_eq!(
+        read!(w, w.ada, pages::list, by_parent(shared.id))
+            .unwrap()
+            .total_count,
+        2
+    );
     w.done().await;
 }

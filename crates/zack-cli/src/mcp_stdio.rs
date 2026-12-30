@@ -669,6 +669,9 @@ fn preview(file: &Path, value: &Value) -> Value {
     let mut fields = rows.first().and_then(names).unwrap_or_default();
     fields.truncate(50);
     let mut result = json!({"file":file,"count":rows.len(),"fields":fields,"preview_rows":[]});
+    if let Some(outcome) = value.get("page_save") {
+        result["page_save"] = outcome.clone();
+    }
     for row in rows.iter().take(5) {
         let mut row = row.clone();
         shorten(&mut row, 0);

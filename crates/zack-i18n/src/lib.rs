@@ -448,6 +448,38 @@ mod tests {
     }
 
     #[test]
+    fn wiki_checks_and_permissions_follow_the_readers_language() {
+        let labels = || {
+            [
+                t!("wiki.check"),
+                t!("wiki.request_review"),
+                t!("wiki.fix"),
+                t!("agents.allow_pages"),
+            ]
+        };
+        speak(0);
+        assert_eq!(
+            labels(),
+            [
+                "Mark checked",
+                "Request review",
+                "Fix page",
+                "Allow changing wiki pages"
+            ]
+        );
+        speak(1);
+        assert_eq!(
+            labels(),
+            [
+                "Als geprüft markieren",
+                "Prüfung anfragen",
+                "Seite fixieren",
+                "Wiki-Seiten ändern lassen"
+            ]
+        );
+    }
+
+    #[test]
     fn data_is_worded_where_it_is_drawn() {
         speak(0);
         for same in ["Done", "4m", "Dec 27", "A title"] {

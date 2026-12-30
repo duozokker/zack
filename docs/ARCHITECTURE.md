@@ -47,10 +47,10 @@ All tenant rows have workspace_id, globally random UUID id and created_at unless
 | 19 | proposals | kind, target_id, base_rev, frozen_input, evidence, reviewer_id, state, expires_at |
 | 20 | requests | kind, requester_id, target_id, claimed_by, parent_id, state, body, sealed_review_digest, outcome metadata, deadline. Index (target_id,state,deadline) |
 | 21 | request_messages | request_id, author_id, reply, evidence, key_ref, sync_seq |
-| 22 | pages | slug unique, project_id, owner_id, scope, purpose, current_rev, title, markdown |
-| 23 | page_versions | unique(page_id,rev), immutable authored snapshot, evidence |
+| 22 | pages | slug unique, project_id, owner_id, scope, purpose, current_rev, title, markdown, review |
+| 23 | page_versions | unique(page_id,rev), immutable authored snapshot, evidence, review |
 | 24 | page_aliases | slug unique, page_id. Reserve current and historical names in one namespace |
-| 25 | memory_facts | page_id, text, kind, source_ref, valid_from, valid_until, superseded_by unique when set, author_id. Index (page_id,valid_from,valid_until) |
+| 25 | memory_facts | page_id, text, kind, source_ref, source, quote, valid_from, valid_until, superseded_by unique when set, author_id. Index (page_id,valid_from,valid_until) |
 | 26 | memory_entities | unique(kind,object_id), display_name, canonical_ref |
 | 27 | memory_edges | unique(from_id,to_id,predicate,source_ref), reverse index (to_id,predicate,from_id), source_rev |
 | 28 | search_documents | unique(entity_id,source_rev), normalized text, tsvector GIN, trigram GIN, model and vector (no longer used), content_digest |
@@ -142,7 +142,7 @@ Review-required work passes through in_review and a human finish. Reject start w
 | From | Event and guard | To and effect |
 |---|---|---|
 | absent | draft, agent commitment that its owner restricted, or assignment requiring another person's consent | pending draft with recipient and frozen fields |
-| absent | agent edit of title or body somebody else wrote, of a published page, or of a project or label that belongs to another person, agent cancel of work that is not its own, or new agent page | pending suggestion with base revision, zero for new |
+| absent | agent edit of title or body somebody else wrote, of a project or label that belongs to another person, agent cancel of work that is not its own, or a page save that needs approval | pending suggestion with base revision, zero for new |
 | pending | human reviewer approves unchanged base and evidence before expiry | accepted, issue creation or exact patch/page save once |
 | pending | reviewer rejects | rejected |
 | pending | sweep when due | expired |
@@ -267,6 +267,8 @@ Use signed generation identifiers and a random refresh secret with keyed digest.
 - Use separate private request/response types without Debug, tracing, tool serialization, persistence to receipts or automatic retries of consumption. Apply allowlists to errors, traces, crash reports, events, history, outbox, search, snapshots and MCP. No plaintext secrets, auth material or raw bodies there. Public references contain only name and version. Trust ends at the server process, OS account and authorized child. Revocation prevents future retrieval and cannot erase a previously delivered copy.
 
 ## Compiled Truth and Temporal Facts
+
+The owner's policy allows a wiki save only for the named agent connection. The general approval switch still wins. A direct edit must preserve the audience, belong to that agent's person and leave fixed pages and house rules alone. A private edit also needs the connection's private grant. A review locks and checks the text revision, changes only review metadata, and publishes the page again at the same revision. Undo restores text under the current review policy.
 
 Each accepted Markdown save checks rev, writes an immutable page_versions snapshot and updates pages in one commit. Preserve old slug aliases for `[[slug]]`, `[[slug|label]]`, `[[project:slug]]` and `[[Z-12]]`. Parse explicit links outside code spans and fenced blocks. Resolve by unique workspace key only, keep unresolved links as text and revisit on alias creation. Bind graph nodes by (kind,object_id), update only edges derived from the changed source, and keep user predicates separate from reserved wikilink edges. Backlinks sort by distinct visible supporting sources descending, latest source revision time descending, then stable ID. Require visible endpoints and source on every traversal.
 

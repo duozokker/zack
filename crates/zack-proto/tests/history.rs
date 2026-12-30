@@ -950,6 +950,10 @@ fn examples() -> Vec<(Event, &'static str)> {
             "A request ran out of time",
         ),
         (
+            save("page.review", "page", json!([])),
+            "Mira updated the review of a wiki page",
+        ),
+        (
             save("time.save", "time_entry", json!([])),
             "Mira changed tracked time",
         ),

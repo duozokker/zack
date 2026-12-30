@@ -7,6 +7,11 @@ use crate::{
 use std::collections::HashMap;
 use zack_proto::*;
 
+mod list;
+pub use list::list;
+mod review;
+pub use review::{due, review};
+
 const MAX_MARKDOWN: usize = 256 * 1024;
 
 pub async fn get(
@@ -66,10 +71,12 @@ async fn load_many(
         String,
         Id,
         Time,
+        Option<sqlx::types::Json<PageReview>>,
     );
     let rows: Vec<Row> = sqlx::query_as(&format!(
         "SELECT p.id,coalesce(v.rev,p.rev),coalesce(v.slug,p.slug),coalesce(v.title,p.title),coalesce(v.markdown,p.markdown),
-            p.project_id,p.purpose,p.scope,coalesce(v.author_id,p.author_id),coalesce(v.created_at,p.updated_at)
+            p.project_id,p.purpose,p.scope,coalesce(v.author_id,p.author_id),coalesce(v.created_at,p.updated_at),
+            CASE WHEN v.rev IS NULL THEN p.review ELSE v.review END
          FROM pages p LEFT JOIN page_versions v ON v.workspace_id=$1 AND v.page_id=p.id AND v.rev=$3
             AND (v.scope='workspace' OR v.owner_id=$4)
          WHERE p.workspace_id=$1 AND p.id=ANY($2) AND {}<=$5
@@ -89,7 +96,9 @@ async fn load_many(
         return Ok(pages);
     }
     let mut incoming = backlinks(tx, viewer, ids).await?;
-    for (id, number, slug, title, markdown, project, purpose, scope, author, updated_at) in rows {
+    for (id, number, slug, title, markdown, project, purpose, scope, author, updated_at, review) in
+        rows
+    {
         pages.push(Page {
             id,
             rev: rev(number)?,
@@ -101,6 +110,7 @@ async fn load_many(
             scope: unword(scope)?,
             author,
             updated_at,
+            review: review.map(|r| r.0),
             links: Vec::new(),
             backlinks: incoming.remove(&id).unwrap_or_default(),
         });
@@ -160,6 +170,7 @@ async fn backlinks(
 }
 
 struct Stored {
+    review: Option<PageReview>,
     slug: String,
     archived: bool,
     rev: i64,
@@ -172,6 +183,16 @@ pub async fn save(
     tx: &mut Tx<'_>,
     auth: AuthContext,
     input: PageSaveInput,
+) -> Result<PageSaveOutput, ErrorCode> {
+    save_with_grant(tx, auth, input, false).await
+}
+
+/// The grant comes from the owner's policy for the caller's connection.
+pub async fn save_with_grant(
+    tx: &mut Tx<'_>,
+    auth: AuthContext,
+    input: PageSaveInput,
+    writes_pages: bool,
 ) -> Result<PageSaveOutput, ErrorCode> {
     if input.markdown.len() > MAX_MARKDOWN {
         return Err(ErrorCode::TooLarge);
@@ -186,6 +207,18 @@ pub async fn save(
     let viewer = &Viewer::load(tx, auth).await?;
     let caller = scope::caller(tx, viewer).await?;
     let stored = lock(tx, viewer, input.id).await?;
+    let fixed = stored
+        .as_ref()
+        .and_then(|s| s.review.as_ref())
+        .is_some_and(|r| r.fixed);
+    let private = writes_pages && caller.owner == Some(viewer.reader);
+    // Existing private text must never land on a shared suggestion card.
+    if caller.kind == ActorKind::Agent
+        && stored.as_ref().is_some_and(|s| s.scope == Scope::Private)
+        && (!private || fixed || input.scope != Scope::Private)
+    {
+        return Err(ErrorCode::Forbidden);
+    }
     if input.archived.is_some() && caller.kind == ActorKind::Agent {
         return Err(ErrorCode::Forbidden);
     }
@@ -221,11 +254,23 @@ pub async fn save(
     if let Some(project) = input.project.filter(|_| !back) {
         scope::resolve(tx, viewer, &object_ref("project", project)).await?;
     }
-    if caller.kind == ActorKind::Agent {
+    let owner = if caller.kind == ActorKind::Agent {
         let owner = caller.owner.ok_or(ErrorCode::Forbidden)?;
-        let value = suggest(tx, viewer, input, stored, owner).await?;
-        return Ok(PageOrProposal::Proposal { value });
-    }
+        if !writes_pages
+            || fixed
+            || House::reserved(&input.slug)
+            || input.scope == Scope::Private && !private
+            || stored
+                .as_ref()
+                .is_some_and(|s| s.owner != owner || s.scope != input.scope)
+        {
+            let value = suggest(tx, viewer, input, stored, owner).await?;
+            return Ok(PageOrProposal::Proposal { value });
+        }
+        owner
+    } else {
+        viewer.actor
+    };
     let evidence = match &input.evidence {
         Some(evidence) => Some(verify(tx, viewer, evidence, input.scope == Scope::Private).await?),
         None => None,
@@ -238,7 +283,7 @@ pub async fn save(
         return Err(ErrorCode::Forbidden);
     }
     let moved = stored.is_some_and(|s| s.project != input.project || s.archived);
-    write(tx, viewer, &input, evidence).await?;
+    write(tx, viewer, owner, &input, evidence).await?;
     // An archived page leaves the index with its audit entry.
     if input.archived != Some(true) {
         index::refresh(tx, viewer.workspace, EntityKind::Page, input.id).await?;
@@ -354,16 +399,24 @@ async fn claim(tx: &mut Tx<'_>, viewer: &Viewer, input: &PageSaveInput) -> Resul
 
 /// Locks the row. A page hidden from the caller is reported as missing.
 async fn lock(tx: &mut Tx<'_>, viewer: &Viewer, id: Id) -> Result<Option<Stored>, ErrorCode> {
-    type Row = (i64, String, Id, Option<Id>, bool, String);
+    type Row = (
+        i64,
+        String,
+        Id,
+        Option<Id>,
+        bool,
+        String,
+        Option<sqlx::types::Json<PageReview>>,
+    );
     let row: Option<Row> = sqlx::query_as(
-        "SELECT rev,scope,owner_id,project_id,archived_at IS NOT NULL,slug FROM pages WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
+        "SELECT rev,scope,owner_id,project_id,archived_at IS NOT NULL,slug,review FROM pages WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
     )
     .bind(viewer.workspace)
     .bind(id)
     .fetch_optional(&mut **tx)
     .await
     .map_err(db)?;
-    let Some((rev, scope, owner, project, archived, slug)) = row else {
+    let Some((rev, scope, owner, project, archived, slug, review)) = row else {
         return Ok(None);
     };
     let scope = unword(scope)?;
@@ -371,8 +424,8 @@ async fn lock(tx: &mut Tx<'_>, viewer: &Viewer, id: Id) -> Result<Option<Stored>
     if private && owner != viewer.reader {
         return Err(ErrorCode::NotFound);
     }
-    viewer.may_change(private)?;
     Ok(Some(Stored {
+        review: review.map(|r| r.0),
         slug,
         archived,
         rev,
@@ -385,6 +438,7 @@ async fn lock(tx: &mut Tx<'_>, viewer: &Viewer, id: Id) -> Result<Option<Stored>
 async fn write(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
+    owner: Id,
     input: &PageSaveInput,
     evidence: Option<Proof>,
 ) -> Result<(), ErrorCode> {
@@ -392,10 +446,15 @@ async fn write(
     // audience of this save.
     let sql = if input.expected == Rev::ZERO {
         "INSERT INTO pages(workspace_id,id,slug,title,markdown,project_id,purpose,scope,owner_id,author_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)"
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$10,$9)"
     } else {
         "UPDATE pages SET slug=$3,title=$4,markdown=$5,project_id=$6,purpose=$7,scope=$8,author_id=$9,
-         archived_at=CASE WHEN $10 THEN now() END,rev=rev+1,updated_at=now() WHERE workspace_id=$1 AND id=$2"
+         archived_at=CASE WHEN $10 THEN now() END,rev=rev+1,updated_at=now(),
+         review=CASE
+           WHEN scope='private' AND $8='workspace' THEN review-'checked_by'-'checked_at'
+           WHEN review ? 'checked_at' AND (title<>$4 OR markdown<>$5) THEN review || '{\"due\":true}'::jsonb
+           ELSE review END
+         WHERE workspace_id=$1 AND id=$2"
     };
     let query = sqlx::query(sql)
         .bind(viewer.workspace)
@@ -408,17 +467,26 @@ async fn write(
         .bind(word(input.scope))
         .bind(viewer.actor);
     let query = if input.expected == Rev::ZERO {
-        query
+        query.bind(owner)
     } else {
         query.bind(input.archived == Some(true))
     };
     query.execute(&mut **tx).await.map_err(db)?;
+    snapshot(tx, viewer, input.id, evidence).await
+}
+
+async fn snapshot(
+    tx: &mut Tx<'_>,
+    viewer: &Viewer,
+    id: Id,
+    evidence: Option<Proof>,
+) -> Result<(), ErrorCode> {
     sqlx::query(
-        "INSERT INTO page_versions(workspace_id,page_id,rev,title,slug,markdown,author_id,evidence)
-         SELECT workspace_id,id,current_rev,title,slug,markdown,author_id,$3 FROM pages WHERE workspace_id=$1 AND id=$2",
+        "INSERT INTO page_versions(workspace_id,page_id,rev,title,slug,markdown,author_id,evidence,review)
+         SELECT workspace_id,id,current_rev,title,slug,markdown,author_id,$3,review FROM pages WHERE workspace_id=$1 AND id=$2",
     )
     .bind(viewer.workspace)
-    .bind(input.id)
+    .bind(id)
     .bind(evidence.map(sqlx::types::Json))
     .execute(&mut **tx)
     .await
@@ -452,7 +520,7 @@ async fn verify(
     })
 }
 
-/// An agent cannot publish. It freezes the whole save for a human reviewer: the page
+/// Freeze the whole save for a human reviewer: the page
 /// owner, or its own owner for a new page.
 async fn suggest(
     tx: &mut Tx<'_>,
@@ -535,11 +603,12 @@ pub async fn history(
         Id,
         Time,
         Option<serde_json::Value>,
+        Option<sqlx::types::Json<PageReview>>,
     );
     // Older forms of a reference the migration could not resolve name no record, so they stay out.
     let rows: Vec<Row> = sqlx::query_as(&format!(
         "SELECT v.rev,v.title,v.slug,v.markdown,v.author_id,v.created_at,
-            CASE WHEN v.evidence IS NULL THEN NULL WHEN {} THEN v.evidence END
+            CASE WHEN v.evidence IS NULL THEN NULL WHEN {} THEN v.evidence END,v.review
          FROM page_versions v WHERE v.workspace_id=$1 AND v.page_id=$3 AND (v.scope='workspace' OR v.owner_id=$2)
             AND ($4::bigint IS NULL OR v.rev<$4)
          ORDER BY v.rev DESC LIMIT $5",
@@ -557,18 +626,21 @@ pub async fn history(
     let items = rows
         .into_iter()
         .take(size)
-        .map(|(number, title, slug, markdown, author, at, evidence)| {
-            Ok(PageVersion {
-                page: input.page,
-                rev: rev(number)?,
-                title,
-                slug,
-                markdown,
-                author,
-                at,
-                evidence: evidence.map(json).transpose()?,
-            })
-        })
+        .map(
+            |(number, title, slug, markdown, author, at, evidence, review)| {
+                Ok(PageVersion {
+                    page: input.page,
+                    rev: rev(number)?,
+                    title,
+                    slug,
+                    markdown,
+                    author,
+                    at,
+                    evidence: evidence.map(json).transpose()?,
+                    review: review.map(|r| r.0),
+                })
+            },
+        )
         .collect::<Result<Vec<_>, ErrorCode>>()?;
     Ok(List {
         cursor: items

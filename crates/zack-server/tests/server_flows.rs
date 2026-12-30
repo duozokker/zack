@@ -664,23 +664,26 @@ async fn health_tells_the_truth() {
     drop(held);
 
     // Shadow the migrated table on every probe connection without disturbing other tests.
-    let old = PgPoolOptions::new()
-        .max_connections(1)
-        .after_connect(|conn, _| {
-            Box::pin(async move {
-                sqlx::query("CREATE TEMP TABLE page_versions(id uuid)")
-                    .execute(conn)
-                    .await?;
-                Ok(())
+    for schema in [
+        "CREATE TEMP TABLE page_versions(id uuid)",
+        "CREATE TEMP TABLE pages(id uuid)",
+    ] {
+        let old = PgPoolOptions::new()
+            .max_connections(1)
+            .after_connect(move |conn, _| {
+                Box::pin(async move {
+                    sqlx::query(schema).execute(conn).await?;
+                    Ok(())
+                })
             })
-        })
-        .connect(&std::env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-    lab.restarted(Core::new(old, None), ServerConfig::default())
-        .get("/api/health", "")
-        .await
-        .is(503);
+            .connect(&std::env::var("DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        lab.restarted(Core::new(old, None), ServerConfig::default())
+            .get("/api/health", "")
+            .await
+            .is(503);
+    }
 
     let dead = PgPoolOptions::new()
         .acquire_timeout(Duration::from_millis(300))
@@ -834,6 +837,9 @@ const NOTHING_ABOUT_KEYS: &[&str] = &[
     "proposal.list",
     "page.get",
     "page.save",
+    "page.review",
+    "page.list",
+    "page.due",
     "page.history",
     "fact.list",
     "fact.record",
@@ -3419,6 +3425,9 @@ async fn an_older_program_gets_and_saves_only_what_it_knows() {
     let old = row(old);
     assert_eq!(old["filter"], json!({"status": ["todo"]}));
     assert!(old.get("icon").is_none() && old.get("display").is_none());
+    // Naming the newest addition alone does not include the fields of key-call.
+    let partial = device.read_knowing(&lab, sync, zack_proto::NEWEST).await;
+    assert!(row(partial.is(200).json())["filter"].get("ready").is_none());
     let new = row(device.read(&lab, sync).await.is(200).json());
     assert_eq!(
         new["filter"],
@@ -6081,4 +6090,133 @@ async fn slack_requests_are_signed_fresh_and_counted_once() {
     assert!(second.status.is_client_error());
     assert_ne!(first.body, second.body);
     assert!(Arc::strong_count(&lab.core) > 0);
+}
+
+#[tokio::test]
+async fn wiki_review_uses_the_revision_and_person_of_the_form() {
+    let lab = Lab::new().await;
+    let p = key_request(&lab).await;
+    let id = lab
+        .put_page(p.owner, "hours", "Hours", "workspace", "Monday")
+        .await;
+    let note = lab
+        .put_fact(id, p.owner, "Open until noon", &format!("page:{id}"))
+        .await;
+    lab.exec_with("UPDATE memory_facts SET valid_until=now()+interval '1 hour' WHERE workspace_id=$1 AND id=$2", note).await;
+    lab.put_fact(id, p.owner, "Bring a key", &format!("fact:{note}"))
+        .await;
+    let path = format!("/wiki/{id}");
+    let form = lab.get(&path, &p.cookie).await.is(200);
+    for action in ["email", "verify"] {
+        let back = lab.submit(&path, &p.cookie, &[("action", action)]).await;
+        assert_eq!(back.is(303).header("location"), path);
+    }
+    assert!(form.body.contains("Open until noon"));
+    assert!(form.body.contains(&format!("href=\"{path}\">Hours</a>")));
+    assert!(!form.body.contains(&format!("page:{id}")));
+    assert!(!form.body.contains(&format!("fact:{note}")));
+    let post = async |csrf: &str, rev: &str, action: &str| {
+        lab.submit(
+            &path,
+            &p.cookie,
+            &[
+                ("csrf", csrf),
+                ("by", &p.owner.to_string()),
+                ("rev", rev),
+                ("action", action),
+            ],
+        )
+        .await
+    };
+    lab.submit(
+        &path,
+        &p.cookie,
+        &[
+            ("csrf", &form.hidden("csrf")),
+            ("by", &Id::new_v4().to_string()),
+            ("rev", "1"),
+            ("action", "check"),
+        ],
+    )
+    .await
+    .is(403);
+    post("wrong", "1", "check").await.is(403);
+    post(&form.hidden("csrf"), "1", "check").await.is(303);
+    let form = lab.get(&path, &p.cookie).await.is(200);
+    assert!(form.body.contains("Last checked"));
+    post(&form.hidden("csrf"), "2", "due").await.is(409);
+    post(&form.hidden("csrf"), "1", "due").await.is(303);
+    let page = lab.get(&path, &p.cookie).await.is(200);
+    assert!(page.body.contains("Due for review"));
+    let list = lab.get("/find?show=review", &p.cookie).await.is(200);
+    assert!(list.body.contains("Hours"));
+    let (due, error) = p
+        .agent
+        .tool(&lab, "/mcp", "zack_read", json!({"op":"page.due"}))
+        .await;
+    assert!(!error, "{due}");
+    assert_eq!(due["data"]["items"][0]["id"], json!(id));
+}
+
+#[tokio::test]
+async fn mcp_checks_pages_only_as_a_person_and_preserves_sources() {
+    let lab = Lab::new().await;
+    let p = key_request(&lab).await;
+    let id = lab
+        .put_page(p.owner, "guide", "Guide", "workspace", "Open Monday")
+        .await;
+    let check = json!({"op":"page.review","input":{"id":id,"expected":"1","action":"check"},
+        "idempotency_key":"review-page-once-0001"});
+    let (refused, error) = p
+        .agent
+        .tool(&lab, "/mcp", "zack_write", check.clone())
+        .await;
+    assert!(error);
+    assert_eq!(refused["error"]["code"], "forbidden");
+    let (refused, error) = p.app.tool(&lab, "/mcp", "zack_write", check.clone()).await;
+    assert!(error);
+    assert_eq!(refused["error"]["code"], "forbidden");
+    let signed = async || {
+        let body = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name":"zack_write","arguments":check}});
+        let reply = lab
+            .proven(
+                &p.app.key,
+                "POST",
+                "/mcp",
+                "application/json",
+                body.to_string(),
+                p.app.text("access_token"),
+                &[
+                    ("authorization", &p.app.bearer()),
+                    ("accept", "application/json, text/event-stream"),
+                ],
+            )
+            .await
+            .is(200)
+            .json();
+        let result = &reply["result"];
+        assert_eq!(result["isError"], false, "{reply}");
+        serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let checked = signed().await;
+    assert_eq!(checked["data"]["review"]["checked_by"], json!(p.owner));
+    assert_eq!(checked, signed().await);
+    let get = json!({"op":"page.get","input":{"ref":"wiki:guide"}});
+    let (page, error) = p.agent.tool(&lab, "/mcp", "zack_read", get).await;
+    assert!(!error, "{page}");
+    assert_eq!(page["data"]["review"], checked["data"]["review"]);
+    let fact = json!({"op":"fact.record","idempotency_key":"record-once-00001","input":{
+        "id":Id::new_v4(),"page":id,"kind":"correction","text":"Open on Mondays",
+        "source_ref":"wiki:guide","source":"Notice","quote":"Open Monday","valid_from":Utc::now()}});
+    let (made, error) = p.app.tool(&lab, "/mcp", "zack_write", fact).await;
+    assert!(!error, "{made}");
+    let list = json!({"op":"fact.list","input":{"page":id}});
+    let (facts, error) = p.agent.tool(&lab, "/mcp", "zack_read", list).await;
+    assert!(!error);
+    let fact = &facts["data"]["items"][0];
+    assert_eq!(fact["quote"], "Open Monday");
+    assert_eq!(fact["source"], "Notice");
+    assert_eq!(fact["kind"], "correction");
+    assert_eq!(fact["source_ref"], format!("page:{id}"));
 }

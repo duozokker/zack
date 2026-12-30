@@ -2,6 +2,9 @@
 //! page, no grant from an operator.
 use super::*;
 
+#[path = "agent_rights/pages.rs"]
+mod pages;
+
 struct Desk {
     lab: Lab,
     owner: Id,

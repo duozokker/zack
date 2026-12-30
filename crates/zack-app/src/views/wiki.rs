@@ -647,10 +647,38 @@ fn tree(s: &State, width: f32) -> El {
         .label(t!("house.how_we_work"))
         .checked(open)
         .on_press(on(Act::OpenPage(zack_proto::HOUSE.into())));
+    let due =
+        s.db.pages
+            .iter()
+            .filter(|p| p.review.as_ref().is_some_and(|r| r.due));
+    let review = due.clone().next().map(|_| {
+        let rows = due.map(|p| {
+            let open = Act::OpenPage(p.id.clone());
+            focusable(
+                row()
+                    .h(30.0)
+                    .px(8.0)
+                    .items_center()
+                    .radius(6.0)
+                    .hover_fill(t.hover)
+                    .child(cut(&p.name, BODY, t.ink).grow(1.0))
+                    .key(format!("due-{}", p.key()))
+                    .role("button")
+                    .label(&p.name)
+                    .on_press(on(open)),
+                t,
+            )
+        });
+        col()
+            .mb(12.0)
+            .child(txt(t!("wiki.due"), META_M, t.ink3).role("heading").px(8.0))
+            .children(rows)
+    });
     pane("tree")
         .w(width)
         .child(focusable(how, t))
         .children(waiting)
+        .children(review)
         .padding(8.0)
         .border_sides([0.0, 1.0, 0.0, 0.0], t.line)
         .role("tree")
@@ -731,7 +759,49 @@ fn title(s: &State) -> El {
         ));
     }
     let hidden = s.db.page(&s.page).is_some_and(|p| p.private);
-    column(e.children(lock(t, hidden).map(|l| row().mt(4.0).child(l))))
+    e = e.children(lock(t, hidden).map(|l| row().mt(4.0).child(l)));
+    if let Some(p) = s.db.page(&s.page)
+        && let Some(remote) = p.remote.as_ref().filter(|r| r.rev != "0")
+    {
+        use zack_proto::PageAction::*;
+        let review = p.review.as_ref();
+        let fixed = review.is_some_and(|r| r.fixed);
+        let due = review.is_some_and(|r| r.due);
+        let mut status = review
+            .and_then(|r| r.checked_at.zip(r.checked_by))
+            .map(|(at, who)| {
+                t!(
+                    "wiki.checked_by",
+                    day = worded(&at.format("%b %-d, %Y").to_string()),
+                    who = s.db.page_author(&who.to_string())
+                )
+            })
+            .unwrap_or_else(|| t!("wiki.unchecked").into());
+        if due {
+            status += " · ";
+            status += t!("wiki.due");
+        }
+        if fixed {
+            status += " · ";
+            status += t!("wiki.fixed");
+        }
+        e = e.child(flow(status, META, t.ink2).mt(6.0));
+        if s.can_review_page() {
+            let button =
+                |label, action| ghost(t, label, t.ink2, act(Do::Review(remote.clone(), action)));
+            let mut buttons = row().gap(8.0).child(button(t!("wiki.check"), Check));
+            if !due {
+                buttons = buttons.child(button(t!("wiki.request_review"), Due));
+            }
+            buttons = buttons.child(if fixed {
+                button(t!("wiki.unfix"), Unfix)
+            } else {
+                button(t!("wiki.fix"), Fix)
+            });
+            e = e.child(buttons);
+        }
+    }
+    column(e)
 }
 
 /// Below the last block: room to go on writing, then facts and backlinks.
@@ -755,7 +825,9 @@ fn end(s: &State) -> El {
         .children(block::dispute(s, None))
         .child(block::target(room, n));
     let mut facts: Vec<&Fact> = p.facts.iter().collect();
-    facts.sort_by_key(|f| std::cmp::Reverse(date_key(&f.date)));
+    if p.remote.is_none() {
+        facts.sort_by_key(|f| std::cmp::Reverse(date_key(&f.date)));
+    }
     let old = facts.iter().filter(|f| f.superseded.is_some()).count();
     let valid = facts.len() - old;
     if !facts.is_empty() {
@@ -848,17 +920,46 @@ fn fact(s: &State, f: &Fact) -> El {
         let note = t!("wiki.superseded", mark = mark, d = worded(d));
         middle = middle.child(low20(txt(note, META.lh(20.0), t.ink2)));
     }
+    let target = f
+        .link
+        .as_ref()
+        .filter(|link| !matches!(link, FactLink::Customer(_)) || s.has_crm());
+    let open = target.map(|target| match target {
+        FactLink::Page(id) => Act::OpenPage(id.clone()),
+        FactLink::Issue(id) => Act::Open(id.clone()),
+        FactLink::Project(id) => Act::OpenProject(id.clone()),
+        FactLink::Customer(r) => Act::Crm(crate::state::crm::CrmAct::Open(r.clone())),
+    });
+    let source = if let Some(action) = open {
+        focusable(
+            flow(&f.source, META, t.accent.mark)
+                .role("button")
+                .label(&f.source)
+                .on_press(on(action)),
+            t,
+        )
+    } else {
+        flow(&f.source, META, t.ink2)
+    };
+    let mut details = col()
+        .min_w(0.0)
+        .grow(1.0)
+        .w(0.0)
+        .gap(3.0)
+        .child(row().child(middle))
+        .child(source);
+    if let Some(quote) = &f.quote {
+        details = details.child(flow(format!("“{quote}”"), BODY, t.ink2));
+    }
+    if !f.byline.is_empty() {
+        details = details.child(flow(&f.byline, META, t.ink3));
+    }
     row()
         .py(9.0)
         .gap(12.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.line)
         .child(txt(worded(&f.date), num(BODY), t.ink3).w(56.0))
-        .child(middle)
-        .child(
-            row()
-                .max_w(160.0)
-                .child(low20(cut(&f.source, META.lh(20.0), t.ink3))),
-        )
+        .child(details)
 }
 
 fn history(s: &State, h: &History, fit: Fit) -> El {

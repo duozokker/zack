@@ -75,6 +75,10 @@ const READY: &str = "SELECT (SELECT count(restores) FROM workspaces WHERE false)
     AND (SELECT bool_and(coalesce(has_table_privilege(to_regclass(t)::oid,'SELECT')
         AND has_table_privilege(to_regclass(t)::oid,'INSERT'),false)) FROM unnest($1::text[]) t)
     AND (SELECT count(audience_verified) FROM page_versions WHERE false)=0
+    -- 0122 adds review state to pages and their versions, and citations to facts.
+    AND (SELECT count(review) FROM pages WHERE false)=0
+    AND (SELECT count(review) FROM page_versions WHERE false)=0
+    AND (SELECT count(source) + count(quote) FROM memory_facts WHERE false)=0
     AND EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('memory_facts')
         AND conname='memory_facts_source_check')
     AND to_regprocedure('zack_customer_text(contact_notes)') IS NOT NULL

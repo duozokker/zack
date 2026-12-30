@@ -61,6 +61,34 @@ fn known(text: &str) -> Fields {
     }
     out
 }
+#[test]
+fn feedback_and_page_reviews_are_independent() {
+    let page = json!({"objects":[
+        {"kind":"company","data":{"name":"Flowers","source":"Directory"}},
+        {"kind":"fact","data":{"source":"Flowers","quote":"Call","text":"Monday"}},
+        {"kind":"page","data":{"review":{"due":true},"title":"Hours"}},
+        {"kind":"request","data":{"body":{"notice":true,"feedback":"bug"}}}
+    ]});
+    let crm = "key-call,2026-12,contact-details,crm";
+    for header in [crm.to_owned(), format!("{crm},feedback")] {
+        let mut old = page.clone();
+        leave_out_of_page(&header, &mut old);
+        let rows = &old["objects"];
+        assert_eq!(rows[0]["data"]["source"], "Directory");
+        assert_eq!(rows[1]["data"], json!({"text":"Monday"}));
+        assert_eq!(rows[2]["data"], json!({"title":"Hours"}));
+        let body = &rows[3]["data"]["body"];
+        assert_eq!(body["notice"], true);
+        assert_eq!(body["feedback"] == "bug", header != crm);
+    }
+    let mut partial = page.clone();
+    leave_out_of_page(&format!("{crm},page-review"), &mut partial);
+    let rows = &partial["objects"];
+    assert_eq!(rows[1], page["objects"][1]);
+    assert_eq!(rows[2], page["objects"][2]);
+    assert_eq!(rows[3]["data"]["body"], json!({"notice":true}));
+}
+
 fn old_clients() -> BTreeMap<String, BTreeMap<String, String>> {
     serde_json::from_str(include_str!("old_clients.json")).unwrap()
 }

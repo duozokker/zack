@@ -377,6 +377,10 @@ async fn every_kind_of_yes_is_refused_there_and_counts_elsewhere() {
             json!({"id":id,"expected":"1","actor":agent,"public_key":"ssh-ed25519 AAAA","verified":true}),
         ),
         ("page.save", page(zack_proto::house::HOUSE)),
+        (
+            "page.review",
+            json!({"id":id,"expected":"1","action":"check"}),
+        ),
         ("milestone.save", milestone(Some(true))),
         ("issue.transition", to(handed_in, "done")),
         ("issue.transition", to(of_agent, "todo")),

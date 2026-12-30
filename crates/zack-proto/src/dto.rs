@@ -1301,7 +1301,63 @@ pub enum Purpose {
     Knowledge,
     Procedure,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PageAction {
+    Check,
+    Due,
+    Fix,
+    Unfix,
+}
 record! {
+    pub struct PageReview {
+        pub checked_at: Option<Time>,
+        pub checked_by: Option<Id>,
+        pub fixed: bool,
+        pub due: bool,
+    }
+    /// Visible wiki pages in ID order, without their text.
+    pub struct PageListInput {
+        /// Return direct children of this visible page ID.
+        pub parent: Option<Id>,
+        /// Only pages updated after this instant.
+        pub changed_since: Option<Time>,
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
+    pub struct PageSummary {
+        pub id: Id,
+        pub rev: Rev,
+        pub slug: String,
+        pub title: String,
+        pub parent: Option<Id>,
+        pub scope: Scope,
+        pub updated_at: Time,
+    }
+    pub struct PageDueInput {
+        #[schemars(range(min = 1, max = 100))]
+        pub limit: Option<u32>,
+        pub cursor: Option<String>,
+    }
+    pub struct DuePage {
+        pub id: Id,
+        pub rev: Rev,
+        pub slug: String,
+        pub title: String,
+        pub review: PageReview,
+    }
+    pub struct PageReviewInput {
+        pub id: Id,
+        pub expected: Rev,
+        /// Only a person may check a page, flag it for review, fix it or unfix it.
+        pub action: PageAction,
+    }
+    pub struct PageReviewOutput {
+        pub id: Id,
+        pub rev: Rev,
+        pub review: PageReview,
+    }
     pub struct Page {
         pub id: Id,
         pub rev: Rev,
@@ -1316,6 +1372,7 @@ record! {
         pub updated_at: Time,
         pub links: Vec<Ref>,
         pub backlinks: Vec<Ref>,
+        pub review: Option<PageReview>,
     }
     pub struct PageVersion {
         pub page: Id,
@@ -1327,6 +1384,7 @@ record! {
         pub author: Id,
         pub at: Time,
         pub evidence: Option<Proof>,
+        pub review: Option<PageReview>,
     }
 }
 #[derive(
@@ -1348,6 +1406,8 @@ record! {
         pub kind: FactKind,
         pub text: String,
         pub source_ref: Ref,
+        pub source: Option<String>,
+        pub quote: Option<String>,
         pub author: Id,
         pub valid_from: Time,
         pub valid_until: Option<Time>,
@@ -2764,6 +2824,7 @@ record! {
         pub cursor: Option<String>,
     }
 }
+pub type PageDueOutput = List<DuePage>;
 pub type PageHistoryOutput = List<PageVersion>;
 /// Who or what a step of a session was.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -2832,6 +2893,12 @@ record! {
         #[schemars(length(max = 4000))]
         pub text: String,
         pub source_ref: Ref,
+        /// A short label for the source. Defaults to its title when recorded.
+        #[schemars(length(min = 1, max = 400))]
+        pub source: Option<String>,
+        /// Exact words from the source title or text.
+        #[schemars(length(min = 1, max = 4000))]
+        pub quote: Option<String>,
         pub valid_from: Time,
         pub valid_until: Option<Time>,
         pub supersedes: Option<VersionedRef>,

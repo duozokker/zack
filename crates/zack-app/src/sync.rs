@@ -1591,8 +1591,9 @@ impl Worker {
         let mut db = project_rows(&rows, today, self.actor, &mut self.built, clock.now());
         (db.clock, db.leases_read) = (clock, self.leases_read);
         let knows = self.knows.as_deref();
-        db.crm = knows.is_some_and(|knows| zack_proto::names(knows, "crm"));
+        db.crm = knows.is_some_and(|knows| zack_proto::names(knows, zack_proto::CRM));
         db.days = DaysOf(zone);
+        db.additions = knows.unwrap_or_default().to_owned();
         if self.older == Some(true) {
             db.older = true;
             // It answers nothing about these, so they are not offered.
@@ -2006,6 +2007,7 @@ impl Worker {
         }
         // Moved to our newest revision, a change that waited would undo what we sent since then.
         if !seen.waited
+            && p.op != "page.review"
             && let Some(id) = p.input["id"].as_str()
             && let Some(own) = self.own_revs.get(&(p.kind().into(), id.into()))
             && own.from.iter().any(|rev| p.input["expected"] == *rev)
@@ -3105,7 +3107,7 @@ struct Stamp {
     zone: Option<String>,
 }
 /// The last addition to the protocol that more than one screen needs.
-const NEEDED: &str = "2026-12";
+const NEEDED: &str = zack_proto::DEC_2026;
 /// A server that knows this much lacks what every screen needs.
 fn is_older(knows: &str) -> bool {
     !zack_proto::names(knows, NEEDED)
@@ -3137,7 +3139,7 @@ fn from_before(op: &str, body: &[u8]) -> bool {
 /// What such a write says that its program knows.
 fn knew_before() -> HeaderMap {
     let knows = zack_proto::knows();
-    let names = knows.split(',').filter(|name| *name != zack_proto::NEWEST);
+    let names = knows.split(',').filter(|name| *name != zack_proto::CRM);
     let names = names.collect::<Vec<_>>().join(",");
     let names = names.parse().expect("static names");
     HeaderMap::from_iter([(HeaderName::from_static(zack_proto::KNOWS), names)])
@@ -5496,6 +5498,35 @@ fn project_rows(
             part_of.entry(from).or_insert(to);
         }
     }
+    // Use the same unambiguous local names as the tree, even for two pages with one slug.
+    let fact_link = |db: &Db, source: &str| {
+        let (kind, id) = source.split_once(':')?;
+        let parent = |field: &str| all(kind).find(|r| r.id == id)?.data[field].as_str();
+        Some(match kind {
+            "page" => FactLink::Page(slugs.get(id)?.clone()),
+            "fact" => FactLink::Page(slugs.get(parent("page")?)?.clone()),
+            "issue" => FactLink::Issue(numbered(ids.get(id)?)),
+            "comment" => FactLink::Issue(numbered(ids.get(parent("issue")?)?)),
+            "project" => FactLink::Project(projects.get(id)?.clone()),
+            "contact" | "company" | "deal" | "contact_note" => {
+                let record = match kind {
+                    "contact" => RecordId::new(CrmKind::Contact, id),
+                    "company" => RecordId::new(CrmKind::Company, id),
+                    "deal" => RecordId::new(CrmKind::Deal, id),
+                    _ => {
+                        let note = db.notes.iter().find(|n| n.id == id)?;
+                        note.about
+                            .iter()
+                            .find(|r| db.record_name(r).is_some())?
+                            .clone()
+                    }
+                };
+                db.record_name(&record)?;
+                FactLink::Customer(record)
+            }
+            _ => return None,
+        })
+    };
     for r in all("page") {
         let d = &r.data;
         let mut facts: Vec<(String, Fact)> = all("fact")
@@ -5503,11 +5534,38 @@ fn project_rows(
             .map(|f| {
                 let at = s(&f.data["valid_from"]);
                 let day = |v: &Value| v.as_str().and_then(date).map(short);
+                let reference = s(&f.data["source_ref"]);
+                let author = person(&f.data["author"]);
+                let source = f.data["source"]
+                    .as_str()
+                    .or_else(|| {
+                        let page = reference.strip_prefix("page:")?;
+                        all("page").find(|r| r.id == page)?.data["title"].as_str()
+                    })
+                    .or_else(|| db.person(&author).map(|p| p.name.as_str()));
                 let fact = Fact {
                     date: day(&f.data["valid_from"]).unwrap_or_default(),
                     text: s(&f.data["text"]),
-                    source: person(&f.data["author"]),
-                    superseded: day(&f.data["valid_until"]),
+                    source: source.unwrap_or(t!("inspector.source")).into(),
+                    link: fact_link(&db, &reference),
+                    quote: f.data["quote"].as_str().map(String::from),
+                    byline: format!(
+                        "{} · {} · {}",
+                        match f.data["kind"].as_str() {
+                            Some("decision") => t!("inbox.decision"),
+                            Some("correction") => t!("wiki.correction"),
+                            Some("learning") => t!("wiki.learning"),
+                            Some("note") => t!("contacts.note"),
+                            _ => t!("wiki.fact"),
+                        },
+                        db.name(&author),
+                        at.get(..10).unwrap_or(&at)
+                    ),
+                    superseded: f.data["valid_until"]
+                        .as_str()
+                        .and_then(|end| end.parse::<zack_proto::Time>().ok())
+                        .filter(|end| *end <= Utc::now())
+                        .map(|end| short(end.date_naive())),
                 };
                 (at, fact)
             })
@@ -5543,10 +5601,11 @@ fn project_rows(
             private: d["scope"] == "private",
             editor: format!(
                 "{}, {}",
-                db.name(&person(&d["author"])),
+                db.page_author(&s(&d["author"])),
                 worded(&ago(d["updated_at"].as_str().unwrap_or_default()))
             ),
             md: s(&d["markdown"]),
+            review: serde_json::from_value(d["review"].clone()).ok(),
             facts: facts.into_iter().map(|f| f.1).collect(),
             back,
             remote: remote(r),

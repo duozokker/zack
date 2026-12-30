@@ -5,6 +5,21 @@ use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The CLI and MCP show what happened even when the page or card is too large to show.
+pub fn page_outcome(op: &str, reply: &mut Value) {
+    if op == "page.save" {
+        let data = &reply["data"];
+        let outcome = if data["kind"] == "proposal" {
+            "suggested"
+        } else if data["type"] == "page" {
+            "saved"
+        } else {
+            return;
+        };
+        reply["page_save"] = outcome.into();
+    }
+}
+
 /// A longer value is cut on the short card, and a card with more lines than this ends early.
 const VALUE: usize = 600;
 const LINES: usize = 20;

@@ -104,6 +104,9 @@ pub fn sentence(event: &Event, names: &dyn Names) -> Vec<Part> {
         "crm.import" => l.say("{actor} imported customer data", &[]),
         "note.save" => l.note(),
         "page.save" => l.page(),
+        "page.review" => l.say("{actor} updated the review of a wiki page", &[]),
+        "agent.allow_pages" => l.say("{actor} let an agent save wiki pages", &[]),
+        "agent.restrict_pages" => l.say("{actor} made an agent suggest wiki changes again", &[]),
         "fact.record" => l.say("{actor} recorded a fact", &[]),
         "graph.link" if l.after("removed") == Some(&Value::Bool(true)) => {
             l.say("{actor} removed a link in the wiki", &[])

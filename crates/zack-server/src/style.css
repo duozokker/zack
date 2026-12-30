@@ -83,7 +83,8 @@ button{margin-top:8px}}
 .rows li:first-child{border-top:0}
 .rows a,.rows div{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 0;color:var(--ink);text-decoration:none}
 .rows button{margin-top:0}
-.rows b a{display:inline;padding:0}
+.rows b a,.rows small a{display:inline;padding:0}
+.rows small a{color:var(--link)}
 .rows .acts{justify-content:flex-start;flex-wrap:wrap;gap:8px}
 .rows .acts .bar,.rows li>.bar{margin:0;padding:0}
 .rows .chip{flex:none;font-size:12px;line-height:18px}

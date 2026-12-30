@@ -962,10 +962,21 @@ pub struct KeptView {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub enum FactLink {
+    Page(String),
+    Issue(String),
+    Project(String),
+    Customer(RecordId),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Fact {
     pub date: String,
     pub text: String,
     pub source: String,
+    pub link: Option<FactLink>,
+    pub quote: Option<String>,
+    pub byline: String,
     pub superseded: Option<String>,
 }
 
@@ -983,6 +994,7 @@ pub struct Page {
     /// The exact Markdown. What nobody edits is saved back byte for byte.
     pub md: String,
     pub facts: Vec<Fact>,
+    pub review: Option<zack_proto::PageReview>,
     pub back: Vec<String>,
     pub remote: Option<Remote>,
     /// The project it belongs to.
@@ -1275,8 +1287,10 @@ pub struct Db {
     pub clock: Clock,
     /// Parts of Zack that the team has turned off.
     pub off: Vec<zack_proto::parts::Part>,
-    /// The server is older than this app and lacks what came with it.
+    /// The server lacks the parts that came with 1.0.0.
     pub older: bool,
+    /// Additions the server named on the last pull.
+    pub additions: String,
 }
 /// What the server's clock said, and when. The one of this computer may be wrong. It is no part of
 /// what the workspace says, so two workspaces never differ in it.
@@ -1401,6 +1415,7 @@ impl Db {
             clock: Clock::default(),
             off: vec![],
             older: false,
+            additions: String::new(),
         }
     }
     /// Change rows and keep how they were. The timeline comes from the server alone, so no change
@@ -1571,6 +1586,14 @@ impl Db {
     }
     pub fn is_human(&self, id: &str) -> bool {
         self.person(id).is_some_and(|w| w.human)
+    }
+    /// Page versions name their writer by actor ID, never by handle.
+    pub(crate) fn page_author(&self, id: &str) -> String {
+        match self.who.iter().find(|w| is(w.remote.as_ref(), id)) {
+            Some(w) if w.human => w.name.clone(),
+            Some(w) => t!("widgets.agent", name = w.name),
+            None => t!("wiki.someone").into(),
+        }
     }
     pub fn page(&self, id: &str) -> Option<&Page> {
         self.pages.iter().map(|p| &**p).find(|p| p.id == id)

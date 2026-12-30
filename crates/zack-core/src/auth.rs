@@ -591,7 +591,7 @@ fn canonical_bytes(input: &Input) -> Result<Zeroizing<Vec<u8>>, ErrorCode> {
     canonical!(input, Prime Ops Search Directory SessionBeat InboxList EventList EventUndo ProjectList ProjectSave
         MilestoneSave CycleSave LabelSave ViewSave ContactList ContactSave NoteSave NoteList CompanyList CompanySave DealList DealSave
         CrmSetup CrmSave CrmMerge CrmImport TimeList TimeSave IssueList IssueGet IssueCreate IssueUpdate IssueTransition
-        IssueRelate IssueComment TalkRead ProposalList ProposalResolve PageGet PageSave PageHistory FactList FactRecord
+        IssueRelate IssueComment TalkRead ProposalList ProposalResolve PageGet PageSave PageList PageReview PageDue PageHistory FactList FactRecord
         RequestList RequestAsk RequestHandoff RequestClaim RequestAnswer
         RequestDeliver RequestStop RequestWait FeedbackSend KeyList KeyGet KeyCollection KeySet
         KeyGrant KeyExtend KeyRevoke KeyRedeem KeySsh KeyReceive ConnectorList ConnectorSave ToolFind ToolCall FileFind FileRead)
@@ -890,6 +890,7 @@ async fn replayed(
         }
         // These answer with the subject alone, which was checked, and with what everybody may know.
         Input::CrmImport(_)
+        | Input::PageReview(_)
         | Input::ProjectSave(_)
         | Input::MilestoneSave(_)
         | Input::CycleSave(_)
@@ -922,6 +923,8 @@ async fn replayed(
         | Input::TalkRead(_)
         | Input::ProposalList(_)
         | Input::PageGet(_)
+        | Input::PageDue(_)
+        | Input::PageList(_)
         | Input::PageHistory(_)
         | Input::FactList(_)
         | Input::RequestList(_)

@@ -145,7 +145,7 @@ pub(super) async fn of_issues(
     Ok(rows.iter().map(named).collect())
 }
 /// Where the page of a customer is: that of the firm, or of the person who has none.
-fn place(firm: Option<Id>, person: Option<Id>) -> Option<String> {
+pub(super) fn place(firm: Option<Id>, person: Option<Id>) -> Option<String> {
     let firm = firm.map(|id| path(Of::Company, id));
     firm.or_else(|| person.map(|id| path(Of::Contact, id)))
 }

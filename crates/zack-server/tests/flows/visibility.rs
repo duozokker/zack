@@ -365,6 +365,7 @@ impl Cell {
                 json!({"ref":format!("page:{}", self.id)}),
                 json!({"ref":format!("page:{}", self.root.1)}),
             ],
+            "page.list" | "page.due" => vec![json!({})],
             "page.history" => [self.page, self.id].map(|p| json!({ "page": p })).to_vec(),
             "fact.list" => [self.page, self.root.1]
                 .map(|p| json!({"page":p,"history":true}))

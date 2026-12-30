@@ -90,21 +90,22 @@ async fn find(State(app): AppRef, Query(look): Query<Look>, request: Request) ->
             ("triage", t!("phone.triage")),
             ("closed", t!("phone.closed")),
             ("wiki", t!("wiki.wiki")),
+            ("review", t!("wiki.due")),
         ];
         let wiki = !zack_core::parts::off(&mut tx, p.workspace)
             .await?
             .contains(&Part::Wiki);
         let lists = lists
             .into_iter()
-            .filter(|(show, _)| wiki || *show != "wiki");
+            .filter(|(show, _)| wiki || !matches!(*show, "wiki" | "review"));
         let lists: Vec<_> = lists.collect();
         let known = lists.iter().find(|(show, _)| *show == look.show);
         let show = known.map_or("open", |(show, _)| *show);
         let found = if !q.is_empty() {
             drop(tx);
             hits(&app, &caller, &q).await?
-        } else if show == "wiki" {
-            pages(&mut tx, &viewer, look.from.max(0)).await?
+        } else if matches!(show, "wiki" | "review") {
+            pages(&mut tx, &viewer, show, look.from.max(0)).await?
         } else {
             issues(&mut tx, &viewer, show, look.from.max(0)).await?
         };
@@ -295,7 +296,7 @@ async fn fields(
             ),
     )
 }
-fn opening(app: &App, caller: &Caller, path: &str) -> String {
+pub(super) fn opening(app: &App, caller: &Caller, path: &str) -> String {
     format!(
         "<form method=\"post\" action=\"{path}\" autocomplete=\"off\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"by\" value=\"{}\">",
         csrf(app, &holder(caller), path),

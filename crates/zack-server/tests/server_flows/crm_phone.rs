@@ -39,6 +39,40 @@ fn words_of(body: &str) -> String {
     out
 }
 
+#[tokio::test]
+async fn a_fact_from_a_call_links_to_the_customer_even_when_only_the_deal_was_named() {
+    let round = Round::new().await;
+    let lab = &round.lab;
+    let page = lab
+        .put_page(round.mara, "hours", "Hours", "workspace", "Monday")
+        .await;
+    let call = Id::new_v4();
+    let input = json!({"id":call,"expected":"0","about":{"deals":[round.deal]},
+        "kind":"call","text":"Open Monday"});
+    put(lab, &round.cookie, "note.save", input).await;
+    let input = json!({"id":Id::new_v4(),"page":page,"kind":"decision","text":"Visit Monday",
+        "source_ref":format!("contact_note:{call}"),"source":"Our call","quote":"Open Monday","valid_from":Utc::now()});
+    put(lab, &round.cookie, "fact.record", input).await;
+    let html = lab
+        .get(&format!("/wiki/{page}"), &round.cookie)
+        .await
+        .is(200)
+        .body;
+    assert!(
+        html.contains(&format!("href=\"{}\">Our call</a>", round.firm())),
+        "{html}"
+    );
+    assert!(html.contains("Open Monday"));
+    lab.exec("INSERT INTO workspace_parts(workspace_id,id,off) VALUES($1,$1,ARRAY['contacts'])")
+        .await;
+    let html = lab
+        .get(&format!("/wiki/{page}"), &round.cookie)
+        .await
+        .is(200)
+        .body;
+    assert!(!html.contains(&round.firm()));
+}
+
 impl Round {
     async fn new() -> Self {
         let lab = Lab::new().await;

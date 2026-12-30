@@ -863,7 +863,7 @@ pub struct Foreign {
     request: Option<Id>,
 }
 
-const PAGE_FIELDS: &str = "SELECT jsonb_build_object('title',title,'slug',slug,'scope',scope,'project',project_id,'purpose',purpose,'version',rev::text)
+const PAGE_FIELDS: &str = "SELECT jsonb_build_object('title',title,'slug',slug,'scope',scope,'project',project_id,'purpose',purpose,'version',rev::text,'review',review)
     FROM pages WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL";
 
 pub(crate) async fn page_fields(
@@ -894,6 +894,9 @@ pub async fn before(
         request: None,
     };
     match input {
+        Input::PageReview(v) => {
+            seen.page = page_fields(tx, auth.workspace, v.id).await?;
+        }
         Input::PageSave(v) => {
             seen.page = page_fields(tx, auth.workspace, v.id).await?;
             let ws = auth.workspace;
@@ -953,6 +956,16 @@ pub async fn after(
         Output::Secret(_) | Output::SecretMap(_) => serde_json::Value::Null,
     };
     match op {
+        "page.review" => {
+            let page: PageReviewOutput = unjson(value)?;
+            let subject = object("page", page.id);
+            let after = page_fields(tx, auth.workspace, page.id).await?;
+            let changes = diff(&subject, seen.page.as_ref(), after.as_ref());
+            let audience = page_audience(tx, auth.workspace, page.id).await?;
+            // A new review needs a person. Undo must never certify an earlier version.
+            frame.event(op, vec![subject], changes, false, audience);
+            frame.upsert("page", page.id, page.rev);
+        }
         "page.save" => match unjson(value)? {
             PageOrProposal::Page { value: page } => {
                 let subject = object("page", page.id);
@@ -1660,7 +1673,7 @@ pub(crate) async fn rows(
 async fn facts(tx: &mut Tx<'_>, workspace: Id, ids: &[Id]) -> Result<Vec<Fact>, ErrorCode> {
     use crate::access::Get;
     sqlx::query(
-        "SELECT id,rev,page_id,kind,text,source_ref,author_id,valid_from,valid_until,superseded_by
+        "SELECT id,rev,page_id,kind,text,source_ref,source,quote,author_id,valid_from,valid_until,superseded_by
          FROM memory_facts WHERE workspace_id=$1 AND id=ANY($2) AND archived_at IS NULL ORDER BY id",
     )
     .bind(workspace)
@@ -1677,6 +1690,8 @@ async fn facts(tx: &mut Tx<'_>, workspace: Id, ids: &[Id]) -> Result<Vec<Fact>, 
             kind: row.code("kind")?,
             text: row.get("text"),
             source_ref: row.get::<&str, _>("source_ref").parse()?,
+            source: row.get("source"),
+            quote: row.get("quote"),
             author: row.get("author_id"),
             valid_from: row.get("valid_from"),
             valid_until: row.get("valid_until"),
@@ -2166,6 +2181,9 @@ async fn versions(
                     scope: row.code("scope")?,
                     author: row.get("author_id"),
                     updated_at: row.get("updated_at"),
+                    review: row
+                        .get::<Option<sqlx::types::Json<PageReview>>, _>("review")
+                        .map(|r| r.0),
                     // They depend on the reader, so `versioned` fills them in from the graph.
                     links: vec![],
                     backlinks: vec![],

@@ -18,14 +18,27 @@ type Row = (
     Id,
     Time,
     Option<Time>,
+    Option<String>,
+    Option<String>,
     Option<Id>,
 );
-const COLUMNS: &str =
-    "f.id,f.rev,f.page_id,f.kind,f.text,f.source_ref,f.author_id,f.valid_from,f.valid_until";
+const COLUMNS: &str = "f.id,f.rev,f.page_id,f.kind,f.text,f.source_ref,f.author_id,f.valid_from,f.valid_until,f.source,f.quote";
 
 fn fact(row: Row) -> Result<Fact, ErrorCode> {
-    let (id, number, page, kind, text, source_ref, author, valid_from, valid_until, superseded_by) =
-        row;
+    let (
+        id,
+        number,
+        page,
+        kind,
+        text,
+        source_ref,
+        author,
+        valid_from,
+        valid_until,
+        source,
+        quote,
+        superseded_by,
+    ) = row;
     Ok(Fact {
         id,
         rev: rev(number)?,
@@ -33,6 +46,8 @@ fn fact(row: Row) -> Result<Fact, ErrorCode> {
         kind: unword(kind)?,
         text,
         source_ref: source_ref.parse().map_err(|_| ErrorCode::Unavailable)?,
+        source,
+        quote,
         author,
         valid_from,
         valid_until,
@@ -119,13 +134,23 @@ pub async fn record(
     auth: AuthContext,
     input: FactRecordInput,
 ) -> Result<FactRecordOutput, ErrorCode> {
+    record_with_grant(tx, auth, input, false).await
+}
+
+/// The grant comes from the owner's policy for the caller's connection.
+pub async fn record_with_grant(
+    tx: &mut Tx<'_>,
+    auth: AuthContext,
+    input: FactRecordInput,
+    writes_pages: bool,
+) -> Result<FactRecordOutput, ErrorCode> {
     nonblank(&input.text)?;
     let (from, until) = (micros(input.valid_from), input.valid_until.map(micros));
     if input.text.chars().count() > 4000 || until.is_some_and(|u| u <= from) {
         return Err(ErrorCode::InvalidInput);
     }
     let viewer = &Viewer::load(tx, auth).await?;
-    scope::caller(tx, viewer).await?;
+    let caller = scope::caller(tx, viewer).await?;
     let page = scope::resolve(tx, viewer, &object_ref("page", input.page)).await?;
     let source = scope::resolve(tx, viewer, &input.source_ref).await?;
     // A shared page must not republish what a private source says.
@@ -133,7 +158,26 @@ pub async fn record(
     if !private && scope::is_private(tx, viewer.workspace, &source).await? {
         return Err(ErrorCode::Forbidden);
     }
-    viewer.may_change(private)?;
+    if private
+        && caller.kind == ActorKind::Agent
+        && !(writes_pages && caller.owner == Some(viewer.reader))
+    {
+        return Err(ErrorCode::Forbidden);
+    }
+    if let Some(label) = &input.source {
+        nonblank(label)?;
+        if label.chars().count() > 400 {
+            return Err(ErrorCode::InvalidInput);
+        }
+    }
+    if let Some(quote) = &input.quote {
+        nonblank(quote)?;
+        if quote.chars().count() > 4000
+            || !(source.title.contains(quote) || source.body.contains(quote))
+        {
+            return Err(ErrorCode::InvalidInput);
+        }
+    }
     let taken: Option<bool> = sqlx::query_scalar(&format!(
         "SELECT {}<2 FROM memory_facts f WHERE f.workspace_id=$1 AND f.id=$3",
         scope::standing("'fact'", "f.id", "$2", "$2")
@@ -157,8 +201,8 @@ pub async fn record(
     };
     // The database gives the fact the audience of its page.
     let row: Row = sqlx::query_as(&format!(
-        "INSERT INTO memory_facts AS f(workspace_id,id,page_id,author_id,text,kind,source_ref,valid_from,valid_until)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING {COLUMNS},f.superseded_by"
+        "INSERT INTO memory_facts AS f(workspace_id,id,page_id,author_id,text,kind,source_ref,valid_from,valid_until,source,quote)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING {COLUMNS},f.superseded_by"
     ))
     .bind(viewer.workspace)
     .bind(id)
@@ -169,6 +213,8 @@ pub async fn record(
     .bind(source.canonical().to_string())
     .bind(from)
     .bind(until)
+    .bind(input.source.unwrap_or_else(|| source.title.chars().take(400).collect()))
+    .bind(input.quote)
     .fetch_one(&mut **tx)
     .await
     .map_err(db)?;

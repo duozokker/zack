@@ -235,7 +235,8 @@ pub(crate) fn weigh(input: &Input) -> Word {
         Input::RequestAnswer(_) => person(),
         // The house rules are orders to every agent, and a server is trusted by its key.
         Input::PageSave(_) | Input::KeySsh(_) => person(),
-        Input::KeyExtend(_)
+        Input::PageReview(_)
+        | Input::KeyExtend(_)
         | Input::KeyCollection(_)
         | Input::KeySet(_)
         // They hand over keys or a whole issue.
@@ -322,6 +323,8 @@ pub(crate) fn weigh(input: &Input) -> Word {
         | Input::TalkRead(_)
         | Input::ProposalList(_)
         | Input::PageGet(_)
+        | Input::PageList(_)
+        | Input::PageDue(_)
         | Input::PageHistory(_)
         | Input::FactList(_)
         | Input::RequestList(_)

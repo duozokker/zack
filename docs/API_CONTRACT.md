@@ -22,7 +22,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 
 ## Registry
 
-60 operations. 24 reads, 32 writes, 4 destructive. The last column names the MCP tool. "Not listed" are operations that only a person may decide or only Zack's own programs call: they work, and no agent is told about them. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. `key.grant` with `approve`, `key.extend`, `key.ssh` with `verified` and `request.answer` with `release_with_key` need a browser session. `key.collection` and `key.set` need one too when a person acts, and `key.set` then runs from the page `/keys`. See `docs/ARCHITECTURE.md`, "Who releases a key". `request.deliver` exposes only the text variant through MCP.
+72 operations. 30 reads, 37 writes, 5 destructive. The last column names the MCP tool. "Not listed" are operations that only a person may decide or only Zack's own programs call: they work, and no agent is told about them. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. `key.grant` with `approve`, `key.extend`, `key.ssh` with `verified` and `request.answer` with `release_with_key` need a browser session. `key.collection` and `key.set` need one too when a person acts, and `key.set` then runs from the page `/keys`. See `docs/ARCHITECTURE.md`, "Who releases a key". `request.deliver` exposes only the text variant through MCP.
 
 | # | Operation | Kind | Input fields | Output T | MCP tool |
 |---:|---|---|---|---|---|
@@ -59,7 +59,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 31 | `page.save` | write | `S,slug:str,title:str,markdown:str,project?:Id,purpose:Purpose,scope:Scope,evidence?:Proof,archived?:bool` | `PageOrProposal` | zack_write |
 | 32 | `page.history` | read | `page:Id,P` | `List<PageVersion>` | zack_read |
 | 33 | `fact.list` | read | `page:Id,as_of?:Time,history?:bool,P` | `List<Fact>` | zack_read |
-| 34 | `fact.record` | write | `id:Id,page:Id,kind:FactKind,text:str,source_ref:Ref,valid_from:Time,valid_until?:Time,supersedes?:VersionedRef` | `Fact` | zack_write |
+| 34 | `fact.record` | write | `id:Id,page:Id,kind:FactKind,text:str,source_ref:Ref,source?:str,quote?:str,valid_from:Time,valid_until?:Time,supersedes?:VersionedRef` | `Fact` | zack_write |
 | 35 | `request.list` | read | `id?:Id,state?:RequestState,available?:bool,P` | `List<Request>` | zack_read |
 | 36 | `request.ask` | write | `id:Id,to:Id,issue?:Id,question:str,detail?:str,options?:str[],recommended?:str,fallback?:str,notice?:bool,several?:bool,at_least?:uint,at_most?:uint,open?:Want[],call?:Called,deadline:Time` | `Request` | zack_write |
 | 37 | `request.handoff` | write | `id:Id,issue?:Id,gives_issue?:bool,target?:Id,capability?:str,domain:str,need:str,reason:str,success:str,form:Form,deadline:Time,key_batch?:HandoffKeyBatch` | `Request` | zack_write |
@@ -85,7 +85,19 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 57 | `tool.call` | write | `name:string,arguments:object,approved?:Id` | `{from,untrusted:true,failed?:true,content}` | zack_write |
 | 58 | `file.find` | read | `query?:string,folder?:string` | `{untrusted:true,folders?:{ref,name,of,level}[],files?:{ref,name,kind,changed?,folder}[],more?:true,next_step}` | zack_read |
 | 59 | `file.read` | read | `ref:string,from?:u32` | `{name,folder,untrusted:true,text,from:u32,next?:u32,note}` | zack_read |
-| 60 | `feedback.send` | write | `id:Id,kind:bug\|idea\|other,text:str(2000),agreed?:bool,to?:Id,about?:About` | `Request` | zack_write |
+| 60 | `note.list` | read | one of `id,contact,company,deal`, `kinds?,text?,from?,to?,P` | `List<ContactNote>` | zack_read |
+| 61 | `company.list` | read | `id?,text?,rules?,sort?,owner?,quiet_days?,archived?,P` | `List<CompanyDetail>` | zack_read |
+| 62 | `company.save` | write | `S` and the company fields in `ops` | `Company` | zack_write |
+| 63 | `deal.list` | read | `id?,text?,rules?,sort?,pipeline?,stage?,state?,owner?,company?,contact?,archived?,P` | `List<Deal> + {sums:DealSum[]}` | zack_read |
+| 64 | `deal.save` | write | `S` and the deal fields in `ops` | `Deal` | zack_write |
+| 65 | `crm.setup` | read | `of?:CrmKind` | `CrmSetupOutput` | zack_read |
+| 66 | `crm.save` | write | one of `field,pipeline,settings` | `CrmSaveOutput` | zack_write |
+| 67 | `crm.merge` | destructive | `of:CrmKind,keep:Id,expected:Rev,gone:Id,gone_expected:Rev` | `CrmMergeOutput` | zack_write |
+| 68 | `crm.import` | write | one of `start,rows,run` | `CrmImportOutput` | zack_write, not listed |
+| 69 | `page.review` | write | `V,action:check\|due\|fix\|unfix` | `Row + {review:PageReview}` | zack_write, not listed |
+| 70 | `page.due` | read | `P` | `List<DuePage>` | zack_read |
+| 71 | `page.list` | read | `parent?:Id,changed_since?:Time,P` | `List<PageSummary>` | zack_read |
+| 72 | `feedback.send` | write | `id:Id,kind:bug\|idea\|other,text:str(2000),agreed?:bool,to?:Id,about?:About` | `Request` | zack_write |
 
 ## Shared records
 
@@ -94,7 +106,7 @@ The notation `+ X` flattens X into the record. JSON denotes a JSON value, JSONSc
 ```text
 Row = {id:Id,rev:Rev}
 Scope = private | workspace
-EntityKind = issue | project | page | fact | actor | comment | contact
+EntityKind = issue | project | page | fact | actor | comment | contact | contact_note | company | deal
 Kind = read | write | destructive
 Presence = working | waiting_for_human | handing_off | idle
 Actor = Row + {name:str,handle:str,kind:human|agent,owner?:Id,capabilities:str[],enabled:bool}
@@ -186,11 +198,14 @@ Time belongs to one person, and only they change it. Admins read everybody's, an
 
 ```text
 Purpose = knowledge | procedure
+PageSummary = Row + {slug:str,title:str,parent?:Id,scope:Scope,updated_at:Time}
+DuePage = Row + {slug:str,title:str,review:PageReview}
+PageReview = {checked_at?:Time,checked_by?:Id,fixed:bool,due:bool}
 Page = Row + {slug:str,title:str,markdown:str,project?:Id,purpose:Purpose,scope:Scope,
-  author:Id,updated_at:Time,links:Ref[],backlinks:Ref[]}
-PageVersion = {page:Id,rev:Rev,title:str,slug:str,markdown:str,author:Id,at:Time,evidence?:Proof}
+  author:Id,updated_at:Time,links:Ref[],backlinks:Ref[],review?:PageReview}
+PageVersion = {page:Id,rev:Rev,title:str,slug:str,markdown:str,author:Id,at:Time,evidence?:Proof,review?:PageReview}
 FactKind = fact | decision | correction | learning | note
-Fact = Row + {page:Id,kind:FactKind,text:str,source_ref:Ref,author:Id,valid_from:Time,
+Fact = Row + {page:Id,kind:FactKind,text:str,source_ref:Ref,source?:str,quote?:str,author:Id,valid_from:Time,
   valid_until?:Time,superseded_by?:Id}
 GraphEdge = Row + {from:Ref,to:Ref,predicate:str,source_ref:Ref,removed:bool}
 Form = text | credential
@@ -279,6 +294,18 @@ Only a server with `ZACK_WEB_URL` has these, and only one with `ZACK_WEB_BROWSER
 - The log gets actor, operation, host of the page and outcome. Never a query, a path or text of a page.
 - `meta.web` in `/api/health` is `true` where it is on, `meta.browser` where `web.browse` is. `zack mcp` reads it once before it answers `tools/list`.
 
+## Wiki pages and facts
+
+`zack page list` returns readable, unarchived pages in ID order. The optional `--parent` takes the ID of the immediate parent by current slash-separated slug. A missing or hidden parent is omitted. A shared page wins a name collision. `--changed-since` selects saves strictly after the given time. Cursors are tied to the filters. For a periodic scan, overlap the start of the previous scan to catch concurrent saves.
+
+A signed-in person can run `zack page review wiki:guide --expected 3 --action check`. The server records who checked it and when. Another title or text edit makes a checked page due again. `due` requests review. `fix` requires suggestions even from agents allowed to save. `unfix` removes that requirement. An existing private page never goes on a shared suggestion card. Use `zack page due` to find visible pages awaiting review.
+
+`page.get` returns the current check. With a version number it returns the state at that save, as does `page.history`. Each review has its own audit event and leaves the text revision, author and edit time intact. A pending suggestion still refers to the same version.
+
+A direct save can omit evidence. Zack checks any evidence supplied. A suggestion needs evidence. The CLI and MCP add `page_save` with `saved` or `suggested`, including in previews. The person owns a new page. Its version names the agent that saved it.
+
+`fact.record` requires a readable `source_ref`. The optional `source` is a label of up to 400 characters, defaulting to the source title. An optional `quote` must occur in its title or body. Readers need access to both the page and the source. Recording a private fact as an agent needs both private access and direct saves on this connection.
+
 ## House rules
 
 Two wiki pages reach every session of an agent when it starts: the team's at the address `zack_house` and one per person at `zack_house/<person id>`, for that person's agents. Nothing else makes a page one of them. It holds 1,200 bytes of Markdown for the team and 600 for a person, more answers `too_large`. It is born at its address, stays shared with the team, outside projects and unarchived, its title is the server's, and no write of it can be undone. Only a person changes it, in the app or a browser session: an agent's `page.save` becomes a suggestion, and a person's own page takes writes and suggestions only for that person.
@@ -290,7 +317,7 @@ Two wiki pages reach every session of an agent when it starts: the team's at the
 
 ## Newer fields
 
-Clients refuse fields they do not know. A client names the additions it knows in `X-Zack-Knows`, separated by commas, and an answer leaves out the others. So far there are `key-call`, among others `use`, `show`, `calls` and `says` in the answers of `key.*` and `request.*`, `2026-12` for 1.0.0, `contact-details` for the optional contact fields and `crm` for customers. The full list is `ADDITIONS` in `crates/zack-proto/src/calls.rs`. **Send `X-Zack-Knows: key-call,2026-12,contact-details,crm` with every request, else you get what 0.1.0 knew.** The server names its own additions in the same header of its answer.
+Clients refuse fields they do not know. A client names the additions it knows in `X-Zack-Knows`, separated by commas, and an answer leaves out the others. So far there are `key-call`, among others `use`, `show`, `calls` and `says` in the answers of `key.*` and `request.*`, `2026-12` for 1.0.0, `contact-details` for the optional contact fields, `crm` for customers, `feedback` for reports and `page-review` for page checks and fact citations. The full list is `ADDITIONS` in `crates/zack-proto/src/calls.rs`. **Send `X-Zack-Knows: key-call,2026-12,contact-details,crm,feedback,page-review` with every request, else you get what 0.1.0 knew.** The server names its own additions in the same header of its answer.
 
 ## Rights of an agent
 
@@ -306,11 +333,12 @@ An agent works for the person who owns it. It does its own work alone. What belo
 | put an issue below another one | the upper one belongs to its person's side | suggestion to the owner of the upper one |
 | change title or body | only this agent wrote them, or `commit` is explicitly `true` and its person owns the issue | suggestion |
 | cancel an issue | made by this agent and assigned to it or to nobody. Evidence names the reason. Taking an issue first does not help | suggestion to the person behind the creator |
+| save a wiki page | only with an explicit grant on this connection, for a new page or one belonging to its person. A private page also needs private access. House rules, fixed pages, changes of scope, archiving and restoring are excluded | suggestion with evidence, or refused for an existing private page or archive action |
 | save a project or label | new, or it belongs to its person: the lead, otherwise whoever made it | suggestion to that person |
 | save a contact | new, or its person or nobody looks after it | `forbidden`, leave a note on it |
 | save time | for its person, and only what it wrote itself, never as billable. It may stop the timer of its person | `forbidden` |
 
-The owner restricts an agent with an explicit `false` in its policy. A policy that is not set means yes. Only the signed-in owner can change it, on the page `/agents`. No operation reads or writes it, so no token can widen its own rights.
+The owner restricts an agent with an explicit `false` in its policy. An unset restriction means yes. Saving wiki pages directly is an opt-in. It needs `{"pages:<connection id>":true}` in the agent's policy and stops while `commit: false` is set. No other connection inherits it. Only the signed-in owner can change it, on the page `/agents`. No operation reads or writes it, so no token can widen its own rights.
 
 `commit: false` is the switch "Require my approval". One gate checks it before every operation, and an operation that nobody opened is closed. The agent may still:
 

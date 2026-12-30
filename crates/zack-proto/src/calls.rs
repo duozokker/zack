@@ -359,14 +359,20 @@ pub fn release_says(who: &str, host: Option<&Host>) -> String {
     }
 }
 
+/// The desktop uses this to recognize servers from before 1.0.0.
+pub const DEC_2026: &str = "2026-12";
 /// The header with which a client names the additions it knows, and a server the ones it has.
 pub const KNOWS: &str = "x-zack-knows";
 /// The header with which a server says beside a page of the replica in which time zone it counts the
 /// days of whoever asks: the one in their profile, like `Europe/Berlin`. A window reads "today" in a
 /// view the same way.
 pub const ZONE: &str = "x-zack-zone";
-/// The newest addition that brought whole records. A server that does not name it is older than 1.1.
-pub const NEWEST: &str = "crm";
+/// Companies, deals and customer notes.
+pub const CRM: &str = "crm";
+/// Page checks and fact citations.
+pub const PAGE_REVIEW: &str = "page-review";
+/// The newest addition, for the CLI's update hint.
+pub const NEWEST: &str = PAGE_REVIEW;
 /// Where fields are left out: how the operations begin that answer with them, or `row.` and a kind
 /// of record. A field is its name, or `parent.name` where the name alone means something else too. The
 /// parent of what a suggestion holds in `input` is its operation, as in `project.save.color`.
@@ -403,7 +409,7 @@ const ADDITIONS: &[(&str, &[Fields])] = &[
         ],
     ),
     (
-        "2026-12",
+        DEC_2026,
         &[
             (
                 &["directory", "session.", "row.actor", "row.agent_session"],
@@ -467,7 +473,7 @@ const ADDITIONS: &[(&str, &[Fields])] = &[
         &[(&["contact.", "row.contact"], &["role", "website"])],
     ),
     (
-        NEWEST,
+        CRM,
         &[
             (
                 &["contact.", "row.contact"],
@@ -527,6 +533,16 @@ const ADDITIONS: &[(&str, &[Fields])] = &[
             &["body.feedback"],
         )],
     ),
+    (
+        PAGE_REVIEW,
+        &[
+            (
+                &["page.get", "page.history", "page.save", "row.page"],
+                &["review"],
+            ),
+            (&["fact.", "row.fact"], &["source", "quote"]),
+        ],
+    ),
 ];
 /// What this version knows, for that header.
 pub fn knows() -> String {
@@ -582,7 +598,7 @@ fn was_there(kind: &str, data: &serde_json::Value) -> bool {
 /// the kind of the record.
 pub fn leave_out(place: &str, known: &str, answer: &mut serde_json::Value) {
     if place == "search"
-        && !names(known, NEWEST)
+        && !names(known, CRM)
         && let Some(hits) = answer.get_mut("items").and_then(|v| v.as_array_mut())
     {
         hits.retain(|hit| {
@@ -594,7 +610,7 @@ pub fn leave_out(place: &str, known: &str, answer: &mut serde_json::Value) {
         });
     }
     let items = answer.get_mut("items").and_then(|i| i.as_array_mut());
-    if let Some(items) = items.filter(|_| place == "contact.list" && !names(known, NEWEST)) {
+    if let Some(items) = items.filter(|_| place == "contact.list" && !names(known, CRM)) {
         items.retain(|item| was_there("contact", &item["contact"]));
         for notes in items
             .iter_mut()
@@ -624,7 +640,7 @@ pub fn leave_out(place: &str, known: &str, answer: &mut serde_json::Value) {
     if !fields.is_empty() {
         strip(answer, "", &fields);
     }
-    if (place.starts_with("view.") || place == "row.saved_view") && !names(known, NEWEST) {
+    if (place.starts_with("view.") || place == "row.saved_view") && !names(known, CRM) {
         without_customer(answer);
     }
 }
@@ -651,7 +667,7 @@ pub fn leave_out_of_page(known: &str, page: &mut serde_json::Value) {
             leave_out(&place, known, data);
         }
     };
-    let old = !names(known, NEWEST);
+    let old = !names(known, CRM);
     let fits = |row: &Value| was_there(row["kind"].as_str().unwrap_or_default(), &row["data"]);
     if let Some(all) = page.get_mut("objects").and_then(Value::as_array_mut) {
         all.retain(|row| !old || fits(row));
@@ -692,6 +708,27 @@ mod tests {
             host: "api.stripe.com".parse().unwrap(),
             place: place.parse().unwrap(),
         }
+    }
+
+    #[test]
+    fn an_older_wiki_keeps_proof_quotes_and_gets_no_review_fields() {
+        let older = "key-call,2026-12";
+        let mut answer = json!({"items":[{"review":{"fixed":true},"evidence":{"quote":"Here"}}]});
+        leave_out("page.history", older, &mut answer);
+        assert_eq!(answer, json!({"items":[{"evidence":{"quote":"Here"}}]}));
+        let mut snapshot = json!({"objects":[
+            {"kind":"page","data":{"review":{"due":true}}},
+            {"kind":"fact","data":{"source":"Guide","quote":"Here","source_ref":"wiki:guide"}}
+        ]});
+        let mut current = snapshot.clone();
+        leave_out_of_page(&knows(), &mut current);
+        assert_eq!(current, snapshot);
+        leave_out_of_page(older, &mut snapshot);
+        assert_eq!(snapshot["objects"][0]["data"], json!({}));
+        assert_eq!(
+            snapshot["objects"][1]["data"],
+            json!({"source_ref":"wiki:guide"})
+        );
     }
 
     #[test]
