@@ -205,7 +205,7 @@ pub async fn work(
 /// takes a word that counts for this agent, and computer, project and folder switched on now.
 async fn leaving(tx: &mut Tx<'_>, viewer: &Viewer, held: &[Id]) -> Result<Vec<Leaving>, ErrorCode> {
     let rows = asked!(viewer,
-        "SELECT i.id,i.number,i.project_id,own.id AS run,i.status<>'in_progress' OR run.id<>own.id AS gone,given.actor_id AS by,
+        "SELECT i.id,i.number,nullif(zack_issue_key(i),'Z-'||i.number) AS key,i.project_id,own.id AS run,i.status<>'in_progress' OR run.id<>own.id AS gone,given.actor_id AS by,
              here.folder,CASE WHEN t.kind='human' THEN t.name END AS person
          FROM issues i JOIN LATERAL (SELECT r.id,r.seq,r.left_at FROM runs r WHERE r.workspace_id=$1 AND r.issue_id=i.id
              AND r.actor_id=$2 AND r.connection_id=$5 ORDER BY r.seq DESC LIMIT 1) own ON true JOIN ",
@@ -233,6 +233,7 @@ async fn leaving(tx: &mut Tx<'_>, viewer: &Viewer, held: &[Id]) -> Result<Vec<Le
         id: row.get("id"),
         run: row.get("run"),
         number: row.get("number"),
+        key: row.get("key"),
         project: row.get("project_id"),
         folder: row.get("folder"),
         gone: row.get("gone"),
@@ -409,7 +410,8 @@ pub(crate) async fn tasks(
     viewer: &Viewer,
 ) -> Result<Vec<(Task, bool)>, ErrorCode> {
     let rows = asked!(viewer,
-        "SELECT i.id,i.number,i.rev,i.project_id,own.folder,i.status='in_progress' AS orphan,
+        "SELECT i.id,i.number,nullif(zack_issue_key(i),'Z-'||i.number) AS key,i.rev,i.project_id,own.folder,i.status='in_progress' AS orphan,
+           ARRAY(SELECT a.key FROM issue_aliases a WHERE a.workspace_id=i.workspace_id AND a.issue_id=i.id ORDER BY a.key) AS aliases,
            COALESCE(run.left_at IS NULL AND run.arrived_at IS NOT NULL AND run.actor_id=$2 AND run.connection_id=$5,false) AS mine,
            at_work.name AS from_name,at_work.id=source.id AND source.noted AS noted,
            source.commit,source.left_at,source.name AS files_name,
@@ -473,6 +475,8 @@ pub(crate) async fn tasks(
         let task = Task {
             id: row.get("id"),
             number: row.get("number"),
+            key: row.get("key"),
+            aliases: row.get("aliases"),
             rev: row.get::<i64, _>("rev").to_string(),
             project: row.get("project_id"),
             folder: row.get("folder"),

@@ -335,6 +335,35 @@ async fn a_page_shows_nothing_of_the_firm_before() {
 }
 
 #[tokio::test]
+async fn a_review_shows_the_project_number_beside_the_customer() {
+    let round = Round::new().await;
+    let lab = &round.lab;
+    lab.exec(
+        "WITH p AS (INSERT INTO projects(workspace_id,name,slug,tier,prefix)
+        VALUES($1,'Shop','shop','firma','SHOP') RETURNING id)
+        UPDATE deals SET project_id=p.id FROM p WHERE workspace_id=$1",
+    )
+    .await;
+    for fields in [
+        json!({"title":"Elsewhere"}),
+        json!({"title":"Call back","about":{"deals":[round.deal]}}),
+    ] {
+        let issue = json!({"id":Id::new_v4(),"mode":"commit","fields":fields});
+        put(lab, &round.cookie, "issue.create", issue).await;
+    }
+    lab.exec(
+        "UPDATE issues SET status='in_review',review_at=now()
+        WHERE workspace_id=$1 AND number=2",
+    )
+    .await;
+    let home = round.page("/").await.body;
+    assert!(
+        home.contains("SHOP-1") && home.contains(&round.firm()),
+        "{home}"
+    );
+}
+
+#[tokio::test]
 async fn what_was_said_and_what_comes_next_are_one_box() {
     let round = Round::new().await;
     let path = round.firm();

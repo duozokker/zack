@@ -448,6 +448,24 @@ mod tests {
     }
 
     #[test]
+    fn project_keys_read_in_both_languages() {
+        speak(0);
+        assert_eq!(t!("linear-edit.prefix", key = "MAR"), "Issue prefix MAR");
+        assert_eq!(t!("slack.made", number = "MAR-1"), "Made MAR-1.");
+        speak(1);
+        assert_eq!(t!("linear-edit.prefix", key = "MAR"), "Issue-Präfix MAR");
+        assert_eq!(t!("slack.made", number = "MAR-1"), "MAR-1 angelegt.");
+        assert_eq!(
+            cited("a comment by Kim on MAR-1: Done"),
+            "Kommentar von Kim zu MAR-1: Done"
+        );
+        assert_eq!(
+            own("MAR-1: It ended: No such model. Move it to Todo to start again."),
+            "MAR-1: Der Agent hat aufgehört: No such model. Setze das Issue auf Todo, dann beginnt er neu."
+        );
+    }
+
+    #[test]
     fn data_is_worded_where_it_is_drawn() {
         speak(0);
         for same in ["Done", "4m", "Dec 27", "A title"] {

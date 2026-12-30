@@ -33,6 +33,8 @@ pub struct Leaving {
     /// Which of its runs this is.
     pub run: Id,
     pub number: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     pub project: Option<Id>,
     /// Where a person allows it now. Without it nothing starts for it and no file leaves.
     pub folder: Option<String>,
@@ -102,6 +104,10 @@ pub struct Files {
 pub struct Task {
     pub id: Id,
     pub number: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
     pub rev: String,
     pub project: Id,
     /// Where a person allowed it.

@@ -479,6 +479,8 @@ record! {
         #[schemars(length(min = 1, max = 180))]
         pub name: String,
         pub slug: String,
+        #[schemars(regex(pattern = "^[A-Za-z][A-Za-z0-9]{1,9}$"))]
+        pub prefix: Option<String>,
         pub tier: Tier,
         pub side: Option<Side>,
         pub goal: Option<String>,
@@ -791,6 +793,8 @@ record! {
         #[schemars(length(min = 1, max = 180))]
         pub name: String,
         pub slug: String,
+        #[schemars(regex(pattern = "^[A-Za-z][A-Za-z0-9]{1,9}$"))]
+        pub prefix: Option<String>,
         pub tier: Tier,
         pub side: Option<Side>,
         pub health: Health,
@@ -1042,6 +1046,11 @@ macro_rules! issues {
                 pub files: Option<Vec<Attachment>>,
             }
         }
+        impl Issue {
+            pub fn display_key(&self) -> String {
+                crate::issue_key(self.number.into(), self.key.as_deref())
+            }
+        }
         impl IssueDetail {
             pub fn new(
                 issue: Issue,
@@ -1084,6 +1093,10 @@ issues! {
     pub due_on: Option<Date>,
     pub planned_on: Option<Date>,
     pub number: u32,
+    /// Current project key, or the workspace number with Z- when absent.
+    pub key: Option<String>,
+    /// All reserved project keys, including those from earlier projects.
+    pub aliases: Option<Vec<String>>,
     pub status: Status,
     pub creator: Id,
     pub expires_at: Option<Time>,
@@ -2230,6 +2243,9 @@ record! {
         #[serde(deserialize_with = "text::<_, 180>")]
         #[schemars(length(max = 180))]
         pub slug: String,
+        /// Left out it stays as it is, null restores workspace numbers.
+        #[schemars(regex(pattern = "^[A-Za-z][A-Za-z0-9]{1,9}$"))]
+        pub prefix: Option<Option<String>>,
         pub tier: Tier,
         pub side: Option<Side>,
         pub goal: Option<String>,

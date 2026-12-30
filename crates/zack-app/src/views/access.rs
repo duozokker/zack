@@ -475,7 +475,10 @@ fn who(s: &State, receiver: &Receiver) -> El {
 fn ends(t: &Tokens, way: &Way, now: DateTime<Utc>) -> El {
     let Some(until) = way.until else {
         let words = match way.issue {
-            Some(n) => t!("access.when_the_issue_closes", issue = format!("Z-{n}")),
+            Some(n) => t!(
+                "access.when_the_issue_closes",
+                issue = way.issue_key.clone().unwrap_or_else(|| format!("Z-{n}"))
+            ),
             None => t!("access.no_end").into(),
         };
         return cut(words, BODY, t.ink3);

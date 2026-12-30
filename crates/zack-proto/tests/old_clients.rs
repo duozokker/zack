@@ -168,6 +168,61 @@ fn a_suggestion_holds_only_what_an_older_client_knows() {
     }
 }
 
+#[test]
+fn an_installation_without_project_numbers_keeps_workspace_numbers() {
+    let old = "key-call,2026-12";
+    let mut issue = json!({"key":"WEB-1", "aliases":["WEB-1"], "number":7, "position":2});
+    leave_out("issue.get", old, &mut issue);
+    assert_eq!(issue, json!({"number":7, "position":2}));
+    let mut project = json!({"prefix":"WEB", "color":"blue"});
+    leave_out("row.project", old, &mut project);
+    assert_eq!(project, json!({"color":"blue"}));
+}
+
+#[test]
+fn customers_and_project_numbers_are_independent() {
+    let issue = json!({"key":"WEB-1", "aliases":["WEB-1"], "number":7, "task":"call"});
+    let mut old = issue.clone();
+    leave_out(
+        "row.issue",
+        "key-call,2026-12,contact-details,crm",
+        &mut old,
+    );
+    assert_eq!(old, json!({"number":7, "task":"call"}));
+    let mut partial = issue;
+    leave_out("row.issue", "key-call,2026-12,issue-keys", &mut partial);
+    assert_eq!(
+        partial,
+        json!({"key":"WEB-1", "aliases":["WEB-1"], "number":7})
+    );
+}
+
+#[test]
+fn feedback_and_project_numbers_are_independent() {
+    let page = json!({"objects": [
+        {"kind":"request", "data":{"body":{"notice":true, "feedback":"bug"}}},
+        {"kind":"issue", "data":{"number":7, "key":"WEB-1"}}
+    ]});
+    let mut released = page.clone();
+    leave_out_of_page(
+        "key-call,2026-12,contact-details,crm,feedback",
+        &mut released,
+    );
+    assert_eq!(released["objects"][0], page["objects"][0]);
+    assert_eq!(released["objects"][1]["data"], json!({"number":7}));
+
+    let mut partial = page.clone();
+    leave_out_of_page(
+        "key-call,2026-12,contact-details,crm,issue-keys",
+        &mut partial,
+    );
+    assert_eq!(
+        partial["objects"][0]["data"]["body"],
+        json!({"notice":true})
+    );
+    assert_eq!(partial["objects"][1], page["objects"][1]);
+}
+
 /// Every record of a sync page is stripped by its kind.
 #[test]
 fn a_sync_page_is_cut_for_an_older_client() {

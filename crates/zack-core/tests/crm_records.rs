@@ -1486,7 +1486,7 @@ async fn work_with_a_customer_is_in_the_project_of_its_deal() {
     let mut projects = vec![];
     for (n, deal) in deals[..4].iter().enumerate() {
         let project: Id = sqlx::query_scalar(
-            "WITH p AS (INSERT INTO projects(workspace_id,name,slug,tier) VALUES($1,$2,$2,'firma') RETURNING id)
+            "WITH p AS (INSERT INTO projects(workspace_id,name,slug,tier,prefix) VALUES($1,$2,$2,'firma',upper($2)) RETURNING id)
              UPDATE deals SET project_id=p.id FROM p WHERE workspace_id=$1 AND deals.id=$3::uuid RETURNING p.id",
         )
         .bind(w.ws)
@@ -1501,7 +1501,14 @@ async fn work_with_a_customer_is_in_the_project_of_its_deal() {
         let mut all = json!({"title":"Call on Friday"});
         let more = fields.as_object().unwrap().clone();
         all.as_object_mut().unwrap().extend(more);
-        w.issue(who, all).await.unwrap()["project"].clone()
+        let issue = w.issue(who, all).await.unwrap();
+        let project = &issue["project"];
+        if let Some(n) = projects.iter().position(|p| p == project) {
+            assert!(s(&issue["key"]).starts_with(&format!("P{n}-")), "{issue}");
+        } else {
+            assert!(issue.get("key").is_none(), "{issue}");
+        }
+        project.clone()
     };
     let about = |kind: &str, of: &Value| json!({"about":{kind:[of]}});
     for (what, about, is) in [

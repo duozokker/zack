@@ -119,8 +119,11 @@ pub(super) fn dress(
                     t.ink2
                 };
                 spans.push(Span::new(m.all.start, m.all.end).weight(500.0).color(ink));
+                if issue.is_none() && m.inner.is_empty() {
+                    hide = false;
+                }
                 if hide && let Some(i) = issue.filter(|_| m.all != m.inner) {
-                    swapped.push((m.all.clone(), format!("{id} {}", i.title)));
+                    swapped.push((m.all.clone(), format!("{} {}", i.number(), i.title)));
                     hide = false;
                 }
             }
@@ -387,12 +390,11 @@ pub fn row(s: &State, b: &Block, n: usize, column: f32) -> El {
         }
         Part::Raw => boxed(id, plate(t), field(CODE, t!("inspector.source"))),
         Part::Table => table(s, b, here),
-        _ if !here && b.issues().is_some() => {
-            let chips = b
-                .issues()
-                .into_iter()
-                .flatten()
-                .map(|x| issue_chip(s, x, true));
+        _ if !here
+            && let Some(ids) = b.issues()
+            && ids.iter().all(|id| s.db.issue(id).is_some()) =>
+        {
+            let chips = ids.into_iter().map(|x| issue_chip(s, x, true));
             col()
                 .gap(6.0)
                 .py(2.0)

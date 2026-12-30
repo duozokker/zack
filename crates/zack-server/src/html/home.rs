@@ -137,7 +137,7 @@ fn numbered(line: &str) -> Option<(u32, &str)> {
 }
 fn inline(text: &str) -> String {
     let (mut out, mut rest) = (String::new(), text);
-    while let Some(at) = rest.find(['`', '*', '[']) {
+    while let Some(at) = rest.find(['`', '*', '[', '{']) {
         out.push_str(&prose(&rest[..at]));
         rest = &rest[at..];
         let (html, used) = span(rest).unwrap_or_else(|| (rest[..1].into(), 1));
@@ -164,8 +164,17 @@ fn span(text: &str) -> Option<(String, usize)> {
     }
     if let Some((link, used)) = between("[[", "]]") {
         let (slug, label) = link.split_once('|').unwrap_or((link, link));
-        let path = wiki_path(slug)?;
+        let path = if Ref::is_issue_key(slug) {
+            issue_path(slug)?
+        } else {
+            wiki_path(slug)?
+        };
         return Some((format!("<a href=\"{path}\">{}</a>", prose(label)), used));
+    }
+    if let Some((key, used)) = between("{", "}")
+        && Ref::is_issue_key(key)
+    {
+        return Some((format!("<a href=\"/issues/{key}\">{key}</a>"), used));
     }
     let (label, _) = between("[", "](")?;
     let (url, _) = text[label.len() + 3..].split_once(')')?;
@@ -221,6 +230,16 @@ pub(super) async fn enter(app: &Arc<App>, path: &str, request: Request) -> Respo
 }
 
 pub(super) async fn home(State(app): AppRef, request: Request) -> Response {
+    if let Some(key) = request
+        .uri()
+        .query()
+        .into_iter()
+        .flat_map(|query| query.split('&'))
+        .find_map(|pair| pair.strip_prefix("t="))
+        .and_then(issue_key)
+    {
+        return issue(State(app), Path(key.to_string()), request).await;
+    }
     let (parts, _) = request.into_parts();
     let run = async {
         match person(&app, &parts).await? {
@@ -596,7 +615,7 @@ pub(super) async fn needs(
 ) -> Result<Vec<PgRow>, ErrorCode> {
     sqlx::query(&format!(
         "SELECT *,count(*) OVER () AS total FROM (
-           SELECT r.id,CASE WHEN r.body->>'mention' IS NULL THEN r.kind ELSE 'mention' END AS kind,r.created_at AS at,who.name AS requester,worker.name AS receiver,i.number,
+           SELECT r.id,CASE WHEN r.body->>'mention' IS NULL THEN r.kind ELSE 'mention' END AS kind,r.created_at AS at,who.name AS requester,worker.name AS receiver,i.number,zack_issue_key(i) AS key,
                   CASE WHEN who.kind='agent' THEN coalesce(who.policy->>'client',who.name) END AS tool,
                   coalesce(jsonb_array_length(b.refs),0) AS keys,
                   CASE r.kind WHEN 'ask' THEN r.body->>'question' END AS title,
@@ -621,7 +640,7 @@ pub(super) async fn needs(
                WHEN 'takeover' THEN false
                ELSE r.state='pending' AND coalesce(r.deadline>now(),true) END
            UNION ALL
-           SELECT p.id,p.op,p.created_at,who.name,NULL,i.number,CASE WHEN who.kind='agent' THEN coalesce(who.policy->>'client',who.name) END,0,
+           SELECT p.id,p.op,p.created_at,who.name,NULL,i.number,zack_issue_key(i),CASE WHEN who.kind='agent' THEN coalesce(who.policy->>'client',who.name) END,0,
                   CASE p.op WHEN 'issue.create' THEN p.frozen_input->'fields'->>'title'
                     WHEN 'page.save' THEN p.frozen_input->>'title'
                     WHEN 'project.save' THEN p.frozen_input->>'name'
@@ -633,7 +652,7 @@ pub(super) async fn needs(
              WHERE p.workspace_id=$1 AND p.reviewer_id=$2 AND p.archived_at IS NULL
              AND p.state='pending' AND p.expires_at>now()
            UNION ALL
-           SELECT i.id,'review',i.review_at,who.name,NULL,i.number,CASE WHEN who.kind='agent' THEN coalesce(who.policy->>'client',who.name) END,0,
+           SELECT i.id,'review',i.review_at,who.name,NULL,i.number,zack_issue_key(i),CASE WHEN who.kind='agent' THEN coalesce(who.policy->>'client',who.name) END,0,
                   i.title,NULL,true,NULL::uuid FROM issues i
            JOIN actors who ON who.workspace_id=i.workspace_id AND who.id=coalesce(i.assignee_id,i.creator_id)
            WHERE i.workspace_id=$1 AND i.review_at IS NOT NULL AND {live} AND {open} AND {acceptor}=$2
@@ -708,13 +727,13 @@ async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode
         let text = |name: &str| row.get::<Option<String>, _>(name);
         let kind = row.get("kind");
         let title = question(row);
-        let number = row.get::<Option<i64>, _>("number");
+        let key = row.get::<Option<String>, _>("key");
         Item {
             href: Some(place(row)),
             title,
             detail: joined(&[
                 text("requester").map(|name| t!("home.from", name = name)),
-                number.map(|n| format!("Z-{n}")),
+                key,
                 text("detail"),
             ]),
             from_agent: row.get("tool"),
@@ -724,7 +743,7 @@ async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode
             }
             .into(),
             until: None,
-            customer: crm::beside(&named, None, number),
+            customer: crm::beside(&named, None, row.get("number")),
         }
     }))
 }
@@ -734,7 +753,7 @@ async fn needs_you(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode
 async fn on_the_road(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCode> {
     let rows = sqlx::query(&format!(
         "SELECT *,count(*) OVER () AS total FROM (
-           SELECT * FROM (SELECT DISTINCT ON (c.id,i.id) i.id,a.name AS who,coalesce(a.policy->>'client',a.name) AS tool,i.number,i.title,
+           SELECT * FROM (SELECT DISTINCT ON (c.id,i.id) i.id,a.name AS who,coalesce(a.policy->>'client',a.name) AS tool,zack_issue_key(i) AS key,i.title,
                   c.device_label AS place,s.state,NULL::timestamptz AS ends,s.last_seen AS at,NULL::jsonb AS refs,false AS decides
            FROM agent_sessions s
            JOIN connections c ON c.workspace_id=s.workspace_id AND c.id=s.connection_id AND c.revoked_at IS NULL
@@ -790,8 +809,7 @@ async fn on_the_road(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<String, ErrorCo
                         Some(place) => t!("map.who_on", who = who, place = place),
                         None => who,
                     }),
-                    row.get::<Option<i64>, _>("number")
-                        .map(|n| format!("Z-{n}")),
+                    row.get::<Option<String>, _>("key"),
                 ]),
                 title: match row.get::<Option<Value>, _>("refs") {
                     Some(refs) => named_keys(&refs),
@@ -836,7 +854,7 @@ pub(super) async fn issues(
         _ => "i.status NOT IN ('done','canceled')",
     };
     let rows = sqlx::query(&format!(
-        "SELECT i.id,i.number,i.title,i.status,p.name AS project,count(*) OVER () AS total FROM issues i
+        "SELECT i.id,zack_issue_key(i) AS key,i.title,i.status,p.name AS project,count(*) OVER () AS total FROM issues i
          LEFT JOIN projects p ON p.workspace_id=i.workspace_id AND p.id=i.project_id
          WHERE i.workspace_id=$1 AND {which} AND i.archived_at IS NULL AND {open}
          ORDER BY array_position(ARRAY['in_progress','in_review','todo','triage','backlog'],i.status),
@@ -858,10 +876,7 @@ pub(super) async fn issues(
         customer: crm::beside(&named, Some(row.get("id")), None),
         href: Some(format!("/issues/{}", row.get::<Id, _>("id"))),
         title: row.get("title"),
-        detail: joined(&[
-            Some(format!("Z-{}", row.get::<i64, _>("number"))),
-            row.get("project"),
-        ]),
+        detail: joined(&[Some(row.get("key")), row.get("project")]),
         from_agent: None,
         chip: words(row.get("status")),
         until: None,
@@ -918,7 +933,13 @@ fn missing() -> Response {
         ),
     )
 }
+pub(super) fn issue_key(id: &str) -> Option<Ref> {
+    Ref::typed_key(id).or_else(|| id.parse().ok().filter(|n| *n > 0).map(Ref::Issue))
+}
 pub(super) fn issue_path(id: &str) -> Option<String> {
+    if let Some(key) = issue_key(id) {
+        return Some(format!("/issues/{key}"));
+    }
     let id: Id = id.parse().ok()?;
     Some(format!("/issues/{id}"))
 }
@@ -948,6 +969,13 @@ pub(super) async fn issue(
         let path = issue_path(&id).ok_or(ErrorCode::NotFound)?;
         match person(&app, &parts).await? {
             Some(caller) => {
+                if let Some(key) = issue_key(&id) {
+                    let p = caller.principal;
+                    let mut tx = app.scoped(p.workspace, p.actor).await?;
+                    let viewer = Viewer::load(&mut tx, p).await?;
+                    let (_, id) = zack_core::access::resolve(&mut tx, &viewer, &key).await?;
+                    return Ok(redirect(&format!("/issues/{id}")));
+                }
                 let id = id.parse().map_err(|_| ErrorCode::NotFound)?;
                 issue_page(&app, &caller, id, all(&parts), 200, None, "").await
             }
@@ -1027,7 +1055,7 @@ pub(super) async fn issue_page(
     let mut tx = app.scoped(p.workspace, p.actor).await?;
     let viewer = Viewer::load(&mut tx, p).await?;
     let issue = sqlx::query(&format!(
-        "SELECT i.rev,i.number,i.title,i.body,i.status,i.priority,i.scope,i.stand,i.project_id,i.assignee_id,p.name AS project,a.name AS assignee
+        "SELECT i.rev,zack_issue_key(i) AS key,i.title,i.body,i.status,i.priority,i.scope,i.stand,i.project_id,i.assignee_id,p.name AS project,a.name AS assignee
          FROM issues i
          LEFT JOIN projects p ON p.workspace_id=i.workspace_id AND p.id=i.project_id
          LEFT JOIN actors a ON a.workspace_id=i.workspace_id AND a.id=i.assignee_id
@@ -1074,7 +1102,7 @@ pub(super) async fn issue_page(
     let named = crm::of_issues(&mut tx, &viewer, &[id], &[]).await?;
     drop(tx);
 
-    let number: i64 = issue.get("number");
+    let key: String = issue.get("key");
     let mut facts = Bounded::new(room(9_000));
     let or = |name: &str, none: &str| {
         issue
@@ -1169,7 +1197,7 @@ pub(super) async fn issue_page(
         ""
     };
     let mut main = format!(
-        "<article class=\"card\">{}<div class=\"top\"><b>Z-{number}</b><span class=\"chip\">{}</span>{private}</div><h1>{}</h1><dl>{}</dl>{}{}{moves}{asked}</article><section class=\"card\" id=\"comments\"><h2>{w0}</h2>{write}",
+        "<article class=\"card\">{}<div class=\"top\"><b>{key}</b><span class=\"chip\">{}</span>{private}</div><h1>{}</h1><dl>{}</dl>{}{}{moves}{asked}</article><section class=\"card\" id=\"comments\"><h2>{w0}</h2>{write}",
         note(message),
         words(issue.get("status")),
         cut(issue.get("title"), 180),
@@ -1244,13 +1272,7 @@ pub(super) async fn issue_page(
     }
     main.push_str("</section>");
     let extra = 6 * typed.len() + if full { 4 * WHOLE } else { 0 };
-    Ok(phone::shell(
-        status,
-        &format!("Z-{number}"),
-        "",
-        extra,
-        &main,
-    ))
+    Ok(phone::shell(status, &key, "", extra, &main))
 }
 
 /// Core reads the page and its facts. A fact also needs access to all it was taken from.

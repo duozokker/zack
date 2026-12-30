@@ -76,8 +76,23 @@ pub async fn refresh(
     // Text links written before their target existed become edges now, and links through
     // the previous name of a project stop being edges.
     let key: Option<String> = match kind {
-        EntityKind::Issue if first => {
-            sqlx::query_scalar("SELECT '-'||number FROM issues WHERE workspace_id=$1 AND id=$2")
+        EntityKind::Issue => {
+            // The mention index keeps the lowercase and numeric runs of a link.
+            let names: Vec<String> = sqlx::query_scalar(
+                "SELECT '-'||number FROM issues WHERE workspace_id=$1 AND id=$2 AND $3
+                 UNION SELECT substring(key FROM '[0-9]*-[0-9]+$') FROM issue_aliases
+                 WHERE workspace_id=$1 AND issue_id=$2",
+            )
+            .bind(workspace)
+            .bind(id)
+            .bind(first)
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(db)?;
+            if !names.is_empty() {
+                links::revisit(tx, workspace, &names, None).await?;
+            }
+            return Ok(entity);
         }
         EntityKind::Project => {
             sqlx::query_scalar("SELECT slug FROM projects WHERE workspace_id=$1 AND id=$2")
@@ -94,6 +109,24 @@ pub async fn refresh(
         links::revisit(tx, workspace, &[key], project).await?;
     }
     Ok(entity)
+}
+
+/// Resolve links written before a project took this prefix, also after an import.
+pub async fn revisit_project_keys(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    project: Id,
+) -> Result<(), ErrorCode> {
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT substring(key FROM '[0-9]*-[0-9]+$') FROM issue_aliases
+         WHERE workspace_id=$1 AND project_id=$2",
+    )
+    .bind(workspace)
+    .bind(project)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    links::revisit(tx, workspace, &names, None).await
 }
 
 /// Keeps one document per entity. Unchanged text, to the letter, keeps its row and embedding,

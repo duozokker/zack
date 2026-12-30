@@ -956,10 +956,10 @@ pub(crate) async fn answered(
     tx: &mut Tx<'_>,
     viewer: &Viewer,
     limit: i64,
-) -> Result<Vec<(Id, String, String, Option<i64>)>, ErrorCode> {
+) -> Result<Vec<(Id, String, String, Option<String>)>, ErrorCode> {
     // What the deadline decided counts from the deadline, also before the sweep notes it.
-    let found: Vec<(Id, Option<i64>)> = sqlx::query_as(concat!(
-        "SELECT id,(SELECT i.number::bigint FROM issues i WHERE i.workspace_id=$1 AND i.id=issue_id)
+    let found: Vec<(Id, Option<String>)> = sqlx::query_as(concat!(
+        "SELECT id,(SELECT zack_issue_key(i) FROM issues i WHERE i.workspace_id=$1 AND i.id=issue_id)
          FROM (SELECT r.*,",
         effective!(),
         " AS effective,CASE WHEN r.state<>",
@@ -1103,7 +1103,7 @@ pub async fn inbox_list(
                         target: None,
                         expires_at: i.expires_at,
                         waiting: None,
-                        url: format!("/issues/{}", Ref::Issue(i.number)),
+                        url: format!("/issues/{}", i.display_key()),
                     }),
             ),
         }

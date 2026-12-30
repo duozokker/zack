@@ -13,6 +13,8 @@ mod asks;
 mod common;
 #[path = "core_flows/house.rs"]
 mod house;
+#[path = "core_flows/issue_keys.rs"]
+mod issue_keys;
 #[path = "core_flows/lists.rs"]
 mod lists;
 #[path = "core_flows/ready.rs"]

@@ -455,13 +455,13 @@ pub async fn cited(
     }
     let sql = match kind.as_str() {
         "issue" => {
-            "SELECT 'Z-'||number||' '||title,'/issues/'||id FROM issues WHERE workspace_id=$1 AND id=$2"
+            "SELECT zack_issue_key(issues)||' '||title,'/issues/'||id FROM issues WHERE workspace_id=$1 AND id=$2"
         }
         "pr_link" => {
             "SELECT 'Pull request #'||pr_number,CASE WHEN url LIKE 'https://github.com/%' THEN url END FROM pr_links WHERE workspace_id=$1 AND id=$2"
         }
         "comment" => {
-            "SELECT 'a comment by '||a.name||CASE WHEN i.id=$3 THEN '' ELSE ' on Z-'||i.number END||': '||c.body,'/issues/'||i.id
+            "SELECT 'a comment by '||a.name||CASE WHEN i.id=$3 THEN '' ELSE ' on '||zack_issue_key(i) END||': '||c.body,'/issues/'||i.id
              FROM comments c JOIN issues i ON i.workspace_id=$1 AND i.id=c.issue_id
              JOIN actors a ON a.workspace_id=$1 AND a.id=c.author_id WHERE c.workspace_id=$1 AND c.id=$2"
         }

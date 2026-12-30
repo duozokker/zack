@@ -137,10 +137,7 @@ async fn letter(tx: &mut Tx<'_>, p: Principal, who: &PgRow) -> Result<Option<Let
     let line = sentence(waiting.len(), due.len(), done.len());
     let Some(line) = line else { return Ok(None) };
 
-    let number = |row: &PgRow| {
-        row.get::<Option<i64>, _>("number")
-            .map(|n| format!("Z-{n}"))
-    };
+    let number = |row: &PgRow| row.get::<Option<String>, _>("key");
     let join =
         |parts: [Option<String>; 2]| parts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
     let issue = |row: &PgRow, said: String| Item {
@@ -272,7 +269,7 @@ async fn listed(
     day: NaiveDate,
 ) -> Result<Vec<PgRow>, ErrorCode> {
     sqlx::query(&format!(
-        "SELECT i.id,i.number,i.title,i.due_on,w.name FROM issues i {from}
+        "SELECT i.id,zack_issue_key(i) AS key,i.title,i.due_on,w.name FROM issues i {from}
          WHERE i.workspace_id=$1 AND i.scope='workspace' AND {} AND $5::date IS NOT NULL AND {which} LIMIT 100",
         open_sql("'issue'", "i.id")
     ))

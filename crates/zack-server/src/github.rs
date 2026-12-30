@@ -6,6 +6,7 @@
 //! that failed, never the request: its URL can hold a one-time code.
 mod activity;
 pub(crate) mod exchange_data;
+mod issue_keys;
 use crate::{
     App, AppRef, Problem,
     auth::Caller,
@@ -76,10 +77,13 @@ pub fn routes() -> Router<Arc<App>> {
 pub fn mentions(branch: &str, title: &str) -> BTreeMap<u32, bool> {
     // GitHub stops at 256 characters.
     let (branch, title) = (short(branch), without_links(&short(title)));
+    parse(&branch, &title)
+}
+fn parse(branch: &str, title: &str) -> BTreeMap<u32, bool> {
     let mut revert = title.split(':').chain(branch.split('/')).any(is_revert);
     let mut found = BTreeMap::new();
     let (mut end, mut finishes) = (0, true);
-    for (start, stop, number) in numbers(&title, false) {
+    for (start, stop, number) in numbers(title, false) {
         let lead = &title[end..start];
         revert |= after_revert(lead);
         if end == 0 || !continues(lead) {
@@ -91,7 +95,7 @@ pub fn mentions(branch: &str, title: &str) -> BTreeMap<u32, bool> {
             .or_insert(finishes);
         end = stop;
     }
-    for (start, _, number) in numbers(&branch, true) {
+    for (start, _, number) in numbers(branch, true) {
         revert |= after_revert(&branch[..start]);
         found.entry(number).or_insert(true);
     }
@@ -1093,10 +1097,20 @@ async fn pull_request(
     .fetch_optional(&mut *tx)
     .await
     .map_err(db)?;
-    drop(tx);
     let Some((mut name, connector, config, known)) = found else {
         return Ok(());
     };
+    let named = known
+        || !issue_keys::read(
+            &mut tx,
+            workspace,
+            connector,
+            &pull.head.branch,
+            &pull.title,
+        )
+        .await?
+        .is_empty();
+    drop(tx);
     // The id is the repository. Its name follows whatever GitHub calls it now.
     if let Some(now) = event_name(&event).filter(|now| *now != name) {
         now.clone_into(&mut name);
@@ -1112,8 +1126,6 @@ async fn pull_request(
         .map_err(db)?;
         tx.commit().await.map_err(db)?;
     }
-    // One that named an issue before may have lost its last number.
-    let named = known || !mentions(&pull.head.branch, &pull.title).is_empty();
     let inside = pull.head.repo.as_ref().map(|r| r.id) == Some(repository.id);
     let trusted = named && inside && belongs(app, connected, installation.id, &name, pull).await?;
     let names = if trusted {
@@ -1259,7 +1271,7 @@ pub(crate) async fn attach(
     if !newest || pull.state != "open" && !merging {
         return Ok(Taken::default());
     }
-    let named = mentions(&pull.head.branch, &pull.title);
+    let named = issue_keys::read(tx, workspace, connector, &pull.head.branch, &pull.title).await?;
     let (numbers, finishes): (Vec<i64>, Vec<bool>) = named
         .iter()
         .map(|(number, finishes)| (i64::from(*number), *finishes))

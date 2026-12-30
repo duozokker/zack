@@ -125,7 +125,11 @@ fn names(by: &Rows) -> Vec<Named> {
                 "project" => (text(&d["name"]), text(&d["slug"])),
                 "milestone" | "cycle" => (text(&d["name"]), slug(&d["project"])),
                 "issue" => (
-                    format!("Z-{} {}", d["number"], text(&d["title"])),
+                    format!(
+                        "{} {}",
+                        card::issue_key(d).unwrap_or_default(),
+                        text(&d["title"])
+                    ),
                     String::new(),
                 ),
                 _ => (text(&d["name"]), String::new()),
@@ -157,8 +161,8 @@ pub(super) fn named(by: &Rows, id: &str) -> Option<String> {
         .find(|r| r.id == id)?;
     let d = &row.data;
     let name = d["name"].as_str().or(d["title"].as_str())?;
-    Some(match d["number"].as_u64() {
-        Some(n) => format!("Z-{n} {name}"),
+    Some(match card::issue_key(d) {
+        Some(key) => format!("{key} {name}"),
         None => name.into(),
     })
 }
@@ -188,8 +192,14 @@ pub(super) fn proof(rows: &[Arc<Row>], v: &Value) -> Option<Proof> {
         }),
         "wiki" => find("page", &|r| r.data["slug"] == key).and_then(|r| named(&by, &r.id)),
         "issue" => find(kind, &|r| {
-            let n = key.strip_prefix("Z-").and_then(|n| n.parse::<u64>().ok());
-            r.id == key || (n.is_some() && r.data["number"].as_u64() == n)
+            let n = zack_proto::Ref::typed_issue(key).map(u64::from);
+            r.id == key
+                || (n.is_some() && r.data["number"].as_u64() == n)
+                || r.data["aliases"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|k| k == key)
         })
         .and_then(|r| named(&by, &r.id)),
         _ => named(&by, key),

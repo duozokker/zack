@@ -1242,7 +1242,7 @@ enum Kind {
 }
 struct Issue {
     id: Id,
-    number: i64,
+    key: String,
     title: String,
     stand: Option<Value>,
     private: bool,
@@ -2099,7 +2099,7 @@ async fn visible_issue(
     id: Id,
 ) -> Result<Option<Issue>, ErrorCode> {
     let row = sqlx::query(&format!(
-        "SELECT i.number,i.title,i.stand,i.scope='private' AS private FROM issues i
+        "SELECT zack_issue_key(i) AS key,i.title,i.stand,i.scope='private' AS private FROM issues i
          WHERE i.workspace_id=$1 AND i.id=$5 AND i.archived_at IS NULL AND {open}",
         open = open_sql("'issue'", "i.id")
     ))
@@ -2113,7 +2113,7 @@ async fn visible_issue(
     .map_err(db)?;
     Ok(row.map(|r| Issue {
         id,
-        number: r.get("number"),
+        key: r.get("key"),
         title: r.get("title"),
         stand: r.get("stand"),
         private: r.get("private"),
@@ -2209,7 +2209,7 @@ async fn names(app: &App, caller: &Caller, ids: BTreeSet<String>) -> Result<Vec<
              JOIN projects p ON p.workspace_id=$1 AND p.id=m.project_id WHERE m.workspace_id=$1
            UNION ALL SELECT 'cycle',c.id,c.name,p.slug FROM cycles c
              JOIN projects p ON p.workspace_id=$1 AND p.id=c.project_id WHERE c.workspace_id=$1
-           UNION ALL SELECT 'issue',i.id,'Z-'||i.number||' '||i.title,'' FROM issues i
+           UNION ALL SELECT 'issue',i.id,zack_issue_key(i)||' '||i.title,'' FROM issues i
              WHERE i.workspace_id=$1 AND i.id=ANY($5) AND {open})
          SELECT n.kind,n.id,n.name,n.handle FROM named n WHERE EXISTS
            (SELECT 1 FROM named x WHERE x.kind=n.kind AND x.id=ANY($5) AND lower(x.name)=lower(n.name))",
@@ -2404,9 +2404,9 @@ fn card(
     if let Some(issue) = &d.issue {
         let _ = write!(
             out,
-            "<a class=\"chip\" href=\"/issues/{}\">Z-{} {}</a>",
+            "<a class=\"chip\" href=\"/issues/{}\">{} {}</a>",
             issue.id,
-            issue.number,
+            issue.key,
             cut(&issue.title, 60)
         );
     }
@@ -2685,7 +2685,7 @@ fn card(
                 let _ = write!(
                     out,
                     "<p class=\"fine\">{}</p>{told}",
-                    t!("model.readers", issue = format!("Z-{}", issue.number))
+                    t!("model.readers", issue = &issue.key)
                 );
             }
             if d.calls {

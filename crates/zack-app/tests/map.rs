@@ -961,6 +961,7 @@ fn way(n: u128, to: Receiver, until: Option<i64>) -> access::Way {
         since: now - TimeDelta::minutes(30),
         until: until.map(|m| now + TimeDelta::seconds(m * 60 + 30)),
         issue: None,
+        issue_key: None,
         used: None,
         ends: true,
         ending: false,

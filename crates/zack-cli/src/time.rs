@@ -7,7 +7,12 @@ use crate::{
 };
 use chrono::{DateTime, Datelike, Local, Utc};
 use serde_json::{Value, json};
-use std::{collections::HashMap, io::Write, path::PathBuf, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    io::Write,
+    path::PathBuf,
+    time::Duration,
+};
 use zack_proto::{
     Date, Id, IssueDetail, KeyCallInput, KeyName, ProjectDetail, Time, TimeEntry, TimeListOutput,
     csv,
@@ -59,8 +64,10 @@ async fn stop(client: &Client) -> Result<()> {
 }
 
 async fn save(client: &Client, text: &str, add: bool) -> Result<()> {
+    use zack_proto::ErrorCode::{InvalidInput, NotFound};
     let now = Local::now();
-    let said = phrase::read(text, now.date_naive()).map_err(|why| Error::invalid(why.text()))?;
+    let mut said =
+        phrase::read(text, now.date_naive()).map_err(|why| Error::invalid(why.text()))?;
     if add && !said.timed() {
         return Err(Error::invalid(phrase::Unclear::HowLong.text()));
     }
@@ -80,10 +87,25 @@ async fn save(client: &Client, text: &str, add: bool) -> Result<()> {
     if let Some(end) = end {
         entry["end"] = json!(end);
     }
+    let mut unknown = HashSet::new();
+    let on = loop {
+        match place(client, &said, &mut entry).await {
+            Err(e)
+                if matches!(e.api_code(), Some(NotFound | InvalidInput))
+                    && let Some(key) = &said.issue
+                    && matches!(key.parse(), Ok(zack_proto::Ref::IssueKey(_))) =>
+            {
+                // A word like ISO-9001 can precede the actual issue.
+                unknown.insert(key.clone());
+                said = phrase::read_with(text, now.date_naive(), "", |key| !unknown.contains(key))
+                    .map_err(|why| Error::invalid(why.text()))?;
+            }
+            other => break other?,
+        }
+    };
     if !said.note.is_empty() {
         entry["note"] = json!(said.note);
     }
-    let on = place(client, &said, &mut entry).await?;
     client
         .call_op("time.save", &json!({"entry": entry}), None)
         .await?;
@@ -99,11 +121,15 @@ async fn save(client: &Client, text: &str, add: bool) -> Result<()> {
 }
 /// Issue and project of the phrase, and how they are called.
 async fn place(client: &Client, said: &Said, entry: &mut Value) -> Result<String> {
-    if let Some(n) = said.issue {
-        let input = json!({"ref": format!("Z-{n}"), "limit": 1});
+    if let Some(n) = &said.issue {
+        let input = json!({"ref": n, "limit": 1});
         let issue: IssueDetail = client.call_op("issue.get", &input, None).await?.parse()?;
         entry["issue"] = json!(issue.id);
-        return Ok(format!(", Z-{n} {}", issue.title));
+        return Ok(format!(
+            ", {} {}",
+            issue.key.as_ref().unwrap_or(n),
+            issue.title
+        ));
     }
     let Some(name) = &said.project else {
         return Ok(String::new());

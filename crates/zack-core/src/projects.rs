@@ -19,6 +19,7 @@ fn project(row: &PgRow) -> Result<Project, ErrorCode> {
         rev: row.rev_of("rev")?,
         name: row.get("name"),
         slug: row.get("slug"),
+        prefix: row.get("prefix"),
         tier: row.code("tier")?,
         side: row.maybe("side")?,
         goal: row.get("goal"),
@@ -367,6 +368,7 @@ pub async fn project_list(
                 rev: p.rev,
                 name: p.name,
                 slug: p.slug,
+                prefix: p.prefix,
                 tier: p.tier,
                 side: p.side,
                 health: p.health,
@@ -442,7 +444,7 @@ async fn record<T: serde::Serialize>(
 pub async fn project_save(
     tx: &mut Tx<'_>,
     call: Call<'_>,
-    input: ProjectSaveInput,
+    mut input: ProjectSaveInput,
 ) -> Result<Saved<ProjectSaveOutput>, ErrorCode> {
     let viewer = Viewer::load(tx, call.auth).await?;
     let workspace = call.auth.workspace;
@@ -494,6 +496,24 @@ pub async fn project_save(
     if taken {
         return Err(wrong("slug"));
     }
+    if let Some(Some(prefix)) = &mut input.prefix {
+        prefix.make_ascii_uppercase();
+        if !valid_issue_prefix(prefix) {
+            return Err(wrong("prefix"));
+        }
+        let taken: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT FROM project_prefixes WHERE workspace_id=$1 AND prefix=$2 AND project_id<>$3)",
+        )
+        .bind(workspace)
+        .bind(&*prefix)
+        .bind(input.id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(db)?;
+        if taken {
+            return Err(wrong("prefix"));
+        }
+    }
     let subject = object("project", input.id);
     let lead = before.as_ref().and_then(|p| p.lead_id);
     if let Some(reviewer) =
@@ -511,6 +531,9 @@ pub async fn project_save(
         };
         return Ok(Saved::waiting(propose(tx, call, &viewer, draft).await?));
     }
+    let prefix = input
+        .prefix
+        .unwrap_or_else(|| before.as_ref().and_then(|p| p.prefix.clone()));
     let color = match input.color {
         Some(color) => color,
         None => before.as_ref().and_then(|p| p.color),
@@ -522,9 +545,9 @@ pub async fn project_save(
         .collect();
     let around = Around::project(tx, workspace, input.id, &slugs).await?;
     let row = sqlx::query(
-        "INSERT INTO projects(workspace_id,id,name,slug,tier,side,goal,lead_id,start_date,target_date,health,archived_at,color)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,CASE WHEN $12 THEN now() END,$13)
-         ON CONFLICT(workspace_id,id) DO UPDATE SET name=excluded.name,slug=excluded.slug,tier=excluded.tier,side=excluded.side,
+        "INSERT INTO projects(workspace_id,id,name,slug,tier,side,goal,lead_id,start_date,target_date,health,archived_at,color,prefix)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,CASE WHEN $12 THEN now() END,$13,$14)
+         ON CONFLICT(workspace_id,id) DO UPDATE SET name=excluded.name,slug=excluded.slug,prefix=excluded.prefix,tier=excluded.tier,side=excluded.side,
            goal=excluded.goal,lead_id=excluded.lead_id,start_date=excluded.start_date,target_date=excluded.target_date,
            health=excluded.health,color=excluded.color,archived_at=CASE WHEN $12 THEN COALESCE(projects.archived_at,now()) END,quiet_at=NULL,
            quiet_from=CASE WHEN projects.archived_at IS NULL THEN projects.quiet_from ELSE now() END,
@@ -543,12 +566,16 @@ pub async fn project_save(
     .bind(wire(&input.health))
     .bind(input.archived)
     .bind(color.as_ref().map(wire))
+    .bind(prefix)
     .fetch_one(&mut **tx)
     .await
     .map_err(db)?;
     let saved = project(&row)?;
     zack_memory::index::refresh(tx, workspace, EntityKind::Project, saved.id).await?;
     let mut pages = Frame::default();
+    if before.as_ref().and_then(|p| p.prefix.as_ref()) != saved.prefix.as_ref() {
+        follow_keys(tx, workspace, saved.id, &mut pages).await?;
+    }
     around.touch(tx, workspace, &mut pages, false).await?;
     let was = before.as_ref().map(|b| b.archived);
     if was.is_some_and(|was| was != saved.archived) {
@@ -569,6 +596,35 @@ pub async fn project_save(
     .await?;
     pages.stage_any(tx, call.auth).await?;
     Ok(Saved::Done(saved))
+}
+
+/// A prefix changes what the replica shows, without editing any of the issues.
+async fn follow_keys(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    project: Id,
+    frame: &mut Frame,
+) -> Result<(), ErrorCode> {
+    let rows: Vec<(Id, i64, Option<Id>)> = sqlx::query_as(concat!(
+        "SELECT i.id,i.rev,CASE WHEN i.scope='private' THEN ",
+        crate::human_of!("i.workspace_id", "i.creator_id"),
+        " END FROM issues i JOIN issue_keys k ON k.workspace_id=i.workspace_id AND k.issue_id=i.id
+          WHERE i.workspace_id=$1 AND k.project_id=$2 AND NOT i.withdrawn ORDER BY i.id"
+    ))
+    .bind(workspace)
+    .bind(project)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    let ids = rows.iter().map(|(id, ..)| *id).collect();
+    let around = Around::read(tx, workspace, ids, false).await?;
+    zack_memory::index::revisit_project_keys(tx, workspace, project).await?;
+    around.touch(tx, workspace, frame, false).await?;
+    for (id, rev, owner) in rows {
+        let audience = owner.map_or_else(Audience::workspace, |id| Audience::private(id, id));
+        frame.follow("issue", id, Rev::new(rev)?, audience);
+    }
+    Ok(())
 }
 
 pub async fn milestone_save(

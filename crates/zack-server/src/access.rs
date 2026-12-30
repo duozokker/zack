@@ -144,6 +144,7 @@ async fn computers(
                 since: row.get("created_at"),
                 until: None,
                 issue: None,
+                issue_key: None,
                 used: None,
                 ends: !ending,
                 ending,
@@ -197,6 +198,7 @@ fn screen(c: &Computer) -> Option<Thing> {
         since: chrono::Utc::now(),
         until: Some(turn.until),
         issue: None,
+        issue_key: None,
         used: None,
         ends: !turn.stopping,
         ending: turn.stopping,
@@ -326,6 +328,7 @@ fn visitors(app: &App, caller: &Caller, me: impl Fn(bool) -> Receiver) -> Vec<Th
             since: since.unwrap_or(until - help::INVITED),
             until: Some(until),
             issue: None,
+            issue_key: None,
             used: None,
             ends: true,
             ending: false,
@@ -413,6 +416,7 @@ async fn keys(tx: &mut Tx<'_>, caller: &Caller) -> Result<Vec<Thing>, ErrorCode>
             since: row.get("created_at"),
             until: Some(row.get("until")),
             issue: None,
+            issue_key: None,
             used: row.get("used"),
             ends: row.get("ends"),
             ending: false,
@@ -468,6 +472,7 @@ async fn ways(
     let p = caller.principal;
     let rows = sqlx::query(
         "SELECT p.*,a.name,o.name AS of,i.number,u.used,
+                CASE WHEN i.scope='workspace' THEN nullif(zack_issue_key(i),'Z-'||i.number) END AS issue_key,
                 p.given_by=$2 OR $4 OR coalesce(a.owner_id,a.id)=$2 AS ends,
                 zack_pass_opens(p,$2) AS mine
          FROM passes p
@@ -520,6 +525,7 @@ async fn ways(
             since: row.get("created_at"),
             until: row.get("until"),
             issue: row.get("number"),
+            issue_key: row.get("issue_key"),
             used: row.get("used"),
             ends: row.get::<Option<bool>, _>("ends") == Some(true),
             ending: false,

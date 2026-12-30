@@ -287,6 +287,7 @@ async fn a_save_that_does_not_name_a_newer_field_keeps_it() {
         ("note.save", &note, "to", json!(["b@example.com"])),
         ("note.save", &note, "pinned", json!(true)),
         ("project.save", &base, "color", json!("rose")),
+        ("project.save", &base, "prefix", json!("MAR")),
         ("view.save", &view, "icon", json!("bolt")),
         ("view.save", &view, "display", json!({"group": "project"})),
         ("view.save", &view, "customers", json!({"step": "late"})),

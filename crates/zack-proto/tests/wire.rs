@@ -29,6 +29,8 @@ fn decimal_wire() {
 fn references_and_names() {
     for s in [
         "Z-12",
+        "ALPHA-12",
+        "B2-1",
         "wiki:how-to/ship",
         "issue:00000000-0000-4000-8000-000000000001",
     ] {
@@ -36,6 +38,9 @@ fn references_and_names() {
     }
     for s in [
         "Z-0",
+        "AA-01",
+        "X-1",
+        "A_1-1",
         "Z--1",
         "Z-+1",
         "wiki:",

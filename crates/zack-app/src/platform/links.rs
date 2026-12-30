@@ -257,6 +257,24 @@ mod tests {
         assert!(s.toast.as_ref().unwrap().text.contains("no longer open"));
     }
     #[test]
+    fn old_and_new_keys_open_the_same_issue() {
+        let mut s = State::mock();
+        let i = s.db.issue_mut("Z-42").unwrap();
+        i.key = Some("BETA-1".into());
+        i.aliases = vec!["ALPHA-1".into(), "BETA-1".into()];
+        for key in ["ALPHA-1", "BETA-1", "Z-42", "ZCK-42"] {
+            opened(&mut s, &format!("zack://issue/{key}"), &mut Tx::default());
+            assert_eq!(s.open.as_deref(), Some("Z-42"));
+            s.query.text = key.into();
+            assert!(
+                s.results()
+                    .into_iter()
+                    .flatten()
+                    .any(|i| i.number == "BETA-1")
+            );
+        }
+    }
+    #[test]
     fn a_link_waits_for_the_workspace() {
         let mut s = State::mock();
         let who = std::mem::replace(&mut s.db.who, vec![].into());

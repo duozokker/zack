@@ -439,15 +439,10 @@ pub async fn search_for(
 
 /// The issue that is asked for by its number.
 async fn numbered(tx: &mut Tx<'_>, viewer: &Viewer, query: &str) -> Result<Option<Id>, ErrorCode> {
-    let Some(number) = Ref::typed_issue(query) else {
+    let Some(key) = Ref::typed_key(query) else {
         return Ok(None);
     };
-    sqlx::query_scalar("SELECT id FROM issues WHERE workspace_id=$1 AND number=$2")
-        .bind(viewer.workspace)
-        .bind(i64::from(number))
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(db)
+    crate::scope::issue_id(tx, viewer.workspace, &key).await
 }
 
 /// Addresses, domains, phone numbers and hyphenated names use the same

@@ -14,6 +14,7 @@ pub enum Do {
     /// Type in the name of a project, on its page.
     Name(String),
     Goal(String),
+    Prefix(String),
     LeadMenu(String),
     Lead(String, String),
     Day(String, End),
@@ -66,6 +67,7 @@ impl Do {
         match self {
             Do::Name(i) => Do::Name(p(i)),
             Do::Goal(i) => Do::Goal(p(i)),
+            Do::Prefix(i) => Do::Prefix(p(i)),
             Do::LeadMenu(i) => Do::LeadMenu(p(i)),
             Do::Lead(i, v) => Do::Lead(p(i), v),
             Do::Day(i, v) => Do::Day(p(i), v),
@@ -289,18 +291,21 @@ impl Local {
 pub enum Typing {
     Name,
     Goal,
+    Prefix,
 }
 impl Typing {
     pub(super) fn field(self) -> &'static str {
         match self {
             Typing::Name => "plan-name",
             Typing::Goal => "plan-goal",
+            Typing::Prefix => "plan-prefix",
         }
     }
     fn slot(self, project: &str) -> String {
         match self {
             Typing::Name => format!("name {project}"),
             Typing::Goal => format!("goal {project}"),
+            Typing::Prefix => format!("prefix:{project}"),
         }
     }
 }
@@ -419,6 +424,13 @@ pub fn rows(s: &State, on: &On) -> Vec<Row> {
                     "ziel",
                     1,
                     Do::Goal(id()),
+                ),
+                row(
+                    &icons::PROJECT,
+                    t!("card.issue_prefix"),
+                    "prefix",
+                    1,
+                    Do::Prefix(id()),
                 ),
                 row(
                     &icons::USER,
@@ -619,6 +631,7 @@ impl State {
         let text = match what {
             Typing::Name => p.name.clone(),
             Typing::Goal => p.goal.clone(),
+            Typing::Prefix => p.prefix.clone().unwrap_or_default(),
         };
         let remote = p.remote.clone();
         let begun = self
@@ -665,6 +678,26 @@ impl State {
                 let msg = t!("linear-edit.renamed", a = brief(&name));
                 let patch = json!({ "name": name });
                 self.save_project(&p, msg, patch, |p| p.name = name);
+            }
+            Typing::Prefix => {
+                let prefix = (!text.is_empty()).then(|| text.to_ascii_uppercase());
+                if let Some(key) = &prefix {
+                    if !zack_proto::valid_issue_prefix(key) {
+                        return self.warn(t!("linear-edit.bad_prefix"), ToastAct::None);
+                    }
+                    if self
+                        .db
+                        .projects
+                        .iter()
+                        .any(|other| other.id != p.id && other.prefix.as_ref() == Some(key))
+                    {
+                        return self.warn(t!("linear-edit.prefix_taken"), ToastAct::None);
+                    }
+                }
+                if p.prefix != prefix {
+                    let msg = t!("linear-edit.prefix_changed", a = brief(&p.name));
+                    self.save_project(&p, msg, json!({"prefix":prefix}), |p| p.prefix = prefix);
+                }
             }
             Typing::Goal => {
                 let goal = match text.is_empty() {
@@ -1251,6 +1284,7 @@ impl State {
         match act {
             Do::Name(id) => self.type_in(id, Typing::Name),
             Do::Goal(id) => self.type_in(id, Typing::Goal),
+            Do::Prefix(id) => self.type_in(id, Typing::Prefix),
             Do::LeadMenu(ref id) | Do::KindMenu(ref id) | Do::ColorMenu(ref id) => {
                 let (title, anchor) = match act {
                     Do::LeadMenu(_) => (t!("linear-edit.lead"), "plan-lead"),

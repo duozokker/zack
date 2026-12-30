@@ -1316,7 +1316,7 @@ fn the_parts_carry_what_a_screen_needs_to_draw_them() {
             Part::Text(" gave ".into()),
             Part::Issue {
                 id: id(Z12),
-                number: 12
+                key: "Z-12".into()
             },
             Part::Text(" to ".into()),
             Part::Person {

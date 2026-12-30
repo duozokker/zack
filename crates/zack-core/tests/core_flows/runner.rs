@@ -1441,3 +1441,25 @@ async fn a_run_that_is_over_never_leaves_again() {
 }
 #[path = "resume.rs"]
 mod resume;
+
+#[tokio::test]
+async fn project_keys_travel_with_the_work() {
+    let shop = Shop::new().await;
+    shop.w
+        .sql("UPDATE projects SET prefix='MAR' WHERE workspace_id=$1")
+        .await;
+    let issue = shop.given().await;
+    let work = shop.asks(shop.w.ada_agent, None).await.unwrap();
+    let task = work.issues.first().unwrap();
+    assert_eq!(task.key.as_deref(), Some("MAR-1"));
+    assert_eq!(issue["number"], task.number);
+    shop.w
+        .sql("UPDATE projects SET prefix='APR' WHERE workspace_id=$1")
+        .await;
+    let other = shop.w.connect(shop.w.ada_agent.actor).await;
+    shop.allow(other).await;
+    let work = shop.asks(other, None).await.unwrap();
+    let task = serde_json::to_value(&work.issues[0]).unwrap();
+    assert_eq!(task["key"], "APR-1");
+    assert_eq!(task["aliases"], json!(["APR-1", "MAR-1"]));
+}

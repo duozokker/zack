@@ -101,8 +101,8 @@ pub fn title(s: &State, p: &Project) -> El {
         .child(col().shrink().min_w(0.0).grow(1.0).child(row().child(name)));
     col().child(line).child(goal.mt(4.0))
 }
-/// Kind, lead, start and target.
-pub fn facts(s: &State, p: &Project) -> [El; 3] {
+/// Kind, lead, start and target, and issue prefix.
+pub fn facts(s: &State, p: &Project) -> [El; 4] {
     let t = &s.t;
     let fact = |e: El, key: &str, name: String, act: Do| {
         press(s, e.h(28.0).items_center(), key, name, act)
@@ -157,7 +157,33 @@ pub fn facts(s: &State, p: &Project) -> [El; 3] {
             t!("projects.target_2"),
             End::Target,
         ));
-    [kind, lead, days]
+    let prefix = if s.live.is_some() && !zack_proto::names(&s.db.additions, zack_proto::ISSUE_KEYS)
+    {
+        el()
+    } else if s
+        .plan
+        .typing
+        .as_ref()
+        .is_some_and(|(id, what)| *id == p.id && *what == Typing::Prefix)
+    {
+        typed(
+            s,
+            "plan-prefix",
+            t!("card.issue_prefix"),
+            t!("linear-edit.keep_z"),
+            BODY,
+            t.ink,
+        )
+        .w(160.0)
+    } else {
+        let label = t!(
+            "linear-edit.prefix",
+            key = p.prefix.as_deref().unwrap_or("Z")
+        );
+        let e = row().child(txt(&label, BODY, t.ink2));
+        fact(e, "plan-prefix-text", label, Do::Prefix(p.id.clone()))
+    };
+    [kind, lead, days, prefix]
 }
 
 /// The name of a list of a project, and what opens the form for a new one.

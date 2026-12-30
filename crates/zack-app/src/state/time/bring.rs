@@ -399,7 +399,7 @@ impl State {
                 json!({"start": start.and_utc(), "end": end.and_utc(), "billable": line.billable});
             let named = note.split(|c: char| !c.is_ascii_alphanumeric() && c != '-');
             let issue = named
-                .filter(|w| w.starts_with("Z-"))
+                .filter(|w| zack_proto::Ref::is_issue_key(w))
                 .find_map(|w| self.db.issue(w));
             let same = |p: &&Project| p.name.to_lowercase() == line.project.to_lowercase();
             let mut here = self.db.projects.iter().filter(same);

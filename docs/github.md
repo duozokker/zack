@@ -8,6 +8,8 @@ Branches and pull requests move their issues. An issue shows its pull request, t
 2. Choose the repositories on GitHub.
 3. Choose the project whose issues each repository may move.
 
+A project with an issue prefix can use `mar-1-printer` or `MAR-1` in the examples below. Earlier keys still work, but only the repository connected to the issue's current project can move it.
+
 ## What happens then
 
 | On GitHub | In Zack |

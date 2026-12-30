@@ -60,6 +60,9 @@ impl Names for Named<'_> {
         let i = self.0.issue(&id.to_string())?;
         i.id.rsplit('-').next()?.parse().ok()
     }
+    fn issue_key(&self, id: Id) -> Option<String> {
+        self.0.issue(&id.to_string()).map(|i| i.number().into())
+    }
     fn name(&self, kind: &str, id: Id) -> Option<String> {
         let id = id.to_string();
         let is = |r: &Option<Remote>| Self::is(r, &id);

@@ -162,9 +162,28 @@ macro_rules! counter {
 counter!(Seq);
 counter!(Rev);
 
+/// Only a well-formed key can become part of a file name or branch.
+pub fn issue_key(number: i64, key: Option<&str>) -> String {
+    match key.and_then(|s| s.parse().ok()) {
+        Some(Ref::IssueKey(key)) => key,
+        _ => format!("Z-{number}"),
+    }
+}
+
+/// A project prefix after folding to uppercase. Z and ZCK name workspace issues.
+pub fn valid_issue_prefix(prefix: &str) -> bool {
+    (2..=10).contains(&prefix.len())
+        && prefix != "ZCK"
+        && prefix.as_bytes()[0].is_ascii_uppercase()
+        && prefix
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+}
+
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub enum Ref {
     Issue(u32),
+    IssueKey(String),
     Wiki(String),
     Object { kind: String, id: Id },
 }
@@ -177,6 +196,14 @@ impl FromStr for Ref {
                 return Err(err);
             }
             return Ok(Self::Issue(n.parse().map_err(|_| err)?));
+        }
+        if let Some((prefix, n)) = s.split_once('-')
+            && valid_issue_prefix(prefix)
+            && !n.starts_with('0')
+            && n.bytes().all(|b| b.is_ascii_digit())
+            && n.parse::<u32>().is_ok()
+        {
+            return Ok(Self::IssueKey(s.into()));
         }
         let (kind, key) = s.split_once(':').ok_or(err)?;
         if kind == "wiki" {
@@ -198,6 +225,21 @@ impl FromStr for Ref {
     }
 }
 impl Ref {
+    pub fn is_issue_key(s: &str) -> bool {
+        matches!(s.parse(), Ok(Self::Issue(_) | Self::IssueKey(_)))
+    }
+
+    /// Lookups accept lowercase input without taking lowercase wiki slugs away.
+    pub fn typed_key(text: &str) -> Option<Self> {
+        if let Some(n) = Self::typed_issue(text) {
+            return Some(Self::Issue(n));
+        }
+        match text.trim().to_ascii_uppercase().parse().ok()? {
+            key @ Self::IssueKey(_) => Some(key),
+            _ => None,
+        }
+    }
+
     /// The issue somebody means who types `Z-42`, `z42` or `Z 42`. Stored references are strict.
     pub fn typed_issue(text: &str) -> Option<u32> {
         let text = text.trim().to_ascii_lowercase();
@@ -219,6 +261,7 @@ impl fmt::Display for Ref {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Issue(n) => write!(f, "Z-{n}"),
+            Self::IssueKey(s) => f.write_str(s),
             Self::Wiki(s) => write!(f, "wiki:{s}"),
             Self::Object { kind, id } => write!(f, "{kind}:{id}"),
         }
@@ -226,7 +269,7 @@ impl fmt::Display for Ref {
 }
 string_wire!(
     Ref,
-    "^(Z-[1-9][0-9]*|wiki:[a-z0-9][a-z0-9/_-]{0,119}|[a-z][a-z_]*:[0-9a-fA-F-]{36})$"
+    "^((Z|[A-Z][A-Z0-9]{1,9})-[1-9][0-9]*|wiki:[a-z0-9][a-z0-9/_-]{0,119}|[a-z][a-z_]*:[0-9a-fA-F-]{36})$"
 );
 pub(crate) fn slug(s: &str, wiki: bool) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphanumeric())

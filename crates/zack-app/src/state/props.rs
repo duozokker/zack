@@ -753,7 +753,11 @@ impl State {
                     }
                 };
                 let number = low.trim_start_matches("z-");
-                let is = |i: &Issue| i.id.to_lowercase().trim_start_matches("z-") == number;
+                let key = zack_proto::Ref::typed_key(&low).map(|key| key.to_string());
+                let is = |i: &Issue| {
+                    i.id.trim_start_matches("Z-") == number
+                        || key.as_ref().is_some_and(|key| i.numbered(key))
+                };
                 let mut hits: Vec<&Issue> = self
                     .may_link(ids, kind)
                     .filter(|i| low.is_empty() || is(i) || i.title.to_lowercase().contains(&low))

@@ -17,12 +17,15 @@ pub(crate) enum Target {
     /// prefix `project` the project itself.
     Qualified(String, String),
     Issue(i64),
+    IssueKey(String),
 }
 impl Target {
     fn parse(text: &str) -> Option<Self> {
         let text = text.trim();
-        if let Ok(Ref::Issue(n)) = text.parse() {
-            return Some(Self::Issue(n.into()));
+        match text.parse() {
+            Ok(Ref::Issue(n)) => return Some(Self::Issue(n.into())),
+            Ok(Ref::IssueKey(key)) => return Some(Self::IssueKey(key)),
+            _ => {}
         }
         let slug = |s: &str| matches!(format!("wiki:{s}").parse(), Ok(Ref::Wiki(_)));
         match text.split_once(':') {
@@ -346,6 +349,7 @@ async fn resolve_rows(
             Target::Page(s) => (None, Some(s.as_str()), None),
             Target::Qualified(q, s) => (Some(q.as_str()), Some(s.as_str()), None),
             Target::Issue(n) => (None, None, Some(*n)),
+            Target::IssueKey(key) => (None, Some(key.as_str()), None),
         };
         qualifiers.push(qualifier);
         slugs.push(slug);
@@ -365,6 +369,9 @@ async fn resolve_rows(
                 WHERE t.qualifier IS NULL OR t.qualifier=j.slug
             UNION ALL
             SELECT t.ord,2,'issue',i.id,i.title,NULL FROM t JOIN issues i ON i.workspace_id=$1 AND i.number=t.number
+            UNION ALL
+            SELECT t.ord,2,'issue',i.id,i.title,NULL FROM t JOIN issue_aliases k ON k.workspace_id=$1 AND k.key=t.slug
+                JOIN issues i ON i.workspace_id=$1 AND i.id=k.issue_id
          ), placed AS (
             SELECT n.*,rank() OVER (PARTITION BY ord ORDER BY pick,owner IS NOT NULL) AS place FROM named n
             WHERE $2::uuid IS NULL OR (n.owner IS NULL OR n.owner=$2) AND {}
@@ -521,6 +528,7 @@ mod tests {
                 Target::Page(s) => s,
                 Target::Qualified(q, s) => format!("{q}:{s}"),
                 Target::Issue(n) => format!("#{n}"),
+                Target::IssueKey(key) => key,
             })
             .collect()
     }

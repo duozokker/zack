@@ -81,12 +81,7 @@ pub(super) async fn receive(
         return Ok(());
     };
     // A signed branch creation in the installation itself already proves write access.
-    if kind == "create"
-        && (v["ref_type"] != "branch"
-            || !mentions(v["ref"].as_str().unwrap_or_default(), "")
-                .values()
-                .any(|start| *start))
-    {
+    if kind == "create" && v["ref_type"] != "branch" {
         return Ok(());
     }
     let mut tx = app.scoped(workspace, Id::nil()).await?;
@@ -97,6 +92,20 @@ pub(super) async fn receive(
     else {
         return Ok(());
     };
+    let mut named = BTreeMap::new();
+    if kind == "create" {
+        named = issue_keys::read(
+            &mut tx,
+            workspace,
+            b.connector,
+            v["ref"].as_str().unwrap_or_default(),
+            "",
+        )
+        .await?;
+        if !named.values().any(|start| *start) {
+            return Ok(());
+        }
+    }
     let safe = json!({"event":kind,"repo_id":repo.to_string()});
     let webhooks::Intake::New(id) =
         webhooks::intake(&mut tx, workspace, b.connector, delivery, body, &safe).await?
@@ -105,7 +114,7 @@ pub(super) async fn receive(
     };
     crate::set_scope(&mut tx, workspace, b.principal.actor).await?;
     let hints = match kind {
-        "create" => branch(app, &mut tx, &b, id, &v).await?,
+        "create" => branch(app, &mut tx, &b, id, named).await?,
         "issue_comment" => exchange_data::incoming(app, &mut tx, &b, &v).await?,
         _ => feedback(&mut tx, &b, kind, &v).await?.into_iter().collect(),
     };
@@ -122,13 +131,13 @@ async fn branch(
     tx: &mut Tx<'_>,
     b: &Bound,
     id: Id,
-    v: &Value,
+    named: BTreeMap<u32, bool>,
 ) -> Result<Vec<Hint>, ErrorCode> {
     let mut hints = vec![];
     if b.on_open != Some(Status::InProgress) {
         return Ok(hints);
     }
-    for (number, start) in mentions(v["ref"].as_str().unwrap_or_default(), "") {
+    for (number, start) in named {
         if !start {
             continue;
         }

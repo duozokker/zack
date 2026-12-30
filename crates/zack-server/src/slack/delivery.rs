@@ -836,7 +836,7 @@ async fn render(app: &App, tx: &mut Tx<'_>, j: &Job, existing: bool) -> Result<V
     let id: Id = id.parse().map_err(|_| Skip("invalid_item"))?;
     let mut buttons = vec![];
     let (text, path, fallback) = if kind == "issue" {
-        let r=sqlx::query("SELECT number,title,assignee_id,status,scope FROM issues WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL")
+        let r=sqlx::query("SELECT zack_issue_key(issues) AS key,title,assignee_id,status,scope FROM issues WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL")
           .bind(j.ws).bind(id).fetch_optional(&mut **tx).await?.ok_or(Skip("removed"))?;
         let assigned = r.get::<Option<Id>, _>("assignee_id") == Some(j.person);
         let status = r.get::<&str, _>("status");
@@ -881,8 +881,8 @@ async fn render(app: &App, tx: &mut Tx<'_>, j: &Job, existing: bool) -> Result<V
         };
         (
             format!(
-                "{label} · Z-{} · {}",
-                r.get::<i64, _>("number"),
+                "{label} · {} · {}",
+                r.get::<&str, _>("key"),
                 r.get::<&str, _>("title")
             ),
             format!("issues/{id}"),
@@ -898,7 +898,7 @@ async fn render(app: &App, tx: &mut Tx<'_>, j: &Job, existing: bool) -> Result<V
         let r = sqlx::query(&format!(
             "SELECT r.*,coalesce(r.deadline>clock_timestamp(),true) AS timely,
             coalesce(claimant.owner_id,claimant.id) AS releaser,
-            recipient.name, asker.name AS asker, i.number AS issue_number, i.id AS open_issue, {public} AS public, {visible} AS visible
+            recipient.name, asker.name AS asker, zack_issue_key(i) AS issue_number, i.id AS open_issue, {public} AS public, {visible} AS visible
             FROM requests r LEFT JOIN actors claimant ON claimant.workspace_id=r.workspace_id AND claimant.id=r.claimed_by
             JOIN actors recipient ON recipient.workspace_id=r.workspace_id AND recipient.id=$3
             JOIN actors asker ON asker.workspace_id=r.workspace_id AND asker.id=r.requester_id
@@ -982,9 +982,12 @@ async fn render(app: &App, tx: &mut Tx<'_>, j: &Job, existing: bool) -> Result<V
                         "action_id":"zack.write","value":answer_value(app,j.id,r.get("rev"),&body,WRITE)}));
                 }
                 let question = body["question"].as_str().ok_or(Skip("invalid_question"))?;
-                match r.get::<Option<i64>, _>("issue_number").filter(|_| mention) {
+                match r
+                    .get::<Option<String>, _>("issue_number")
+                    .filter(|_| mention)
+                {
                     Some(number) => format!(
-                        "{} mentioned you on Z-{number}:\n{question}",
+                        "{} mentioned you on {number}:\n{question}",
                         r.get::<&str, _>("asker")
                     ),
                     None => {

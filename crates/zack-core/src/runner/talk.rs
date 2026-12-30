@@ -286,7 +286,7 @@ pub(crate) async fn ask_to_share(tx: &mut Tx<'_>, call: Call<'_>, issue: Id) -> 
 }
 async fn share(tx: &mut Tx<'_>, call: Call<'_>, issue: Id) -> Result<bool, ErrorCode> {
     let rows = sqlx::query(concat!(
-        "SELECT DISTINCT ON (p.id) own.actor_id,own.connection_id,p.id AS person,q.id AS receiver,q.name,i.number,
+        "SELECT DISTINCT ON (p.id) own.actor_id,own.connection_id,p.id AS person,q.id AS receiver,q.name,zack_issue_key(i) AS key,
            ARRAY(SELECT g.name FROM actors g WHERE g.workspace_id=$1 AND g.owner_id=q.id AND g.kind='agent' AND g.enabled ORDER BY g.name) AS agents",
         unasked!(),
         " AND i.id=$2 AND EXISTS(SELECT FROM connections c WHERE c.workspace_id=$1 AND c.id=own.connection_id AND c.revoked_at IS NULL)
@@ -321,8 +321,8 @@ async fn share(tx: &mut Tx<'_>, call: Call<'_>, issue: Id) -> Result<bool, Error
             to: person,
             issue: Some(issue),
             question: format!(
-                "Z-{} goes on with {name}. May {name} and all agents of {name}{agents} read the conversation up to now? What is said later needs a new yes.",
-                row.get::<i64, _>("number")
+                "{} goes on with {name}. May {name} and all agents of {name}{agents} read the conversation up to now? What is said later needs a new yes.",
+                row.get::<String, _>("key")
             ),
             options: Some(vec![
                 "The conversation too".into(),

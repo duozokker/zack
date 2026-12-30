@@ -706,14 +706,8 @@ pub(crate) async fn canonical(
 ) -> Result<(String, Id), ErrorCode> {
     match reference {
         Ref::Object { kind, id } => Ok((kind.clone(), *id)),
-        Ref::Issue(n) => {
-            let id =
-                sqlx::query_scalar("SELECT id FROM issues WHERE workspace_id=$1 AND number=$2")
-                    .bind(viewer.workspace)
-                    .bind(i64::from(*n))
-                    .fetch_optional(&mut **tx)
-                    .await
-                    .map_err(db)?;
+        Ref::Issue(_) | Ref::IssueKey(_) => {
+            let id = zack_memory::scope::issue_id(tx, viewer.workspace, reference).await?;
             Ok(("issue".into(), id.ok_or(NotFound)?))
         }
         Ref::Wiki(slug) => {
@@ -772,14 +766,8 @@ pub(crate) async fn provenance(
                 next.extend(pages.into_iter().map(|id| object("page", id)));
                 continue;
             }
-            Ref::Issue(n) => {
-                let id: Option<Id> =
-                    sqlx::query_scalar("SELECT id FROM issues WHERE workspace_id=$1 AND number=$2")
-                        .bind(workspace)
-                        .bind(i64::from(n))
-                        .fetch_optional(&mut **tx)
-                        .await
-                        .map_err(db)?;
+            Ref::Issue(_) | Ref::IssueKey(_) => {
+                let id = zack_memory::scope::issue_id(tx, workspace, &reference).await?;
                 next.extend(id.map(|id| object("issue", id)));
                 continue;
             }
@@ -870,6 +858,7 @@ pub(crate) async fn cited(
 ) -> Result<bool, ErrorCode> {
     sqlx::query_scalar(
         "WITH own(ref) AS (SELECT $2||':'||$3::uuid
+            UNION ALL SELECT key FROM issue_aliases WHERE $2='issue' AND workspace_id=$1 AND issue_id=$3
             UNION ALL SELECT 'Z-'||number FROM issues WHERE $2='issue' AND workspace_id=$1 AND id=$3
             UNION ALL SELECT 'wiki:'||slug FROM page_aliases WHERE $2='page' AND workspace_id=$1 AND page_id=$3
             UNION ALL SELECT 'comment:'||id FROM comments WHERE $2='issue' AND workspace_id=$1 AND issue_id=$3

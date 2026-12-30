@@ -829,3 +829,13 @@ fn the_pages_name_every_setting() {
         assert!(settings.contains(&name) && slack.contains(&name), "{name}");
     }
 }
+
+#[tokio::test]
+async fn project_keys_in_slack_use_the_number_that_was_assigned() {
+    let l = lab().await;
+    l.project("Website", "website").await;
+    l.sql("UPDATE projects SET prefix='WEB' WHERE workspace_id=$1 AND slug='website'")
+        .await;
+    let made = l.typed("UA", "new", "Check the page #web").await;
+    assert!(made.starts_with("Made WEB-1 "), "{made}");
+}

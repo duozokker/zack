@@ -89,7 +89,7 @@ fn list(all: &[(Standing, Option<i64>, Shown)], others: usize, named: &[crm::Nam
         let title = s.project.as_ref().unwrap_or(&s.agent);
         let number = s.issue.as_ref();
         let mut about: Vec<String> = number
-            .map(|(number, title)| format!("Z-{number} {}", cut(title, 120)))
+            .map(|(number, title)| format!("{number} {}", cut(title, 120)))
             .into_iter()
             .collect();
         // A computer is often called like its agent, and an agent without a project is the title.

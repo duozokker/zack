@@ -757,11 +757,10 @@ impl State {
     }
     /// Where the words say it belongs: the issue and the project.
     fn time_of(&self, said: &Said) -> Result<(String, String), String> {
-        let issue = match said.issue {
+        let issue = match &said.issue {
             None => String::new(),
-            Some(n) => {
-                let id = format!("Z-{n}");
-                let there = self.db.issue(&id).map(|i| i.id.clone());
+            Some(id) => {
+                let there = self.db.issue(id).map(|i| i.id.clone());
                 there.ok_or(t!("time.not_in_your_workspace", id = id))?
             }
         };
@@ -787,15 +786,16 @@ impl State {
         if text.is_empty() {
             return;
         }
-        let read = phrase::read(&text, self.today()).and_then(|mut said| {
-            // Without a day it is the chosen one.
-            if said.timed() && said.day.is_none() && !said.since {
-                said.day = self.time.day;
-            }
-            let there = Local.from_utc_datetime(&self.now().naive_utc());
-            let span = said.span(&there, |day| self.last_end(day))?;
-            Ok((said, span))
-        });
+        let read = phrase::read_with(&text, self.today(), "", |key| self.db.issue(key).is_some())
+            .and_then(|mut said| {
+                // Without a day it is the chosen one.
+                if said.timed() && said.day.is_none() && !said.since {
+                    said.day = self.time.day;
+                }
+                let there = Local.from_utc_datetime(&self.now().naive_utc());
+                let span = said.span(&there, |day| self.last_end(day))?;
+                Ok((said, span))
+            });
         let (said, (start, end)) = match read {
             Ok(read) => read,
             Err(why) => return self.warn(unclear(&why), ToastAct::None),
@@ -849,7 +849,11 @@ impl State {
     }
     /// The phrase that says what this entry says now.
     fn time_words(&self, w: &Work) -> String {
-        let number = w.issue.strip_prefix("Z-").and_then(|n| n.parse().ok());
+        let number = self
+            .db
+            .issue(&w.issue)
+            .map(Issue::number)
+            .filter(|key| zack_proto::Ref::is_issue_key(key));
         let project = Some(&*w.project).filter(|p| !p.is_empty());
         phrase::write(&Local, (w.start, w.end), number, project, &w.note)
     }
@@ -914,8 +918,9 @@ impl State {
             return;
         }
         let today = self.today();
-        let was = phrase::reread(&words, today, &w.note).unwrap_or_default();
-        let read = phrase::reread(&text, today, &w.note)
+        let known = |key: &str| self.db.issue(key).is_some();
+        let was = phrase::read_with(&words, today, &w.note, known).unwrap_or_default();
+        let read = phrase::read_with(&text, today, &w.note, known)
             .and_then(|said| Ok((self.retimed(&w, &was, &said)?, said)));
         let place = read.map_err(|why| unclear(&why)).and_then(|(span, said)| {
             // A project that is gone here has no name to find it by.

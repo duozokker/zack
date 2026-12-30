@@ -1221,7 +1221,7 @@ async fn a_task_that_comes_over_is_in_the_project_of_its_customer() {
     let first = [("company", firms), ("deal", deals)];
     let look = w.files(w.ada, json!({}), &first).await;
     w.write(w.ada, &look).await;
-    w.sql("WITH p AS (INSERT INTO projects(workspace_id,name,slug,tier) VALUES($1,'Halls','halls','firma') RETURNING id)
+    w.sql("WITH p AS (INSERT INTO projects(workspace_id,name,slug,tier,prefix) VALUES($1,'Halls','halls','firma','HALL') RETURNING id)
         UPDATE deals SET project_id=p.id FROM p WHERE workspace_id=$1 AND name='Halle 4'").await;
     let before = w.all().await;
     let tasks = |title: &str| {
@@ -1243,6 +1243,14 @@ async fn a_task_that_comes_over_is_in_the_project_of_its_customer() {
     ];
     assert_eq!(w.rows(where_to).await, there);
 
+    let keys =
+        "SELECT zack_issue_key(i) AS key FROM issues i WHERE i.workspace_id=$1 ORDER BY i.number";
+    let key = |key: &str| json!({"key":key});
+    assert_eq!(
+        w.rows(keys).await,
+        [key("HALL-1"), key("HALL-2"), key("Z-3")]
+    );
+
     // Somebody took one out of its project, and a deal got one. The tasks follow neither.
     w.sql("UPDATE issues SET project_id=NULL WHERE workspace_id=$1 AND title='Call'")
         .await;
@@ -1259,6 +1267,7 @@ async fn a_task_that_comes_over_is_in_the_project_of_its_customer() {
         is("Write", json!("Halls")),
     ];
     assert_eq!(w.rows(where_to).await, there);
+    assert_eq!(w.rows(keys).await, [key("Z-1"), key("HALL-2"), key("Z-3")]);
     w.sql("UPDATE deals SET project_id=NULL WHERE workspace_id=$1 AND name='Halle 5'")
         .await;
     w.undo(w.ada, &later).await;

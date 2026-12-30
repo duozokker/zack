@@ -142,6 +142,17 @@ fn name_and_goal_are_typed_where_they_stand() {
 }
 
 #[test]
+fn a_project_prefix_is_set_and_cleared_where_it_stands() {
+    let mut ui = Ui::page("checkout");
+    for (text, expected) in [("mar", Some("MAR")), ("ZCK", Some("MAR")), ("", None)] {
+        ui.click("plan-prefix-text");
+        ui.write(text);
+        ui.key(Key::Enter);
+        assert_eq!(ui.project("checkout").prefix.as_deref(), expected);
+    }
+}
+
+#[test]
 fn the_lead_is_picked_on_the_lead() {
     let mut ui = Ui::page("checkout");
     ui.click("plan-lead");

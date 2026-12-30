@@ -208,7 +208,7 @@ pub(crate) struct Shown {
     pub tools: Vec<Listed>,
     pub given: Vec<Given>,
     /// The numbers of the issues that access ends with.
-    pub issues: HashMap<Id, i64>,
+    pub issues: HashMap<Id, String>,
     pub team: Vec<Somebody>,
     /// How far whoever looks may go, they or an agent of theirs.
     pub level: Option<Level>,
@@ -319,8 +319,8 @@ async fn shown(
     let team = team(tx, workspace, person).await?;
     let given = rights::given(tx, workspace, PassKind::Service, &[server.id]).await?;
     let ends: Vec<Id> = given.iter().filter_map(|pass| pass.issue).collect();
-    let issues: Vec<(Id, i64)> =
-        sqlx::query_as("SELECT id,number FROM issues WHERE workspace_id=$1 AND id=ANY($2)")
+    let issues: Vec<(Id, String)> =
+        sqlx::query_as("SELECT id,CASE WHEN scope='workspace' THEN zack_issue_key(issues) ELSE 'Z-'||number END FROM issues WHERE workspace_id=$1 AND id=ANY($2)")
             .bind(workspace)
             .bind(ends)
             .fetch_all(&mut **tx)

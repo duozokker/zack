@@ -807,6 +807,14 @@ mod tests {
             json!({"ref":"Z-12"})
         );
         assert_eq!(
+            input("issue.get", &["ALPHA-1"]).unwrap(),
+            json!({"ref":"ALPHA-1"})
+        );
+        assert_eq!(
+            input("project.save", &["--prefix", "ALPHA"]).unwrap()["prefix"],
+            "ALPHA"
+        );
+        assert_eq!(
             input("page.save", &["--slug", "a"]).unwrap()["expected"],
             "0"
         );

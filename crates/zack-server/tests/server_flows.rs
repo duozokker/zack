@@ -3419,6 +3419,9 @@ async fn an_older_program_gets_and_saves_only_what_it_knows() {
     let old = row(old);
     assert_eq!(old["filter"], json!({"status": ["todo"]}));
     assert!(old.get("icon").is_none() && old.get("display").is_none());
+    // Naming the newest addition alone does not include the fields of key-call.
+    let partial = device.read_knowing(&lab, sync, zack_proto::NEWEST).await;
+    assert!(row(partial.is(200).json())["filter"].get("ready").is_none());
     let new = row(device.read(&lab, sync).await.is(200).json());
     assert_eq!(
         new["filter"],
@@ -6081,4 +6084,99 @@ async fn slack_requests_are_signed_fresh_and_counted_once() {
     assert!(second.status.is_client_error());
     assert_ne!(first.body, second.body);
     assert!(Arc::strong_count(&lab.core) > 0);
+}
+
+#[tokio::test]
+async fn an_older_app_cannot_approve_an_issue_prefix_it_cannot_show() {
+    let lab = Lab::new().await;
+    let (owner, cookie) = lab.owner().await;
+    let device = lab.connect(&cookie, "Desktop", "zack-app").await;
+    let (_, email) = lab.human("noor", "member").await;
+    let agent = lab
+        .connect(&lab.sign_in(&email).await, "Helper", "zack-cli")
+        .await;
+    lab.put_issue(owner, 1, "Project plan", "workspace").await;
+    let project = Id::new_v4();
+    let mut input = json!({"id":project,"expected":"0","name":"Web","slug":"web",
+        "tier":"firma","health":"unknown","archived":false,"lead_id":owner});
+    device
+        .op(&lab, "project.save", input.clone(), "create-project-001")
+        .await
+        .is(200);
+    input["expected"] = json!("1");
+    input["prefix"] = json!("WEB");
+    input["evidence"] = json!({"source_ref":"Z-1","note":"Use the short name"});
+    let card = agent
+        .op(&lab, "project.save", input, "suggest-prefix-001")
+        .await
+        .is(202)
+        .json()["data"]
+        .take();
+    let yes = json!({"id":card["id"],"expected":card["rev"],"decision":"approve"});
+    let bearer = device.bearer();
+    let extra = [
+        ("authorization", bearer.as_str()),
+        ("idempotency-key", "older-prefix-00001"),
+        (zack_proto::KNOWS, "key-call,2026-12"),
+    ];
+    lab.proven(
+        &device.key,
+        "POST",
+        "/api/v1/op/proposal.resolve",
+        "application/json",
+        yes.to_string(),
+        device.text("access_token"),
+        &extra,
+    )
+    .await
+    .is(403);
+    device
+        .op(&lab, "proposal.resolve", yes, "current-prefix-001")
+        .await
+        .is(200);
+    assert_eq!(
+        lab.count("SELECT count(*) FROM projects WHERE workspace_id=$1 AND prefix='WEB'")
+            .await,
+        1
+    );
+}
+
+#[tokio::test]
+async fn issue_keys_and_old_bookmarks_respect_visibility() {
+    let lab = Lab::new().await;
+    let (owner, cookie) = lab.owner().await;
+    let (other, _) = lab.human("noor", "member").await;
+    let issue = lab.put_issue(owner, 12, "Shared", "workspace").await;
+    lab.put_issue(other, 13, "Hidden", "private").await;
+    lab.exec("INSERT INTO projects(workspace_id,name,slug,tier) VALUES($1,'App','app','firma')")
+        .await;
+    lab.exec("UPDATE issues SET project_id=(SELECT id FROM projects WHERE workspace_id=$1) WHERE workspace_id=$1")
+        .await;
+    lab.exec("UPDATE projects SET prefix='ALPHA' WHERE workspace_id=$1")
+        .await;
+    lab.exec("UPDATE projects SET prefix='BETA' WHERE workspace_id=$1")
+        .await;
+    let path = format!("/issues/{issue}");
+    for link in [
+        "/?t=12",
+        "/?t=BETA-1",
+        "/tasks/12",
+        "/tasks/ALPHA-1",
+        "/t/BETA-1",
+        "/issues/Z-12",
+        "/issues/ALPHA-1",
+        "/find?q=alpha-1",
+        "/find?q=BETA-1",
+    ] {
+        let moved = lab.get(link, &cookie).await.is(303);
+        assert_eq!(moved.header("location"), path);
+    }
+    let page = lab.get(&path, &cookie).await.is(200);
+    assert!(page.body.contains("BETA-1"));
+    let unknown = lab.get("/issues/Z-99", &cookie).await.is(404);
+    for link in ["/?t=13", "/t/ALPHA-2", "/tasks/BETA-2", "/issues/ALPHA-2"] {
+        assert_eq!(lab.get(link, &cookie).await.is(404).body, unknown.body);
+    }
+    let found = lab.get("/find?q=ALPHA-2", &cookie).await.is(200);
+    assert!(!found.body.contains("Hidden"));
 }

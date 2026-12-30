@@ -13,15 +13,15 @@ const LONGEST: u32 = 31 * DAY;
 pub const WEEK: TimeDelta = TimeDelta::days(7);
 /// When access ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ends {
+pub enum Ends<'a> {
     /// When a person ends it.
     Never,
     After(TimeDelta),
     /// When the issue with this number is closed.
-    Issue(i64),
+    Issue(&'a str),
 }
 /// What a person reads before they say yes. It is kept with what they gave.
-pub fn says(who: &str, name: &str, level: Level, ends: Ends) -> String {
+pub fn says(who: &str, name: &str, level: Level, ends: Ends<'_>) -> String {
     let what = match level {
         Level::Ask => format!("{who} may ask for {name}"),
         Level::Look => format!("{who} may look at everything in {name}, and change nothing"),
@@ -35,7 +35,7 @@ pub fn says(who: &str, name: &str, level: Level, ends: Ends) -> String {
             format!("{what}. It ends after {} hours.", time.num_hours())
         }
         Ends::After(time) => format!("{what}. It ends after {} days.", time.num_days()),
-        Ends::Issue(number) => format!("{what}. It ends when Z-{number} is closed."),
+        Ends::Issue(number) => format!("{what}. It ends when {number} is closed."),
     }
 }
 /// The sentences for a card.
@@ -49,8 +49,8 @@ pub async fn sentences(
     if open.is_empty() {
         return Ok(vec![]);
     }
-    let (name, human, number): (String, bool, Option<i64>) = sqlx::query_as(
-        "SELECT name,kind='human',(SELECT number FROM issues WHERE workspace_id=$1 AND id=$3)
+    let (name, human, number): (String, bool, Option<String>) = sqlx::query_as(
+        "SELECT name,kind='human',(SELECT CASE WHEN scope='workspace' THEN zack_issue_key(issues) ELSE 'Z-'||number END FROM issues WHERE workspace_id=$1 AND id=$3)
          FROM actors WHERE workspace_id=$1 AND id=$2",
     )
     .bind(workspace)
@@ -64,7 +64,7 @@ pub async fn sentences(
     } else {
         name
     };
-    let ends = number.map_or(Ends::After(WEEK), Ends::Issue);
+    let ends = number.as_deref().map_or(Ends::After(WEEK), Ends::Issue);
     let all = open.iter();
     Ok(all
         .map(|one| match one.kind {

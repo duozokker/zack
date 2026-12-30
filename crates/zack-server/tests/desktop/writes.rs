@@ -961,6 +961,7 @@ async fn check(stack: &Stack, ui: &mut Window, what: &str) {
     );
     // The server says it in the header of each answer, not in a row.
     expected.crm = true;
+    expected.additions = zack_proto::knows();
     // The signs of a session and the minutes left move with the clock and are no news.
     let still = |db: &mut zack_app::model::Db| {
         for one in db.agents.iter_mut() {

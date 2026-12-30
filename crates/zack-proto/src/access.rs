@@ -86,6 +86,8 @@ pub struct Way {
     pub until: Option<Time>,
     /// It ends with this issue, `Z-12`.
     pub issue: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue_key: Option<String>,
     pub used: Option<Time>,
     /// Whether whoever reads this may end it.
     pub ends: bool,

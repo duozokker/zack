@@ -107,7 +107,10 @@ fn terms(thing: &Thing, way: &Way) -> String {
         (None, Some(issue)) => {
             t!(
                 "access.until_the_issue_closes",
-                issue = format!("Z-{issue}")
+                issue = way
+                    .issue_key
+                    .clone()
+                    .unwrap_or_else(|| format!("Z-{issue}"))
             )
         }
         (None, None) => t!("access.until_somebody_ends_it").into(),

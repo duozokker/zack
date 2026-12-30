@@ -11,6 +11,8 @@ Zack sends questions and assignments as direct messages. In Slack itself you can
 | `/zack belongs to website` in a channel | From now on the messages, files and huddle notes of this channel stand in the project as dated lines with a link. Only an owner can do this, and Zack has to be in the channel: `/invite @Zack` |
 | `/zack stop` in that channel | The channel no longer belongs to the project, and all its lines are deleted. An owner or admin does this here or at `/slack` on your server |
 
+If the website project uses the prefix `WEB`, you can also type `#web`. Project names and slugs take precedence. Zack uses the current issue key in messages.
+
 Zack answers in the language a person set in Slack, German or English. In German, `gehört zu` works like `belongs to`.
 
 Everybody has the same rights as in Zack. Zack finds them by the address of their Slack account, and only full members of your Slack count. Guests, bots, deactivated accounts and people from other companies in a shared channel are strangers, also with an address that Zack knows. A stranger gets one sentence about it and nothing else.

@@ -69,8 +69,7 @@ impl Block {
             .lines()
             .map(|l| {
                 let id = l.trim().strip_prefix('{')?.strip_suffix('}')?;
-                id.strip_prefix("Z-")?.parse::<u32>().ok()?;
-                Some(id)
+                zack_proto::Ref::is_issue_key(id).then_some(id)
             })
             .collect()
     }

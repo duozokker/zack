@@ -72,7 +72,7 @@ One small file on the computer holds the one issue at work. Each step is in it b
 - **The turn ends without a question and without handing in** for any other reason, or a switch went off, the issue
   went to another project, or another folder was allowed for it. The client ends and a card tells the person. Nothing starts by itself.
 - **Handed in.** The client ends. The result is the card of every finished issue. The branch is
-  `zack/z-<number>`. Codex and OpenCode cannot commit there, so Zack commits what they left.
+  `zack/z-<number>`, or `zack/mar-1` for an issue called `MAR-1`. An existing run keeps its folder. Codex and OpenCode cannot commit there, so Zack commits what they left.
 - **Sent back.** The person writes what is missing and moves the issue to `todo`. A new session reads
   it, on the same branch.
 - **Two computers.** An issue that one computer began stays there, because its branch is there.
@@ -108,7 +108,7 @@ which commit or with its notes only, when, and who said so. Everything below rea
    computer. Only the rules in the repository count. Where git itself wrote the folder with CRLF, as Git
    for Windows does, a CRLF is the LF that the repository has. A folder that Zack makes has the bytes of
    the commit, also on Windows.
-3. **The commit goes to `origin`,** as the branch `zack/z-<number>`, never with force. If somebody else
+3. **The commit goes to `origin`,** under `zack/` with the lower-case issue key, never with force. If somebody else
    goes on there, it gets a branch of its own. The Zack server never sees a file. It gets the name of
    the commit.
 4. **The issue goes back to `todo`,** in the same step in which the server notes the commit. From here on

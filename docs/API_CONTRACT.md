@@ -8,7 +8,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 - Replies are `{data:T,seq:Seq,event_id?:Id}` or `{error:{code:ErrorCode,message:str,next_step:str,retry_after_ms?:uint,current_rev?:Rev}}`. A staged mutation returns HTTP 202 with `data:Card`. A pending key batch already contains its card. Every call derives workspace, actor and caller connection from auth. Reject unknown fields, wrong variants and duplicate JSON keys in requests, including nested patches. Clients ignore unfamiliar response fields and skip unknown replica kinds while advancing the checkpoint. Fetch a new snapshot when support for a kind is added. A successful response with data and a valid sequence acknowledges the write even if the payload has grown.
 - Every write or destructive call carries `Idempotency-Key` (16–128 opaque ASCII characters), or MCP `idempotency_key`. Generate before first send and persist through retries. Match canonical typed input and operation within the authenticated connection. The same key with changed input returns 409. Recheck access on replay. Secret-bearing calls have special receipts below. Reads cannot advance delivery state.
 - Every snapshot and delta includes `restores` as a decimal string, initially `"0"`. Older servers omit it. Only restoring a backup changes it. A queued REST write may include `If-Zack-Restore` with the original value. Under the workspace lock a different restore generation rejects fresh work with HTTP 410 `cursor_expired`, even if the revision matches. Keep the edit for review and reload the snapshot. Never silently substitute the new generation. An authorized replay still returns its receipt. A malformed or repeated header is HTTP 400 `invalid_input`. Omitting the header preserves existing behavior.
-- Types use snake_case, UTC RFC 3339 `Time`, ISO calendar `Date`, UUID `Id`, JSON UTF-8 `str`, boolean `bool`, u32 `uint`, and decimal strings for nonnegative i64 `Seq` and `Rev`. Fields marked `?` may be omitted. `T[]` is an array. A record below includes exactly the listed fields, including any explicitly inherited fields. `Ref` is `kind:uuid` or the stable aliases `Z-<number>` and `wiki:<slug>`. `issue.get` and `page.get` also take their `ref` under the name `id`, and as the bare uuid. `VersionedRef={ref:Ref,rev:Rev}`.
+- Types use snake_case, UTC RFC 3339 `Time`, ISO calendar `Date`, UUID `Id`, JSON UTF-8 `str`, boolean `bool`, u32 `uint`, and decimal strings for nonnegative i64 `Seq` and `Rev`. Fields marked `?` may be omitted. `T[]` is an array. A record below includes exactly the listed fields, including any explicitly inherited fields. `Ref` is `kind:uuid` or the stable aliases `Z-<number>`, `<PREFIX>-<number>` and `wiki:<slug>`. `issue.get` and `page.get` also take their `ref` under the name `id`, and as the bare uuid. `VersionedRef={ref:Ref,rev:Rev}`.
 - `V` expands to `id:Id,expected:Rev` on an existing row. `S` uses the same fields with expected zero for create and positive for full replacement. Create IDs are client-generated UUIDs. `P` expands to `limit?:uint,cursor?:str`. List defaults to 25, range 1–100. `List<T>={items:T[],cursor?:str,total_count:uint}`. Bind opaque keyset cursors to principal, filter and sort. Sort by ID unless a more specific order is given. Count after visibility checks. For `event.list`, `total_count` counts the returned page plus one if another visible entry follows. Page nested collections through their parent when specified. Reject stale cursors with recovery below.
 - Kinds are `read`, `write`, `destructive`. The latter requires explicit human confirmation on the exact revision or a reviewed card. Operational acknowledgments and ephemeral dispatch metadata do not authorize any other action.
 
@@ -22,7 +22,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 
 ## Registry
 
-60 operations. 24 reads, 32 writes, 4 destructive. The last column names the MCP tool. "Not listed" are operations that only a person may decide or only Zack's own programs call: they work, and no agent is told about them. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. `key.grant` with `approve`, `key.extend`, `key.ssh` with `verified` and `request.answer` with `release_with_key` need a browser session. `key.collection` and `key.set` need one too when a person acts, and `key.set` then runs from the page `/keys`. See `docs/ARCHITECTURE.md`, "Who releases a key". `request.deliver` exposes only the text variant through MCP.
+69 operations. 28 reads, 36 writes, 5 destructive. The last column names the MCP tool. "Not listed" are operations that only a person may decide or only Zack's own programs call: they work, and no agent is told about them. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. `key.grant` with `approve`, `key.extend`, `key.ssh` with `verified` and `request.answer` with `release_with_key` need a browser session. `key.collection` and `key.set` need one too when a person acts, and `key.set` then runs from the page `/keys`. See `docs/ARCHITECTURE.md`, "Who releases a key". `request.deliver` exposes only the text variant through MCP.
 
 | # | Operation | Kind | Input fields | Output T | MCP tool |
 |---:|---|---|---|---|---|
@@ -35,7 +35,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 7 | `event.list` | read | `subject?:Ref,P` | `List<Event>` | zack_read |
 | 8 | `event.undo` | destructive | `event_id:Id` | `Event` | zack_write |
 | 9 | `project.list` | read | `id?:Id,archived?:bool,sources?:bool,P` | `List<ProjectDetail>` | zack_read |
-| 10 | `project.save` | write | `S,name:str,slug:str,tier:Tier,side?:Side,goal?:str,lead_id?:Id,start_date?:Date,target_date?:Date,health:Health,archived:bool,color?:Color\|null,evidence?:Proof` | `Project` | zack_write |
+| 10 | `project.save` | write | `S,name:str,slug:str,prefix?:str\|null,tier:Tier,side?:Side,goal?:str,lead_id?:Id,start_date?:Date,target_date?:Date,health:Health,archived:bool,color?:Color\|null,evidence?:Proof` | `Project` | zack_write |
 | 11 | `milestone.save` | write | `S,project:Id,name:str,due_on?:Date,archived?:bool` | `Milestone` | zack_write |
 | 12 | `cycle.save` | write | `S,project?:Id,name:str,start:Date,end:Date,archived?:bool` | `Cycle` | zack_write |
 | 13 | `label.save` | write | `S,name:str,color:str,evidence?:Proof` | `Label` | zack_write |
@@ -85,7 +85,16 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 57 | `tool.call` | write | `name:string,arguments:object,approved?:Id` | `{from,untrusted:true,failed?:true,content}` | zack_write |
 | 58 | `file.find` | read | `query?:string,folder?:string` | `{untrusted:true,folders?:{ref,name,of,level}[],files?:{ref,name,kind,changed?,folder}[],more?:true,next_step}` | zack_read |
 | 59 | `file.read` | read | `ref:string,from?:u32` | `{name,folder,untrusted:true,text,from:u32,next?:u32,note}` | zack_read |
-| 60 | `feedback.send` | write | `id:Id,kind:bug\|idea\|other,text:str(2000),agreed?:bool,to?:Id,about?:About` | `Request` | zack_write |
+| 60 | `note.list` | read | one of `id,contact,company,deal`, `kinds?,text?,from?,to?,P` | `List<ContactNote>` | zack_read |
+| 61 | `company.list` | read | `id?,text?,rules?,sort?,owner?,quiet_days?,archived?,P` | `List<CompanyDetail>` | zack_read |
+| 62 | `company.save` | write | `S` and the company fields in `ops` | `Company` | zack_write |
+| 63 | `deal.list` | read | `id?,text?,rules?,sort?,pipeline?,stage?,state?,owner?,company?,contact?,archived?,P` | `List<Deal> + {sums:DealSum[]}` | zack_read |
+| 64 | `deal.save` | write | `S` and the deal fields in `ops` | `Deal` | zack_write |
+| 65 | `crm.setup` | read | `of?:CrmKind` | `CrmSetupOutput` | zack_read |
+| 66 | `crm.save` | write | one of `field,pipeline,settings` | `CrmSaveOutput` | zack_write |
+| 67 | `crm.merge` | destructive | `of:CrmKind,keep:Id,expected:Rev,gone:Id,gone_expected:Rev` | `CrmMergeOutput` | zack_write |
+| 68 | `crm.import` | write | one of `start,rows,run` | `CrmImportOutput` | zack_write, not listed |
+| 69 | `feedback.send` | write | `id:Id,kind:bug\|idea\|other,text:str(2000),agreed?:bool,to?:Id,about?:About` | `Request` | zack_write |
 
 ## Shared records
 
@@ -94,7 +103,7 @@ The notation `+ X` flattens X into the record. JSON denotes a JSON value, JSONSc
 ```text
 Row = {id:Id,rev:Rev}
 Scope = private | workspace
-EntityKind = issue | project | page | fact | actor | comment | contact
+EntityKind = issue | project | page | fact | actor | comment | contact | contact_note | company | deal
 Kind = read | write | destructive
 Presence = working | waiting_for_human | handing_off | idle
 Actor = Row + {name:str,handle:str,kind:human|agent,owner?:Id,capabilities:str[],enabled:bool}
@@ -114,7 +123,7 @@ Tier = firma | produkt | beratung
 Side = sales | produkt
 Health = on_track | at_risk | off_track | unknown
 Color = tide | clay | moss | plum | ochre | rose | slate | pine
-Project = Row + {name:str,slug:str,tier:Tier,side?:Side,goal?:str,lead_id?:Id,start_date?:Date,target_date?:Date,
+Project = Row + {name:str,slug:str,prefix?:str,tier:Tier,side?:Side,goal?:str,lead_id?:Id,start_date?:Date,target_date?:Date,
   health:Health,archived:bool,color?:Color}
 Milestone = Row + {project:Id,name:str,due_on?:Date}
 Cycle = Row + {project?:Id,name:str,start:Date,end:Date}
@@ -155,7 +164,7 @@ Fields = {title:str,body?:str,project?:Id|null,side?:Side,priority?:Priority,ass
   labels?:Id[],milestone?:Id,cycle?:Id,scope?:Scope,stand?:Stand,due_on?:Date,planned_on?:Date}
 Patch = partial Fields + {renew_backlog?:bool,archived?:bool}
 Mode = draft | commit
-Issue = Row + Fields + {number:uint,status:Status,creator:Id,expires_at?:Time,updated_at:Time,
+Issue = Row + Fields + {number:uint,key?:str,aliases?:str[],status:Status,creator:Id,expires_at?:Time,updated_at:Time,
   blocked?:true,ready?:true,archived?:true}
 Relation = blocks | relates | duplicate
 Edge = {from:Id,to:Id,relation:Relation,removed:bool}
@@ -173,6 +182,10 @@ IssueOrProposal = issue(value:Issue) | proposal(value:Proposal)
 PageOrProposal = page(value:Page) | proposal(value:Proposal)
 Resolution = {proposal:Proposal,applied?:VersionedRef}
 ```
+
+A project may use its own issue numbers. On the project page choose `Issue prefix`, type `MAR` and press Enter. Clear the field to return to workspace numbers. The same setting is available with `zack project save --name Maps --slug maps --tier firma --health unknown --prefix MAR`. On an edit, omitting `prefix` keeps it and null clears it. Use 2 to 10 ASCII letters or digits, starting with a letter. Zack folds them to uppercase and reserves `Z` and `ZCK` for workspace numbers.
+
+The first time a project chooses a prefix, its existing issues get numbers from 1 in workspace order. An issue always keeps its workspace `number`. Show `key` when present, otherwise `Z-<number>`. A move assigns a number in the destination project and moving back restores the earlier one. Every prefix and number stays reserved, even after deletion. The issue's `aliases` list includes its current and earlier project keys. All of them work with `issue.get`, search, wiki links like `[[MAR-1]]` and browser links like `/issues/MAR-1`, subject to the same visibility rules. Use uppercase in stored references. Lowercase names in wiki links still name pages.
 
 A contact is a person or a company that a project talks to. The optional fields `role` (160 characters) and `website` (2,048 characters) describe the contact. A customer is a company or a person without one. Its stage is on its deal, its next step is an issue with the customer in `about`. An exact name in `company` links the person to that company, whatever its legal form. `deal.save` and `deal.list` take a stage by its ID or by its name. A name that several stages have is refused with their IDs, unless one of them is in the deal's own pipeline.
 
@@ -290,7 +303,7 @@ Two wiki pages reach every session of an agent when it starts: the team's at the
 
 ## Newer fields
 
-Clients refuse fields they do not know. A client names the additions it knows in `X-Zack-Knows`, separated by commas, and an answer leaves out the others. So far there are `key-call`, among others `use`, `show`, `calls` and `says` in the answers of `key.*` and `request.*`, `2026-12` for 1.0.0, `contact-details` for the optional contact fields and `crm` for customers. The full list is `ADDITIONS` in `crates/zack-proto/src/calls.rs`. **Send `X-Zack-Knows: key-call,2026-12,contact-details,crm` with every request, else you get what 0.1.0 knew.** The server names its own additions in the same header of its answer.
+Clients refuse fields they do not know. A client names the additions it knows in `X-Zack-Knows`, separated by commas, and an answer leaves out the others. So far there are `key-call`, among others `use`, `show`, `calls` and `says` in the answers of `key.*` and `request.*`, `2026-12` for 1.0.0, `contact-details` for the optional contact fields, `crm` for customers, `feedback` for reports and `issue-keys` for project prefixes and issue keys. A client without `issue-keys` cannot approve a suggestion to change the prefix because it cannot show the change. The full list is `ADDITIONS` in `crates/zack-proto/src/calls.rs`. **Send `X-Zack-Knows: key-call,2026-12,contact-details,crm,feedback,issue-keys` with every request, else you get what 0.1.0 knew.** The server names its own additions in the same header of its answer.
 
 ## Rights of an agent
 

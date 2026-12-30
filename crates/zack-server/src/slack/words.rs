@@ -144,7 +144,7 @@ pub fn from_slack(author: &str) -> String {
 pub fn also(names: &str) -> String {
     t!("slack.also", names = names)
 }
-pub fn made(number: u64, who: Option<&str>, project: Option<&str>) -> String {
+pub fn made(number: &str, who: Option<&str>, project: Option<&str>) -> String {
     match (who, project) {
         (None, None) => t!("slack.made", number = number),
         (Some(who), None) => t!("slack.made_for", number = number, who = who),

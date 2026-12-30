@@ -1130,7 +1130,7 @@ struct Worker {
     uncertain: HashSet<String>,
     /// See [`Db::clock`].
     clock: Option<(DateTime<Utc>, Instant)>,
-    /// Whether the server is older than this version. Nobody knows before its very first answer.
+    /// Whether the server predates 1.0.0. Nobody knows before its first answer.
     older: Option<bool>,
     /// What the server knows, as it last said itself. It may have been before this start.
     knows: Option<String>,
@@ -1591,8 +1591,9 @@ impl Worker {
         let mut db = project_rows(&rows, today, self.actor, &mut self.built, clock.now());
         (db.clock, db.leases_read) = (clock, self.leases_read);
         let knows = self.knows.as_deref();
-        db.crm = knows.is_some_and(|knows| zack_proto::names(knows, "crm"));
+        db.crm = knows.is_some_and(|knows| zack_proto::names(knows, zack_proto::CRM));
         db.days = DaysOf(zone);
+        db.additions = knows.unwrap_or_default().to_owned();
         if self.older == Some(true) {
             db.older = true;
             // It answers nothing about these, so they are not offered.
@@ -2321,7 +2322,7 @@ impl Worker {
                 Err(Fail::No(e)) if too_new(p.wire().0, &e) => {
                     let (op, mut input) = p.wire();
                     let less = for_older(op, &mut input);
-                    if less && self.older.replace(true) != Some(true) {
+                    if less && e["older"] == true && self.older.replace(true) != Some(true) {
                         continue;
                     }
                     blocked.insert(p.subject().to_owned());
@@ -3105,7 +3106,7 @@ struct Stamp {
     zone: Option<String>,
 }
 /// The last addition to the protocol that more than one screen needs.
-const NEEDED: &str = "2026-12";
+const NEEDED: &str = zack_proto::DEC_2026;
 /// A server that knows this much lacks what every screen needs.
 fn is_older(knows: &str) -> bool {
     !zack_proto::names(knows, NEEDED)
@@ -3115,7 +3116,10 @@ fn is_older(knows: &str) -> bool {
 /// for it.
 fn too_new(op: &str, refusal: &Value) -> bool {
     let said = refusal["message"].as_str().unwrap_or_default();
-    refusal["older"] == true
+    (refusal["older"] == true
+        || refusal["no_crm"] == true
+        || refusal["no_issue_keys"] == true
+            && said.starts_with("project.save has no field prefix."))
         && refusal["code"] == "invalid_input"
         && (said == format!("{op} is not an operation.")
             || said.starts_with(&format!("A field of {op} has the wrong type"))
@@ -3137,7 +3141,7 @@ fn from_before(op: &str, body: &[u8]) -> bool {
 /// What such a write says that its program knows.
 fn knew_before() -> HeaderMap {
     let knows = zack_proto::knows();
-    let names = knows.split(',').filter(|name| *name != zack_proto::NEWEST);
+    let names = knows.split(',').filter(|name| *name != zack_proto::CRM);
     let names = names.collect::<Vec<_>>().join(",");
     let names = names.parse().expect("static names");
     HeaderMap::from_iter([(HeaderName::from_static(zack_proto::KNOWS), names)])
@@ -3250,8 +3254,13 @@ async fn response(r: reqwest::RequestBuilder, op: Option<&str>, heard: &mut Stam
         };
     }
     let mut why = refused(status, body.ok());
-    if !zack_proto::names(&heard.knows, zack_proto::NEWEST) && op.is_some() {
+    if is_older(&heard.knows) && op.is_some() {
         why["older"] = json!(true);
+    } else if op == Some("project.save") && !zack_proto::names(&heard.knows, zack_proto::ISSUE_KEYS)
+    {
+        why["no_issue_keys"] = json!(true);
+    } else if op.is_some() && !zack_proto::names(&heard.knows, zack_proto::CRM) {
+        why["no_crm"] = json!(true);
     }
     Err(Fail::No(why))
 }
@@ -4462,6 +4471,7 @@ fn project_rows(
             })
             .partition(|m: &Milestone| !m.date.is_empty());
         db.projects.push(Project {
+            prefix: d["prefix"].as_str().map(str::to_owned),
             id,
             name: s(&d["name"]),
             bead: Bead::ALL
@@ -4664,6 +4674,13 @@ fn project_rows(
                 .unwrap_or(Stored::Triage),
         );
         i.up = s(&d["updated_at"]);
+        i.key = d["key"].as_str().map(str::to_owned);
+        i.aliases = d["aliases"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(s)
+            .collect();
         i.held = d["blocked"] == true;
         fill(d, &mut i);
         i.remote = remote(r);

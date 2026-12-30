@@ -93,6 +93,20 @@ impl Ui {
 const PAGE: &str = "# Title #\n\nFirst line\nsecond line  \nthird\n\n1. one\n   - [ ] deep\n   - [x] done\n2. two\n\n```rust\nfn main() {\n\n    ok();\n}\n```\n\n| a | b |\n|:--|--:|\n| 1 | 2 |\n\n> said\n> so\n\n***\n![pic](a.png)\n\nLast";
 
 #[test]
+fn words_that_look_like_missing_issues_stay_visible_and_editable() {
+    for line in ["AAA {UTF-8} BBB", "AAA [[ISO-27001]] BBB", "{UTF-8}"] {
+        let mut ui = Ui::of(line);
+        assert!(says(&ui, line), "{line}");
+        ui.enter(0);
+        ui.write("!");
+        assert!(says(&ui, &format!("{line}!")));
+        assert_eq!(ui.md(), format!("{line}!"));
+    }
+    let mixed = Ui::of("{Z-42}\n{UTF-8}");
+    assert!(says(&mixed, "{UTF-8}"));
+}
+
+#[test]
 fn editing_one_block_leaves_every_other_byte() {
     let mut ui = Ui::of(PAGE);
     ui.enter(1);

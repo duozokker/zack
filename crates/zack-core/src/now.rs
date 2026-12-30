@@ -115,7 +115,7 @@ pub struct Shown {
     pub live: Live,
     pub agent: String,
     pub machine: String,
-    pub issue: Option<(i64, String)>,
+    pub issue: Option<(String, String)>,
     pub project: Option<String>,
 }
 
@@ -125,7 +125,7 @@ pub async fn shown(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<(Time, Vec<Shown>
     let at = crate::access::now(tx).await?;
     let rows = sqlx::query(concat!(
         "SELECT s.id,s.state,s.doing_verb,s.doing_object,s.sign_at,a.id AS actor,a.name AS agent,c.device_label,
-                i.id AS issue,i.number,i.title,p.name AS project
+                i.id AS issue,zack_issue_key(i) AS key,i.title,p.name AS project
          FROM agent_sessions s
          JOIN connections c ON c.workspace_id=s.workspace_id AND c.id=s.connection_id
          JOIN actors a ON a.workspace_id=s.workspace_id AND a.id=c.actor_id
@@ -167,7 +167,7 @@ pub async fn shown(tx: &mut Tx<'_>, viewer: &Viewer) -> Result<(Time, Vec<Shown>
             },
             agent: row.get("agent"),
             machine: row.get("device_label"),
-            issue: issue.map(|_| (row.get("number"), row.get("title"))),
+            issue: issue.map(|_| (row.get("key"), row.get("title"))),
             project: row.get("project"),
         })
     };

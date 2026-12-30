@@ -1161,6 +1161,8 @@ GET /ask/{token} hers: 200 404 200 200 200
 GET /ask/{token}/files/{file} hers: 404 404 404 404 404
 GET /wiki/{*slug} hers: 404 200 404 200 200
 GET /issues/{id} hers: 404 200 404 200 200
+GET /tasks/{id} hers: 404 200 404 200 200
+GET /t/{id} hers: 404 200 404 200 200
 GET /crm/{kind}/{id} hers: 404 200 404 200 200
 GET /approve/{id} hers: 404 200 404 200 200
 GET /requests/{id} hers: 303 303 303 303 303
@@ -1674,6 +1676,8 @@ fn ways(w: &World) -> Vec<Way> {
         ),
         ("/wiki/{*slug}", at("/wiki/hers")),
         ("/issues/{id}", format!("/issues/{}", id("issue"))),
+        ("/tasks/{id}", format!("/tasks/{}", id("issue"))),
+        ("/t/{id}", format!("/t/{}", id("issue"))),
         (
             "/crm/{kind}/{id}",
             format!("/crm/company/{}", id("company")),

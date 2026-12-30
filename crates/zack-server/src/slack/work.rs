@@ -216,17 +216,24 @@ impl Order {
 
 /// A project by the name somebody typed.
 pub(super) async fn project(tx: &mut Tx<'_>, ws: Id, name: &str) -> Result<(Id, String), String> {
-    let rows: Vec<(Id, String, String)> = sqlx::query_as(
-        "SELECT id,name,slug FROM projects WHERE workspace_id=$1 AND archived_at IS NULL",
+    let rows: Vec<(Id, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id,name,slug,prefix FROM projects WHERE workspace_id=$1 AND archived_at IS NULL",
     )
     .bind(ws)
     .fetch_all(&mut **tx)
     .await
     .map_err(|e| busy(db(e)).to_owned())?;
+    let prefix = rows
+        .iter()
+        .find(|r| {
+            r.3.as_ref()
+                .is_some_and(|p| p.eq_ignore_ascii_case(name.trim()))
+        })
+        .map(|r| (r.0, r.1.clone()));
     match meant(rows, name, |r| [&r.2, &r.1]) {
         Ok(row) => Ok((row.0, row.1)),
         Err(true) => Err(words::two_projects(&literal(name))),
-        Err(false) => Err(words::no_project(&literal(name))),
+        Err(false) => prefix.ok_or_else(|| words::no_project(&literal(name))),
     }
 }
 /// The one that is meant: by its short name as it is written, otherwise by a short or full name that
@@ -338,9 +345,9 @@ async fn make(
         if hint.is_some() {
             zack_core::announce_made(&mut tx, person.ws, id, person.actor).await?;
         }
-        let number = saved["value"]["number"].as_u64().ok_or(Unavailable)?;
+        let number = zack_proto::card::issue_key(&saved["value"]).ok_or(Unavailable)?;
         (
-            words::made(number, names[0].as_deref(), names[1].as_deref()),
+            words::made(&number, names[0].as_deref(), names[1].as_deref()),
             format!("{}/issues/{id}", app.core.public_origin),
         )
     };

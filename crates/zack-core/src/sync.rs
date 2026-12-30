@@ -1833,7 +1833,8 @@ pub(crate) async fn links(
              WHERE p.workspace_id=$1 AND p.scope='private' AND (p.id=$2 OR EXISTS(SELECT FROM page_aliases a
                WHERE a.workspace_id=$1 AND a.page_id=p.id AND strpos($3,a.slug)>0))
            UNION SELECT i.workspace_id,i.creator_id FROM issues i
-             WHERE i.workspace_id=$1 AND i.scope='private' AND strpos($3,'-'||i.number)>0) o"
+             WHERE i.workspace_id=$1 AND i.scope='private' AND (strpos($3,'-'||i.number)>0
+               OR EXISTS(SELECT FROM issue_aliases k WHERE k.workspace_id=$1 AND k.issue_id=i.id AND strpos($3,k.key)>0))) o"
     ))
     .bind(workspace)
     .bind(page)
@@ -3214,12 +3215,12 @@ async fn lines(
         lines[0] += " ANSWERED is for the session that asked.";
     }
     for (id, state, text, issue) in answers {
-        let about = issue.map_or_else(|| title(&text), |number| format!("Z-{number}"));
+        let about = issue.unwrap_or_else(|| title(&text));
         lines.push(format!("ANSWERED request {id} {state} {about}"));
     }
     lines.extend(crate::requests::feedback::lines(tx, viewer).await?);
     let issues: Vec<(String, String, String, Option<String>, bool)> = sqlx::query_as(concat!(
-        "SELECT 'Z-'||i.number,i.status,i.title,i.stand->>'next',i.id=ANY($6)
+        "SELECT zack_issue_key(i),i.status,i.title,i.stand->>'next',i.id=ANY($6)
          FROM issues i
          WHERE i.workspace_id=$1 AND ($5::uuid IS NULL OR i.project_id=$5)
            AND (i.id=ANY($6) OR i.status='todo' AND i.assignee_id IS NULL) AND ",
