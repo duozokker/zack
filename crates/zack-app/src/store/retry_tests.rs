@@ -21,6 +21,11 @@ fn contact() {
 }
 
 #[test]
+fn comment() {
+    retry_after_restart("comment.edit", "body", "Old", "Mine", "Theirs", "author");
+}
+
+#[test]
 fn note() {
     retry_after_restart("note.save", "text", "Old", "Mine", "Theirs", "kind");
 }

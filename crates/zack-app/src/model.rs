@@ -158,6 +158,9 @@ pub struct Activity {
     pub text: String,
     pub at: String,
     pub say: bool,
+    /// Only a comment the signed-in actor wrote and the server received.
+    pub comment: Option<Remote>,
+    pub edited: Option<String>,
     pub undo: Option<Change>,
     pub undone: bool,
     pub event: Option<String>,
@@ -1275,8 +1278,10 @@ pub struct Db {
     pub clock: Clock,
     /// Parts of Zack that the team has turned off.
     pub off: Vec<zack_proto::parts::Part>,
-    /// The server is older than this app and lacks what came with it.
+    /// The server lacks the parts that came with 1.0.0.
     pub older: bool,
+    /// The server accepts corrections to comments.
+    pub comment_edit: bool,
 }
 /// What the server's clock said, and when. The one of this computer may be wrong. It is no part of
 /// what the workspace says, so two workspaces never differ in it.
@@ -1401,6 +1406,7 @@ impl Db {
             clock: Clock::default(),
             off: vec![],
             older: false,
+            comment_edit: false,
         }
     }
     /// Change rows and keep how they were. The timeline comes from the server alone, so no change

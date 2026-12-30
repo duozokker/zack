@@ -22,7 +22,7 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 
 ## Registry
 
-60 operations. 24 reads, 32 writes, 4 destructive. The last column names the MCP tool. "Not listed" are operations that only a person may decide or only Zack's own programs call: they work, and no agent is told about them. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. `key.grant` with `approve`, `key.extend`, `key.ssh` with `verified` and `request.answer` with `release_with_key` need a browser session. `key.collection` and `key.set` need one too when a person acts, and `key.set` then runs from the page `/keys`. See `docs/ARCHITECTURE.md`, "Who releases a key". `request.deliver` exposes only the text variant through MCP.
+72 operations. 30 reads, 37 writes, 5 destructive. The last column names the MCP tool. "Not listed" are operations that only a person may decide or only Zack's own programs call: they work, and no agent is told about them. Private operations require the first-party private channel. Actor-only decisions exposed by MCP still require the appropriate authenticated human principal. Agent tokens cannot approve their own cards. `key.grant` with `approve`, `key.extend`, `key.ssh` with `verified` and `request.answer` with `release_with_key` need a browser session. `key.collection` and `key.set` need one too when a person acts, and `key.set` then runs from the page `/keys`. See `docs/ARCHITECTURE.md`, "Who releases a key". `request.deliver` exposes only the text variant through MCP.
 
 | # | Operation | Kind | Input fields | Output T | MCP tool |
 |---:|---|---|---|---|---|
@@ -85,7 +85,19 @@ The Rust registry in `zack-proto` is the single source for serde DTOs, JSON Sche
 | 57 | `tool.call` | write | `name:string,arguments:object,approved?:Id` | `{from,untrusted:true,failed?:true,content}` | zack_write |
 | 58 | `file.find` | read | `query?:string,folder?:string` | `{untrusted:true,folders?:{ref,name,of,level}[],files?:{ref,name,kind,changed?,folder}[],more?:true,next_step}` | zack_read |
 | 59 | `file.read` | read | `ref:string,from?:u32` | `{name,folder,untrusted:true,text,from:u32,next?:u32,note}` | zack_read |
-| 60 | `feedback.send` | write | `id:Id,kind:bug\|idea\|other,text:str(2000),agreed?:bool,to?:Id,about?:About` | `Request` | zack_write |
+| 60 | `note.list` | read | `id?:Id,contact?:Id,company?:Id,deal?:Id,kinds?,text?:str,from?:Date,to?:Date,P` | `List<ContactNote>` | zack_read |
+| 61 | `company.list` | read | `id?:Id,text?:str,rules?,sort?,owner?:Id,quiet_days?:uint,archived?:bool,P` | `List<CompanyDetail>` | zack_read |
+| 62 | `company.save` | write | `S` and the fields in `ops` | `Company` | zack_write |
+| 63 | `deal.list` | read | `id?:Id,text?:str,rules?,sort?,pipeline?:Id,stage?,state?,owner?:Id,company?:Id,contact?:Id,archived?:bool,P` | `List<Deal> + {sums:DealSum[]}` | zack_read |
+| 64 | `deal.save` | write | `S` and the fields in `ops` | `Deal` | zack_write |
+| 65 | `crm.setup` | read | `of?:CrmKind` | `CrmSetupOutput` | zack_read |
+| 66 | `crm.save` | write | `field?:FieldEdit,pipeline?:PipelineEdit,settings?:CrmSettingsEdit` | `CrmSaveOutput` | zack_write |
+| 67 | `crm.merge` | destructive | `of:CrmKind,keep:Id,expected:Rev,gone:Id,gone_expected:Rev` | `CrmMergeOutput` | zack_write |
+| 68 | `crm.import` | write | `start?:ImportStart,rows?:ImportRows,run?:ImportRunStep` | `CrmImportOutput` | zack_write, not listed |
+| 69 | `issue.today` | read | `zone?:str,P` | `List<Issue> + {day:Date}` | zack_read |
+| 70 | `issue.next` | read | `zone?:str` | `{issue?:Issue,reason:str}` | zack_read |
+| 71 | `comment.edit` | write | `V,body:str` | `Comment` | zack_write |
+| 72 | `feedback.send` | write | `id:Id,kind:bug\|idea\|other,text:str(2000),agreed?:bool,to?:Id,about?:FeedbackAbout` | `Request` | zack_write |
 
 ## Shared records
 
@@ -152,14 +164,16 @@ Filter = {project?:Id,assignee?:Id,parent?:Id,labels?:Id[],status?:Status[],prio
   milestone?:Id,cycle?:Id,scope?:Scope,side?:Side,ready?:bool,customer?:bool,customers?:Id[]}
 Stand = {goal:str,done:str,next:str,where:str,open:str}
 Fields = {title:str,body?:str,project?:Id|null,side?:Side,priority?:Priority,assignee?:Id,parent?:Id,
-  labels?:Id[],milestone?:Id,cycle?:Id,scope?:Scope,stand?:Stand,due_on?:Date,planned_on?:Date}
+  labels?:Id[],milestone?:Id,cycle?:Id,scope?:Scope,stand?:Stand,due_on?:Date,planned_on?:Date,
+  about?:About,task?:todo|call|email,due_time?:str}
+About = {contacts?:Id[],companies?:Id[],deals?:Id[]}
 Patch = partial Fields + {renew_backlog?:bool,archived?:bool}
 Mode = draft | commit
 Issue = Row + Fields + {number:uint,status:Status,creator:Id,expires_at?:Time,updated_at:Time,
   blocked?:true,ready?:true,archived?:true}
 Relation = blocks | relates | duplicate
 Edge = {from:Id,to:Id,relation:Relation,removed:bool}
-Comment = Row + {issue:Id,author:Id,body:str,evidence?:Proof,at:Time}
+Comment = Row + {issue:Id,author:Id,body:str,evidence?:Proof,at:Time,edited_at?:Time,external?:true}
 IssueDetail = Issue + {relations:Edge[],comments:List<Comment>,children:Id[],prs:PrLink[],proof?:Vouched,files?:Attachment[]}
 Attachment = {id:Id,name:str,mime:str,size:u32,by:Id,at:Time}
 Vouched = {by:pull_request|person|agent,who?:Id,note:str,source_ref:Ref,quote?:str,cites?:str}
@@ -290,7 +304,7 @@ Two wiki pages reach every session of an agent when it starts: the team's at the
 
 ## Newer fields
 
-Clients refuse fields they do not know. A client names the additions it knows in `X-Zack-Knows`, separated by commas, and an answer leaves out the others. So far there are `key-call`, among others `use`, `show`, `calls` and `says` in the answers of `key.*` and `request.*`, `2026-12` for 1.0.0, `contact-details` for the optional contact fields and `crm` for customers. The full list is `ADDITIONS` in `crates/zack-proto/src/calls.rs`. **Send `X-Zack-Knows: key-call,2026-12,contact-details,crm` with every request, else you get what 0.1.0 knew.** The server names its own additions in the same header of its answer.
+Clients refuse fields they do not know. A client names the additions it knows in `X-Zack-Knows`, separated by commas, and an answer leaves out the others. So far there are `key-call`, among others `use`, `show`, `calls` and `says` in the answers of `key.*` and `request.*`, `2026-12` for 1.0.0, `contact-details` for the optional contact fields, `crm` for customers, `feedback` for feedback on requests and `comment-edit` for `edited_at` and `external` on comments. The full list is `ADDITIONS` in `crates/zack-proto/src/calls.rs`. **Send `X-Zack-Knows: key-call,2026-12,contact-details,crm,feedback,comment-edit` with every request, else you get what 0.1.0 knew.** The server names its own additions in the same header of its answer.
 
 ## Rights of an agent
 
@@ -314,7 +328,7 @@ The owner restricts an agent with an explicit `false` in its policy. A policy th
 
 `commit: false` is the switch "Require my approval". One gate checks it before every operation, and an operation that nobody opened is closed. The agent may still:
 
-- comment, ask, take its own question back and answer, and write a new note on a contact. A comment with `link_pr` only on an issue that is assigned to it,
+- comment, correct its own comment, ask, take its own question back and answer, and write a new note on a contact. A comment with `link_pr` only on an issue that is assigned to it,
 - start an issue that is assigned to it and hand it in for review, with evidence. `done` ends as `in_review` too,
 - take exactly these back with `event.undo`, a move only while the issue is still assigned to it,
 - deliver work and receive keys that a person released, request keys, and report that it is there and what it has read.
@@ -338,6 +352,10 @@ Every other write of `issue.create`, `issue.update`, `issue.transition`, `page.s
 
 ## Ready, blocked and finished
 
+- Only the author can change a comment, including an agent's own words. Use the comment ID and revision from `issue.get`. Comments received from GitHub or handed on from a room (`external`) stay as received. Edits keep evidence and links. Open mention cards show the corrected text. Edits send no new mentions. The original time stays in `at`. Read `event.list` for previous text. Withdrawing the posting still withdraws the latest text if the posting allows undo.
+- `issue.today` lists the caller's own visible open assignments. Due or overdue comes first, then planned for the day, then earlier plans, once each in issue number order. Carrying over leaves `planned_on` alone. The cursor expires when the day changes.
+- `issue.next` returns one of the caller's ready assignments. Reasons in order are `overdue`, `due_today`, `carried`, `planned_today`, `unplanned` and `later`. Priority, due date, planned date and issue number break ties. With no match the reason is `none` and there is no issue. This starts or claims nothing. Two sessions may see the same assignment.
+- Both reads use the person's time zone (the owner's for an agent, UTC by default). Give `zone` a time zone name such as `Europe/Berlin` for one read.
 - `ready`: status `todo`, not archived, project not archived, no open blocker, no open child. `issue.list` filters by the same rule. Open means neither `done` nor `canceled` nor archived.
 - `blocked`: at least one open issue blocks this one. Both flags count issues the caller may not see. Nothing names those.
 - A blocked issue cannot move to `in_progress`, also not through undo. The answer is `invalid_transition`.
@@ -389,7 +407,7 @@ Map hidden and missing objects to identical 404 replies. Never echo values, SQL 
 
 - An agent sends only what its person agreed to, and says so with `agreed: true`. Without it the answer is HTTP 400 `invalid_input`. A connection needs `read` and `write`, since a refusal can quote a name.
 - `to` is the one who was shown to the person before. If somebody else gets reports by now, the answer is HTTP 409 `target_mismatch` with the new name, and nothing is stored. An agent can leave it out.
-- `About = {surface:app|cli|mcp,version?:str,commit?:str,os?:str,arch?:str,client?:str,recent?:Step[]}`. The program fills it in, and over HTTP the server does. What is not on a closed list is dropped: any other name of a client, a system or an operation. Without `recent` the server takes the last operations of this installation from its memory. They are nowhere else, and gone after a restart.
+- `FeedbackAbout = {surface:app|cli|mcp,version?:str,commit?:str,os?:str,arch?:str,client?:str,recent?:Step[]}`. The program fills it in, and over HTTP the server does. What is not on a closed list is dropped: any other name of a client, a system or an operation. Without `recent` the server takes the last operations of this installation from its memory. They are nowhere else, and gone after a restart.
 - The program and the server take mail addresses, links, paths, file names, long numbers, IDs and everything that looks like a key out of `text`. A marker such as `[address]` stands there instead. Nothing is cut: a text with more than 2,000 characters, as it was written or as it goes out, is HTTP 400 `invalid_input`, in the program and on the server.
 - Names are not taken out, because nobody can tell them from other words. The server refuses a text with the full name of a person of this workspace, a contact or a company, if it has two words or more and the sender can read it. Capitals, more spaces, another kind of dash and an accent that is a sign of its own make no difference. The answer is HTTP 400 `invalid_input` and quotes the name. Any other name stays in the text.
 - 20 reports a day for a person and all their agents, then HTTP 429 `rate_limited`, with the hours until there is room again in `message` and the exact time in `retry_after_ms`. The same key with the same input is the same report.

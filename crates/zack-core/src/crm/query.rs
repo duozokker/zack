@@ -33,7 +33,7 @@ pub struct Setup {
 }
 /// The time zone of a person, as Postgres names it. People say where they are for their morning mail
 /// or for Slack. `$1` is the workspace, `$2` the person.
-const ZONE: &str =
+pub(crate) const ZONE: &str =
     "coalesce((SELECT CASE WHEN digest_zone<>'UTC' THEN digest_zone ELSE slack_zone END
     FROM actors WHERE workspace_id=$1 AND id=$2),'UTC')";
 /// In which zone the days of whoever asks begin. A window that is told so finds the same records by

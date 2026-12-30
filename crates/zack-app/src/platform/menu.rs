@@ -78,6 +78,9 @@ static COMMANDS: &[Command] = &[
     item("Go", "Inbox", "1", |s, tx| {
         act(s, tx, Act::Go(Screen::Inbox))
     }),
+    item("Go", "Today", "", |s, tx| {
+        act(s, tx, Act::Go(Screen::Today))
+    }),
     item("Go", "My Issues", "2", |s, tx| {
         act(s, tx, Act::Go(Screen::My))
     }),
@@ -253,6 +256,16 @@ mod tests {
             assert_eq!(s.shell.zoom(), zoom, "{key}");
         }
         assert!(!press(&mut s, 'j', false));
+    }
+    #[test]
+    fn go_menu_opens_today() {
+        let mut s = State::mock();
+        let today = COMMANDS
+            .iter()
+            .find(|c| c.menu == "Go" && c.title == "Today")
+            .unwrap();
+        (today.run)(&mut s, &mut Tx::default());
+        assert_eq!(s.screen, Screen::Today);
     }
     #[test]
     fn the_first_screen_opens_nothing_of_a_workspace() {

@@ -523,7 +523,7 @@ fn only_what_version_1_0_left_here_names_a_stage_of_a_person() {
     // Whether it said that it knows of deals, and whether it named an old field.
     let said: Vec<_> = writes
         .map(|s| {
-            let knows = zack_proto::names(&s.head[zack_proto::KNOWS], zack_proto::NEWEST);
+            let knows = zack_proto::names(&s.head[zack_proto::KNOWS], zack_proto::CRM);
             let op = s.line.rsplit('/').next().unwrap();
             (knows, from_before(op, s.body.to_string().as_bytes()))
         })

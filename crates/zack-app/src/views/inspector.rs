@@ -581,17 +581,62 @@ pub(super) fn entry(s: &State, mark: El, words: El, more: Option<El>, at: &str) 
         .children(more)
         .child(low20(txt(worded(&ago(at)), num(META).lh(20.0), s.t.ink3)))
 }
-fn comment(s: &State, i: &Issue, n: usize, a: &Activity) -> El {
+fn spoken(s: &State, a: &Activity, name: &str) -> El {
     let t = &s.t;
+    let mut words = col().child(txt(name, MEDIUM, t.ink));
+    if let Some(at) = &a.edited {
+        words = words.child(txt(t!("edit.edited", at = at), META, t.ink3));
+    }
+    if let Some(c) = &a.comment
+        && s.can_edit_comments()
+    {
+        let id = c.id.clone();
+        if let Some(edit) = s.revisions.get(&id) {
+            let key = id.clone();
+            let submit = id.clone();
+            let input = text_input(&edit.text, BODY)
+                .key(format!("revision-{id}"))
+                .label(t!("edit.comment"))
+                .color(t.ink)
+                .on_edit_opt(move |s: &mut State| s.revisions.get_mut(&key).map(|e| &mut e.text))
+                .on_submit(move |s: &mut State, tx| s.run(Act::SaveComment(submit.clone()), tx));
+            let save = Act::SaveComment(id.clone());
+            let cancel = Act::CancelComment(id);
+            return words
+                .child(field(t, lines(input, 160.0), edit.text.focused).py(7.0))
+                .child(
+                    row()
+                        .child(button(t, Kind::Primary, None, t!("phone.save"), "", save))
+                        .child(button(
+                            t,
+                            Kind::Quiet,
+                            None,
+                            t!("overlays.cancel"),
+                            "",
+                            cancel,
+                        )),
+                );
+        }
+        words = words.child(button(
+            t,
+            Kind::Quiet,
+            None,
+            t!("contacts.edit"),
+            "",
+            Act::Revise(id),
+        ));
+    }
+    words.child(files::said(s, &zack_i18n::own(&a.text)))
+}
+
+fn comment(s: &State, i: &Issue, n: usize, a: &Activity) -> El {
     // An agent that was archived is no longer among the people here, its words are.
     let name = match s.db.name(&a.who) {
         "" => t!("first-morning.someone_who_left").to_string(),
         name => name.to_string(),
     };
     let words = if a.say {
-        col()
-            .child(txt(&name, MEDIUM, t.ink))
-            .child(files::said(s, &a.text))
+        spoken(s, a, &name)
     } else {
         told(s, format!("{name} {}", a.text), name.len(), a.undone)
     };

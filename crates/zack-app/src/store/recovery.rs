@@ -458,6 +458,15 @@ fn combine(into: &mut Value, other: &Value, seen: &Value) {
         *into = other.clone();
         return;
     }
+    // A comment correction has a single base. Keep its revision and snapshot together.
+    if other["rev"].is_string() && other.get("seen").is_some() {
+        if let Some(body) = into.get_mut("body") {
+            combine(body, &other["body"], &seen["body"]);
+        } else {
+            *into = other.clone();
+        }
+        return;
+    }
     match (into, other) {
         (a @ Value::Null, Value::Object(_)) => {
             *a = json!({});
@@ -495,14 +504,22 @@ fn combine(into: &mut Value, other: &Value, seen: &Value) {
 // in the stored value. A blank line in someone's prose is not proof of a join.
 fn merge_editors(next: &Value, other: &mut Value, seen: &Value, previous: &Value) -> Value {
     let mut joins = Value::Null;
-    for kind in ["comments", "answers"] {
+    for kind in ["comments", "answers", "revisions"] {
         let Some(fields) = other.get_mut(kind).and_then(Value::as_object_mut) else {
             continue;
         };
         for (id, value) in fields {
+            let (value, mine, last) = if kind == "revisions" {
+                let Some(body) = value.get_mut("body") else {
+                    continue;
+                };
+                (body, &next[kind][id]["body"], &seen[kind][id]["body"])
+            } else {
+                (value, &next[kind][id], &seen[kind][id])
+            };
             let Some(text) = value.as_str() else { continue };
-            let mine = next[kind][id].as_str();
-            let last = seen[kind][id].as_str();
+            let mine = mine.as_str();
+            let last = last.as_str();
             if let Some(at) = previous[kind][id].as_u64()
                 && let Some((a, rest)) = text.split_at_checked(at as usize)
                 && let Some(b) = rest.strip_prefix("\n\n")
@@ -858,6 +875,23 @@ mod tests {
         }
         drop(dest);
         std::fs::remove_dir_all(dir).unwrap();
+        Ok(())
+    }
+
+    #[test]
+    fn comment_drafts_join_only_the_text_and_keep_one_revision() -> Result<()> {
+        let mut store = Store::open(None)?;
+        let draft = |rev: &str, body: &str| json!({"revisions":{"id":{"rev":rev,"body":body,"seen":{"row":{"rev":rev,"body":rev},"restores":rev}}}});
+        let a = draft("3", "one");
+        let b = draft("4", "two");
+        store.save_drafts(Some(&a), None)?;
+        store.save_drafts(Some(&b), None)?;
+        assert_eq!(store.drafts()?, Some(draft("4", "two\n\none")));
+        let c = draft("3", "three");
+        store.save_drafts(Some(&c), Some(&a))?;
+        assert_eq!(store.drafts()?, Some(draft("3", "three\n\ntwo")));
+        store.save_drafts(None, Some(&b))?;
+        assert_eq!(store.drafts()?, Some(c));
         Ok(())
     }
 

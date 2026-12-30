@@ -449,6 +449,8 @@ struct Form {
     project: String,
     assignee: String,
     priority: String,
+    planned_on: Option<String>,
+    due_on: Option<String>,
     /// Who opened the form.
     by: String,
     /// Where a browser takes notifications, and the keys it reads them with.

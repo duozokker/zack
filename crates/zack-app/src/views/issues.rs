@@ -15,7 +15,8 @@ use zack_i18n::worded;
 
 pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     let t = &s.t;
-    let my = s.screen == Screen::My;
+    let today = s.screen == Screen::Today;
+    let my = today || s.screen == Screen::My;
     let mut tabs = if my {
         vec![]
     } else {
@@ -45,7 +46,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
     let words = !tight && tabs_fit(&tabs, room.list() - WORDS);
     tools.extend((!my).then(|| filter_button(s, words)));
     // In little room Cmd K groups and sorts.
-    tools.extend((!tight).then(|| arrange(s)));
+    tools.extend((!tight && !today).then(|| arrange(s)));
     let part = |i, name: &str, board| {
         let c = if s.shape().board == board {
             t.ink
@@ -63,8 +64,12 @@ pub fn view(s: &State, cx: &mut Cx<State>, room: super::Room) -> El {
         part(&icons::LIST, t!("contacts.list"), false),
         part(&icons::BOARD, t!("contacts.board"), true),
     ];
-    tools.extend(layouts(s, tight, words, parts));
-    let title = if my {
+    if !today {
+        tools.extend(layouts(s, tight, words, parts));
+    }
+    let title = if today {
+        t!("time.today")
+    } else if my {
         t!("actions.my_issues")
     } else {
         t!("actions.all_issues")
@@ -258,6 +263,7 @@ pub fn groups(s: &State, cx: &mut Cx<State>, width: f32) -> El {
     if groups.iter().all(|(_, list)| list.is_empty()) {
         let clear = link(t, t!("issues.clear_filters"), t.ink2, Act::ClearFilter);
         return match (s.screen, &s.proj) {
+            (Screen::Today, _) => empty(t, t!("today.empty"), t!("today.hint"), None),
             (Screen::My, _) => empty(
                 t,
                 t!("issues.nothing_assigned_to_you"),
@@ -440,7 +446,9 @@ fn group_head(s: &State, g: Group, count: usize) -> Head {
                 None => ic(&icons::SUB, 14.0, t.ink3),
             },
             Group::Due(When::Overdue) => ic(&icons::CALENDAR, 14.0, t.needs.ink),
-            Group::Due(_) => ic(&icons::CALENDAR, 14.0, t.ink3),
+            Group::Deadline | Group::Planned | Group::Carried | Group::Due(_) => {
+                ic(&icons::CALENDAR, 14.0, t.ink3)
+            }
             Group::Stage(x) => super::crm::stage_ring(s, s.db.stage(x)),
         },
         name: s.group_name(&g),
@@ -934,6 +942,9 @@ fn said(s: &State, i: &Issue) -> String {
     if let Some(name) = s.customer_name(i) {
         label = format!("{label}, {name}");
     }
+    if s.screen == Screen::Today && i.due.is_some() && !i.due_time.is_empty() {
+        let _ = write!(label, ", {}", i.due_time);
+    }
     label
 }
 /// What a row and a card do.
@@ -951,6 +962,18 @@ fn interactive(e: El, s: &State, id: &str, label: String) -> El {
 /// When the issue is due, as long as it is not done.
 fn due(s: &State, i: &Issue) -> Option<El> {
     let d = i.due.as_ref().filter(|_| i.st != St::Done)?;
+    if s.screen == Screen::Today {
+        let ink = if d.day < s.db.timeline.today {
+            s.t.needs.ink
+        } else {
+            s.t.ink3
+        };
+        let mut label = worded(&d.label).into_owned();
+        if !i.due_time.is_empty() {
+            let _ = write!(label, " {}", i.due_time);
+        }
+        return Some(txt(label, num(META), ink));
+    }
     Some(due_text(s, d, META))
 }
 fn dashed(s: &State) -> El {

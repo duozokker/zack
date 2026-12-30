@@ -339,6 +339,7 @@ pub fn db() -> Db {
         archived: vec![].into(),
         off: vec![],
         older: false,
+        comment_edit: true,
         crm: false,
         days: DaysOf::default(),
         companies: vec![].into(),

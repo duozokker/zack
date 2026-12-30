@@ -44,6 +44,7 @@ impl Link {
             ("page", true) => Self::Page(id()?),
             ("connect", false) => Self::Connect(address(url)),
             ("inbox", false) => Self::Go(Screen::Inbox),
+            ("today", false) => Self::Go(Screen::Today),
             ("my", false) => Self::Go(Screen::My),
             ("issues", false) => Self::Go(Screen::Issues),
             ("projects", false) => Self::Go(Screen::Projects),
@@ -217,6 +218,7 @@ mod tests {
             ("ZACK://proposal/Z-7/", Some(Link::Issue("Z-7".into()))),
             ("zack://ask/01J-a_b.c", Some(Link::Ask("01J-a_b.c".into()))),
             ("zack://inbox", Some(Link::Go(Screen::Inbox))),
+            ("zack://today", Some(Link::Go(Screen::Today))),
             ("zack://wiki/?from=mail", Some(Link::Go(Screen::Wiki))),
             // Something newer than this app still brings it forward.
             ("zack://", Some(Link::Front)),

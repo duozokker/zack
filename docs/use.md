@@ -40,8 +40,20 @@ An answer counts only when you have seen the whole question. Everything that han
 | <kbd>⌥Space</kbd> or <kbd>Ctrl Space</kbd> | [Speak](voice.md#speak-instead-of-typing) instead of typing |
 | <kbd>Z</kbd> | Undo your last action |
 | <kbd>⌘K</kbd> or <kbd>Ctrl K</kbd> | Find or run anything |
-| <kbd>G</kbd>, then <kbd>I</kbd> <kbd>A</kbd> <kbd>P</kbd> <kbd>W</kbd> <kbd>T</kbd> <kbd>K</kbd> <kbd>N</kbd> <kbd>S</kbd> | Go to inbox, all issues, projects, wiki, time, agents and vault, now, settings |
+| <kbd>G</kbd>, then <kbd>I</kbd> <kbd>D</kbd> <kbd>A</kbd> <kbd>C</kbd> <kbd>P</kbd> <kbd>W</kbd> <kbd>T</kbd> <kbd>K</kbd> <kbd>N</kbd> <kbd>S</kbd> | Go to inbox, today, all issues, customers, projects, wiki, time, agents and vault, now, settings |
 | <kbd>?</kbd> | All shortcuts |
+
+## Plan a day
+
+Set **Start date** on an issue to plan it for that day. **Today** shows your open assignments once each, with deadlines first. An earlier start date stays where you put it until you move it. The app follows the computer's calendar. On your phone, open `/today` and check the time zone next to the date.
+
+In a terminal, `zack issue today` shows the same list as the phone. An agent can use `zack issue next` to find one of its assignments that is ready to start. This leaves the issue open for anybody else working with that agent.
+
+## Correct an issue or comment
+
+On the phone, open an issue to edit its title and details, change the handover or add and remove links. The assignee and dates are together under **Sort**.
+
+Choose **Edit** on your own comment in the app or browser. The history keeps the earlier text. Changes stay in Zack, even if you already shared the comment on GitHub.
 
 ## Ask an agent to ask you
 

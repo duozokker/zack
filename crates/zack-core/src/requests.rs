@@ -1575,6 +1575,30 @@ pub(crate) async fn mention(
     let r = insert(tx, &viewer, new, next.state).await?;
     announced(frame, "request.ask", &r, person)
 }
+/// Correct the cards that still wait to be read, without sending another notice.
+pub(crate) async fn correct_mentions(
+    tx: &mut Tx<'_>,
+    workspace: Id,
+    frame: &mut Frame,
+    comment: &Comment,
+) -> Result<(), ErrorCode> {
+    let cards: Vec<(Id, i64)> = sqlx::query_as(
+        "UPDATE requests SET body=jsonb_set(body,'{question}',to_jsonb($3::text)),
+           rev=rev+1,updated_at=clock_timestamp()
+         WHERE workspace_id=$1 AND kind='ask' AND state='pending' AND body->>'mention'=$2::text
+           AND archived_at IS NULL AND deadline>clock_timestamp() RETURNING id,rev",
+    )
+    .bind(workspace)
+    .bind(comment.id)
+    .bind(&comment.body)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    for (id, rev) in cards {
+        frame.upsert("request", id, Rev::new(rev)?);
+    }
+    Ok(())
+}
 /// The comment is taken back, so nobody has to read it any more.
 pub(crate) async fn unmention(
     tx: &mut Tx<'_>,

@@ -14,6 +14,10 @@ use zack_proto::{
     runner::Halted,
 };
 
+mod edit;
+mod task;
+mod today;
+const TODAY: &str = "/today";
 const FIND: &str = "/find";
 const NEW: &str = "/issues/new";
 const TITLE: usize = 180;
@@ -21,6 +25,12 @@ const TEXT: usize = 4_000;
 
 pub(super) fn routes() -> Router<Arc<App>> {
     Router::new()
+        .merge(edit::routes())
+        .route(
+            "/issues/{id}/edit",
+            routing::get(task::edit).post(task::edit),
+        )
+        .route(TODAY, routing::get(today::show).post(today::sign_in))
         .route(FIND, routing::get(find).post(find_post))
         .route(NEW, routing::get(blank).post(create))
         .route("/issues/{id}", routing::get(issue).post(issue_post))
@@ -42,6 +52,7 @@ pub(super) fn shell_with(
 ) -> Response {
     let tabs = [
         ("/", t!("actions.inbox")),
+        (TODAY, t!("time.today")),
         (now::NOW, t!("now.now")),
         (FIND, t!("phone.find")),
         (NEW, t!("actions.new_issue")),
@@ -284,6 +295,12 @@ async fn fields(
         .zip(&names)
         .map(|(code, name)| ((*code).to_owned(), name.as_str()))
         .collect();
+    let date = |label: &str, name: &str, value: &Option<String>| {
+        let value = tagless(value.as_deref().unwrap_or_default());
+        format!(
+            r#"<label class="f">{label}<input class="t" type="date" name="{name}" value="{value}"></label>"#
+        )
+    };
     Ok(
         select(t!("state.assignee_2"), "assignee", &form.assignee, &people)
             + &select(t!("actions.project"), "project", &form.project, &projects)
@@ -292,7 +309,9 @@ async fn fields(
                 "priority",
                 &form.priority,
                 &priorities,
-            ),
+            )
+            + &date(t!("overlays.start_date"), "planned_on", &form.planned_on)
+            + &date(t!("actions.due_date"), "due_on", &form.due_on),
     )
 }
 fn opening(app: &App, caller: &Caller, path: &str) -> String {
@@ -339,6 +358,12 @@ pub(super) async fn forms(
     let now = Form {
         assignee: text("assignee_id").unwrap_or_default(),
         project: text("project_id").unwrap_or_default(),
+        planned_on: row
+            .get::<Option<zack_proto::Date>, _>("planned_on")
+            .map(|d| d.to_string()),
+        due_on: row
+            .get::<Option<zack_proto::Date>, _>("due_on")
+            .map(|d| d.to_string()),
         priority: row.get("priority"),
         ..Form::default()
     };
@@ -358,9 +383,40 @@ pub(super) async fn forms(
 
 // Writing
 
+/// A tab in Markdown can start a code block. Keep it across a round trip through a form.
+fn editable(text: &str) -> String {
+    text.replace("\r\n", "\n")
+        .split('\t')
+        .map(tagless)
+        .collect::<Vec<_>>()
+        .join("&#9;")
+}
+
+// Remember what was shown without sending a second copy of a long description.
+// This only selects fields. The operation still checks access and the revision.
+fn fingerprint(field: &str, value: &str) -> String {
+    let mut shown = editable(value);
+    if field == "title" {
+        shown.retain(|c| c != '\n');
+    }
+    hex::encode(sha256(shown.as_bytes()))
+}
+
+fn original(field: &str, value: &str) -> String {
+    let hash = fingerprint(field, value);
+    format!(r#"<input type="hidden" name="base_{field}" value="{hash}">"#)
+}
+
 impl Form {
+    fn unchanged(&self, field: &str, value: &str) -> bool {
+        self.ticks
+            .get(&format!("base_{field}"))
+            .is_some_and(|base| *base == fingerprint(field, value))
+    }
+
     /// What somebody typed, for a form that comes back.
     pub(super) fn kept(&self) -> String {
+        let empty = String::new();
         let fields = [
             ("title", &self.title),
             ("text", &self.text),
@@ -368,13 +424,28 @@ impl Form {
             ("assignee", &self.assignee),
             ("project", &self.project),
             ("priority", &self.priority),
+            ("planned_on", self.planned_on.as_ref().unwrap_or(&empty)),
+            ("due_on", self.due_on.as_ref().unwrap_or(&empty)),
             ("by", &self.by),
         ];
         let fields = fields.into_iter().filter(|(_, value)| !value.is_empty());
+        let bases = [
+            "base_title",
+            "base_text",
+            "base_goal",
+            "base_done",
+            "base_next",
+            "base_where",
+            "base_open",
+        ];
+        let bases = bases
+            .into_iter()
+            .filter_map(|key| self.ticks.get(key).map(|v| (key, v)));
+        let fields = fields.chain(task::kept(self)).chain(bases);
         fields.fold(String::new(), |out, (name, value)| {
             out + &format!(
                 "<input type=\"hidden\" name=\"{name}\" value=\"{}\">",
-                tagless(value)
+                editable(value)
             )
         })
     }
@@ -390,9 +461,10 @@ pub(super) async fn back_in(
     let reply = door.post(app, parts, form).await;
     let cookie = reply.headers().get(header::SET_COOKIE).cloned();
     let typed = [&form.title, &form.text, &form.answer];
-    let Some(cookie) =
-        cookie.filter(|_| reply.status() == 303 && typed.iter().any(|t| !t.is_empty()))
-    else {
+    let Some(cookie) = cookie.filter(|_| {
+        reply.status() == 303
+            && (typed.iter().any(|t| !t.is_empty()) || task::kept(form).next().is_some())
+    }) else {
         return Ok(reply);
     };
     parts.headers.insert(header::COOKIE, cookie.clone());
@@ -491,12 +563,7 @@ async fn issue_post(State(app): AppRef, Path(id): Path<String>, request: Request
             "save" => Input::IssueUpdate(Box::new(IssueUpdateInput {
                 id,
                 expected: expected?,
-                patch: serde_json::from_value(json!({
-                    "project": form.project.parse::<Id>().ok(),
-                    "assignee": form.assignee.parse::<Id>().ok(),
-                    "priority": form.priority()?,
-                }))
-                .map_err(|_| ErrorCode::InvalidInput)?,
+                patch: form.patch()?,
                 evidence: None,
             })),
             action => {
@@ -633,8 +700,8 @@ async fn create(State(app): AppRef, request: Request) -> Response {
                 cycle: None,
                 scope: None,
                 stand: None,
-                due_on: None,
-                planned_on: None,
+                due_on: day(&form.due_on)?,
+                planned_on: day(&form.planned_on)?,
                 about: None,
                 task: None,
                 due_time: None,
@@ -658,7 +725,29 @@ async fn create(State(app): AppRef, request: Request) -> Response {
     };
     run.await.unwrap_or_else(failed)
 }
+fn day(value: &Option<String>) -> Result<Option<zack_proto::Date>, ErrorCode> {
+    value
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map(|s| s.parse().map_err(|_| ErrorCode::InvalidInput))
+        .transpose()
+}
+
 impl Form {
+    fn patch(&self) -> Result<zack_proto::Patch, ErrorCode> {
+        let mut patch = json!({
+            "project": self.project.parse::<Id>().ok(),
+            "assignee": self.assignee.parse::<Id>().ok(),
+            "priority": self.priority()?,
+        });
+        // A form from an earlier version leaves the dates alone. Clearing a field sends null.
+        for (name, value) in [("planned_on", &self.planned_on), ("due_on", &self.due_on)] {
+            if value.is_some() {
+                patch[name] = json!(day(value)?);
+            }
+        }
+        serde_json::from_value(patch).map_err(|_| ErrorCode::InvalidInput)
+    }
     fn priority(&self) -> Result<Priority, ErrorCode> {
         let code = Some(self.priority.as_str()).filter(|p| !p.is_empty());
         access::unwire(code.unwrap_or("none")).map_err(|_| ErrorCode::InvalidInput)

@@ -3,7 +3,7 @@
 use super::{crm, *};
 use sqlx::postgres::PgRow;
 use zack_core::access::{open_sql, standing_sql};
-use zack_core::{account, issue_acceptor, issue_live, rights};
+use zack_core::{account, attachments, issue_acceptor, issue_live, rights};
 use zack_proto::{Fact, FactListInput, List, Page, T3, Vouched, VouchedBy, parts::Part};
 
 /// Rows per list.
@@ -137,14 +137,10 @@ fn numbered(line: &str) -> Option<(u32, &str)> {
 }
 fn inline(text: &str) -> String {
     let (mut out, mut rest) = (String::new(), text);
-    while let Some(at) = rest.find(['`', '*', '[']) {
+    while let Some(at) = rest.find(['`', '*', '[', '!']) {
         out.push_str(&prose(&rest[..at]));
         rest = &rest[at..];
         let (html, used) = span(rest).unwrap_or_else(|| (rest[..1].into(), 1));
-        // A picture is a link to it here.
-        if html.starts_with("<a href=\"/api/v1/files/") && out.ends_with('!') {
-            out.pop();
-        }
         out.push_str(&html);
         rest = &rest[used..];
     }
@@ -167,25 +163,55 @@ fn span(text: &str) -> Option<(String, usize)> {
         let path = wiki_path(slug)?;
         return Some((format!("<a href=\"{path}\">{}</a>", prose(label)), used));
     }
-    let (label, _) = between("[", "](")?;
-    let (url, _) = text[label.len() + 3..].split_once(')')?;
+    let picture = text.starts_with("![");
+    let start = if picture { "![" } else { "[" };
+    let (label, rest) = text.strip_prefix(start)?.split_once("](")?;
+    let (url, tail) = rest.split_once(')')?;
+    if label.contains(['[', ']']) || (!picture && label.is_empty()) {
+        return None;
+    }
+    // The app marks every file of a comment as a picture. Fetch it only on a click.
+    let used = text.len() - tail.len();
+    if let Some(path) = file_path(url, picture) {
+        let name = if label.is_empty() {
+            t!("files.kind_file")
+        } else {
+            label
+        };
+        return Some((format!("<a href=\"{path}\">{}</a>", prose(name)), used));
+    }
+    if picture || url.contains(char::is_whitespace) {
+        return None;
+    }
     // Version 1 wrote links between pages like this.
     let page = zack_proto::wiki_address(url).and_then(wiki_path);
     let web = url.starts_with("https://")
         || url.starts_with("http://")
-        || zack_proto::original::page(url).is_some()
-        || zack_proto::original::old(url).is_some();
-    ((web || page.is_some()) && !label.contains(['[', ']']) && !url.contains(char::is_whitespace))
-        .then(|| {
-            (
-                format!(
-                    "<a href=\"{}\">{}</a>",
-                    page.unwrap_or_else(|| prose(url)),
-                    prose(label)
-                ),
-                label.len() + url.len() + 4,
-            )
-        })
+        || zack_proto::original::page(url).is_some();
+    (web || page.is_some()).then(|| {
+        let path = page.unwrap_or_else(|| prose(url));
+        (format!("<a href=\"{path}\">{}</a>", prose(label)), used)
+    })
+}
+
+fn file_path(url: &str, picture: bool) -> Option<String> {
+    if let Some(id) = url.strip_prefix("/attachments/") {
+        let id: Id = id.parse().ok()?;
+        return Some(format!("/attachments/{id}"));
+    }
+    // Version 1 wrote a picture width in the title, for example "=480".
+    let path = match url.split_once(" \"=") {
+        Some((path, title)) if picture => {
+            let width = title.strip_suffix('"')?;
+            if !(2..=4).contains(&width.len()) || !width.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            path
+        }
+        _ => url,
+    };
+    zack_proto::original::old(path)?;
+    (!path.contains(char::is_whitespace)).then(|| prose(path))
 }
 
 // Sign-in
@@ -1027,7 +1053,7 @@ pub(super) async fn issue_page(
     let mut tx = app.scoped(p.workspace, p.actor).await?;
     let viewer = Viewer::load(&mut tx, p).await?;
     let issue = sqlx::query(&format!(
-        "SELECT i.rev,i.number,i.title,i.body,i.status,i.priority,i.scope,i.stand,i.project_id,i.assignee_id,p.name AS project,a.name AS assignee
+        "SELECT i.rev,i.number,i.title,i.body,i.status,i.priority,i.scope,i.stand,i.planned_on,i.due_on,i.due_time,i.project_id,i.assignee_id,p.name AS project,a.name AS assignee
          FROM issues i
          LEFT JOIN projects p ON p.workspace_id=i.workspace_id AND p.id=i.project_id
          LEFT JOIN actors a ON a.workspace_id=i.workspace_id AND a.id=i.assignee_id
@@ -1045,7 +1071,7 @@ pub(super) async fn issue_page(
     .ok_or(ErrorCode::NotFound)?;
     // The issue was just found visible, and its comments share its audience.
     let comments = sqlx::query(
-        "SELECT c.id,c.body,c.created_at,c.author_id,c.github_origin,a.name,count(*) OVER () AS total FROM comments c
+        "SELECT c.id,c.rev,c.updated_at,c.body,c.created_at,c.author_id,c.github_origin,a.name,count(*) OVER () AS total FROM comments c
          JOIN actors a ON a.workspace_id=c.workspace_id AND a.id=c.author_id
          WHERE c.workspace_id=$1 AND c.issue_id=$2 AND c.archived_at IS NULL
          ORDER BY c.created_at DESC,c.id DESC LIMIT $3",
@@ -1071,6 +1097,7 @@ pub(super) async fn issue_page(
     let [moves, write] = phone::forms(app, caller, within, id, &issue, typed).await?;
     let closed = matches!(issue.get("status"), "done" | "canceled");
     let asked = rooms::on_issue(&mut tx, &viewer, id, closed).await?;
+    let files = attachments::of(&mut tx, p.workspace, attachments::Subject::Issue(id)).await?;
     let named = crm::of_issues(&mut tx, &viewer, &[id], &[]).await?;
     drop(tx);
 
@@ -1109,6 +1136,20 @@ pub(super) async fn issue_page(
         }
     };
     fact(t!("state.assignee_2"), &or("assignee", t!("lists.nobody")));
+    for (field, label) in [
+        ("planned_on", t!("overlays.start_date")),
+        ("due_on", t!("actions.due_date")),
+    ] {
+        if let Some(day) = issue.get::<Option<zack_proto::Date>, _>(field) {
+            let mut when = day.to_string();
+            if field == "due_on"
+                && let Some(time) = issue.get::<Option<String>, _>("due_time")
+            {
+                let _ = write!(when, " {time}");
+            }
+            fact(label, &when);
+        }
+    }
     let stand: Option<Value> = issue.get("stand");
     for (label, name) in [
         (t!("inspector.goal"), "goal"),
@@ -1160,6 +1201,19 @@ pub(super) async fn issue_page(
     }
     let mut body = Bounded::new(room(10_000));
     markdown(&or("body", ""), &mut body);
+    if !files.is_empty() {
+        let heading = t!("linear-edit.files_2");
+        if body.push(&format!("<h2>{heading}</h2><ul class=\"files\">")) {
+            for file in files {
+                let name = cut(&file.name, 200);
+                let path = format!("/attachments/{}", file.id);
+                if !body.push(&format!("<li><a href=\"{path}\" download>{name}</a></li>")) {
+                    break;
+                }
+            }
+            body.html.push_str("</ul>");
+        }
+    }
     let private = if issue.get::<&str, _>("scope") == "private" {
         &format!(
             "<span class=\"chip\">{w0}</span>",
@@ -1169,7 +1223,7 @@ pub(super) async fn issue_page(
         ""
     };
     let mut main = format!(
-        "<article class=\"card\">{}<div class=\"top\"><b>Z-{number}</b><span class=\"chip\">{}</span>{private}</div><h1>{}</h1><dl>{}</dl>{}{}{moves}{asked}</article><section class=\"card\" id=\"comments\"><h2>{w0}</h2>{write}",
+        "<article class=\"card\">{}<div class=\"top\"><b>Z-{number}</b><span class=\"chip\">{}</span>{private}</div><h1>{}</h1><p><a href=\"/issues/{id}/details\">{details}</a> · <a href=\"/issues/{id}/edit\">{task}</a></p><dl>{}</dl>{}{}{moves}{asked}</article><section class=\"card\" id=\"comments\"><h2>{w0}</h2>{write}",
         note(message),
         words(issue.get("status")),
         cut(issue.get("title"), 180),
@@ -1180,6 +1234,8 @@ pub(super) async fn issue_page(
         } else {
             String::new()
         },
+        details = t!("edit.details"),
+        task = t!("edit.task"),
         w0 = t!("home.comments")
     );
     if let Some(first) = comments.first() {
@@ -1190,7 +1246,26 @@ pub(super) async fn issue_page(
             let at: Time = comment.get("created_at");
             let mut piece = Bounded::new(room(left.saturating_sub(700).min(6_000)));
             let origin = comment.get::<Option<&str>, _>("github_origin");
+            let mut details = ago(at);
+            if comment.get::<i64, _>("rev") > 1 {
+                let _ = write!(
+                    details,
+                    " · {}",
+                    t!("edit.edited", at = ago(comment.get("updated_at")))
+                );
+            }
             let body: &str = comment.get("body");
+            if comment.get::<Id, _>("author_id") == p.actor
+                && !origin.is_some_and(|key| key.starts_with("in:"))
+                && !zack_core::rooms::handed_on(body)
+            {
+                let key: Id = comment.get("id");
+                let _ = write!(
+                    details,
+                    r#" · <a href="/issues/{id}/comments/{key}">{}</a>"#,
+                    t!("contacts.edit")
+                );
+            }
             // Only a comment received through the connector can replace the member's name.
             let (author, text) = match origin {
                 Some(key) if key.starts_with("in:") => body
@@ -1202,7 +1277,13 @@ pub(super) async fn issue_page(
             markdown(&zack_i18n::own(text), &mut piece);
             if comment.get::<Id, _>("author_id") == p.actor && origin.is_none() {
                 for target in &targets {
-                    if !piece.push(&github::share_form(app, caller, comment.get("id"), target)) {
+                    if !piece.push(&github::share_form(
+                        app,
+                        caller,
+                        comment.get("id"),
+                        comment.get("rev"),
+                        target,
+                    )) {
                         break;
                     }
                 }
@@ -1210,7 +1291,7 @@ pub(super) async fn issue_page(
             let fits = out.push(&format!(
                 "<div class=\"say\"><p class=\"fine\"><b>{}</b> · {}</p>{}{}</div>",
                 cut(author, 80),
-                ago(at),
+                details,
                 piece.html,
                 if piece.full {
                     part(full)
@@ -1363,6 +1444,30 @@ mod tests {
         }
         for no in ["/api/v1/files/x", "/api/v1/ops", "//x.test/api/v1/files/1"] {
             assert!(!html(&format!("[Plan]({no})")).contains("<a"), "{no}");
+        }
+    }
+    #[tokio::test]
+    async fn links_to_files_keep_their_place_in_the_text() {
+        let old = zack_proto::original::old_path(Id::nil());
+        let file = format!("/attachments/{}", Id::nil());
+        let text = format!("**Here** ![]({old} \"=480\") and [A&B]({file}) `![code]({file})`");
+        for (lang, name) in [("en", "file"), ("de", "Datei")] {
+            let html = crate::lang::follow(Some(lang), async { inline(&text) }).await;
+            assert_eq!(
+                html,
+                format!(
+                    "<b>Here</b> <a href=\"{old}\">{name}</a> and <a href=\"{file}\">A&amp;B</a> <code>![code]({file})</code>"
+                )
+            );
+        }
+        for bad in [
+            format!("{old} \"=480\" onload=\"x\""),
+            format!("{old} \"=-5\""),
+            format!("{file}/more"),
+            format!("//example.org{file}"),
+            "/attachments/no-id".into(),
+        ] {
+            assert!(!inline(&format!("![x]({bad})")).contains("<a"), "{bad}");
         }
     }
     #[test]

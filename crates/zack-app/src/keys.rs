@@ -77,7 +77,9 @@ fn commands(s: &State, k: &K, e: &KeyEvent, tx: &Tx) -> bool {
     if e.is_command('k') {
         true
     } else if tx.text_focused() && !layer {
-        let line = tx.focused().is_some_and(|f| LINES.contains(&f));
+        let line = tx
+            .focused()
+            .is_some_and(|f| LINES.contains(&f) || f.starts_with("revision-"));
         matches!(k, K::Esc) || (matches!(k, K::Enter) && (e.mods.cmd || !line))
     } else {
         step(k) == 0 && !matches!(k, K::Left | K::Right | K::Tab | K::Other)

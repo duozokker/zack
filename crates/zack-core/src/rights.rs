@@ -57,6 +57,7 @@ async fn rule(tx: &mut Tx<'_>, viewer: &Viewer, input: &Input) -> Result<Rule, E
         }
         // Only its own question can be taken back, see `machine::step`.
         Input::IssueComment(_)
+        | Input::CommentEdit(_)
         | Input::RequestAsk(_)
         | Input::RequestAnswer(_)
         | Input::RequestStop(_) => Rule::Free,

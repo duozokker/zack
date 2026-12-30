@@ -1324,6 +1324,7 @@ fn conflict(s: &State, size: (f32, f32), p: &Conflict) -> El {
         "time.worth" => name("id")
             .and_then(|id| reference(&s.db, "project", id))
             .map(String::from),
+        "comment.edit" => Some(t!("inspector.comment").into()),
         "note.save" => name("contact")
             .and_then(|id| reference(&s.db, "contact", id))
             .or_else(|| {
@@ -1501,11 +1502,11 @@ fn conflict(s: &State, size: (f32, f32), p: &Conflict) -> El {
                 ));
             }
             for (key, mine) in fields {
-                if key == "markdown" || key == "text" {
-                    let label = if key == "text" {
-                        t!("overlays.current_note")
-                    } else {
-                        t!("overlays.current_page")
+                if matches!(key.as_str(), "markdown" | "text" | "body") {
+                    let label = match key.as_str() {
+                        "body" => t!("edit.current_comment"),
+                        "text" => t!("overlays.current_note"),
+                        _ => t!("overlays.current_page"),
                     };
                     body = body
                         .child(para(label, BODY, t.ink3))

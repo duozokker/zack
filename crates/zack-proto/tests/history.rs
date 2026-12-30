@@ -392,6 +392,10 @@ fn examples() -> Vec<(Event, &'static str)> {
         ),
         (comment(Value::Null, json!("hi")), "Mira commented"),
         (comment(json!("a"), json!("b")), "Mira edited a comment"),
+        (
+            event("comment.edit", "comment", 60, json!([["body", "a", "b"]])),
+            "Mira edited a comment",
+        ),
         (comment(json!("a"), Value::Null), "Mira removed a comment"),
         (
             event(

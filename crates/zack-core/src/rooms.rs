@@ -24,6 +24,29 @@ const LINKS: i64 = 20;
 /// The longest time a room is open, counted from now.
 pub const DAYS: i32 = 366;
 
+/// A message handed on by the host. Even old comments have the marked quote and
+/// end with the message link. Neither the language nor the server address is fixed.
+pub fn handed_on(body: &str) -> bool {
+    let Some((text, link)) = body.rsplit_once('\n') else {
+        return false;
+    };
+    let Some((_, place)) = link.rsplit_once("/outside/") else {
+        return false;
+    };
+    let Some((heading, quote)) = text.split_once("\n\n") else {
+        return false;
+    };
+    // A shortened quote has one extra line below it.
+    let quote = quote.split("\n\n").next().unwrap_or_default();
+    !heading.contains('\n')
+        && quote.starts_with("> ")
+        && quote.lines().all(|line| line.starts_with("> "))
+        && (link.starts_with("https://") || link.starts_with("http://"))
+        && place.split_once("#m").is_some_and(|(id, number)| {
+            id.parse::<Id>().is_ok() && number.parse::<i32>().is_ok_and(|n| n > 0)
+        })
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Role {
     /// Somebody outside with one question.

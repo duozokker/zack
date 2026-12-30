@@ -262,6 +262,7 @@ pub(crate) async fn share(
     app: &App,
     caller: &Caller,
     comment: Id,
+    comment_rev: i64,
     repo: i64,
     number: i64,
     rev: i64,
@@ -289,12 +290,13 @@ pub(crate) async fn share(
         .ok_or(Forbidden)?;
     let (issue, text): (Id, String) = sqlx::query_as(
         "UPDATE comments SET github_origin=$4 WHERE workspace_id=$1 AND id=$2 AND author_id=$3
-           AND github_origin IS NULL AND archived_at IS NULL RETURNING issue_id,body",
+           AND github_origin IS NULL AND archived_at IS NULL AND rev=$5 RETURNING issue_id,body",
     )
     .bind(p.workspace)
     .bind(comment)
     .bind(p.actor)
     .bind(format!("out:{repo}:{number}"))
+    .bind(comment_rev)
     .fetch_optional(&mut *tx)
     .await
     .map_err(db)?

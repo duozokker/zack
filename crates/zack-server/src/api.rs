@@ -618,6 +618,7 @@ pub(crate) async fn failure(
         "label.save" => "labels",
         "view.save" => "saved_views",
         "contact.save" => "contacts",
+        "comment.edit" => "comments",
         "company.save" => "companies",
         "deal.save" => "deals",
         "note.save" => "contact_notes",
@@ -823,7 +824,7 @@ async fn called(
     let op = operation(name).ok_or_else(|| Problem(unknown_op(name)))?;
     let body = with_me(app, caller, op.name, &body).await?.unwrap_or(body);
     let known = text(&parts.headers, KNOWS).unwrap_or_default().to_owned();
-    let crm = zack_proto::names(&known, zack_proto::NEWEST);
+    let crm = zack_proto::names(&known, zack_proto::CRM);
     let parsed = op.parse(&body, caller.principal.private);
     let id = object_id(&body);
     let input = match parsed {

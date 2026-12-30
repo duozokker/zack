@@ -745,6 +745,23 @@ async fn the_host_hears_of_an_answer_once_and_no_agent_reads_it() {
         body.contains("\n> Use ISO 8601\n> Done, says Mara\n"),
         "{body}"
     );
+    // The host passed on a guest's words and cannot rewrite them.
+    let comment = &detail["comments"]["items"][0];
+    assert_eq!(comment["external"], true);
+    let edit = json!({"id":comment["id"],"expected":comment["rev"],"body":"Use US dates"});
+    a.app
+        .op(&a.lab, "comment.edit", edit, "edit-room-comment")
+        .await
+        .is(403);
+    let path = format!("/issues/{id}");
+    let edit = format!("{path}/comments/{}", comment["id"].as_str().unwrap());
+    assert!(!a.lab.get(&path, &a.cookie).await.body.contains(&edit));
+    a.lab.get(&edit, &a.cookie).await.is(404);
+    // A link to the same message does not make the host's own comment a quote.
+    let mine = format!("See the original\n{}", body.lines().last().unwrap());
+    let said = json!({"id":Id::new_v4(),"issue":id,"body":mine});
+    let own = op(&a.lab, &a.app, "issue.comment", said).await;
+    assert!(own.get("external").is_none());
     // The host's own words are not theirs.
     a.press(&a.cookie, &[("action", "keep"), ("rev", "3")])
         .await

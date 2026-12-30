@@ -223,6 +223,7 @@ const READS: &str = "
     / /login /access /agents /agents/browser/{id} /approve/{id} /ask/{token} /ask/{token}/files/{file} /computers
     /connect /connect/{code} /crm /crm/{kind}/{id} /desktop-app /download /find /folders /folders/drive /folders/new /folders/{id} /github
     /google /google/{purpose} /help /help/show.js /help/{id} /install /install.ps1 /install.sh /issues/new /issues/{id}
+    /today /issues/{id}/details /issues/{id}/edit /issues/{id}/comments/{comment}
     /join/{token} /keys /keys/collections /keys/use /marks.css /marks/{file} /notifications /now /outside
     /outside/issue/{id} /outside/project/{id} /outside/{id} /people /people/{id} /requests/{id} /runner /setup.md
     /slack /ssh-key /start/{token} /sw.js /tools/another /tools/{slug} /wiki/{*slug} /oauth/client.json
@@ -413,6 +414,10 @@ async fn every_kind_of_yes_is_refused_there_and_counts_elsewhere() {
         (
             "issue.comment",
             json!({"id":Id::new_v4(),"issue":of_person,"body":"Looks good"}),
+        ),
+        (
+            "comment.edit",
+            json!({"id":id,"expected":"1","body":"Looks better"}),
         ),
         (
             "request.stop",

@@ -2089,7 +2089,30 @@ async fn import_once_and_share_only_by_choice() {
         body: piece,
         ..page
     };
-    let fields = ["csrf", "comment", "repo", "number", "rev"].map(|k| (k, share.field(k)));
+    let fields =
+        ["csrf", "comment", "comment_rev", "repo", "number", "rev"].map(|k| (k, share.field(k)));
+    let fields = fields.each_ref().map(|(key, value)| (*key, value.as_str()));
+    // Sharing a page opened before a correction must never publish the new text.
+    lab.op(
+        who,
+        "comment.edit",
+        json!({"id":id,"expected":"1","body":"Changed"}),
+    )
+    .await;
+    lab.submit("/github/share", &who.cookie, &fields)
+        .await
+        .is(403);
+    lab.op(
+        who,
+        "comment.edit",
+        json!({"id":id,"expected":"2","body":"All clear"}),
+    )
+    .await;
+    let page = lab.get(&path, &who.cookie).await.is(200);
+    let body = page.between("action=\"/github/share\"", "</form>");
+    let share = Res { body, ..page };
+    let fields =
+        ["csrf", "comment", "comment_rev", "repo", "number", "rev"].map(|k| (k, share.field(k)));
     let fields = fields.each_ref().map(|(key, value)| (*key, value.as_str()));
     assert!(lab.world().posted.is_empty());
     lab.world().refusal = Some(403);
@@ -2251,7 +2274,8 @@ async fn a_server_error_does_not_publish_a_pull_request_comment_twice() {
     let page = lab.get(&path, &who.cookie).await.is(200);
     let body = page.between("action=\"/github/share\"", "</form>");
     let share = Res { body, ..page };
-    let fields = ["csrf", "comment", "repo", "number", "rev"].map(|k| (k, share.field(k)));
+    let fields =
+        ["csrf", "comment", "comment_rev", "repo", "number", "rev"].map(|k| (k, share.field(k)));
     let fields = fields.each_ref().map(|(key, value)| (*key, value.as_str()));
     lab.world().refusal = Some(503);
     lab.submit("/github/share", &who.cookie, &fields)

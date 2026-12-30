@@ -150,12 +150,15 @@ registry! {
 "time.list",TimeList,TimeListInput,TimeListOutput,Read,Public,true;
 "time.save",TimeSave,TimeSaveInput,TimeSaveOutput,Write,Public,true;
 "issue.list",IssueList,IssueListInput,IssueListOutput,Read,Public,true;
+"issue.today",IssueToday,IssueTodayInput,IssueTodayOutput,Read,Public,true;
+"issue.next",IssueNext,IssueNextInput,IssueNextOutput,Read,Public,true;
 "issue.get",IssueGet,IssueGetInput,IssueGetOutput,Read,Public,true;
 "issue.create",IssueCreate,IssueCreateInput,IssueCreateOutput,Write,Public,true;
 "issue.update",IssueUpdate,IssueUpdateInput,IssueUpdateOutput,Write,Public,true;
 "issue.transition",IssueTransition,IssueTransitionInput,IssueTransitionOutput,Write,Public,true;
 "issue.relate",IssueRelate,IssueRelateInput,IssueRelateOutput,Write,Public,true;
 "issue.comment",IssueComment,IssueCommentInput,IssueCommentOutput,Write,Public,true;
+"comment.edit",CommentEdit,CommentEditInput,Comment,Write,Public,true;
 "talk.read",TalkRead,TalkReadInput,TalkReadOutput,Read,Public,true;
 "proposal.list",ProposalList,ProposalListInput,ProposalListOutput,Read,Public,true;
 "proposal.resolve",ProposalResolve,ProposalResolveInput,ProposalResolveOutput,Write,Public,false;
@@ -507,6 +510,7 @@ impl Input {
             NoteList(v) => v.limit,
             TimeList(v) => v.limit,
             IssueList(v) => v.limit,
+            IssueToday(v) => v.limit,
             IssueGet(v) => v.limit,
             ProposalList(v) => v.limit,
             PageHistory(v) => v.limit,

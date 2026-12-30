@@ -1161,6 +1161,8 @@ struct Fake {
     checked: bool,
     /// A server from before this app: it says nothing of what it knows, and refuses the rest.
     older: bool,
+    /// Exactly the additions named by a released version.
+    released: Option<&'static str>,
     /// It has everything but companies and deals.
     no_crm: bool,
     /// The time zone in the profile of whoever asks.
@@ -1320,6 +1322,11 @@ impl Fake {
                 (asked.unwrap().data, &Value::Null)
             }
             "issue.comment" => (json!({"author":actor,"at":AT}), input),
+            "comment.edit" => {
+                let mut edited = previous().unwrap();
+                edited["edited_at"] = json!(AT);
+                (edited, input)
+            }
             "request.ask" => (json!({"url":"/request","kind":"ask","state":"pending","from":actor,"issue":input["issue"],
                 "card":{"id":id,"rev":"1","kind":"question","requester":actor,"subject":format!("request:{id}"),
                     "summary":"Question","changes":[],"url":"/request","recipient":input["to"]},
@@ -1679,7 +1686,7 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
     } else if let Some(refusal) = f.checked_page(&line, &body) {
         refusal
     } else if from_before(line.rsplit('/').next().unwrap(), &body)
-        && zack_proto::names(&head[zack_proto::KNOWS], zack_proto::NEWEST)
+        && zack_proto::names(&head[zack_proto::KNOWS], zack_proto::CRM)
     {
         let error = json!({"code": "invalid_input", "message": "It is on the deal.", "next_step": "Read ops."});
         (400, json!({ "error": error }))
@@ -1711,14 +1718,15 @@ fn answer(mut c: TcpStream, fake: &Mutex<Fake>) {
     }));
     let (ahead, no_crm) = (f.ahead, f.no_crm);
     let zone = f.zone.map(|zone| format!("x-zack-zone: {zone}\r\n"));
-    let knows = match f.older {
-        true => String::new(),
-        false => {
+    let knows = match (f.older, f.released) {
+        (true, _) => String::new(),
+        (false, Some(known)) => format!("{}: {known}\r\n", zack_proto::KNOWS),
+        (false, None) => {
             let mut knows = zack_proto::knows();
             if no_crm {
                 let all = knows
                     .split(',')
-                    .filter(|w| *w != "crm" && *w != zack_proto::NEWEST);
+                    .filter(|w| *w != zack_proto::CRM && *w != zack_proto::COMMENT_EDIT);
                 knows = all.collect::<Vec<_>>().join(",");
             }
             format!("{}: {knows}\r\n", zack_proto::KNOWS)
@@ -4048,6 +4056,29 @@ fn with_two_edits() -> (Arc<Mutex<Fake>>, Device, Window, [String; 2]) {
     (fake, device, ui, [queued, refused])
 }
 
+fn released_window() -> (Arc<Mutex<Fake>>, Device, Window) {
+    let (origin, fake) = serve();
+    fake.lock().unwrap().released = Some("key-call,2026-12");
+    let device = Device::new(&origin);
+    let mut ui = window(&device);
+    wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
+    (fake, device, ui)
+}
+
+#[test]
+fn a_released_server_keeps_the_parts_it_knows() {
+    use zack_proto::parts::Part;
+    let (_fake, _device, mut ui) = released_window();
+    assert!(!ui.state.db.older);
+    for part in [Part::Time, Part::Services, Part::Contacts] {
+        assert!(!ui.state.off(part));
+    }
+    for screen in [Screen::Time, Screen::Access] {
+        ui.update(|s, _| s.apply(Act::Go(screen)));
+        assert_eq!(ui.state.screen, screen);
+    }
+}
+
 /// What an older server does not know waits for a newer one, and is no refusal.
 #[test]
 fn a_write_too_new_for_the_server_waits_until_it_is_newer() {
@@ -4335,6 +4366,99 @@ fn on_screen(ui: &mut Window, text: &str) -> bool {
         let texts = [&e.text, &e.label];
         texts.into_iter().flatten().any(|t| t.contains(text))
     })
+}
+
+fn comment_window(released: bool) -> (Arc<Mutex<Fake>>, Device, Window) {
+    let (origin, fake) = serve();
+    let comment = |id, author| {
+        row(
+            "comment",
+            id,
+            "3",
+            json!({"id":id,"author":author,"rev":"3","issue":I1,"body":"Original","at":AT,
+                "evidence":{"note":"See","source_ref":format!("page:{G1}"),"quote":"Only in the source"}}),
+        )
+    };
+    let device = Device::new(&origin);
+    let ids = [1, U1.parse::<uuid::Uuid>().unwrap().as_u128(), 3];
+    device.sign_in_as(&origin, "old-token", ids);
+    {
+        let mut f = fake.lock().unwrap();
+        f.released = released.then_some("key-call,2026-12");
+        f.who.insert("old-token".into(), ids);
+        f.more = vec![comment(C1, U1), comment(I9, A1)];
+    }
+    let mut ui = window(&device);
+    wait(&mut ui, "rows", |s| s.db.issue("Z-42").is_some());
+    ui.update(|s, tx| s.run(Act::Open("Z-42".into()), tx));
+    (fake, device, ui)
+}
+
+#[test]
+fn a_released_server_does_not_offer_comment_edits() {
+    let (fake, _device, mut ui) = comment_window(true);
+    ui.update(|s, tx| s.run(Act::Revise(C1.into()), tx));
+    assert!(ui.state.revisions.is_empty());
+    fake.lock().unwrap().released = Some("key-call,2026-12,contact-details,crm");
+    round_now(&mut ui);
+    wait(&mut ui, "customers", State::has_crm);
+    assert!(!ui.state.can_edit_comments());
+}
+
+#[test]
+fn withdrawing_a_comment_elsewhere_warns_its_editor_and_keeps_the_draft() {
+    let (_fake, _device, mut ui) = comment_window(false);
+    ui.update(|s, tx| {
+        s.run(Act::Revise(C1.into()), tx);
+        s.revisions.get_mut(C1).unwrap().text = rune::TextEdit::new("My correction");
+        let mut db = s.db.clone();
+        db.issue_mut("Z-42")
+            .unwrap()
+            .act
+            .retain(|a| a.comment.is_none());
+        s.replace_db(db);
+        assert!(toasted(s, "This comment was withdrawn."));
+        assert_eq!(s.revisions[C1].text.text, "My correction");
+    });
+}
+
+#[test]
+fn a_late_keystroke_cannot_reopen_a_cancelled_correction() {
+    let (_fake, _device, mut ui) = comment_window(false);
+    ui.update(|s, tx| s.run(Act::Revise(C1.into()), tx));
+    ui.frame(0.0);
+    ui.update(|_, tx| tx.focus(format!("revision-{C1}"), false));
+    ui.frame(0.5);
+    assert!(ui.state.revisions[C1].text.focused);
+    // The old field can still receive input until the next frame.
+    ui.state.apply(Act::CancelComment(C1.into()));
+    ui.key(rune::Key::Text("x".into()).into());
+    ui.frame(0.0);
+    assert!(ui.state.revisions.is_empty());
+}
+
+#[test]
+fn editing_a_sent_comment_keeps_the_new_reply_and_the_revision_seen() {
+    let (fake, _device, mut ui) = comment_window(false);
+    ui.update(|s, tx| {
+        s.comment = rune::TextEdit::new("Another reply");
+        s.run(Act::Revise(I9.into()), tx);
+        assert!(s.revisions.is_empty());
+        s.run(Act::Revise(C1.into()), tx);
+        let edit = s.revisions.get_mut(C1).unwrap();
+        assert_eq!(edit.text.text, "Original");
+        edit.text = rune::TextEdit::new("Correction");
+        let base = s.live.as_ref().unwrap().seen("comment.edit", C1).written();
+        assert_eq!(base["row"]["data"], json!({"body":"Original"}));
+    });
+    assert!(on_screen(&mut ui, "Edit comment"));
+    ui.update(|s, tx| s.run(Act::SaveComment(C1.into()), tx));
+    wait(&mut ui, "edit", |_| {
+        !sent::<Value>(&fake, "comment.edit").is_empty()
+    });
+    let edits = sent::<Value>(&fake, "comment.edit");
+    assert_eq!(edits, [json!({"id":C1,"expected":"3","body":"Correction"})]);
+    assert_eq!(ui.state.comment.text, "Another reply");
 }
 
 /// A comment the disk refused keeps the window open wherever the person goes, until it is saved.
@@ -5401,6 +5525,11 @@ fn transport_fixtures_use_the_operation_contract_and_object_revisions() {
             Some("1"),
         ),
         (
+            "comment.edit",
+            json!({"id":R1,"expected":"1","body":"Revised"}),
+            Some("2"),
+        ),
+        (
             "issue.relate",
             json!({"id":I1,"expected":"6","to":I2,"relation":"blocks","remove":false}),
             None,
@@ -6387,4 +6516,56 @@ fn the_map_reads_keys_and_handovers_as_the_server_says_them() {
     assert!(all("pending_release", true).handed.is_empty());
     // Delivered is done, even while the receiver goes on with something else there.
     assert!(all("delivered", true).handed.is_empty());
+}
+
+#[test]
+fn today_uses_the_computer_date_with_the_default_profile_zone() {
+    use crate::state::lists::Group;
+    for (zone, at) in [
+        (chrono_tz::Australia::Sydney, "2026-12-27T22:00:00Z"),
+        (chrono_tz::America::Los_Angeles, "2026-12-28T01:00:00Z"),
+    ] {
+        let now: chrono::DateTime<chrono::Utc> = at.parse().unwrap();
+        let local = now.with_timezone(&zone).date_naive();
+        let mut data = rows();
+        data.iter_mut().find(|r| r.id == I2).unwrap().data["planned_on"] = json!(local);
+        let mut s = State::mock();
+        s.db = project(data, local, U1.parse().ok());
+        s.db.clock = Clock(Some((now, Instant::now())));
+        // The server sends UTC when the person has never chosen a zone.
+        s.db.days = DaysOf(Some(chrono_tz::UTC));
+        s.apply(Act::Go(Screen::Today));
+        assert_eq!(s.order(), ["Z-44"], "{zone}");
+        assert_eq!(
+            s.group_of(s.db.issue("Z-44").unwrap()),
+            Group::Planned,
+            "{zone}"
+        );
+    }
+}
+
+#[test]
+fn today_carries_my_open_work_and_shows_a_deadline_only_once() {
+    use crate::state::lists::Group;
+    let mut data = rows();
+    for r in data.iter_mut().filter(|r| r.kind == "issue") {
+        r.data["planned_on"] = json!("2026-12-26");
+    }
+    let mut s = State::mock();
+    s.db = project(data, today(), U1.parse().ok());
+    s.apply(Act::Go(Screen::Today));
+    assert_eq!(s.order(), ["Z-44"]);
+    assert_eq!(s.group_of(s.db.issue("Z-44").unwrap()), Group::Carried);
+    let ids = || vec!["Z-44".into()];
+    s.apply(crate::state::props::Do::Planned(ids(), Some(today())).into());
+    assert_eq!(s.group_of(s.db.issue("Z-44").unwrap()), Group::Planned);
+    s.apply(Act::Due(ids(), Some(today())));
+    assert_eq!(s.group_of(s.db.issue("Z-44").unwrap()), Group::Deadline);
+    assert_eq!(s.order(), ["Z-44"]);
+    s.apply(crate::state::props::Do::Planned(ids(), today().succ_opt()).into());
+    s.apply(Act::Due(ids(), None));
+    assert!(s.order().is_empty());
+    s.apply(crate::state::props::Do::Planned(ids(), Some(today())).into());
+    s.apply(Act::Cancel(ids()));
+    assert!(s.order().is_empty());
 }

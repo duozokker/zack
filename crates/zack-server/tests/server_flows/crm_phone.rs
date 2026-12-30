@@ -442,6 +442,32 @@ async fn what_was_said_and_what_comes_next_are_one_box() {
 }
 
 #[tokio::test]
+async fn today_names_the_customer_of_a_timed_step_only_while_customers_are_on() {
+    let round = Round::new().await;
+    let path = round.firm();
+    let fields = [("action", "step"), ("step", "Bring the samples today")];
+    round.press(&path, &fields).await.is(303);
+    let step = &round.issues().await[0];
+    let id = step["id"].as_str().unwrap();
+    let change = json!({"id":id,"expected":step["rev"],"patch":{"due_time":"14:30"}});
+    put(&round.lab, &round.cookie, "issue.update", change).await;
+    let link = format!(r#"<a class="cust" href="{path}">Nordwind Optik</a>"#);
+    for page in ["/today".to_owned(), format!("/issues/{id}")] {
+        let body = round.page(&page).await.body;
+        assert!(
+            body.contains(&link) && body.contains("14:30"),
+            "{page}: {body}"
+        );
+    }
+    round
+        .lab
+        .exec("INSERT INTO workspace_parts(workspace_id,id,off) VALUES($1,$1,ARRAY['contacts'])")
+        .await;
+    let body = round.page("/today").await.body;
+    assert!(body.contains("Bring the samples") && !body.contains("Nordwind"));
+}
+
+#[tokio::test]
 async fn somebody_elses_private_customer_is_nowhere() {
     let round = Round::new().await;
     let lab = &round.lab;
@@ -475,10 +501,19 @@ async fn somebody_elses_private_customer_is_nowhere() {
         ("action", "log"),
         ("kind", "call"),
         ("text", "NOORSECRET words"),
-        ("then", "NOORSECRET step"),
+        ("then", "NOORSECRET step today"),
     ];
     lab.submit(&path, &theirs, &fields).await.is(303);
-    for list in ["/crm", "/find", "/find?q=NOORSECRET", "/", &round.firm()] {
+    let today = lab.get("/today", &theirs).await.is(200);
+    assert!(today.body.contains("NOORSECRET step"));
+    for list in [
+        "/crm",
+        "/find",
+        "/find?q=NOORSECRET",
+        "/",
+        "/today",
+        &round.firm(),
+    ] {
         let body = lab.get(list, &round.cookie).await.is(200).body;
         let body = body.replace("value=\"NOORSECRET\"", "");
         assert!(!body.contains("NOORSECRET"), "{list}: {body}");

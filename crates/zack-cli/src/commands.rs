@@ -159,10 +159,20 @@ pub async fn attach(client: &Client, on: &str, files: &[std::path::PathBuf]) -> 
     print_line(&Value::from(kept).to_string())
 }
 /// `zack file <id> --to shot.png`
-pub async fn file(client: &Client, id: Id, to: Option<std::path::PathBuf>) -> Result<()> {
-    let bytes = match client.get(&format!("/attachments/{id}")).await {
+pub async fn file(
+    client: &Client,
+    file: crate::FileId,
+    to: Option<std::path::PathBuf>,
+) -> Result<()> {
+    let id = file.id;
+    let target = if file.original {
+        zack_proto::original::path(id)
+    } else {
+        format!("/attachments/{id}")
+    };
+    let bytes = match client.get(&target).await {
         // Pages and comments from version 1 name its files.
-        Err(e) if e.api_code() == Some(ErrorCode::NotFound) => {
+        Err(e) if !file.original && e.api_code() == Some(ErrorCode::NotFound) => {
             client.get(&zack_proto::original::old_path(id)).await?
         }
         got => got?,
@@ -747,7 +757,26 @@ mod tests {
         assert!(ask(&[Part::Contacts]).is_ok());
     }
     #[test]
+    fn edit_a_comment_at_the_revision_read() {
+        let id = uuid::Uuid::new_v4().to_string();
+        let args = ["--id", &id, "--expected", "2", "--body", "Corrected"];
+        assert_eq!(
+            input("comment.edit", &args).unwrap(),
+            json!({"id":id,"expected":"2","body":"Corrected"})
+        );
+    }
+    #[test]
     fn flags_follow_the_schema() {
+        assert_eq!(input("issue.next", &[]).unwrap(), json!({}));
+        assert_eq!(
+            input(
+                "issue.today",
+                &["--zone", "Pacific/Auckland", "--limit", "2"]
+            )
+            .unwrap(),
+            json!({"zone":"Pacific/Auckland","limit":2})
+        );
+        assert!(input("issue.next", &["--assignee", "someone"]).is_err());
         let id = "320ef76a-f682-42ec-b075-1f391ba74d90";
         assert_eq!(
             input(

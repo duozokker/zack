@@ -168,6 +168,42 @@ fn a_suggestion_holds_only_what_an_older_client_knows() {
     }
 }
 
+#[test]
+fn feedback_and_comment_edits_can_be_understood_separately() {
+    for (known, feedback, edit) in [
+        ("crm,feedback", true, false),
+        ("crm,comment-edit", false, true),
+        (&knows(), true, true),
+    ] {
+        let mut request = json!({"body":{"feedback":"bug"}});
+        leave_out("row.request", known, &mut request);
+        assert_eq!(request["body"].get("feedback").is_some(), feedback);
+        let mut comment = json!({"edited_at":"now","external":true});
+        leave_out("row.comment", known, &mut comment);
+        assert_eq!(comment.get("edited_at").is_some(), edit);
+        assert_eq!(comment.get("external").is_some(), edit);
+    }
+}
+
+#[test]
+fn comment_edits_keep_the_shape_of_an_older_clients_answers() {
+    let known = "key-call,2026-12";
+    let comment = json!({"body":"Words","edited_at":"now","external":true});
+    let plain = json!({"body":"Words"});
+    for place in ["issue.comment", "row.comment"] {
+        let mut old = comment.clone();
+        leave_out(place, known, &mut old);
+        assert_eq!(old, plain);
+    }
+    let issue = json!({"comments":{"items":[comment]},"position":1});
+    let mut old = issue.clone();
+    leave_out("issue.get", known, &mut old);
+    assert_eq!(old, json!({"comments":{"items":[plain]},"position":1}));
+    let mut new = issue.clone();
+    leave_out("issue.get", &knows(), &mut new);
+    assert_eq!(new, issue);
+}
+
 /// Every record of a sync page is stripped by its kind.
 #[test]
 fn a_sync_page_is_cut_for_an_older_client() {

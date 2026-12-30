@@ -60,6 +60,15 @@ impl State {
     fn fields(&self) -> Vec<(&'static str, &str, bool)> {
         let mut all = vec![];
         if let Some(id) = &self.open {
+            if !self.revisions.is_empty()
+                && let Some(i) = self.db.issue(id)
+            {
+                for comment in i.act.iter().filter_map(|a| a.comment.as_ref()) {
+                    if let Some(edit) = self.revisions.get(&comment.id) {
+                        all.push(("revision", comment.id.as_str(), edit.text.focused));
+                    }
+                }
+            }
             // The number may come later, and it is the same issue.
             let id = self.db.issue(id).map_or(&**id, |i| i.lasting());
             let edits = [&self.title_edit, &self.desc_edit, &self.comment];

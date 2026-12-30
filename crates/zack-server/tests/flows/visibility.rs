@@ -328,7 +328,7 @@ impl Cell {
                 .map(|q| json!({ "query": q }))
                 .to_vec(),
             "directory" | "project.list" | "inbox.list" | "proposal.list" | "request.list"
-            | "issue.list" => vec![json!({})],
+            | "issue.list" | "issue.today" | "issue.next" => vec![json!({})],
             "event.list" => vec![json!({"limit":100}), json!({ "subject": this })],
             "company.list" | "deal.list" => {
                 vec![json!({}), json!({"id":self.id}), json!({"archived":true})]
@@ -389,6 +389,7 @@ impl Cell {
         }
         let mut paths = vec![
             "/".to_owned(),
+            "/today".to_owned(),
             format!("/issues/{}", self.board),
             format!("/issues/{}", self.id),
             format!("/issues/{}", self.root.1),

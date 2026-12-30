@@ -671,16 +671,17 @@ pub(super) fn share_form(
     app: &App,
     caller: &Caller,
     comment: Id,
+    comment_rev: i64,
     target: &exchange_data::Target,
 ) -> String {
     let (repo, name, number, rev) = target;
     let token = csrf(
         app,
         &holder(caller),
-        &format!("{SHARE}/{comment}/{repo}/{number}/{rev}"),
+        &format!("{SHARE}/{comment}/{comment_rev}/{repo}/{number}/{rev}"),
     );
     format!(
-        r#"<form method="post" action="{SHARE}"><input type="hidden" name="csrf" value="{token}"><input type="hidden" name="comment" value="{comment}"><input type="hidden" name="repo" value="{repo}"><input type="hidden" name="number" value="{number}"><input type="hidden" name="rev" value="{rev}"><button>{}</button></form>"#,
+        r#"<form method="post" action="{SHARE}"><input type="hidden" name="csrf" value="{token}"><input type="hidden" name="comment" value="{comment}"><input type="hidden" name="comment_rev" value="{comment_rev}"><input type="hidden" name="repo" value="{repo}"><input type="hidden" name="number" value="{number}"><input type="hidden" name="rev" value="{rev}"><button>{}</button></form>"#,
         t!("github.post", repo = esc(name), number = number)
     )
 }
@@ -689,6 +690,7 @@ pub(crate) async fn share(State(app): AppRef, request: Request) -> Response {
     struct Share {
         csrf: String,
         comment: Id,
+        comment_rev: i64,
         repo: i64,
         number: i64,
         rev: i64,
@@ -705,6 +707,7 @@ pub(crate) async fn share(State(app): AppRef, request: Request) -> Response {
         let Share {
             csrf,
             comment,
+            comment_rev,
             repo,
             number,
             rev,
@@ -712,12 +715,12 @@ pub(crate) async fn share(State(app): AppRef, request: Request) -> Response {
         if !csrf_valid(
             &app,
             &holder(&caller),
-            &format!("{SHARE}/{comment}/{repo}/{number}/{rev}"),
+            &format!("{SHARE}/{comment}/{comment_rev}/{repo}/{number}/{rev}"),
             &csrf,
         ) {
             return Err(ErrorCode::Forbidden);
         }
-        match exchange_data::share(&app, &caller, comment, repo, number, rev).await {
+        match exchange_data::share(&app, &caller, comment, comment_rev, repo, number, rev).await {
             Ok(exchange_data::Post::Sent(issue)) => {
                 Ok(redirect(&format!("/issues/{issue}#comments")))
             }

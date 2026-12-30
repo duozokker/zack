@@ -10,11 +10,15 @@ use zack_vault::VaultRoot;
 
 #[path = "core_flows/asks.rs"]
 mod asks;
+#[path = "core_flows/comment_edit.rs"]
+mod comment_edit;
 mod common;
 #[path = "core_flows/house.rs"]
 mod house;
 #[path = "core_flows/lists.rs"]
 mod lists;
+#[path = "core_flows/plan.rs"]
+mod plan;
 #[path = "core_flows/ready.rs"]
 mod ready;
 #[path = "core_flows/runner.rs"]

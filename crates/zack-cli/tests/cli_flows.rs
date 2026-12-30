@@ -3751,6 +3751,44 @@ async fn a_server_without_house_rules_goes_on_working() {
 }
 
 #[tokio::test]
+async fn file_saves_the_original_that_a_page_links_to() {
+    let bench = Bench::new();
+    let id = Id::new_v4();
+    let path = zack_proto::original::path(id);
+    let mock = bench
+        .mock(move |call| {
+            if call.target == zack_proto::original::path(id) {
+                Answer::Passed(200, json!({}), "page text")
+            } else {
+                refused(404, "not_found")
+            }
+        })
+        .await;
+    bench.sign_in(&mock.origin, 900);
+    let save = async |link: &str, name: &str| {
+        let to = bench.home.0.join(name);
+        bench
+            .zack(&["file", link, "--to", to.to_str().unwrap()], "")
+            .await
+    };
+    for (link, name) in [
+        (&path, "one"),
+        (&format!("https://example.test{path}#top"), "two"),
+    ] {
+        let got = save(link, name).await;
+        assert!(got.status.success(), "{}", err(&got));
+        assert_eq!(fs::read(bench.home.0.join(name)).unwrap(), b"page text");
+    }
+    assert_eq!(mock.to(&path).len(), 2);
+    assert!(!save(&path, "one").await.status.success());
+    // A bare id still asks for an attachment or a file from version 1, never a page.
+    assert!(!save(&id.to_string(), "none").await.status.success());
+    assert_eq!(mock.to(&format!("/attachments/{id}")).len(), 1);
+    assert_eq!(mock.to(&zack_proto::original::old_path(id)).len(), 1);
+    assert!(!bench.home.0.join("none").exists());
+}
+
+#[tokio::test]
 async fn large_results_go_to_a_private_file() {
     let bench = Bench::new();
     // The envelope around the body is constant, so the body length sets the exact size.

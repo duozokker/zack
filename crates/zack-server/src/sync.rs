@@ -36,7 +36,7 @@ async fn page(State(app): AppRef, request: Request) -> Result<Response, Problem>
         )
     })?;
     let known = crate::text(&parts.headers, KNOWS).unwrap_or_default();
-    let crm = zack_proto::names(known, zack_proto::NEWEST);
+    let crm = zack_proto::names(known, zack_proto::CRM);
     let work = zack_core::sync::sync_page_for(
         &app.core.pool,
         caller.principal,
@@ -56,7 +56,7 @@ async fn page(State(app): AppRef, request: Request) -> Result<Response, Problem>
             ),
             _ => Problem::from(code),
         })?;
-    let body = if crm {
+    let body = if known == zack_proto::knows() {
         serde_json::to_vec(&page)
     } else {
         serde_json::to_value(&page).and_then(|mut page| {

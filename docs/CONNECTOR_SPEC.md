@@ -20,7 +20,7 @@ All adapters share [the operation registry](API_CONTRACT.md) and [the same state
 | GET, POST `/help`, GET `/help/:id` | A person makes a link for a customer, and looks at the screen that the customer shows. |
 | GET `/:code` | The page of the customer, without a sign-in, in German or English. GET only displays. See [HELP.md](HELP.md). |
 | GET, POST `/` | The start page. It also lists where this person and their agents are signed in, and signs one out. |
-| GET, POST `/find`, `/issues/new`, `/issues/:id`, GET `/wiki/:name` | The phone companion: plain pages and forms without script. POST checks origin, CSRF and revision and runs the same operations as every other client. |
+| GET, POST `/today`, `/find`, `/issues/new`, `/issues/:id`, `/issues/:id/details`, `/issues/:id/edit`, `/issues/:id/comments/:comment`, GET `/wiki/:name` | The phone companion: plain pages and forms without script. POST checks origin, CSRF and revision and runs the same operations as every other client. |
 | GET, POST `/notifications`, GET `/sw.js` | Web Push for one browser, off by default. The page lists every device of the person that gets it, each with a button that ends it. A message says who is waiting and never what about. |
 | GET `/download`, `/setup.md`, `/install.sh`, `/install.ps1` | Platform release links, concise instructions, and installers for the signed app and CLI, for a shell and for PowerShell, that also update, sign in and uninstall. |
 | GET `/api/slack/install`, `/api/slack/callback` | Admin-bound OAuth state and verified installation. |

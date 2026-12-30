@@ -95,7 +95,7 @@ pub fn sentence(event: &Event, names: &dyn Names) -> Vec<Part> {
         "issue.create" => l.say("{actor} created {it}", &[]),
         "issue.update" | "issue.transition" => l.edited(),
         "issue.relate" => l.related(),
-        "issue.comment" => l.commented(),
+        "issue.comment" | "comment.edit" => l.commented(),
         "issue.file" => l.file(),
         "proposal.resolve" => l.resolved(),
         "project.save" | "milestone.save" | "cycle.save" | "label.save" | "view.save"

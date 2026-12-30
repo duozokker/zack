@@ -112,7 +112,7 @@ impl Basis {
             _ => match op.split_once('.').map_or(op, |(kind, _)| kind) {
                 "event" | "project" | "milestone" | "cycle" | "label" | "view" | "contact"
                 | "company" | "deal" | "crm" | "note" | "time" | "issue" | "proposal" | "page"
-                | "fact" | "request" | "feedback" | "connector" => Self::Records,
+                | "fact" | "request" | "feedback" | "comment" | "connector" => Self::Records,
                 // The answer of `key.call` is no record of this place.
                 "key" if op != KEY_CALL => Self::Records,
                 _ => Self::Unknown,
@@ -632,10 +632,9 @@ impl Named {
             // The words of another service, a page or a file name no records of this one.
             KEY_CALL | "tool.find" | "tool.call" | "file.find" | "file.read" | WEB_SEARCH
             | WEB_READ | WEB_BROWSE => return named,
-            "issue.list" | "issue.get" | "issue.create" | "issue.update" | "issue.transition" => {
-                Some("issue")
-            }
-            "issue.comment" => Some("comment"),
+            "issue.today" | "issue.next" | "issue.list" | "issue.get" | "issue.create"
+            | "issue.update" | "issue.transition" => Some("issue"),
+            "issue.comment" | "comment.edit" => Some("comment"),
             "contact.list" | "contact.save" => Some("contact"),
             "note.save" | "note.list" => Some("contact_note"),
             "company.list" | "company.save" => Some("company"),
@@ -707,6 +706,7 @@ impl Named {
                 for (name, value) in map {
                     let row = match name.as_str() {
                         "items" | "id" | "current" | "outcome" | "parent" => row,
+                        "issue" if row == Some("issue") => row,
                         // `issue.create` and `page.save` answer with either kind.
                         "value" if proposal => Some("proposal"),
                         "value" | "proposal" | "entry" => row,
@@ -1242,6 +1242,12 @@ mod tests {
             [named.rows, named.others]
                 .map(|set| set.iter().map(ToString::to_string).collect::<Vec<_>>())
         };
+        for (op, data) in [
+            ("issue.today", json!({"items":[{"id":id(1)}]})),
+            ("issue.next", json!({"issue":{"id":id(1)}})),
+        ] {
+            assert_eq!(list(op, data)[0], [named("issue", 1)]);
+        }
         let [rows, others] = list(
             "issue.get",
             json!({ "id": id(1), "creator": id(9), "children": [id(2)], "body": "Z-7",

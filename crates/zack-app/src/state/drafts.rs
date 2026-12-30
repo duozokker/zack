@@ -212,7 +212,7 @@ impl State {
         let mut fields: Vec<_> = self.edited_issue().into_iter().collect();
         fields.extend(crm_record::edited(self));
         fields.extend(self.unfinished.iter().cloned());
-        json!({"comments": comments, "refused": refused, "answers": typed_in(&self.reply), "begun": self.props.begun, "plans": self.begun_plans(),
+        json!({"comments": comments, "revisions": self.revision_drafts(), "refused": refused, "answers": typed_in(&self.reply), "begun": self.props.begun, "plans": self.begun_plans(),
             "dialogs": dialogs, "proofs": proofs, "fields": fields, "house": self.house.unsaved(),
             "crm": self.crm_drafts()})
     }
@@ -242,6 +242,7 @@ impl State {
             }
             for (kind, of) in [
                 (t!("drafts.comment"), "comments"),
+                (t!("edit.correction"), "revisions"),
                 (t!("drafts.answer"), "answers"),
                 (t!("drafts.house_rule"), "house"),
                 ("sub-issue", "begun"),
@@ -332,6 +333,7 @@ impl State {
             return;
         };
         self.drafts_last = Some(d.clone());
+        self.restore_revisions(&d["revisions"]);
         let list = |k: &str| d[k].as_array().cloned().unwrap_or_default();
         for (of, to) in [
             ("comments", &mut self.comments),
@@ -1068,6 +1070,18 @@ mod tests {
             }
         }
         assert!(lost.is_empty(), "{}:\n{}", lost.len(), lost.join("\n"));
+    }
+    #[test]
+    fn a_comment_correction_without_a_disk_is_asked_about() {
+        let mut s = State::mock();
+        s.live = Some(sync::Handle::ended());
+        s.restore_revisions(&json!({"id":{"rev":"2","body":"Correction"}}));
+        let warning = s.unsent().unwrap();
+        assert_eq!(warning.words(), "comment correction is");
+        s.revisions.get_mut("id").unwrap().text = TextEdit::new("Another correction");
+        assert_ne!(s.unsent(), Some(warning));
+        s.revisions.clear();
+        assert_eq!(s.unsent(), None);
     }
     /// Nothing works on the disk any more. Then only the window has a page, and it says so wherever
     /// somebody went since.
