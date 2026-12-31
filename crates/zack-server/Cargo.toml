@@ -25,6 +25,7 @@ base64.workspace = true
 hex.workspace = true
 zeroize.workspace = true
 reqwest.workspace = true
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "ring", "rustls-native-certs"] }
 rmcp.workspace = true
 iroh-base.workspace = true
 iroh-relay = { workspace = true, features = ["server"] }

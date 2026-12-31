@@ -4,8 +4,10 @@
 //! with inline styles, because mail programs read little else. A program that drops the style block
 //! still shows the light version, which is complete by itself.
 use crate::{App, html::esc};
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use zack_proto::Id;
+
+mod smtp;
 
 /// One line of a list: what it is, what is said about it, and where it leads.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,8 +36,93 @@ pub(crate) struct Mail<'a> {
     /// Why it came and what to do if it should not have.
     pub foot: &'a str,
 }
+
+#[derive(Clone)]
+pub struct Mailer(Arc<Transport>);
+
+enum Transport {
+    Resend { key: String, from: String },
+    Smtp(smtp::Relay),
+}
+
+impl Mailer {
+    /// A delivery check from the server machine. No account, code or invitation.
+    pub async fn test(&self, to: &str) -> Result<(), String> {
+        let to = to.trim();
+        if crate::auth::address(to).is_err() || to.parse::<lettre::Address>().is_err() {
+            return Err(t!("mail.address").into());
+        }
+        let text = t!("mail.test_body");
+        self.deliver(
+            Id::new_v4(),
+            Ready {
+                to: to.into(),
+                subject: t!("mail.test_subject").into(),
+                text: text.into(),
+                html: format!("<p>{text}</p>"),
+            },
+        )
+        .await
+    }
+
+    pub(crate) fn settings(
+        get: impl Fn(&str) -> Option<String>,
+    ) -> Result<Option<Self>, &'static str> {
+        let transport = if let Some(relay) = smtp::settings(&get)? {
+            Transport::Smtp(relay)
+        } else {
+            match (get("RESEND_API_KEY"), get("RESEND_FROM")) {
+                (Some(key), Some(from)) => Transport::Resend { key, from },
+                _ => return Ok(None),
+            }
+        };
+        Ok(Some(Self(Arc::new(transport))))
+    }
+
+    async fn deliver(&self, id: Id, ready: Ready) -> Result<(), String> {
+        match self.0.as_ref() {
+            Transport::Smtp(relay) => relay.send(id, ready).await.map_err(String::from),
+            Transport::Resend { key, from } => {
+                let Ready {
+                    to,
+                    subject,
+                    text,
+                    html,
+                } = ready;
+                let body = serde_json::json!({
+                    "from": from, "to": [to], "subject": subject, "text": text, "html": html,
+                });
+                let response = zack_proto::http::builder()
+                    .timeout(Duration::from_secs(15))
+                    .build()
+                    .map_err(|_| t!("mail.client"))?
+                    .post("https://api.resend.com/emails")
+                    .bearer_auth(key)
+                    .header("Idempotency-Key", id.to_string())
+                    .json(&body)
+                    .send()
+                    .await
+                    .map_err(|_| t!("mail.resend"))?;
+                resend_result(response.status())
+            }
+        }
+    }
+}
+
+fn resend_result(status: reqwest::StatusCode) -> Result<(), String> {
+    if status.is_success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} (HTTP {})",
+            t!("mail.resend_refused"),
+            status.as_u16()
+        ))
+    }
+}
+
 pub(crate) fn ready(app: &App) -> bool {
-    app.config.resend_api_key.is_some() && app.config.mail_from.is_some()
+    app.config.mail.is_some()
 }
 /// A mail as it goes out.
 #[doc(hidden)]
@@ -57,33 +144,15 @@ impl Ready {
     }
 }
 pub(crate) fn send(app: &App, id: Id, to: &str, mail: &Mail<'_>) {
-    post(app, id, &Ready::new(&app.core.public_origin, to, mail));
+    post(app, id, Ready::new(&app.core.public_origin, to, mail));
 }
 /// Sends in the background. Waiting here would reveal who is a member.
-pub(crate) fn post(app: &App, id: Id, ready: &Ready) {
-    let config = &app.config;
-    let (Some(key), Some(from)) = (config.resend_api_key.clone(), &config.mail_from) else {
+pub(crate) fn post(app: &App, id: Id, ready: Ready) {
+    let Some(mailer) = app.config.mail.clone() else {
         return;
     };
-    let body = serde_json::json!({
-        "from": from, "to": [ready.to], "subject": ready.subject,
-        "text": ready.text, "html": ready.html,
-    });
     tokio::spawn(async move {
-        let sent = async {
-            zack_proto::http::builder()
-                .timeout(Duration::from_secs(15))
-                .build()?
-                .post("https://api.resend.com/emails")
-                .bearer_auth(key)
-                .header("Idempotency-Key", id.to_string())
-                .json(&body)
-                .send()
-                .await?
-                .error_for_status()
-        };
-        if let Err(error) = sent.await {
-            let error = error.without_url();
+        if let Err(error) = mailer.deliver(id, ready).await {
             tracing::error!(%error, mail = %id, "mail failed");
         }
     });
@@ -152,6 +221,46 @@ fn list(origin: &str, name: &str, items: &[Item]) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn resend_failures_keep_the_http_status() {
+        for code in [401, 422, 429] {
+            let error = resend_result(reqwest::StatusCode::from_u16(code).unwrap()).unwrap_err();
+            assert!(error.contains(&format!("HTTP {code}")));
+        }
+        assert!(resend_result(reqwest::StatusCode::OK).is_ok());
+    }
+
+    #[test]
+    fn mail_is_optional_and_smtp_never_falls_back_to_resend() {
+        let mut settings = std::collections::HashMap::new();
+        let read = |settings: &std::collections::HashMap<&str, &str>| {
+            Mailer::settings(|key| settings.get(key).map(|s| s.to_string()))
+        };
+        assert!(read(&settings).unwrap().is_none());
+        settings.insert("RESEND_API_KEY", "example");
+        assert!(read(&settings).unwrap().is_none());
+        settings.insert("RESEND_FROM", "team@example.test");
+        let mailer = read(&settings).unwrap().unwrap();
+        assert!(matches!(*mailer.0, Transport::Resend { .. }));
+        settings.insert("SMTP_FROM", "Zack <team@example.test>");
+        assert!(read(&settings).is_err());
+        settings.insert("SMTP_HOST", "example.test");
+        let mailer = read(&settings).unwrap().unwrap();
+        assert!(matches!(*mailer.0, Transport::Smtp(_)));
+        for (key, value) in [
+            ("SMTP_FROM", "bad address"),
+            ("SMTP_PORT", "0"),
+            ("SMTP_PORT", "65536"),
+            ("SMTP_SECURITY", "plain"),
+            ("SMTP_USER", "team"),
+            ("SMTP_PASSWORD", "example"),
+        ] {
+            let mut broken = settings.clone();
+            broken.insert(key, value);
+            assert!(read(&broken).is_err(), "{key}");
+        }
+    }
 
     const ORIGIN: &str = "https://zack.example";
     /// One of each kind, with the longest things that can stand in them.

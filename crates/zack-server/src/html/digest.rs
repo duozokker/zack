@@ -68,7 +68,7 @@ struct Letter {
 }
 async fn write(app: &App, workspace: Id, actor: Id) -> Result<(), ErrorCode> {
     if let Some(ready) = today(&app.core, workspace, actor).await? {
-        mail::post(app, Id::new_v4(), &ready);
+        mail::post(app, Id::new_v4(), ready);
     }
     Ok(())
 }

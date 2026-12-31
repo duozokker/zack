@@ -21,6 +21,7 @@ mod hubspot;
 pub mod keys;
 mod lang;
 mod mail;
+pub use mail::Mailer;
 pub mod mail_in;
 pub mod mcp;
 pub mod meaning;
@@ -91,8 +92,8 @@ pub struct ServerConfig {
     /// Whatever hands requests over, such as Docker, publishes the port on loopback only. Then
     /// a peer from the network of the container is this machine too.
     pub local_only: bool,
+    pub mail: Option<Mailer>,
     pub resend_api_key: Option<String>,
-    pub mail_from: Option<String>,
     /// Mail for the team arrives at this domain, see docs/mail-in.md.
     pub mail_domain: Option<String>,
     /// The signing secret of the webhook of Resend for received mail.
@@ -134,14 +135,17 @@ pub struct ServerConfig {
     pub outside: Option<outside::Outside>,
 }
 impl ServerConfig {
-    pub fn from_env() -> Self {
-        let get = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
-        Self {
+    pub fn from_env() -> Result<Self, String> {
+        Self::settings(|name| std::env::var(name).ok().filter(|v| !v.trim().is_empty()))
+    }
+
+    fn settings(get: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
+        Ok(Self {
             workspace: get("ZACK_WORKSPACE_ID").and_then(|v| v.parse().ok()),
             trust_proxy: get("ZACK_TRUST_PROXY").is_some_and(|v| v == "1" || v == "true"),
             local_only: get("ZACK_LOCAL_ONLY").is_some_and(|v| v == "1" || v == "true"),
+            mail: Mailer::settings(&get)?,
             resend_api_key: get("RESEND_API_KEY"),
-            mail_from: get("RESEND_FROM"),
             mail_domain: get("ZACK_MAIL_DOMAIN"),
             mail_webhook_secret: get("ZACK_MAIL_WEBHOOK_SECRET"),
             mail_api_url: None,
@@ -166,7 +170,7 @@ impl ServerConfig {
             browsers_left: Default::default(),
             browser_check: None,
             outside: None,
-        }
+        })
     }
 }
 
@@ -635,6 +639,28 @@ async fn access_log(request: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn smtp_can_send_while_resend_receives_customer_mail() {
+        let config = ServerConfig::settings(|key| {
+            Some(
+                match key {
+                    "SMTP_HOST" => "example.test",
+                    "ZACK_COMMIT" => "123abcd",
+                    "SMTP_FROM" => "team@example.test",
+                    "RESEND_API_KEY" => "test",
+                    "ZACK_MAIL_DOMAIN" => "one.test",
+                    "ZACK_MAIL_WEBHOOK_SECRET" => "test",
+                    _ => return None,
+                }
+                .to_owned(),
+            )
+        })
+        .unwrap();
+        assert!(config.mail.is_some());
+        assert_eq!(config.commit.as_deref(), Some("123abcd"));
+        assert_eq!(mail_in::domain(&config).as_deref(), Some("one.test"));
+    }
 
     #[test]
     fn plain_http_listens_on_loopback() {

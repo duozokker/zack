@@ -33,7 +33,15 @@ ${ZACK_IMAGE:+ZACK_IMAGE=$ZACK_IMAGE}
 DB_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 # Opens every stored key.
 ZACK_REQUEST_SECRET_KEY=$(head -c 32 /dev/urandom | base64)
-# Mail for sign-in codes, through resend.com
+# Sign-in codes, invitations and the morning mail. See docs/host.md.
+SMTP_HOST=
+SMTP_FROM=
+SMTP_PORT=
+SMTP_SECURITY=
+SMTP_USER=
+# Put the password in single quotes.
+SMTP_PASSWORD=
+# Or leave SMTP empty and use resend.com.
 RESEND_API_KEY=
 RESEND_FROM=
 EOF

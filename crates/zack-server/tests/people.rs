@@ -23,6 +23,11 @@ use zack_proto::{Id, proof};
 use zack_server::{ServerConfig, build_router_with, html::PAGE_LIMIT, keys, people};
 use zack_vault::VaultRoot;
 
+#[path = "people/mail.rs"]
+mod mail;
+#[path = "people/smtp.rs"]
+mod smtp;
+
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const VERIFIER: &str = "a-pkce-verifier-of-sufficient-length-0123456789";
 const DEVICE: &str = "urn:ietf:params:oauth:grant-type:device_code";
@@ -1056,10 +1061,12 @@ async fn an_agent_never_changes_who_is_here() {
     assert_eq!(lab.roster().await, before);
     // No operation does it either, and none is called like it could.
     let ops = lab.get("/api/v1/ops", &owner).await.is(200).body;
-    for word in ["person.", "people", "invite", "actor.", "role"] {
+    for word in [
+        "person.", "people", "invite", "actor.", "role", "mail.", "smtp.",
+    ] {
         assert!(!ops.contains(&format!("\"name\":\"{word}")), "{word}");
     }
-    for op in ["person.invite", "person.role", "person.remove"] {
+    for op in ["person.invite", "person.role", "person.remove", "mail.test"] {
         lab.op(&agent, op, json!({}))
             .await
             .is(400)
@@ -1717,9 +1724,9 @@ struct Server {
 }
 /// The program with the settings of a server, and nothing else from around it.
 fn program(admin: &str, database: &str) -> tokio::process::Command {
-    let options = admin.parse::<PgConnectOptions>().unwrap();
-    let old = options.get_database().unwrap().to_owned();
-    let url = admin.replacen(&format!("/{old}"), &format!("/{database}"), 1);
+    let mut url = reqwest::Url::parse(admin).unwrap();
+    url.set_path(database);
+    let url = url.as_str();
     let mark = if url.contains('?') { '&' } else { '?' };
     let mut program = tokio::process::Command::new(env!("CARGO_BIN_EXE_zack-server"));
     program
@@ -1728,7 +1735,7 @@ fn program(admin: &str, database: &str) -> tokio::process::Command {
             "DATABASE_URL",
             format!("{url}{mark}options[role]=zack_runtime"),
         )
-        .env("MIGRATION_DATABASE_URL", &url)
+        .env("MIGRATION_DATABASE_URL", url)
         .env(
             "ZACK_REQUEST_SECRET_KEY",
             "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio=",

@@ -71,6 +71,7 @@ async fn stop() {
 }
 
 async fn serve() -> Result<(), String> {
+    let config = ServerConfig::from_env()?;
     let dev = setting("ZACK_DEV_MODE").is_some_and(|v| v == "1" || v == "true");
     let port: u16 = setting("PORT")
         .map_or(Ok(3000), |p| p.parse())
@@ -126,8 +127,8 @@ async fn serve() -> Result<(), String> {
     core.pgvector_enabled = vector.is_some();
     core.public_origin = origin;
     core.dev_mode = dev;
-    core.mail_domain = zack_server::mail_in::domain(&ServerConfig::from_env());
-    core.commit = ServerConfig::from_env().commit;
+    core.mail_domain = zack_server::mail_in::domain(&config);
+    core.commit = config.commit.clone();
     zack_server::help::sweep(&core, workspace)
         .await
         .map_err(|error| error.to_string())?;
@@ -139,7 +140,7 @@ async fn serve() -> Result<(), String> {
     let config = ServerConfig {
         workspace: Some(workspace),
         stopping: Some(stopped.clone()),
-        ..ServerConfig::from_env()
+        ..config
     };
     if !address.ip().is_loopback() {
         if dev {
@@ -249,6 +250,14 @@ async fn sign_in_link(email: &str) -> Result<String, String> {
         .ok_or_else(|| "nobody who has joined has this address".into())
 }
 
+async fn test_mail(email: &str) -> Result<(), String> {
+    let mail = ServerConfig::from_env()?
+        .mail
+        .ok_or(zack_i18n::t!("mail.missing"))?;
+    mail.test(email).await?;
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -258,6 +267,19 @@ async fn main() -> ExitCode {
             return match rewrap().await {
                 Ok(count) => {
                     println!("rewrapped rows: {count}");
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("{error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        [arg, email] if arg == "--test-mail" => {
+            zack_i18n::follow(zack_i18n::Choice::System);
+            return match test_mail(&email.to_string_lossy()).await {
+                Ok(()) => {
+                    println!("{}", zack_i18n::t!("mail.accepted"));
                     ExitCode::SUCCESS
                 }
                 Err(error) => {
@@ -279,7 +301,8 @@ async fn main() -> ExitCode {
             };
         }
         _ => {
-            eprintln!("usage: zack-server [--rewrap-root | --sign-in-link ADDRESS]");
+            zack_i18n::follow(zack_i18n::Choice::System);
+            eprintln!("{}", zack_i18n::t!("mail.usage"));
             return ExitCode::from(2);
         }
     }

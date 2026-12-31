@@ -753,7 +753,7 @@ pub(crate) async fn start_login(
     }
     let console = app.core.dev_mode && is_loopback(&app.core.public_origin);
     if !console && !mail::ready(app) {
-        tracing::error!("sign-in mail needs RESEND_API_KEY and RESEND_FROM");
+        tracing::error!("set up SMTP or Resend to send sign-in codes");
         return Err(ErrorCode::Unavailable);
     }
     let mut id = once.unwrap_or_else(Id::new_v4);

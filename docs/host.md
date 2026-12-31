@@ -70,9 +70,32 @@ Somebody outside your team never gets an account. They see [one question](OUTSID
 
 ## Email
 
-Put `RESEND_API_KEY` and `RESEND_FROM` from [Resend](https://resend.com) into `deploy/.env` and run `up.sh` again. Then people sign in with a code by email, and Zack can send invitations and the morning mail.
+Zack can send sign-in codes, invitations and the morning mail through your mail server or [Resend](https://resend.com).
 
-To file mail on the contacts of the CRM, see [mail into the CRM](mail-in.md).
+For your own mail server, put its settings in `deploy/.env` and run `up.sh` again. For example:
+
+```sh
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_SECURITY=starttls
+SMTP_FROM='Zack <zack@example.com>'
+```
+
+If the server needs a login, also give Zack both `SMTP_USER` and `SMTP_PASSWORD` in its environment. In `deploy/.env`, put the password in single quotes so Docker Compose leaves characters like `$` alone. Leave both settings empty for a relay that needs no login.
+
+The default port is 587. Zack requires STARTTLS unless the port is 465 or you set `SMTP_SECURITY=tls`. If your server starts with TLS, use port 465 and `SMTP_SECURITY=tls`. Zack always checks the certificate and sends nothing over an unencrypted connection.
+
+For Resend, leave all the SMTP settings empty and set `RESEND_API_KEY` and `RESEND_FROM`. With `SMTP_HOST` set, Zack only tries that server. Incomplete SMTP settings stop the server at startup.
+
+To try it, run this in `zack/deploy` with your own address:
+
+```sh
+docker compose exec zack zack-server --test-mail ben@example.com
+```
+
+It says whether the mail server accepted the message. Check your inbox too. The test gives nobody access.
+
+[Receiving customer mail](mail-in.md) still needs Resend, even when Zack sends mail through your own server.
 
 Without email, a link is all somebody needs to get in. After 30 days, or on a second device, they need a new link. In `zack/deploy`:
 

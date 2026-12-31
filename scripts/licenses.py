@@ -5,7 +5,7 @@ Stops at a licence that is not listed here, so that somebody looks at it."""
 import json, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-KNOWN = {"MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib",
+KNOWN = {"MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "0BSD", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib",
          "Unicode-3.0", "CDLA-Permissive-2.0", "OFL-1.1", "Unlicense"}
 NAME = re.compile(r"(licen[cs]e|copying|copyright|notice|third.?party)", re.I)
 
